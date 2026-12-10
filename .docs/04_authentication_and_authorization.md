@@ -47,7 +47,7 @@ resources.
 
 ## 3. High-Level Authentication Flow
 
-1.  User signs in through Clerk in the Expo (React Native) client.
+1.  User signs in through Clerk in the React web client.
 2.  Clerk authenticates the user and establishes a session.
 3.  The client obtains a Clerk-issued session token suitable for the
     FieldOps API.
@@ -66,7 +66,7 @@ resources.
 ``` mermaid
 sequenceDiagram
     participant U as User
-    participant C as Expo Client
+    participant C as React Web Client
     participant K as Clerk
     participant A as FastAPI
     participant D as PostgreSQL
@@ -536,7 +536,7 @@ all-powerful generic admin identity.
 
 ## 11. Frontend Responsibilities and Limits
 
-The Expo (React Native) client may: - use Clerk SDKs for sign-in/session UI; - display
+The React web client may: - use Clerk SDKs for sign-in/session UI; - display
 UI based on the current user's role/permissions; - hide or disable
 actions the user cannot perform; - route users to appropriate screens.
 

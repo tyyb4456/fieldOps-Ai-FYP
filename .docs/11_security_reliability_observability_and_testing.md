@@ -8,7 +8,7 @@ The central principle is:
 
 > AI is an untrusted component operating inside a trusted, deterministic application system. Security, business correctness, and operational reliability must never depend on an LLM behaving correctly.
 
-This document builds on the architecture established in Documents 01–10, including Clerk authentication, custom authorization, role-based conversational agents, LangGraph lifecycle workflows, PostgreSQL, Redis/Celery, RAG, SSE streaming, and the Expo frontend.
+This document builds on the architecture established in Documents 01–10, including Clerk authentication, custom authorization, role-based conversational agents, LangGraph lifecycle workflows, PostgreSQL, Redis/Celery, RAG, SSE streaming, and the React web frontend.
 
 ## 2. Security objectives
 

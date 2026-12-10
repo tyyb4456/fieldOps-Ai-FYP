@@ -260,3 +260,23 @@ The documents had been patched through revisions 1.1 to 1.8. This revision folds
 | 09 | New §25 Operational query contracts. Summary is now §28. §26 and §27 are unchanged. |
 
 Section numbers that other documents cite did not change, except the three summaries above.
+
+## Revision 2.0 -- Frontend stack: React + Vite web app (ADR 0001)
+
+Replaces the Expo (React Native) frontend with one responsive, mobile-first React web app. Revision 1.1 decision 3 is superseded. Record: `.docs/adr/0001-frontend-react-vite-web-app.md`.
+
+**New stack:** React + Vite, TypeScript (strict), React Router, Tailwind CSS v4, shadcn/ui (Radix) with lucide-react and Sonner, TanStack Query, React Hook Form + Zod, Zustand (limited), Clerk React SDK, Vitest + React Testing Library + MSW, Playwright, oxlint + Prettier. PWA (manifest, service worker, Web Push) is added when notifications land.
+
+**Replaced:** Expo, React Native, Expo Router, NativeWind, Expo SecureStore, Expo camera/image-picker modules, EAS Build/Submit/Update, React Native Testing Library, Maestro.
+
+| Doc | Change |
+|-----|--------|
+| 01 | §1.4 diagram, §1.6 A, §1.10 diagram, §1.11 repository tree (`frontend/`, `.docs/`, `spikes/`, `docker-compose.yml`), §1.12 table, §1.16 register row 3 |
+| 04 | §3 flow and sequence diagram participant, §11 client wording |
+| 06 | Chat sequence diagram participant |
+| 09 | §22 client wording |
+| 10 | §3 stack table and §3.1 platform decision, §4 tree, §5 project structure (`frontend/src/...`), §6.2, §6.4 routes, §6.5, §7.6 notification taps and refresh, §12 camera capture, §15 tokens, §16 storage, §17 lazy routes, §18 E2E, §19 release, §23 open decisions, §24 baseline |
+| 11 | §1 wording |
+| 12 | Phase 0 frontend baseline, Phase 4 objective and task 6, Phase 4.5 task 13, §6 frontend layout, §7 workstream B, §10.1 deep links |
+
+Phase 0 also added: `.docs/adr/` (template and ADR 0001), root `README.md`, `CONTRIBUTING.md`, `docker-compose.yml`, CI workflow, and environment-variable conventions (`.env.example` files).

@@ -1030,7 +1030,7 @@ Tests for idempotency, stale version, and duplicate requests.
 
 ## 22. Frontend API client boundaries
 
-The Expo app should use a typed API client that centralizes: - Clerk token
+The React web app should use a typed API client that centralizes: - Clerk token
 acquisition/injection. - Request IDs. - Error normalization. - Retry
 policy for safe requests. - Idempotency keys for mutations. -
 Pagination. - SSE parsing and reconnection. - Upload flow. - Response

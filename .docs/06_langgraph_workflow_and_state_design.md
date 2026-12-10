@@ -351,7 +351,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant D as Outbox dispatcher
     participant N as Notification worker
-    participant App as Person's chat (Expo app)
+    participant App as Person's chat (web app)
     participant AG as Chat agent (API)
 
     WF->>UC: CreateInformationRequest (idempotent)

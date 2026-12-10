@@ -119,16 +119,16 @@ Create a stable development environment and repository structure.
 - Ruff for linting/formatting.
 - mypy or equivalent type checking, adopted incrementally.
 
-**Frontend**
-- Expo.
-- React Native.
+**Frontend** (Doc 10 §3, ADR 0001)
+- React + Vite.
 - TypeScript strict mode.
-- Expo Router.
-- NativeWind if validated for selected components.
+- React Router.
+- Tailwind CSS v4 and shadcn/ui.
 - TanStack Query.
 - React Hook Form and Zod.
-- Jest or Vitest-compatible tooling as appropriate for the Expo stack.
-- React Native Testing Library.
+- oxlint and Prettier.
+- Vitest, React Testing Library, and MSW.
+- Playwright for E2E (added with the first real screens in Phase 4).
 
 **Infrastructure**
 - Docker Compose for local services.
@@ -424,7 +424,7 @@ The system rejects invalid transitions and unauthorized actors.
 
 ### Objectives
 
-Make backend functionality usable through a typed, maintainable mobile-first client. One Expo (React Native) app serves all roles, including admin; larger admin screens use responsive layouts, with Expo Web validated only if needed.
+Make backend functionality usable through a typed, maintainable mobile-first client. One responsive React web app (Vite) serves all roles, including admin; phones get mobile-first layouts and larger admin screens get sidebar and table layouts.
 
 ### Tasks
 
@@ -433,7 +433,7 @@ Make backend functionality usable through a typed, maintainable mobile-first cli
 3. Implement Clerk session handling.
 4. Implement authenticated API requests.
 5. Implement error and loading states.
-6. Set up Expo Router.
+6. Set up React Router (layouts, lazy route modules, guards).
 7. Create role-aware application shells.
 8. Create design tokens and reusable UI primitives.
 9. Implement server-state caching with TanStack Query.
@@ -504,7 +504,7 @@ Let admins put the data that ranking depends on into the system: skills, regions
 10. Implement `GET /api/v1/me/assets` and the asset picker in the structured complaint form.
 11. Write the CSV templates and a short admin guide: "Set up your organization", with the load order.
 12. Write the tests: import and invitation cases (Doc 11 §19.1, §19.2), eligibility, tenant isolation, and an import of 5,000 rows.
-13. Check the import wizard and long lists on a larger screen (Expo Web or tablet; Doc 10 §23).
+13. Check the import wizard and long lists at tablet and desktop widths (Doc 10 §23).
 
 ### Deliverables
 
@@ -987,7 +987,7 @@ The canonical backend layout is Document 02 §2.9, with `knowledge/` per Documen
 
 ### Frontend
 
-The canonical frontend layout is Document 10 §5: one Expo app at `apps/mobile/` serving all roles, with thin Expo Router route files under `app/`, role and feature modules under `src/features/` (`conversations`, `customer`, `admin`, `technician`, `knowledge`), and the typed API client under `src/lib/api/`.
+The canonical frontend layout is Document 10 §5: one React + Vite app at `frontend/` serving all roles, with the router and layouts under `src/app/`, thin route modules under `src/routes/`, role and feature modules under `src/features/` (`conversations`, `customer`, `admin`, `technician`, `knowledge`), shadcn/ui primitives under `src/components/ui/`, and the typed API client under `src/lib/api/`.
 
 Keep modules organized around feature boundaries. Avoid allowing UI components to contain business rules or authorization assumptions.
 
@@ -1009,7 +1009,7 @@ Owns:
 ### Workstream B — Frontend
 
 Owns:
-- Expo setup.
+- Vite app setup.
 - Navigation.
 - Design system.
 - Role-based screens.
@@ -1207,7 +1207,7 @@ Where the chat-workflow integration lands in the phases above:
   chat; admin case context.
 - **Phase 9:** technician job chat; completion-details information
   requests.
-- **UI (Phases 4--9):** card components, Expo Router deep links, chat-list
+- **UI (Phases 4--9):** card components, React Router deep links, chat-list
   badges (Doc 10 §7.6).
 
 Exit check: for each role, the workflow asks for information, the person
