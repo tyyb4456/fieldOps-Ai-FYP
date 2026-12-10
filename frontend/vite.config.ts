@@ -1,5 +1,7 @@
+import path from 'node:path'
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -7,5 +9,30 @@ export default defineConfig({
     // Remove this `apply` property to enable devtools for build as well
     apply: 'serve',
   },
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      '@': path.resolve(import.meta.dirname, './src'),
+    },
+  },
+  server: {
+    port: 5173,
+    // Dev proxy: the browser calls /api on the Vite origin, Vite forwards to FastAPI.
+    proxy: Object.fromEntries(
+      ['/api', '/health'].map((prefix) => [
+        prefix,
+        {
+          target: process.env.VITE_DEV_API_PROXY_TARGET ?? 'http://localhost:8000',
+          changeOrigin: true,
+        },
+      ]),
+    ),
+  },
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    css: false,
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+  },
 })

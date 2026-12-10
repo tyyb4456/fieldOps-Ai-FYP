@@ -1,0 +1,84 @@
+# FieldOps AI
+
+Chat-first field-service coordination. Customers report problems through a conversation, admins review and assign work, and technicians carry it out with AI help. The backend owns business rules, authorization, and the durable lifecycle workflow.
+
+Architecture and the build plan live in [`.docs/`](.docs/). Start with [01 System architecture](.docs/01_system_architecture_and_component_boundaries.md) and [12 Implementation plan](.docs/12_implementation_plan.md). Decisions are recorded in [`.docs/adr/`](.docs/adr/).
+
+## Stack
+
+| Area | Choice |
+|---|---|
+| Backend | Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, uv |
+| Data | PostgreSQL 17 + pgvector, Redis 7 |
+| Async / AI (later phases) | Celery, LangGraph, LangChain |
+| Frontend | React + Vite, TypeScript (strict), Tailwind CSS v4, shadcn/ui, TanStack Query, React Hook Form + Zod |
+| Auth | Clerk (identity), backend-owned roles and permissions |
+| Quality | Ruff, mypy (strict), pytest; oxlint, Prettier, Vitest; GitHub Actions |
+
+## Repository layout
+
+```text
+.docs/            architecture documents (00–12) and ADRs
+backend/          FastAPI app (app/), tests (tests/), migrations (Phase 1)
+frontend/         React + Vite web app for all roles
+infra/            local infrastructure files (PostgreSQL init scripts)
+spikes/           Phase 0.5 throwaway prototypes (never imported by backend/)
+docker-compose.yml  local PostgreSQL + Redis
+```
+
+## Prerequisites
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Compose v2)
+- [uv](https://docs.astral.sh/uv/) (installs Python 3.12 for you if needed)
+- Node.js 24 and npm
+- Git
+
+## Getting started
+
+```bash
+# 1. Local services (PostgreSQL with pgvector, Redis)
+docker compose up -d
+
+# 2. Backend
+cd backend
+cp .env.example .env          # edit if your ports differ
+uv sync                       # creates .venv and installs everything
+uv run fastapi dev app/main.py   # http://localhost:8000  (docs at /docs)
+
+# 3. Frontend (new terminal)
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev                   # http://localhost:5173  (proxies /api and /health to :8000)
+```
+
+Open http://localhost:5173 and click **Check API health**. You should see `{"status":"ok","env":"development"}`.
+
+## Running checks
+
+| | Backend (`backend/`) | Frontend (`frontend/`) |
+|---|---|---|
+| Lint | `uv run ruff check .` | `npm run lint` |
+| Format | `uv run ruff format .` | `npm run format` |
+| Types | `uv run mypy` | `npm run typecheck` |
+| Unit tests | `uv run pytest` | `npm test` |
+| Integration tests | `uv run pytest -m integration` (needs Docker services) | — |
+| Build | — | `npm run build` |
+
+Pre-commit hooks (optional but recommended):
+
+```bash
+cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
+```
+
+CI (`.github/workflows/ci.yml`) runs all of the above on every pull request.
+
+## Environment variables
+
+- Backend: [`backend/.env.example`](backend/.env.example). Loaded by `app/config.py` (pydantic-settings). `APP_ENV` is one of `development`, `test`, `staging`, `production`.
+- Frontend: [`frontend/.env.example`](frontend/.env.example). Only `VITE_*` variables reach the browser, so they must never hold secrets.
+- Real `.env` files are gitignored. Staging and production secrets live in the hosting platform's secret store, never in the repository. Each environment has its own database, Redis, Clerk instance, and API keys (Doc 11 §24).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch strategy, commit conventions, and the definition of done.

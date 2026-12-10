@@ -2,7 +2,7 @@
 
 **Project:** FieldOps AI  
 **Status:** Architecture proposal  
-**Version:** 0.1  
+**Version:** 0.2 (frontend stack changed to React + Vite; ADR 0001)  
 **Scope:** Frontend application architecture, mobile-first experience, navigation, UI composition, API integration, chat UX, role-based interfaces, streaming, state management, and frontend quality.
 
 ---
@@ -28,41 +28,44 @@ This document defines the frontend architecture and technology choices. It compl
 
 ## 3. Recommended technology stack
 
-Use a TypeScript-first React ecosystem, with Expo as the application platform.
+Use a TypeScript-first React ecosystem, delivered as a responsive, mobile-first web application built with Vite (ADR 0001).
 
 | Concern | Recommendation | Rationale |
 |---|---|---|
-| App framework | Expo + React Native | Shared mobile application; mature tooling and native capabilities |
+| App framework | React + Vite (single-page application) | Fast dev server and builds; one codebase for phone, tablet, and desktop browsers |
 | Language | TypeScript, strict mode | Safer API contracts and refactoring |
-| Navigation | Expo Router | File-based routing, deep links, layouts, nested navigation |
-| Styling | NativeWind (Tailwind-style utility classes for React Native) | Tailwind familiarity, consistent tokens, rapid responsive UI development |
-| UI primitives | React Native primitives + carefully selected accessible component library | Avoid web-only components; maintain native interaction behavior |
+| Navigation | React Router (data/library mode) | Nested layouts, route guards, deep links via URLs |
+| Styling | Tailwind CSS v4 (`@tailwindcss/vite`) with CSS-variable design tokens | Utility styling, consistent tokens, mobile-first breakpoints |
+| UI primitives | shadcn/ui (Radix-based, copied into `src/components/ui/`) + lucide-react icons | Accessible primitives we own and can adapt; dialogs, sheets, drawers, menus, forms |
+| Toasts | Sonner (shadcn/ui `sonner` component) | Non-blocking feedback for mutations and failures |
 | Forms | React Hook Form + Zod | Validation and reliable form state |
 | Server state | TanStack Query | Caching, query invalidation, retries, pagination, mutations |
 | Local/UI state | Zustand (only for shared client state) + React state | Lightweight state; do not duplicate server data |
-| API client | Typed client generated from OpenAPI where practical; thin fetch wrapper | Keep API contract aligned with backend |
+| API client | Typed client generated from OpenAPI where practical (e.g. `openapi-typescript` + `openapi-fetch`); thin fetch wrapper | Keep API contract aligned with backend |
 | Chat transport | Fetch streaming/SSE-compatible parser | Handle streaming POST requests and event contracts |
-| Authentication | Clerk Expo SDK | Hosted identity, session/token management |
-| Secure local storage | Expo SecureStore for sensitive small values; Clerk-managed session where possible | Avoid storing tokens in ordinary AsyncStorage |
-| Device capabilities | Expo modules (camera, image picker, location when permitted, notifications) | Native features without custom native code initially |
-| Testing | Jest or Vitest-compatible setup as supported; React Native Testing Library; Maestro for E2E | Unit, component, and realistic mobile workflows |
-| Observability | Sentry (or equivalent) with privacy filtering | Capture crashes, frontend errors, and performance |
-| Build and release | EAS Build, EAS Submit, EAS Update with release-channel discipline | Reproducible mobile builds and controlled delivery |
+| Authentication | Clerk React SDK | Hosted identity, session/token management |
+| Sensitive local storage | Clerk-managed session only; no tokens in `localStorage` | Reduce token theft through XSS |
+| Device capabilities | Browser APIs: `<input type="file" accept="image/*" capture>`, MediaDevices (camera), Geolocation when permitted, Web Push via a service worker | Device features without a native app |
+| Installability | Progressive Web App (web manifest + service worker, e.g. `vite-plugin-pwa`), added when push notifications land | Home-screen install for technicians; push on supported browsers |
+| Testing | Vitest + React Testing Library (jsdom) + MSW for API mocking; Playwright for E2E with mobile viewports | Unit, component, and realistic browser workflows |
+| Lint / format | oxlint + Prettier (with `prettier-plugin-tailwindcss`) | Fast lint, consistent formatting |
+| Observability | Sentry (or equivalent) with privacy filtering | Capture frontend errors and performance |
+| Build and release | `vite build` static assets per environment (`.env.[mode]`), served by a static host/CDN | Reproducible builds and instant rollback by redeploying a previous build |
 
-**Important styling note:** NativeWind offers Tailwind-like syntax in React Native, but it is not identical to browser Tailwind CSS. Its supported utilities and configuration differ. Confirm compatibility with the selected Expo SDK and NativeWind release before locking versions. Do not mix arbitrary web Tailwind plugins into the native app.
+**Important styling note:** shadcn/ui components are source code generated into the repository, not a dependency. Restyle them through the design tokens (§15) rather than by editing colors in each feature. Mobile-first means base classes target phones and `md:`/`lg:` variants add tablet and desktop layouts.
 
 ### 3.1 Platform decision
 
-Recommended initial delivery: **one Expo React Native application** for Android and iOS, with responsive layouts and role-specific experiences.
+Recommended initial delivery: **one responsive React web application** (React + Vite + TypeScript), usable in mobile browsers for customers and technicians and on desktop for admins.
 
-**Decision:** this one Expo app serves customers, technicians, and admins. There is no separate web application. Admin users get tablet- and desktop-friendly layouts from the same codebase through responsive design; if larger-screen admin use becomes a major requirement, the Expo Web target is validated for it (component behavior, accessibility, responsive layouts) rather than assumed to translate from mobile-native UI.
+**Decision (ADR 0001, replaces the earlier Expo decision):** this one web app serves customers, technicians, and admins. There is no separate native app in the MVP. Phones get mobile-first layouts (bottom navigation, sheets, large tap targets); tablets and desktops get sidebar navigation and denser tables from the same codebase. The app can be installed as a PWA. A native app (for example Capacitor wrapping this app, or React Native) is revisited only if a requirement appears that the browser cannot meet, such as reliable background uploads or iOS push beyond what Web Push supports.
 
 ## 4. Application architecture
 
 Organize frontend code by feature/domain, with shared infrastructure separated from role-specific screens.
 
 ```text
-Expo App
+React Web App (Vite)
 │
 ├── App Shell
 │   ├── Authentication / Session
@@ -128,52 +131,57 @@ Expo App
 ## 5. Suggested project structure
 
 ```text
-apps/
-  mobile/
-    app/
-      _layout.tsx
-      (auth)/
-      (customer)/
-      (admin)/
-      (technician)/
+frontend/
+  index.html
+  vite.config.ts
+  components.json          # shadcn/ui configuration
+  public/
+  src/
+    main.tsx
+    app/                   # app shell: providers, router, layouts, route guards
+      router.tsx
+      providers.tsx
+      layouts/             # AuthLayout, CustomerLayout, AdminLayout, TechnicianLayout
+    routes/                # thin route modules, grouped by role
+      auth/
+      customer/
+      admin/
+      technician/
       conversations/
       complaints/
       work-orders/
       knowledge/
-    src/
-      features/
-        conversations/
-        customer/
-        admin/
-        technician/
-        knowledge/
-      components/
-        ui/
-        layout/
-        forms/
-      lib/
-        api/
-        auth/
-        query/
-        streaming/
-        uploads/
-        telemetry/
-      hooks/
-      stores/
-      domain/
-      types/
-      constants/
-      styles/
-packages/ (optional monorepo packages)
-  api-types/
-  api-client/
-  design-tokens/
-  shared-utils/
+    features/
+      conversations/
+      customer/
+      admin/
+      technician/
+      knowledge/
+    components/
+      ui/                  # shadcn/ui generated primitives
+      layout/
+      forms/
+    lib/
+      api/
+      auth/
+      query/
+      streaming/
+      uploads/
+      telemetry/
+      utils.ts             # cn() helper used by shadcn/ui
+    hooks/
+    stores/
+    domain/
+    types/
+    constants/
+    styles/
+    test/                  # Vitest setup, MSW handlers, test utilities
+  e2e/                     # Playwright specs
 ```
 
-Use Expo Router route files as thin composition/navigation boundaries. Business logic belongs in feature modules and service functions, not route components.
+Route modules are thin composition/navigation boundaries. Business logic belongs in feature modules and service functions, not route components.
 
-A monorepo is optional. Start with a single Expo application if the team is small. Add shared packages only when a second app, web frontend, or genuinely reusable module exists. Premature monorepo infrastructure is another way developers can spend a week avoiding the actual product.
+A monorepo is optional. Start with a single application in `frontend/`. Add shared packages only when a second app, web frontend, or genuinely reusable module exists. Premature monorepo infrastructure is another way developers can spend a week avoiding the actual product.
 
 ## 6. Role-aware application shell
 
@@ -201,7 +209,7 @@ Primary action is “Tell us what happened” or “Start a conversation,” not
 
 ### 6.2 Admin navigation
 
-Mobile: bottom navigation or a small role-aware navigation structure.
+Phone: bottom navigation or a small role-aware navigation structure.
 
 - **Overview**: operational summary and important queues.
 - **Approvals**: pending complaint approvals, decisions, aging.
@@ -210,7 +218,7 @@ Mobile: bottom navigation or a small role-aware navigation structure.
 - **Assistant**: general admin conversations.
 - Additional screens accessible through menus if needed: **Setup** (§6.4), technicians, reports, knowledge, settings.
 
-Desktop/tablet (if supported) may use a sidebar and denser tables. Prioritize responsive behavior and information hierarchy.
+Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritize responsive behavior and information hierarchy.
 
 ### 6.3 Technician navigation
 
@@ -224,7 +232,7 @@ A technician's job detail should make next action obvious, including start/resum
 
 ### 6.4 Admin setup screens
 
-Admins reach setup from the menu: **Setup**. Viewing needs `setup:read` and editing needs `setup:manage`. The UI hides actions the person cannot use, but the backend enforces the rules (Doc 09 §26). Routes live under `(admin)/setup/`, and the code under `src/features/admin/setup/`.
+Admins reach setup from the menu: **Setup**. Viewing needs `setup:read` and editing needs `setup:manage`. The UI hides actions the person cannot use, but the backend enforces the rules (Doc 09 §26). Routes live under `/admin/setup/` (`src/routes/admin/setup/`), and the code under `src/features/admin/setup/`.
 
 **Screens**
 
@@ -248,7 +256,7 @@ Admins reach setup from the menu: **Setup**. Viewing needs `setup:read` and edit
 
 **Behavior**
 
-- Single-record forms (add a technician, edit an asset, add time off) work well on a phone. The import wizard and long lists work best on a larger screen, so these screens are the first candidate for the Expo Web validation in §23. On a phone the wizard still works, with a compact preview list.
+- Single-record forms (add a technician, edit an asset, add time off) work well on a phone. The import wizard and long lists work best on a larger screen, so they get a desktop table layout first and are checked at tablet and desktop widths (§23). On a phone the wizard still works, with a compact preview list.
 - Forms use React Hook Form and Zod. Server error codes map to the field or to a plain message ("That code is already used").
 - Lists use cursor pagination (infinite query) and allowlisted filters.
 - Setup actions need a connection. Nothing is queued offline (§13).
@@ -276,7 +284,7 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 - **Reopen review:** the review screen shows the customer's reason and photos, the earlier visits (technician, date, report), and the reopen count. Decisions: Approve, Reject (comment required; the earlier outcome stands), Request changes.
 - **Cancellation request:** a pinned card with the customer's reason and the work status. Decisions: Approve (cancels) or Reject (comment required; work continues).
 
-**Technician.** A cancelled job shows a "This job was cancelled" card and a push notification, and leaves "My jobs". Chat history for it stays readable.
+**Technician.** A cancelled job shows a "This job was cancelled" card and a notification (Web Push where supported, otherwise in-app), and leaves "My jobs". Chat history for it stays readable.
 
 ## 7. Conversation architecture and UX
 
@@ -373,7 +381,7 @@ and "cancellation requested".
 **Pinned cards (admins).** When an admin opens a complaint chat, pending
 approval and assignment reviews appear as pinned cards at the top.
 
-**Push taps.** Expo Router handles the deep link, the app resolves the
+**Notification taps.** The notification opens a URL; React Router handles the deep link, the app resolves the
 conversation (`POST /api/v1/conversations`, Doc 09 §8.1), and the chat
 opens scrolled to the card. If the user is signed out, sign in first and
 continue; if they lack access, show a neutral "not available" screen.
@@ -388,8 +396,8 @@ continue; if they lack access, show a neutral "not available" screen.
   notification.
 
 **Badges and refresh.** The chat list shows badges for open information
-requests and pending approvals. Messages refetch on push tap, app
-foreground, every ~10 seconds while the screen is open, and on the
+requests and pending approvals. Messages refetch on notification tap, tab
+focus/visibility change, every ~10 seconds while the screen is open, and on the
 `card_posted` stream event (Doc 09 §8.3).
 
 ## 8. State management
@@ -508,7 +516,7 @@ Frontend upload flow:
 5. Finalize upload if the API requires it.
 6. Refresh evidence list and display server-confirmed metadata.
 
-Use Expo Image Picker or Camera as appropriate. Ask for device permissions only when the user initiates the feature. Provide a clear explanation and graceful fallback if permission is denied.
+Use a file input with `accept="image/*"` and `capture="environment"` on phones (opens the camera directly), or the MediaDevices API for an in-app camera if needed. Ask for device permissions only when the user initiates the feature. Provide a clear explanation and graceful fallback if permission is denied.
 
 Do not treat a local URI as persisted evidence. Uploaded evidence is only considered attached after backend confirmation.
 
@@ -552,14 +560,14 @@ Establish a small design system:
 - Status mapping for complaint/work-order lifecycle.
 - Reusable components with documented variants.
 
-Do not hardcode arbitrary colors and spacing in every feature. NativeWind utility classes should reference tokens where possible. Component styling must remain consistent across role-specific shells.
+Do not hardcode arbitrary colors and spacing in every feature. Tokens are CSS variables in `src/index.css` exposed to Tailwind through `@theme` (the shadcn/ui convention), and utility classes reference them (`bg-primary`, `text-muted-foreground`). Component styling must remain consistent across role-specific shells.
 
 ## 16. Security and privacy on the frontend
 
 - Clerk session/token handling through supported SDK patterns.
 - Never expose secrets or privileged backend credentials in the app bundle.
 - Avoid storing sensitive complaint/evidence content in logs, crash reports, or analytics.
-- Secure local storage for sensitive small data; use platform-secure capabilities where applicable.
+- Do not keep tokens or sensitive data in `localStorage`/`sessionStorage`; rely on Clerk's session handling. Set a strict Content Security Policy at the static host.
 - Clear user-specific cache on logout or organization/identity changes.
 - Prevent cross-account leakage when switching users.
 - Backend authorization is mandatory for all protected resources and actions.
@@ -573,7 +581,7 @@ Do not hardcode arbitrary colors and spacing in every feature. NativeWind utilit
 - Use virtualized lists for messages and operational data.
 - Avoid unnecessary rerenders during streaming; batch text updates where practical.
 - Optimize image previews and evidence thumbnails.
-- Lazy-load feature screens where supported.
+- Lazy-load route modules (React Router `lazy` / dynamic `import()`), so customers and technicians do not download admin code.
 - Keep startup work limited to authentication and essential bootstrap.
 - Use TanStack Query cache policies appropriate to data freshness.
 - Profile on representative low- and mid-range Android devices, not only a developer's high-end phone.
@@ -597,7 +605,7 @@ Do not hardcode arbitrary colors and spacing in every feature. NativeWind utilit
 - Evidence upload state.
 - Loading, empty, error, and retry states.
 
-### End-to-end tests (Maestro or equivalent)
+### End-to-end tests (Playwright, phone and desktop viewports)
 - Clerk login and role bootstrap (use test environment).
 - Customer starts conversation and creates complaint through AI.
 - Admin general conversation queries pending approvals.
@@ -614,12 +622,12 @@ Tests must verify backend-confirmed outcomes, not merely UI text.
 
 Use separate development, staging, and production environments:
 - Distinct API base URLs and Clerk configurations.
-- EAS build profiles and release channels.
+- Vite modes and `.env.[mode]` files (`VITE_` prefix for values exposed to the browser; never secrets).
 - Feature flags for unfinished capabilities.
 - No production data in test fixtures.
-- Controlled OTA updates: only compatible updates for the currently installed native runtime.
-- Rollback strategy for bad releases.
-- Store release checklist and environment verification.
+- Immutable, content-hashed builds; rollback by redeploying the previous build.
+- Service-worker update policy (prompt to reload) once the PWA is enabled.
+- Release checklist and environment verification.
 
 ## 20. Frontend telemetry
 
@@ -666,8 +674,9 @@ Prioritize vertical slices that integrate frontend, API, agent, and business use
 ## 23. Open decisions
 
 Resolve during implementation:
-- How the Expo Web target is used (and validated) for admin on desktop-sized screens. The setup import wizard and long setup lists are the first candidates (§6.4).
-- NativeWind release compatibility and component library selection.
+- Desktop layouts for admin screens. The setup import wizard and long setup lists are the first candidates (§6.4).
+- When to enable the PWA (manifest, service worker) and how far Web Push covers iOS users.
+- Whether a native wrapper (Capacitor) is ever needed for technicians.
 - Exact offline draft/evidence scope.
 - Conversation archive/rename/delete policies.
 - Push notification strategy and supported notification actions.
@@ -680,6 +689,6 @@ Resolve during implementation:
 
 Start with:
 
-**Expo + React Native + TypeScript + Expo Router + NativeWind + Clerk + TanStack Query + React Hook Form + Zod + Zustand (limited use) + Expo SecureStore + EAS.**
+**React + Vite + TypeScript (strict) + React Router + Tailwind CSS v4 + shadcn/ui + Clerk + TanStack Query + React Hook Form + Zod + Zustand (limited use) + Vitest/Testing Library + Playwright.**
 
 Keep the architecture feature-oriented and API-first. Build a chat-first experience with structured operational screens where they are more effective. The frontend remains a client of backend use cases; the backend owns authorization, business state, and lifecycle orchestration.

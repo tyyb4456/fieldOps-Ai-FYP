@@ -71,7 +71,7 @@ deployment independence, or isolation genuinely requires it.
 
 ``` mermaid
 flowchart TD
-    U[Customers] --> UI["Expo React Native App (all roles)"]
+    U[Customers] --> UI["React Web App - Vite (all roles)"]
     T[Technicians] --> UI
     A[Admins] --> UI
 
@@ -156,7 +156,7 @@ defined in subsequent documents.
 
 ## 1.6 Component boundaries
 
-### A. Frontend --- Expo (React Native)
+### A. Frontend --- React web app (Vite)
 
 Responsibilities: - Customer chat interface - Admin dashboard -
 Complaint approval interface - Technician assignment approval
@@ -168,11 +168,12 @@ Not responsible for business validation, permissions, technician
 assignment decisions, workflow execution, authoritative complaint
 status, or privileged LLM access.
 
-The frontend communicates through defined API contracts. One Expo
-(React Native) app serves customers, technicians, and admins; role-aware
-navigation is driven by backend-provided role and permission data. There
-is no separate web application; Expo Web may be used for larger admin
-screens if validated (Document 10 §3.1).
+The frontend communicates through defined API contracts. One responsive
+React web app (React + Vite + TypeScript) serves customers, technicians,
+and admins; role-aware navigation is driven by backend-provided role and
+permission data. Phones get mobile-first layouts and desktops get denser
+admin layouts from the same codebase; there is no native app in the MVP
+(Document 10 §3.1, ADR 0001).
 
 ### B. API Layer --- FastAPI
 
@@ -599,7 +600,7 @@ arrives.
 ``` text
                  ┌─────────────────────┐
                  │      Frontend       │
-                 │      Expo App       │
+                 │  React Web App (SPA)│
                  └──────────┬──────────┘
                             │
                  ┌──────────▼──────────┐
@@ -632,8 +633,7 @@ microservices.
 
 ``` text
 fieldops-ai/
-├── apps/
-│   └── mobile/            # Expo (React Native): customer, technician, admin
+├── frontend/              # React + Vite web app: customer, technician, admin (Doc 10 §5)
 ├── backend/
 │   ├── app/
 │   │   ├── api/
@@ -657,8 +657,9 @@ fieldops-ai/
 │   ├── workers/
 │   ├── tests/
 │   └── migrations/
-├── docs/
-├── docker/
+├── .docs/                 # architecture documents and ADRs (.docs/adr/)
+├── spikes/                # Phase 0.5 throwaway prototypes (never imported by backend/)
+├── docker-compose.yml
 └── README.md
 ```
 
@@ -675,8 +676,8 @@ Document 02 §2.9 holds the canonical backend layout, dependency direction, requ
   Backend               FastAPI               Python ecosystem and async
                                               API
 
-  Frontend              Expo (React Native)   One mobile-first app for
-                                              all roles (customer,
+  Frontend              React + Vite (web,    One mobile-first responsive
+                        shadcn/ui, Tailwind)  app for all roles (customer,
                                               technician, admin)
 
   Operational database  PostgreSQL            Transactions and relational
@@ -824,7 +825,7 @@ the other document should be corrected.
 |---|-------|----------|-----------|
 | 1 | Tenancy | Tenant = organization (the service company). Customer accounts belong to one organization; staff join through organization membership. Every operational row carries `organization_id`. RLS is deferred. | 03 §4.0, 04 §6, 11 §5 |
 | 2 | Complaint intake | Chat-first via `create_complaint()`. A thin `POST /api/v1/complaints` fallback calls the same use case for degraded mode and integrations. | 02 §2.3, 09 §10.4 |
-| 3 | Frontend | One Expo (React Native) app for customers, technicians, and admins. No separate web app; Expo Web may serve larger admin screens if validated. | 10 §3.1 |
+| 3 | Frontend | One responsive React web app (React + Vite + TypeScript, Tailwind CSS, shadcn/ui) for customers, technicians, and admins; mobile-first layouts, installable as a PWA. No native app in the MVP (ADR 0001, replaces the earlier Expo decision). | 10 §3.1 |
 | 4 | Async dispatch | Business change plus outbox row in one transaction, then dispatcher, Celery task, graph start/resume. Lifecycle graphs run only in Celery workers; chat agents run in the API process. | 02 §2.18, 06 §9, 08 |
 | 5 | Approval ownership | Application use cases are the only writers of approval requests and decisions. `CreateComplaint` creates the review request; workflow nodes verify and load, never re-persist. | 03 §4.7, 06 §5 |
 | 6 | Statuses | One lowercase enum per entity, defined in 03 §4.6. No draft state. | 03 §4.6 |

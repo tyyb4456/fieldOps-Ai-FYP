@@ -1,7 +1,65 @@
 [project]
-name = "backend"
+name = "fieldops-backend"
 version = "0.1.0"
+description = "FieldOps AI backend: FastAPI API, Celery workers, LangGraph workflows"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.165.0",
+    "alembic>=1.20.1",
+    "fastapi[standard]>=0.165.0",
+    "psycopg[binary]>=3.3.10",
+    "pydantic-settings>=2.16.4",
+    "redis>=8.2.0",
+    "sqlalchemy>=2.1.10",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.7",
+]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["."]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "SIM",      # simplify
+    "S",        # bandit (security)
+    "ASYNC",    # async pitfalls
+    "DTZ",      # timezone-aware datetimes
+    "RUF",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]   # assert is fine in tests
+
+# ---------------------------------------------------------------- mypy
+# Strict from the start on a small codebase; relax per module only with a reason.
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["app", "tests"]
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers -m \"not integration\""
+markers = [
+    "integration: needs PostgreSQL/Redis (docker compose up -d)",
 ]
