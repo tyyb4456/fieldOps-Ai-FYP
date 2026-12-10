@@ -1,0 +1,1338 @@
+# 12 — Implementation Plan
+
+## 1. Purpose
+
+This document converts the architecture defined in Documents 01–11 into a practical development roadmap for FieldOps AI.
+
+The goal is to build incrementally, with each phase producing something testable, while avoiding architectural shortcuts that become painful later.
+
+The implementation strategy is:
+
+> Build the foundation first, establish one complete complaint lifecycle, then expand agent capabilities, operational workflows, and integrations.
+
+Prioritize a working end-to-end product over isolated components that have nothing to connect to yet.
+
+## 2. Implementation principles
+
+1. **Vertical slices over disconnected infrastructure:** deliver features through database, backend, API, frontend, and tests.
+2. **Business truth before AI:** operational records and deterministic use cases must exist before agents depend on them.
+3. **One lifecycle first:** complete a complaint from intake through approval, assignment, execution, and closure before adding breadth.
+4. **Keep interfaces explicit:** API contracts, tool schemas, events, and workflow transitions should be defined and versioned.
+5. **Test critical rules early:** authorization, tenant isolation, state transitions, idempotency, and approvals are not late-stage tasks.
+6. **Avoid premature complexity:** use one backend, one primary database, one agent runtime pattern, and one workflow architecture initially.
+7. **Build observable services from the start:** logs, IDs, error categories, and basic metrics should exist before asynchronous complexity grows.
+8. **Use AI only where it adds value:** deterministic forms and business rules should not be delegated to an LLM.
+9. **Design for mobile-first workflows:** customer and technician experiences must be practical on phones.
+10. **Keep production safety in scope:** dev/staging environments, migration discipline, secrets, backups, and release controls should mature with the product.
+11. **Prove the risky core first:** before building the rest, throwaway prototypes must show that the workflow can sleep and wake through the outbox and that the retrieval components work (Phase 0.5). A wrong assumption there changes the design, so find out early.
+12. **Treat setup data as a feature:** recommendations are only as good as the data behind them. Skills, technicians, customers, and assets are entered through admin screens and CSV import, with checks and a preview, never by hand in the database.
+
+## 3. MVP definition
+
+### 3.1 MVP outcome
+
+A user can report a complaint through a conversational interface, the system creates and tracks it, an administrator reviews and approves it, a technician receives and executes the work, the technician records evidence and completion, and the system produces a report and communicates the outcome.
+
+The MVP should also support basic general-purpose conversations for administrators and technicians, but with a deliberately limited set of safe tools.
+
+### 3.2 MVP roles
+
+- **Customer:** create complaints, view own complaints, continue related conversations, receive status updates.
+- **Administrator:** review complaints, approve/reject according to policy, assign technicians, query operational summaries.
+- **Technician:** view assigned work, use assistance, record observations/evidence, report blockers, submit completion.
+
+### 3.3 MVP capabilities
+
+| Capability | MVP |
+|---|---|
+| Authentication | Clerk |
+| Authorization | Backend-owned roles, scopes, permissions |
+| Tenancy | Organization-scoped data (tenant = organization); RLS deferred |
+| Complaint intake | Customer conversation and structured fallback |
+| Complaint record | Persisted, validated, tenant-scoped |
+| Conversation | Persisted, resumable, linked or general |
+| Admin review | Structured review and approval |
+| Workflow | Durable lifecycle orchestration |
+| Setup data | Admin screens and CSV import for skills, technicians, customers, and assets; invitation-only sign-in |
+| Closing the loop | Customer confirms fixed (automatic close after 7 days), reopen, cancel, notes, and duplicate handling |
+| Assignment | Admin-controlled technician assignment |
+| Technician execution | Work details, observations, evidence, status |
+| AI assistance | Role-scoped agents and tools |
+| Knowledge | Basic curated knowledge retrieval |
+| Notifications | At least in-app status; external notifications can be staged |
+| Report | Structured completion report |
+| Observability | Logs, request IDs, errors, basic metrics |
+| Testing | Unit, integration, authorization, critical E2E |
+| Deployment | Development and staging; production preparation |
+
+### 3.4 Explicitly defer
+
+Unless a requirement makes one essential, defer:
+
+- WhatsApp integration.
+- Complex multi-agent delegation.
+- Full offline-first synchronization.
+- Advanced predictive maintenance.
+- Automated technician dispatch optimization.
+- Extensive analytics/BI.
+- Multiple LLM-provider orchestration.
+- Sophisticated voice interactions.
+- Complex custom workflow builder.
+- Large-scale multi-region deployment.
+- Fine-tuning models.
+- Autonomous approvals or policy exceptions.
+- External calendar sync, distance-based routing, and AI-driven setup changes.
+- Text-similarity or AI duplicate detection, cancellation fees, and reopen limits beyond the reopen window.
+
+## 4. Development phases
+
+## Phase 0 — Project setup and engineering standards
+
+### Objectives
+
+Create a stable development environment and repository structure.
+
+### Tasks
+
+- Create repository and branch strategy.
+- Establish project conventions and code ownership.
+- Configure Python and TypeScript toolchains.
+- Configure linting, formatting, type checking, and pre-commit checks.
+- Establish environment-variable conventions and secret handling.
+- Create local development environment.
+- Define development, test, staging, and production configurations.
+- Add CI pipeline for lint, type-check, and tests.
+- Create architecture decision record (ADR) template.
+- Add initial README and setup instructions.
+- Create issue/project board and milestone labels.
+
+### Suggested baseline
+
+**Backend**
+- Python.
+- FastAPI.
+- Pydantic.
+- SQLAlchemy or the selected persistence layer.
+- Alembic migrations.
+- PostgreSQL.
+- pytest.
+- Ruff for linting/formatting.
+- mypy or equivalent type checking, adopted incrementally.
+
+**Frontend**
+- Expo.
+- React Native.
+- TypeScript strict mode.
+- Expo Router.
+- NativeWind if validated for selected components.
+- TanStack Query.
+- React Hook Form and Zod.
+- Jest or Vitest-compatible tooling as appropriate for the Expo stack.
+- React Native Testing Library.
+
+**Infrastructure**
+- Docker Compose for local services.
+- PostgreSQL.
+- Redis.
+- Object-storage abstraction, with local development implementation.
+- CI service containers or isolated test dependencies.
+
+### Deliverables
+
+- Repository is cloneable and documented.
+- Developer can run backend, frontend, database, and Redis locally.
+- CI checks run on pull requests.
+- Test suite executes from a clean checkout.
+- Environment variables are documented without including secret values.
+
+### Exit criteria
+
+A new developer can follow the setup guide and run the application and tests without undocumented manual steps.
+
+---
+
+## Phase 0.5 — Core risk spikes
+
+### Why this phase exists
+
+Two parts of the design could break it: the workflow that sleeps and wakes through the outbox, and the retrieval components. If both work, the rest of the product is mostly ordinary CRUD on well-known patterns. So prove them first, small and fast, before building everything else.
+
+### Rules
+
+- **Throwaway code.** Spikes live in a separate `spikes/` folder, not in `backend/`. What is kept is the written report, the test scenarios, and the decisions.
+- **Timeboxed.** Suggested limit: about one week per spike. If a spike runs over, stop and write up what is known.
+- **Local only.** Use the Phase 0 Docker Compose (PostgreSQL with pgvector, Redis). No Clerk, no frontend, and no real LLM for Spike A (use a fake model).
+- **No customer data.** Use manuals and made-up questions only.
+- **Each spike ends with a short report:** what worked, what failed, pinned package versions, and the doc changes needed.
+
+### Spike A — Sleep and wake loop (Docs 06, 08)
+
+Build the smallest version of the real loop: an outbox table, a dispatcher, Celery, LangGraph with the PostgreSQL checkpointer, and a tiny graph with the real shape:
+
+`start → verify review request → await decision (interrupt) → load decision from database → route`
+
+Routes: approve goes to a stub `create_work_order`, then a second interrupt `await assignment decision`, then end. Reject ends. Request changes opens an information request (interrupt) and, once answered, returns to verify with a new review version.
+
+A fake decision use case commits the decision and the outbox row in one transaction. A fake information-answer use case does the same.
+
+**Scenarios to prove** (the failure list from Doc 06 §14 and §17 and Doc 08 §20):
+
+1. **Waiting is free.** While a workflow waits, no Celery task is running and no worker is held. Restart every process, and the workflow still wakes when the decision arrives.
+2. **Atomic commit.** If the decision transaction fails, there is no outbox row. If it commits, there is exactly one.
+3. **Duplicate resume event.** The same event delivered twice causes one effect.
+4. **Race.** Two workers try to resume the same workflow at once. One runs, the other exits safely (Doc 06 §11, Doc 08 §10.2).
+5. **Worker killed mid-node.** Redelivery continues from the last checkpoint with no duplicate side effect.
+6. **Redis down at commit time.** The outbox row stays pending and is sent after Redis returns.
+7. **Dispatcher crash after publish, before marking dispatched.** A duplicate publish is safe.
+8. **Interrupt re-run.** The interrupted node runs again on resume (Doc 06 §6.2). Work before the interrupt is idempotent, and the node reads the decision from the database, not from the resume payload.
+9. **Stale decision.** A decision for an old review version is ignored or rejected (Doc 06 §11).
+10. **Information-request loop.** Request changes, customer answers, workflow resumes with a new review version (Doc 06 §6.4).
+11. **Rejection cap.** Three assignment rejections lead to manual assignment, and the counter survives a restart.
+12. **Checkpointer unavailable.** If the checkpoint database is briefly unreachable, the run fails cleanly and is retried, with no corrupted state.
+13. **Wake time.** Measure the time from decision commit to graph running. Record it; it is information, not a pass/fail item.
+
+**Facts to confirm and pin:**
+
+- The checkpointer package and version, its setup in a dedicated schema, and who creates its tables (Doc 06 §8).
+- It works with our connection pool and driver.
+- How resume is called, and that we never trust the resume payload for the decision.
+- Which execution lock works: database lease or advisory lock.
+- What happens to an old checkpoint when the graph state gains a new field.
+
+**Pass criteria (Gate A):** scenarios 1 to 12 pass in repeated runs, not one lucky run; no duplicate side effects; no worker held while waiting.
+
+### Spike B — Retrieval components (Doc 07 §3.1, §10.6, §22.1)
+
+Use 5 to 10 real manuals and a written set of test questions with known answers. Include error codes, part numbers, symptoms, and a few questions with no answer in the manuals.
+
+**Confirm:**
+
+1. **Loader.** Compare `PyMuPDF4LLMLoader` and `DoclingLoader` on tables, headings, page numbers, speed, memory, and scanned pages (reject clearly or use OCR).
+2. **Splitting.** `MarkdownHeaderTextSplitter` plus `RecursiveCharacterTextSplitter`. Compare chunk size and overlap. Procedures, warnings, and tables must not be broken.
+3. **`PGVectorStore`.** Alembic-owned table with real metadata columns. Filters on organization, status, document type, and equipment model. Hybrid search must find exact error codes and part numbers.
+4. **Re-indexing.** Indexing API with `RecordManager` versus deterministic chunk IDs.
+5. **Packages.** Pin import paths and versions. Add a reranker only if it measurably helps.
+6. **Embedding provider.** Choose one and record its data-handling terms, since chunk text leaves our system.
+7. **Agent tool.** `content_and_artifact` response, search caps through the middleware, evidence IDs, citation validation (a citation to an ID that was not returned is rejected), and abstention when nothing is found.
+8. **Safety.** A poisoned manual cannot change tool calls. Scope cannot be changed through query text. The organization filter blocks another organization's documents on both the vector and keyword paths.
+
+**Targets:** before running, write numeric targets in the report (for example, recall at top 5 on the question set). Exact error codes and part numbers should always be found. Cross-organization leaks and accepted bad citations must be zero.
+
+**Pass criteria (Gate B):** the written targets are met and the safety checks (item 8) all pass.
+
+### Gate 0.5 — Go, adjust, or stop
+
+- **Go.** Both gates pass. Phase 1 starts. Pinned versions and settings go into Docs 06, 07, and 08.
+- **Adjust.** A failure has a known fix. Fix it, rerun only the failed scenarios, update the docs, and record an ADR.
+- **Stop and redesign.** A core assumption fails. Options to weigh: keep the outbox and Celery but drive stages from a database state machine, using LangGraph only inside nodes; or simplify retrieval (for example, vector search with metadata filters only, or a different loader). Record the decision in Doc 01 §1.16.
+
+If real manuals are not available yet, use public manuals for the same kind of equipment, record the gap in the report, and let Phase 10 re-check on the real manuals.
+
+### Deliverables
+
+- Spike A report and Spike B report.
+- Pinned dependency versions.
+- The scenario list, carried into Phase 7 and Phase 10 as permanent tests.
+- Doc updates (06, 07, 08) for anything the spikes changed.
+- Gate 0.5 decision recorded as an ADR (§12).
+
+### Exit criteria
+
+Gate 0.5 is decided and recorded, and the `spikes/` code is not imported by `backend/`.
+
+---
+
+## Phase 1 — Backend foundation and database
+
+### Objectives
+
+Establish the authoritative business-data layer and application architecture.
+
+**Prerequisite:** Gate 0.5 is decided (go or adjust) in Phase 0.5.
+
+### Tasks
+
+1. Implement configuration and settings management.
+2. Create database connection and transaction boundaries.
+3. Implement migration workflow.
+4. Define base models and common metadata.
+5. Implement organization and scope primitives.
+6. Implement actor and permission context abstractions.
+7. Create repositories or persistence adapters where useful.
+8. Create application/use-case layer.
+9. Define domain error types and API error mapping.
+10. Implement health/readiness endpoints.
+11. Add structured logging and request correlation IDs.
+12. Add test database setup and migration tests.
+
+### Initial database entities
+
+Build only the foundational schema needed for the first lifecycle (canonical definitions: Doc 03):
+
+- Organizations and organization members.
+- Users, customer accounts and account members, technician profiles.
+- Assets.
+- Complaints and complaint status history.
+- Conversations and conversation messages.
+- Approval requests and decisions.
+- Work orders and technician assignments.
+- Evidence metadata.
+- Audit events, outbox events, idempotency records.
+- Workflow execution references (checkpoints use the PostgreSQL checkpointer).
+
+Introduced in the phase that first uses them: investigation reports, technician recommendations, and completion submissions (Phase 7); notifications and task failures (Phases 7--8); knowledge document versions, chunks, and ingestion jobs (Phase 10).
+
+Avoid designing every future table in detail before the first use cases validate the model. The schema must nevertheless preserve tenant isolation, auditability, and referential integrity.
+
+### Deliverables
+
+- Database migrations.
+- Persistence layer.
+- Application/use-case structure.
+- Health and readiness endpoints.
+- Logging and request IDs.
+- Test infrastructure.
+
+### Exit criteria
+
+- Database migrations run from an empty database.
+- Core entities can be created and queried in tests.
+- Tenant-scoped access patterns are established.
+- Transactions and error handling are tested.
+- CI verifies migrations and foundational tests.
+
+---
+
+## Phase 2 — Authentication and authorization
+
+### Objectives
+
+Secure the application before exposing operational records.
+
+### Tasks
+
+1. Integrate Clerk into the frontend.
+2. Implement backend token verification.
+3. Build trusted actor context.
+4. Resolve role and organization scope from trusted server-side records.
+5. Create permission catalog.
+6. Implement authorization policy/service.
+7. Apply authorization to application use cases.
+8. Enforce tenant scope in repository queries.
+9. Add authorization-aware resource retrieval.
+10. Implement initial role/scope administration path.
+11. Add audit events for role/scope changes.
+12. Write negative authorization tests.
+13. Implement invitation-only sign-up: configure Clerk sign-up as invitation-only, add the invitation table and `ClaimInvitation` on first sign-in, and return `ACCOUNT_NOT_PROVISIONED` when no invitation matches (Doc 04 §5).
+14. Add the `create-organization` bootstrap command that creates the first admin (Doc 04 §12).
+
+### Initial permissions
+
+Implement only permissions required by the MVP, but establish a consistent naming and enforcement approach.
+
+Examples:
+
+- Complaint creation and read.
+- Complaint review.
+- Complaint approval/rejection.
+- Work-order read.
+- Assignment.
+- Work execution.
+- Completion submission.
+- Conversation read/create.
+- Evidence upload.
+- Knowledge access.
+
+### Deliverables
+
+- Clerk authentication.
+- Trusted actor context.
+- Authorization policy.
+- Tenant-scoped queries.
+- Role/scope setup.
+- Invitation claiming and first-admin bootstrap.
+- Security test suite.
+
+### Exit criteria
+
+- Invalid and expired tokens are rejected.
+- Every protected use case checks authorization.
+- Cross-tenant access tests fail safely.
+- Client/model-supplied actor and tenant IDs cannot override trusted context.
+- Authorization is enforced by backend, not just UI.
+- A person with no invitation never gets an internal user.
+- An invited person is linked once, on first sign-in, only through a verified email.
+- The bootstrap command creates an organization and a first admin.
+
+---
+
+## Phase 3 — Complaint and work-order business lifecycle
+
+### Objectives
+
+Implement deterministic business logic without AI dependencies.
+
+### Tasks
+
+1. Define complaint lifecycle states and permitted transitions (canonical enums: Doc 03 §4.6).
+2. Implement complaint creation use case.
+3. Implement complaint detail and list queries.
+4. Implement complaint updates allowed by policy.
+5. Implement review and approval/rejection use cases.
+6. Define work-order creation rules.
+7. Implement technician assignment.
+8. Define work-order lifecycle states.
+9. Implement technician execution updates.
+10. Implement completion submission and validation.
+11. Implement closure policy.
+12. Add version/concurrency checks.
+13. Add idempotency for consequential mutations.
+14. Add audit records for all important changes.
+15. Add the outbox table and a stub dispatcher; the creation, decision, and assignment use cases write outbox rows in their own transactions from day one.
+16. Create structured API contracts, including the fallback `POST /api/v1/complaints` endpoint.
+17. Implement the setup-data tables and use cases (Doc 03 §4.17, Doc 02 §2.29), without CSV import or invitation sending.
+18. Implement `find_eligible_technicians` with the rules in Doc 02 §2.29, and a unit test for each rule: expired skill, missing skill, region, work hours, time off, job cap, inactive technician.
+19. Make `CreateWorkOrder` copy the asset type's skills into the work order's required skills, and add `SetWorkOrderRequiredSkills`.
+20. Add a seed script for development and staging that calls the setup use cases to build a small demo organization (an admin, a few technicians with different skills, hours, and time off, two customers, and some assets). It is repeatable and never runs in production.
+21. Add the closing-the-loop statuses and use cases (Doc 03 §4.18, Doc 02 §2.30): `awaiting_customer_confirmation`, `ConfirmResolution`, `ReopenComplaint`, `CompleteComplaintByTimeout`, `CancelComplaint` and cancellation requests, `MarkComplaintDuplicate`, and `AddComplaintNote`. Update `FinalizeWorkOrder` so the complaint waits for the customer.
+22. Add the possible-duplicate rule to `CreateComplaint` (`confirm_not_duplicate`, `follow_up_of_complaint_id`) and `CheckSimilarComplaints`.
+23. Add run numbers to workflow runs (Doc 03 §4.18) and the `ComplaintCompleted`, `ComplaintCancelled`, and `ComplaintReopened` events.
+24. Test each rule: every allowed and refused status for cancel, reopen, and confirm; the cancel-versus-start-work race; confirm versus timeout; the reopen window; duplicate matching.
+
+### Deliverables
+
+- Complaint and work-order use cases.
+- State-transition policy.
+- API endpoints.
+- Database constraints.
+- Audit records.
+- API and integration tests.
+
+### Exit criteria
+
+A test can execute the entire lifecycle through application use cases without an LLM:
+
+`pending_admin_review → approved → (work order created) → investigation_in_progress → pending_assignment_approval → assigned → in_progress → pending_report_review → awaiting_customer_confirmation → completed` (investigation and ranking are stubbed here: the real eligibility rules from Doc 02 §2.29 plus manual admin selection)
+
+The same kind of test also covers the other ways out: the customer says fixed; no reply and the automatic close after the confirmation period; the customer says not fixed and a reopen review starts a second run and a second work order; a reopen after completion inside and outside the window; a rejected reopen returning to `completed`; cancel at each allowed status; a cancellation request after work starts; and a possible duplicate stopping creation until the customer confirms.
+
+The system rejects invalid transitions and unauthorized actors.
+
+---
+
+## Phase 4 — API contracts and frontend foundation
+
+### Objectives
+
+Make backend functionality usable through a typed, maintainable mobile-first client. One Expo (React Native) app serves all roles, including admin; larger admin screens use responsive layouts, with Expo Web validated only if needed.
+
+### Tasks
+
+1. Finalize OpenAPI contracts.
+2. Generate or maintain typed frontend API client.
+3. Implement Clerk session handling.
+4. Implement authenticated API requests.
+5. Implement error and loading states.
+6. Set up Expo Router.
+7. Create role-aware application shells.
+8. Create design tokens and reusable UI primitives.
+9. Implement server-state caching with TanStack Query.
+10. Implement form validation with Zod.
+11. Add navigation and route guards for UX.
+12. Ensure backend remains the authorization authority.
+13. Implement accessible components and basic responsive behavior.
+
+### Initial screens
+
+**Shared**
+- Sign-in.
+- Profile/account.
+- Notifications/status.
+
+(Conversation list and detail screens arrive in Phase 5, with the conversation APIs.)
+
+**Customer**
+- Home.
+- New complaint (structured fallback form; chat is the primary path from Phase 6).
+- Complaint list.
+- Complaint detail.
+
+**Admin**
+- Overview.
+- Pending review/approvals.
+- Complaint list/detail.
+- Assignment screen.
+
+**Technician**
+- Assigned jobs.
+- Job detail.
+- Execution form.
+- Evidence capture/upload.
+- Completion submission.
+
+### Deliverables
+
+- Typed API client.
+- Authenticated app shell.
+- Role-based navigation.
+- Basic screens wired to real APIs.
+- UI and API-client tests.
+
+### Exit criteria
+
+Users can authenticate and navigate to role-specific screens. Structured complaint and work-order operations work end-to-end through the frontend and backend.
+
+---
+
+## Phase 4.5 — Setup data: screens, invitations, and CSV import
+
+### Objectives
+
+Let admins put the data that ranking depends on into the system: skills, regions, asset types, technicians, customers, and assets. Let them invite people to sign in. This comes before conversations and agents because the Customer Agent needs real assets (`get_customer_assets`), the workflow ranks real technicians, and a pilot cannot run on seed scripts. Design: Doc 03 §4.17, Doc 02 §2.29, Doc 04 §5, Doc 08 §13.1 and §14.2, Doc 09 §26, Doc 10 §6.4.
+
+### Tasks
+
+1. Implement the setup APIs (Doc 09 §26.2 to §26.5, §26.7 to §26.9) on top of the Phase 3 use cases, and add them to the OpenAPI contract and typed client.
+2. Implement the setup status endpoint and its issue rules (Doc 09 §26.7).
+3. Bring up the Celery app and the `general` and `notifications` queues, plus outbox handling for `InvitationRequested`. Phase 7 adds the workflow queue and hardens the dispatcher.
+4. Implement invitation sending through Clerk, resend, revoke, the expiry task, and reconciliation of unclear outcomes (Doc 08 §14.2).
+5. Implement CSV import: templates, upload, `validate_import`, `commit_import`, errors file, expiry, and purge (Doc 08 §13.1, Doc 09 §26.6).
+6. Build the setup screens: setup home, catalogs, technicians, customers, assets, and invitations (Doc 10 §6.4).
+7. Build the import wizard.
+8. Build technician "My time off".
+9. Add the assignment screen additions: required skills, candidate facts, and the "no eligible technician" state.
+10. Implement `GET /api/v1/me/assets` and the asset picker in the structured complaint form.
+11. Write the CSV templates and a short admin guide: "Set up your organization", with the load order.
+12. Write the tests: import and invitation cases (Doc 11 §19.1, §19.2), eligibility, tenant isolation, and an import of 5,000 rows.
+13. Check the import wizard and long lists on a larger screen (Expo Web or tablet; Doc 10 §23).
+
+### Deliverables
+
+- Setup, invitation, import, and status APIs.
+- Admin setup screens, import wizard, and technician time off.
+- CSV templates and the admin guide.
+- Import and invitation workers.
+- Automated tests.
+
+### Exit criteria
+
+An admin of a fresh organization, created by the bootstrap command, can do all of this without touching the database:
+
+- Add skills, regions, and asset types with their skill requirements.
+- Import technicians, customers, contacts, and assets from CSV files, see a preview with errors, and apply the valid rows.
+- Upload the same file again and see no changes.
+- Invite technicians and a customer contact, and see the invited people sign in and reach the right screens.
+- See "Ready for assignments" on the setup home.
+- See eligibility results that match the rules in Doc 02 §2.29.
+
+Non-admins and other organizations cannot use any of it, and an import can never cross tenants.
+
+---
+
+## Phase 5 — Conversation infrastructure
+
+### Objectives
+
+Implement conversations as first-class records before adding complex agent behavior.
+
+### Tasks
+
+1. Define conversation model and scope.
+2. Support general conversations and entity-linked conversations.
+3. Define conversation ownership and access rules.
+4. Persist messages and metadata.
+5. Implement conversation list and detail APIs.
+6. Implement message submission endpoint.
+7. Implement run lifecycle and status.
+8. Define streaming event contract.
+9. Implement SSE transport.
+10. Handle stream cancellation and interruption.
+11. Implement client event parser.
+12. Support safe reconnection/reconciliation.
+13. Add message and conversation pagination.
+14. Store agent checkpoint/thread identifiers separately from business IDs.
+15. Add conversation retention and access policy.
+
+### Event contract
+
+Event names are owned by Document 09 §9 and are implemented exactly as defined there: `message_started`, `text_delta`, `tool_call_started`, `tool_result`, `confirmation_required`, `operation_confirmed`, `operation_failed`, `approval_pending`, `workflow_status`, `agent_status`, `message_completed`, `card_posted`, `stream_error`.
+
+### Deliverables
+
+- Conversation APIs.
+- Persisted messages.
+- SSE streaming.
+- Frontend chat interface.
+- Reconnection and run-state handling.
+- Tests for event framing and access.
+
+### Exit criteria
+
+A user can open a conversation, submit a message, receive streamed content, see tool activity, reconnect after interruption, and retrieve persisted history.
+
+---
+
+## Phase 6 — Agent runtime and Customer Agent
+
+### Objectives
+
+Introduce the LLM runtime and deliver the first valuable conversational workflow.
+
+### Tasks
+
+1. Select and configure model/provider abstraction.
+2. Implement shared agent runtime factory.
+3. Define system policy and role configuration.
+4. Implement context builder.
+5. Define tool registry.
+6. Implement tool execution wrapper.
+7. Validate model tool arguments.
+8. Add token and cost metrics, and LLM tracing through the single masking factory (Doc 11 §16.6). Production tracing stays off until the gate in §10.3 passes.
+9. Implement Customer Agent.
+10. Implement complaint-intake conversation policy.
+11. Implement clarification logic.
+12. Implement complaint creation tool calling the backend use case.
+13. Implement complaint status lookup.
+14. Handle duplicate complaint requests.
+15. Prevent unsupported success claims.
+16. Add AI evaluation cases.
+17. Add adversarial prompt-injection tests.
+18. Build the tracing client factory with the masker, trace modes, per-conversation sampling, the per-organization opt-out, and the metadata whitelist (Doc 11 §16.6).
+19. Write the masking evaluation set and the canary test against a staging tracing project, pin the SDK versions, and add the CI check that only the factory creates tracing clients (§10.3).
+
+### Customer Agent tools, initial scope
+
+- `create_complaint`
+- `get_my_complaints`
+- `get_complaint_status`
+- `get_complaint_details`
+- `get_customer_assets`
+- `search_customer_knowledge`
+
+Canonical tool names and contracts: Doc 09 §15. Tools must derive actor and organization context from the backend.
+
+### Deliverables
+
+- Shared agent runtime.
+- Customer Agent.
+- Tool schemas and handlers.
+- Context assembly.
+- AI evaluation suite.
+- Chat-based complaint intake.
+
+### Exit criteria
+
+A customer can describe an issue conversationally, be asked for necessary details, create a complaint through a validated backend tool, and receive the confirmed complaint reference and status.
+
+The agent cannot create records outside the user's scope or claim a failed operation succeeded.
+
+---
+
+## Phase 7 — Lifecycle orchestration and asynchronous execution
+
+### Objectives
+
+Implement durable lifecycle progression and asynchronous processing.
+
+### Tasks
+
+1. Configure LangGraph lifecycle workflow.
+2. Define workflow state schema.
+3. Define nodes and transitions.
+4. Define workflow/business-state boundaries.
+5. Implement durable checkpoint storage.
+6. Implement workflow start mechanism.
+7. Harden the transactional outbox (table introduced in Phase 3).
+8. Implement the full outbox dispatcher (claiming, retries, backoff).
+9. Extend the Celery workers and task routing (the app and the `general` and `notifications` queues exist from Phase 4.5; add the `workflow` queue).
+10. Implement bounded workflow execution tasks.
+11. Implement human approval interrupt.
+12. Implement decision persistence.
+13. Implement workflow resume event.
+14. Implement retry and failure categories.
+15. Implement stalled-workflow observability.
+16. Implement recovery/replay procedures.
+17. Test duplicate events and task execution.
+18. Define the retrieval service interface and the `search_technical_knowledge` tool contract (Doc 09 §15) with a stub that returns "no relevant approved knowledge found"; the investigation agent uses the stub until Phase 10.
+19. Rebuild the Spike A scenarios (Phase 0.5) as permanent tests on the real graph, and apply the checkpointer, resume, and lock settings confirmed in the Spike A report (Doc 06 §13.1).
+20. Implement `recommend_technician` over `find_eligible_technicians`, including the empty-set handling and the "needs revision" loop (Doc 06 §5.3).
+
+### Initial workflow stages
+
+The exact graph may evolve, but the first version should support (see Doc 06 §3 and §5):
+
+1. Complaint created (outbox event starts the workflow).
+2. Review request verified (created by `CreateComplaint`).
+3. Waiting for administrator decision (approve, reject, or request changes).
+4. Decision loaded (persisted by the approval use case).
+5. Work-order creation.
+6. Technical investigation (bounded `create_agent` loop; retrieval tool stubbed until Phase 10).
+7. Technician recommendation (backend eligibility filter plus AI ranking; manual selection as fallback).
+8. Assignment review and decision (capped retries, then manual assignment).
+9. Execution.
+10. Completion validation.
+11. Report generation and optional review.
+12. Finalization and the customer's "Is it fixed?" request; confirm, automatic close, and reopen are use cases (Doc 06 §5.4).
+
+### Deliverables
+
+- Durable lifecycle graph.
+- Workflow checkpointing.
+- Outbox-driven workflow execution.
+- Celery tasks.
+- Human approval/resume.
+- Retry and recovery behavior.
+
+### Exit criteria
+
+The lifecycle can pause for human approval without occupying a worker, persist its state, resume after a decision, survive task retries, and avoid duplicate business effects.
+
+---
+
+## Phase 8 — Admin Agent and general operational conversations
+
+### Objectives
+
+Enable administrators to use conversational assistance beyond an individual complaint.
+
+### Tasks
+
+1. Implement general conversation scope.
+2. Implement role-aware context assembly.
+3. Add admin tool registry.
+4. Implement authorized pending-approval queries.
+5. Implement complaint list/count/filter tools.
+6. Implement unassigned/aging/blocked operational queries.
+7. Implement assignment suggestions and assignment tools, subject to policy.
+8. Implement approval tools with strict authorization and state validation.
+9. Ensure structured UI and agent invoke the same application use cases.
+10. Add confirmation and audit behavior for consequential actions.
+11. Add evaluations for operational summaries and action safety.
+
+### Initial Admin Agent tools
+
+Read-only:
+- Pending approvals summary.
+- List pending approvals.
+- Complaint counts by permitted status.
+- List unassigned complaints.
+- Aging/overdue complaint queries.
+- Technician availability or workload, if supported by data.
+
+Mutating, restricted:
+- Approve/reject complaint.
+- Assign/reassign technician.
+- Update permitted complaint fields.
+
+### Deliverables
+
+- Admin general-purpose conversation.
+- Admin tool registry.
+- Operational summaries.
+- Safe approval/assignment actions.
+- Audit and evaluation tests.
+
+### Exit criteria
+
+An administrator can ask operational questions in a general conversation, receive data-grounded results, and perform authorized actions without needing to open a complaint-specific conversation. Consequential actions are validated and auditable.
+
+---
+
+## Phase 9 — Technician Agent and execution experience
+
+### Objectives
+
+Support technicians during assigned work, both through structured screens and conversation.
+
+### Tasks
+
+1. Implement technician-specific context builder.
+2. Implement technician tool registry.
+3. Implement assigned-work queries.
+4. Implement schedule and workload queries if the data model supports them.
+5. Implement work-order detail tools.
+6. Implement observation/measurement recording tools.
+7. Implement evidence upload linkage.
+8. Implement parts-used reporting.
+9. Implement blocker reporting.
+10. Implement completion readiness checks.
+11. Implement completion submission.
+12. Build technician job screens.
+13. Build measurement/evidence forms.
+14. Build upload retry and failure states.
+15. Add technician-agent evaluations and authorization tests.
+
+### Initial Technician Agent tools
+
+Canonical names and contracts: Doc 09 §15.
+
+- `get_my_work_orders`
+- `get_my_schedule`
+- `get_work_order_details`
+- `search_technical_knowledge` (returns an explicit "knowledge unavailable" result until Phase 10)
+- `record_technician_observation` (observation types include measurements)
+- `report_blocker`
+- `record_parts_used`
+- `attach_evidence`
+- `submit_completion_details`
+
+Each tool must enforce technician scope and work-order state.
+
+### Deliverables
+
+- Technician Agent.
+- Technician general conversation.
+- Structured job execution interface.
+- Evidence and measurement recording.
+- Completion flow.
+
+### Exit criteria
+
+A technician can query their own work, get troubleshooting help (grounded retrieval is verified in Phase 10; until then the knowledge tool returns an explicit "knowledge unavailable" result), record execution data, report blockers, and submit completion. The agent cannot access unauthorized jobs or bypass completion requirements.
+
+---
+
+## Phase 10 — Knowledge ingestion and RAG
+
+### Objectives
+
+Provide grounded technical assistance using approved knowledge sources.
+
+### Tasks
+
+1. Define knowledge-source model and ownership.
+2. Re-check the Spike B results (Phase 0.5; Doc 07 §22.1) on the larger curated set of real manuals: loader quality on tables and headings, `PGVectorStore` filters and hybrid search, indexing API versus deterministic chunk IDs, and chunk size and overlap. Change the settings if the results differ.
+3. Implement upload/ingestion API (`knowledge:manage`; Doc 09 §14.1) and the `/operations/{id}` status endpoint.
+4. Implement file validation, malware scan, and sandboxed parsing (ours).
+5. Wire the ingestion pipeline from LangChain components: loader, `MarkdownHeaderTextSplitter` plus `RecursiveCharacterTextSplitter`, `Embeddings`, `PGVectorStore`, with domain metadata enrichment.
+6. Persist document versions and chunk metadata columns; implement idempotent re-indexing (indexing API or deterministic chunk IDs).
+7. Implement `KnowledgeRetrievalService`: organization/role/document ACL filters injected by the backend, hybrid search through `PGVectorStore`.
+8. Return source references and per-run evidence IDs.
+9. Implement the `search_technical_knowledge` and `search_customer_knowledge` tools (`content_and_artifact`; Doc 09 §15) with `ToolCallLimitMiddleware` and `ModelCallLimitMiddleware` caps, compact evidence output, and explicit empty results.
+10. Wire the tools into the investigation agent, Technician Agent, and Customer Agent; validate citations against the evidence returned in the run.
+11. Build knowledge management UI or initial admin tooling.
+12. Implement re-indexing and deletion (revoke).
+13. Add retrieval quality evaluation, agentic-behavior evaluation (search count, redundant queries, citation validity, abstention), and loader/chunking comparisons.
+14. Add prompt-injection tests for retrieved content, including text that tries to trigger extra searches or tool calls.
+15. Add the optional reranker (`ContextualCompressionRetriever` with `CrossEncoderReranker`) only if evaluation shows a gain.
+
+### Initial scope
+
+Start with a small, curated set of manuals and procedures. Prove retrieval quality and access controls before ingesting large collections.
+
+### Deliverables
+
+- Ingestion pipeline.
+- Vector/keyword retrieval.
+- Retrieval tools with caps and citation validation.
+- Source-grounded answers.
+- Knowledge source management.
+- Evaluation suite.
+
+### Exit criteria
+
+Technician assistance can retrieve relevant approved documents, cite or identify sources, respect document access, and avoid presenting unsupported claims as retrieved facts. The agent searches on demand within caps, and citations are validated against the evidence returned in the run.
+
+---
+
+## Phase 11 — Evidence, reports, notifications, and operational polish
+
+### Objectives
+
+Complete the operational lifecycle with trustworthy evidence and customer communication.
+
+### Tasks
+
+1. Finalize private object storage.
+2. Implement signed upload/download access.
+3. Add file validation and malware scanning as supported.
+4. Implement evidence processing states.
+5. Implement report generation from verified business records.
+6. Ensure reports link to relevant evidence.
+7. Implement in-app notifications.
+8. Add email or other notification channel if selected.
+9. Implement notification retries.
+10. Add customer status and completion screens.
+11. Add report access policy.
+12. Add audit for evidence/report access where required.
+13. Test failed uploads, report generation, and notification recovery.
+
+### Deliverables
+
+- Evidence upload and processing.
+- Completion report.
+- Notification pipeline.
+- Customer-facing completion experience.
+
+### Exit criteria
+
+The system can generate a report from validated records and evidence, notify the customer through the selected channel, and recover from failed uploads or notification delivery without losing business state.
+
+---
+
+## Phase 12 — Security, reliability, and production readiness
+
+### Objectives
+
+Close operational and security gaps before production deployment.
+
+### Tasks
+
+1. Complete authorization and tenant-isolation test matrix.
+2. Review AI tools and permissions.
+3. Run prompt-injection and adversarial evaluations.
+4. Implement rate limits and abuse controls.
+5. Review secret handling and rotation.
+6. Review storage security and access.
+7. Complete audit coverage.
+8. Configure structured logs and dashboards.
+9. Configure infrastructure tracing and key metrics, and pass the tracing privacy gate (§10.3) before LLM tracing is switched on in production.
+10. Define alerts and runbooks.
+11. Implement backup schedule.
+12. Perform restore test.
+13. Define RPO/RTO.
+14. Review database migrations.
+15. Run load and stress tests on critical endpoints.
+16. Run queue/workflow failure simulations.
+17. Run security/dependency scans.
+18. Verify deployment rollback or forward-fix process.
+19. Conduct end-to-end release rehearsal.
+20. Document incident response and ownership.
+
+### Deliverables
+
+- Production readiness checklist.
+- Dashboards and alerts.
+- Runbooks.
+- Restore test evidence.
+- Security review.
+- Release process.
+
+### Exit criteria
+
+Critical security, recovery, observability, and operational controls are implemented and verified. Any remaining risk is documented and formally accepted by the responsible owner.
+
+---
+
+## Phase 13 — Pilot and feedback-driven iteration
+
+### Objectives
+
+Validate the product with a limited group and real operational scenarios before broad rollout.
+
+### Tasks
+
+1. Select pilot organization/site and users.
+2. Prepare realistic but controlled data. Load the pilot organization's real technicians, customers, and assets with the import templates (Phase 4.5), and check the setup status until it says ready.
+3. Train administrators and technicians.
+4. Define support channel and feedback process.
+5. Monitor usage and failure patterns.
+6. Track workflow completion and bottlenecks.
+7. Review agent tool errors and user corrections.
+8. Review retrieval quality.
+9. Measure time-to-review, time-to-assignment, and time-to-completion where meaningful.
+10. Prioritize fixes based on severity and observed impact.
+11. Validate data quality and process fit.
+12. Update documentation and training.
+
+### Deliverables
+
+- Pilot deployment.
+- Pilot metrics.
+- Feedback report.
+- Prioritized backlog.
+- Release recommendation.
+
+### Exit criteria
+
+Critical workflows are usable in the intended environment, major risks have been addressed, and the product owner has evidence to decide whether to expand rollout.
+
+---
+
+## 5. Critical dependency graph
+
+The main dependency order is:
+
+```mermaid
+flowchart TD
+    A[Project Setup] --> S[Core Risk Spikes and Gate 0.5]
+    S --> B[Backend and Database Foundation]
+    B --> C[Authentication and Authorization]
+    C --> D[Business Lifecycle Use Cases]
+    D --> E[API Contracts and Frontend Foundation]
+    E --> T[Setup Data, Invitations, and Import]
+    T --> F[Conversation Infrastructure]
+    F --> G[Agent Runtime and Customer Agent]
+    D --> H[Workflow and Async Execution]
+    G --> H
+    H --> I[Admin Agent and General Conversations]
+    H --> J[Technician Agent and Execution]
+    J --> K[Knowledge Ingestion and RAG]
+    J --> L[Evidence and Reports]
+    I --> M[Production Readiness]
+    K --> M
+    L --> M
+    M --> N[Pilot]
+```
+
+This is a dependency guide, not a requirement that every task wait until an entire phase is finished. Work can overlap when contracts and ownership are clear.
+
+## 6. Suggested repository organization
+
+The exact structure may evolve, but maintain clear boundaries.
+
+### Backend
+
+The canonical backend layout is Document 02 §2.9, with `knowledge/` per Document 07 and `workers/` per Document 08. Tests live under `backend/tests/` (`unit/`, `integration/`, `security/`, `e2e/`).
+
+### Frontend
+
+The canonical frontend layout is Document 10 §5: one Expo app at `apps/mobile/` serving all roles, with thin Expo Router route files under `app/`, role and feature modules under `src/features/` (`conversations`, `customer`, `admin`, `technician`, `knowledge`), and the typed API client under `src/lib/api/`.
+
+Keep modules organized around feature boundaries. Avoid allowing UI components to contain business rules or authorization assumptions.
+
+## 7. Workstream strategy
+
+Work can be organized into workstreams, even if one developer handles several.
+
+### Workstream A — Platform and backend
+
+Owns:
+- Database.
+- Domain/application logic.
+- API.
+- Authentication/authorization.
+- Outbox.
+- Workers.
+- Workflow.
+
+### Workstream B — Frontend
+
+Owns:
+- Expo setup.
+- Navigation.
+- Design system.
+- Role-based screens.
+- Conversation UX.
+- Forms.
+- Streaming.
+- Evidence capture.
+
+### Workstream C — AI
+
+Owns:
+- Agent runtime.
+- Context builders.
+- Tool registry.
+- Prompts.
+- RAG.
+- Evaluations.
+
+### Workstream D — Quality and operations
+
+Owns:
+- CI.
+- Tests.
+- Observability.
+- Security checks.
+- Deployment.
+- Recovery procedures.
+
+For a small team, these are ownership areas rather than separate teams. One person can work across workstreams, but code boundaries should remain clear.
+
+## 8. Milestone acceptance criteria
+
+### Milestone 0 — Risky core proven
+
+- Spike A passes: the workflow sleeps with no worker held, wakes from an outbox event through Celery, and survives duplicate events, races, crashes, and Redis outages.
+- Spike B meets its written targets: retrieval finds the right sections, access filters hold, and citations are validated.
+- Pinned versions and settings are recorded.
+- Gate 0.5 decision is recorded as an ADR.
+
+### Milestone 1 — Secure foundation
+
+- Project runs locally.
+- CI works.
+- Database migrations work.
+- Clerk authentication works.
+- Backend authorization works.
+- Tenant-scope tests pass.
+
+### Milestone 2 — Operational CRUD and lifecycle
+
+- Complaint creation and query.
+- Approval/rejection.
+- Work-order creation and assignment.
+- Technician execution.
+- Completion validation.
+- Audit and idempotency.
+- Critical state-transition tests.
+- Customer confirmation, automatic close, reopen, cancel, and duplicate rules, tested without an LLM.
+
+### Milestone 2.5 — Setup data loaded
+
+- An admin can add and import skills, regions, asset types, technicians, customers, contacts, and assets, with a preview and an errors file.
+- Invited technicians and customers can sign in and reach their own screens.
+- The setup status shows "Ready for assignments".
+- Eligibility results match the rules in Doc 02 §2.29.
+- Tenant-isolation and authorization tests cover every setup endpoint and import.
+
+### Milestone 3 — Customer conversational intake
+
+- Persisted conversations.
+- SSE streaming.
+- Customer Agent.
+- Complaint creation tool.
+- Status lookup.
+- Similar-complaint check before creating, notes, cancel, reopen, and "Is it fixed?" through chat.
+- AI evaluations and safe tool behavior.
+- LLM tracing masked and tested in staging, with the canary test passing.
+
+### Milestone 4 — Durable workflow
+
+- Workflow checkpointing.
+- Outbox.
+- Celery execution.
+- Approval interrupt and resume.
+- Retry and recovery.
+- Duplicate-event tests.
+- A reopen starts a second run exactly once, and a cancelled complaint's workflow is never resumed.
+
+### Milestone 5 — Admin and technician experiences
+
+- General admin conversations.
+- Operational summaries.
+- Approval/assignment tools.
+- Technician work views.
+- Technician Agent.
+- Evidence and completion flow.
+
+### Milestone 6 — Knowledge and reporting
+
+- Curated ingestion.
+- Retrieval with access filters.
+- Source-grounded assistance.
+- Completion reports.
+- Notification handling.
+
+### Milestone 7 — Production pilot
+
+- Security review.
+- Monitoring and alerts.
+- Backup/restore test.
+- Deployment runbooks.
+- End-to-end tests.
+- Pilot users and operational feedback.
+
+## 9. Definition of MVP complete
+
+MVP is complete when the following scenario works end-to-end:
+
+1. Customer authenticates.
+2. Customer opens a conversation.
+3. Customer explains an issue.
+4. Agent asks necessary clarifying questions.
+5. Agent calls the complaint-creation tool.
+6. Backend validates and persists the complaint.
+7. Customer receives confirmed complaint reference.
+8. Lifecycle workflow starts through a durable event.
+9. Admin sees the complaint in a review queue.
+10. Admin reviews and approves/rejects.
+11. Approval is persisted and workflow resumes safely.
+12. Work order is created, and the investigation and recommendation stages run (retrieval may be stubbed until Phase 10).
+13. Admin approves or selects a technician.
+14. Technician sees the assigned job.
+15. Technician uses structured screens and/or agent assistance.
+16. Technician records observations, measurements, parts, and evidence.
+17. Technician submits completion.
+18. Backend validates completion.
+19. Report is generated from verified data.
+20. Complaint/work order reaches the correct terminal state.
+21. Customer receives the appropriate status/report.
+22. Audit trail allows the lifecycle to be reconstructed.
+23. Tests verify authorization, retries, and failure paths.
+
+## 10. What to build first: concrete task order
+
+This document owns the build order. Other documents refer to it and do not repeat it. Tools and SSE events are defined in Doc 09, and repository layouts in Docs 02 and 10.
+
+For the first implementation cycle, follow this order:
+
+1. Repository and local environment.
+2. Core risk spikes (Phase 0.5): the workflow sleep-and-wake loop and the retrieval components, then Gate 0.5.
+3. Backend skeleton and configuration.
+4. Database and migrations.
+5. Clerk verification and trusted actor context.
+6. Authorization and tenant isolation, including invitation claiming and the first-admin bootstrap.
+7. Complaint model and use cases (including the outbox table and stub dispatcher).
+8. Work-order model and use cases.
+9. Approval and assignment policies.
+10. Setup data model and use cases: catalogs, technician skills, hours and time off, customers, assets, and the eligibility rules (Phase 3).
+11. API contracts.
+12. Frontend auth and role shells.
+13. Structured complaint screens.
+14. Setup screens, invitations, and CSV import (Phase 4.5).
+15. Conversation persistence.
+16. SSE streaming.
+17. Customer Agent runtime.
+18. Complaint tools.
+19. Lifecycle workflow.
+20. Outbox and Celery.
+21. Admin review and agent.
+22. Technician workflow and agent.
+23. Evidence.
+24. Curated RAG.
+25. Report and notifications.
+26. Production readiness.
+27. Pilot.
+
+The exact order may shift based on implementation discoveries, but do not skip the foundational invariants to chase AI features early, and do not start Phase 1 before Gate 0.5 is decided.
+
+### 10.1 Chat and workflow integration work items
+
+Where the chat-workflow integration lands in the phases above:
+
+- **Phase 3:** `information_requests` and `information_responses` tables;
+  `CreateInformationRequest` and `SubmitInformationResponse` use cases; the
+  REST endpoints (Doc 09 §10.5); `request_changes` creates the request.
+- **Phase 5:** `card` message type; conversation get-or-create resolution
+  rule; pinned cards; `after_message_id`; `card_posted` event and refresh
+  strategy (Doc 09 §8).
+- **Phase 6:** Customer Agent case context; `get_open_information_requests`
+  and `submit_requested_information`; resume the intake conversation.
+- **Phase 7:** workflow nodes use the information-request flow;
+  `InformationRequested` / `InformationRequestAnswered` outbox events;
+  notifications with deep links; reminder task (Doc 08 §14.1).
+- **Phase 8:** approval and assignment cards and pinned items in the admin
+  chat; admin case context.
+- **Phase 9:** technician job chat; completion-details information
+  requests.
+- **UI (Phases 4--9):** card components, Expo Router deep links, chat-list
+  badges (Doc 10 §7.6).
+
+Exit check: for each role, the workflow asks for information, the person
+answers in chat, and the workflow resumes; a notification tap opens the
+right chat.
+
+### 10.2 Closing-the-loop work items
+
+Where the confirm, reopen, cancel, and duplicate work lands (design: Doc 03 §4.18, Doc 02 §2.30, Doc 06 §5.4, Doc 09 §27):
+
+- **Phase 3:** statuses, use cases, the possible-duplicate rule, run numbers, outbox events, and rule tests (tasks 21 to 24).
+- **Phase 4:** the API endpoints (Doc 09 §27) and `allowed_actions`; customer complaint screen actions, the duplicate prompt in the fallback form, and the admin Cancel, Mark as duplicate, and Related panel (Doc 10 §6.5).
+- **Phase 5:** the "Is it fixed?" card (an information-request card with two buttons) and the new status cards.
+- **Phase 6:** Customer Agent tools `check_similar_complaints`, `add_complaint_note`, `cancel_complaint` (confirmation-gated), and `reopen_complaint` (confirmation-gated), the duplicate-first intake policy, and helping the customer answer the confirmation card (Doc 05 §5.1).
+- **Phase 7:** the graph change (`request_customer_confirmation` ends the run), the `ComplaintCompleted`, `ComplaintCancelled`, and `ComplaintReopened` handlers, run-start for a reopen, the `close_unconfirmed_complaints` task, and the confirmation reminder (Doc 08 §14.3).
+- **Phase 8:** reopen reviews and cancellation requests as pinned admin cards, and the decision flows for both.
+- **Phase 9:** the technician's "job cancelled" notice.
+- **Phase 11:** notification wording for automatic close and reopen.
+- **Phase 12:** security tests and abuse limits (Doc 11 §10.5).
+
+Exit check: a customer can report a problem, see it fixed, confirm it, reopen it, cancel another before work starts, and be stopped from filing the same problem twice, all through chat and through the screens.
+
+### 10.3 Tracing privacy work items and gate
+
+Design: Doc 11 §16.6.
+
+**Build (Phase 6):**
+
+- The tracing client factory with the masker (known values, field names, patterns, entity detection, fail closed), trace modes, per-conversation sampling, the per-organization opt-out, and the metadata whitelist.
+- SDK versions pinned at or above the fixed ones, and a CI check that only the factory creates tracing clients.
+- The masking evaluation set and the canary test against a staging project, covering streamed tokens, errors, metadata, tags, and run names.
+
+**Gate before any production trace is switched on (Phase 12, or earlier if the pilot starts sooner).** Until every item passes, production runs with `LLM_TRACE_MODE=off` (or `metadata_only` if infrastructure metadata is wanted).
+
+1. A data processing agreement is signed, and the no-training commitment is confirmed in writing.
+2. The region is chosen and recorded as an ADR.
+3. Projects and API keys exist per environment, the access list is set, and SSO and MFA are on.
+4. Project retention is the base tier, and features that upgrade traces and online evaluators are off.
+5. The canary test passes on staging in both `masked` and `metadata_only` modes.
+6. The masking evaluation meets the targets written down before it ran.
+7. Production refuses `full`, and the sampling rate is set (suggested 20%).
+8. The privacy notice names the tracing vendor and the retention.
+9. The leak runbook and the monthly sample review are scheduled.
+
+## 11. Progress tracking
+
+Track each task with:
+
+- Status.
+- Owner.
+- Dependencies.
+- Acceptance criteria.
+- Tests.
+- Risks.
+- Decision references.
+- PR or commit reference.
+
+Recommended statuses:
+
+- `Not started`
+- `Ready`
+- `In progress`
+- `Blocked`
+- `In review`
+- `Done`
+
+A task is not `Done` merely because code exists. It must satisfy its acceptance criteria, have appropriate tests, be reviewed, and be integrated.
+
+## 12. Change management
+
+Architecture decisions may evolve as implementation reveals constraints.
+
+When a change affects a foundational decision:
+
+1. Describe the current decision.
+2. Explain the problem or new evidence.
+3. Consider alternatives.
+4. Identify impacts on documents, database, API, security, workflow, and frontend.
+5. Record the decision in an ADR.
+6. Update affected architecture documents.
+7. Update implementation tasks.
+8. Add or revise tests.
+
+Do not silently change architecture in code while leaving documentation contradictory.
+
+## 13. Risks and mitigation
+
+| Risk | Mitigation |
+|---|---|
+| Building too much before the first end-to-end flow | Prioritize the vertical complaint lifecycle |
+| AI behavior is unreliable | Deterministic backend use cases, schema validation, evals, bounded tools |
+| Authorization added too late | Build it before operational endpoints and test it continuously |
+| Workflow complexity grows prematurely | Start with a clear lifecycle and durable human checkpoint |
+| Workflow sleep-and-wake does not behave as designed (lost or duplicate wake-ups, held workers) | Phase 0.5 Spike A with failure injection, and Gate 0.5 before Phase 1 |
+| Ranking is empty or wrong because setup data is missing, stale, or inconsistent | Setup status and readiness check, import preview with error reporting, skill-expiry warnings, eligibility facts shown to the admin, and a data load plus check before the pilot |
+| A bulk import overwrites good data or loads bad data | Validate-then-commit with preview, natural keys, blank cells leave values unchanged, stale-row check, audit trail, and tenant checks |
+| Masking misses personal data in LLM traces, or traces are kept or shared too widely | Known-value and field-name masking first, fail-closed masker, sampling, 14-day base retention, no auto-upgrading features, minimal access, canary and evaluation gates, monthly sample review, and a one-setting kill switch to `metadata_only` |
+| Customers never answer "Is it fixed?", or the automatic close hides a real problem | One reminder before the close, a clear closing notice with the reopen deadline, 14 days to reopen after any close, and the confirmation period set in organization settings |
+| Reopen or cancel is abused, or cancel races with the technician starting work | Admin review on every reopen, rate limits, row locks with status checks at commit, and cancellation requests once work has started |
+| Duplicate detection blocks real new problems or misses duplicates | A deterministic rule on the same asset, the customer's "It's a different problem" override, admin duplicate marking, and no AI similarity in the MVP |
+| Invitations fail, expire, or go unnoticed | Status tracking, failed and expired lists on the setup home, resend, and a clear "not invited" sign-in message |
+| Retrieval components do not fit our documents or access rules | Phase 0.5 Spike B on real manuals with written targets, and a re-check in Phase 10 |
+| General conversations become an unrestricted assistant | Role-specific tools, scope, and backend policy |
+| Mobile UX becomes a thin desktop port | Design technician/customer workflows for phones |
+| RAG quality is poor | Curated corpus, retrieval evaluation, source traceability |
+| Duplicate mutations during retries | Idempotency and concurrency controls |
+| Async failures become invisible | Outbox metrics, task state, alerting, runbooks |
+| Production data is lost | Backups and restore tests |
+| Architecture docs become stale | ADRs and document updates during changes |
+| Scope expands without finishing | MVP boundaries and milestone acceptance criteria |
+
+## 14. Final recommendation
+
+Build FieldOps AI in vertical slices.
+
+Do not start by building the entire AI layer, a complicated multi-agent system, a sophisticated knowledge pipeline, and a complete admin dashboard independently.
+
+The first major goal is a secure, testable complaint lifecycle with real business records and a reliable backend.
+
+The one thing to do before that is Phase 0.5: small, throwaway prototypes of the workflow sleep-and-wake loop and the retrieval components. They are not the product. They exist to find out early whether the riskiest assumptions hold.
+
+Then layer conversational intelligence onto those operations.
+
+The recommended progression is:
+
+**Project setup → Core risk spikes → Foundation → Secure business logic → Complaint lifecycle → Frontend → Setup data and import → Conversations → Customer Agent → Durable workflow → Admin Agent → Technician Agent → RAG → Reports/notifications → Production readiness → Pilot.**
+
+That sequence gives you working software early, validates architectural assumptions, and reduces the risk of spending months building impressive AI infrastructure around business processes that have not yet been proven.

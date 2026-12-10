@@ -1,0 +1,793 @@
+# 03 --- Database Design
+
+## 1. Purpose and Scope
+
+This document defines the database design for FieldOps AI: its logical
+data model, relationships, persistence boundaries, transaction rules,
+and integrity strategy.
+
+Customers report problems through chat. The AI agent gathers details and
+calls `create_complaint()` when information is sufficient. Admins
+approve or reject complaints, approve technician assignments, and review
+completion reports. Technicians perform work and submit
+updates/evidence.
+
+PostgreSQL is the operational source of truth. This document does not
+finalize API contracts, authentication, agent prompts, LangGraph
+internals, or the RAG ingestion pipeline.
+
+## 2. Design Principles
+
+### 2.1 PostgreSQL is authoritative
+
+PostgreSQL owns durable business state: customers, assets, complaints,
+approvals, assignments, work progress, evidence metadata, reports, audit
+history, idempotency records, and outbox events. Agent memory,
+conversation context, Redis, and workflow checkpoints are not
+authoritative for business facts.
+
+A complaint exists only after its creation transaction commits. An
+approval is valid only after an authorized decision is persisted.
+
+### 2.2 Relational integrity first
+
+Use primary/foreign keys, `NOT NULL`, unique constraints, check
+constraints, and indexes for enforceable data integrity. Contextual
+business rules belong in application/domain logic, with database
+constraints as a final guard where practical.
+
+### 2.3 Transactions stay short
+
+Never hold a database transaction open while calling an LLM, waiting for
+a human, retrieving documents, sending notifications, or running a
+technician task. Use bounded transactions for writes, commit, and
+release resources.
+
+### 2.4 Durable facts versus derived data
+
+Persist business facts and data needed for recovery/audit. Dashboard
+counts can be derived or cached. AI summaries are helpful artifacts, but
+they do not replace original messages or validated fields. Availability
+recommendations are not reservations: eligibility must be rechecked when
+assignment is committed.
+
+## 3. Logical Data Domains
+
+These domains can initially share one PostgreSQL instance; logical
+separation does not imply microservices or separate databases.
+
+1.  Identity and organization: organizations (tenants), organization
+    members, users, customer accounts, account memberships, technician
+    profiles.
+2.  Assets: customer-owned equipment, location, model, serial
+    information.
+3.  Conversation: conversations, messages, attachment metadata,
+    tool-execution records.
+4.  Service operations: complaints, details, status history, work
+    orders.
+5.  Approvals: approval requests and decisions.
+6.  Technician operations: skills, availability, assignments, updates,
+    evidence.
+7.  Reports: completion report versions and file references.
+8.  Workflow runtime: durable run metadata and checkpoint references.
+9.  Reliability and audit: idempotency records, outbox events, audit
+    events.
+10. Knowledge/RAG: document metadata, chunks, embeddings, ingestion
+    state.
+11. Setup data: catalogs, invitations, CSV imports (§4.17).
+
+## 4. Core Entities
+
+The following is a logical model, not a finalized migration/schema.
+
+### 4.0 Organizations (tenants) and membership
+
+**Tenant = organization**, the service company operating FieldOps AI.
+
+**organizations** - ID (PK), name, status, settings, timestamps. Settings include `llm_tracing` (`on` by default, or `off` for a customer that requires zero retention; Doc 11 §16.6).
+
+**organization_members** - ID (PK), organization ID (FK), user ID (FK),
+role (`admin`, `technician`), status, timestamps. Unique on
+(organization ID, user ID). A user may hold memberships in several
+organizations; the active organization is selected per session and
+validated server-side (Docs 04 §6, 10 §6).
+
+Customer users belong to an organization through
+`customer_account_members` and their customer account.
+
+**Tenant rules.** Every operational table carries `organization_id`
+(complaints, work orders, assets, conversations, approval requests,
+outbox events, audit events, idempotency records, notifications).
+Human-readable references are unique per organization. Knowledge
+documents carry a nullable `organization_id` (NULL = platform-wide
+approved knowledge). Row-level security is deferred, but the column and
+application-layer filtering are mandatory from the first migration.
+
+### 4.1 Users and Customers
+
+**users** - ID (PK) - `clerk_user_id` (unique, stable Clerk subject; Doc 04 §5; nullable until first sign-in, §4.17) - display
+name and contact fields, subject to privacy controls - active/disabled
+status - timestamps
+
+**customer_accounts** - ID (PK), organization ID (FK, required), account reference, profile metadata, status, timestamps (setup fields: §4.17)
+
+**customer_account_members** - customer-account ID (FK) - user ID (FK) -
+membership metadata - unique constraint on account/user
+
+One account may have multiple authorized users. Keep account ownership
+and initiating user identity where business/audit needs both.
+
+### 4.2 Technician Profiles and Skills
+
+**technician_profiles** - ID (PK), organization ID (FK), user ID (FK; unique per organization) -
+employee/contractor reference if applicable - operational status,
+region/assignment metadata, timestamps
+
+**skill_catalog** and **technician_skills** - normalized skill
+definitions - technician-to-skill relationship -
+qualification/proficiency and validity dates, if needed
+
+**Availability** is stored in `technician_work_hours` and
+`technician_time_off` (§4.17).
+
+Availability may be derived from schedules, leave, and active work.
+Assignment must re-check current availability; an old AI recommendation
+does not reserve a technician.
+
+### 4.3 Assets
+
+**assets** - ID (PK), organization ID (FK), customer account ID (FK) - asset type/category,
+manufacturer, model, serial number - location/installation metadata,
+operational metadata, timestamps (setup fields: §4.17)
+
+Serial-number uniqueness must be scoped according to real business rules
+and data quality. A complaint may have a nullable asset reference if
+intake is allowed before the asset is identified. Never let the model
+invent an asset ID.
+
+### 4.4 Conversations and Messages
+
+**conversations** - ID, organization ID (FK, required; tenant scope), `scope` (enum: `general`, `complaint`, `work_order`, `knowledge`), optional `purpose` UX tag (`intake`, `support`, `review`, `assignment_review`, `technician_work`), `role_context` (the role and agent configuration, selected by the server; the client and the model never assign the authorization role), customer account (nullable), `created_by_user_id`, channel, status, optional title, timestamps, and optional links: `linked_complaint_id`, `linked_work_order_id`, `linked_asset_id` (nullable FKs; the asset link gives knowledge and troubleshooting context)
+
+**messages** - ID, conversation ID (FK), `message_type` (`user`,
+`assistant`, `card`), sender type/identity, content or structured
+content, sequence/order, timestamp, delivery/processing metadata. A
+`card` message also has `card_type` (`approval_request`,
+`assignment_review`, `information_request`, `status_update`), an entity
+reference (type and ID), and a role-filtered payload snapshot for
+display. Cards are created only by the backend (`created_by` = system),
+never by the model; their live status and allowed actions are read from
+the referenced entity at display time, so an old card cannot offer a
+stale action.
+
+**Pinned items.** Work addressed to a role rather than a known user
+(for example an admin approval request) is not copied into every admin's
+chat. When an admin opens the complaint chat, the API adds a live pinned
+card for each pending item that admin can act on, computed at read time
+(Doc 09 §8.3).
+
+**Resolution rule.** For `complaint` and `work_order`
+scopes, there is at most one active conversation per (actor, scope,
+linked entity), enforced by a partial unique index. `general` scope can
+have any number of conversations. Intake starts a new, unlinked
+conversation; after `create_complaint` succeeds the backend links it to
+the complaint (set once, immutable). One conversation links to at most one
+complaint: a new problem starts a new intake conversation. This is what
+lets the customer resume the same conversation after submitting.
+
+**Linkage rules.**
+
+-   A conversation does not require a complaint or work-order link. General role conversations are first-class records. Use constraints to enforce sensible linkage (for example, work-order scope requires a work-order link once one is created; general scope does not).
+-   Do not rely on a single `customer_account_id` to represent ownership. Admin and technician conversations have different ownership and access rules. Purpose, participants, and links may be normalized into separate tables if needed.
+-   A conversation may start general and gain an entity link later, only through an explicit, validated application operation. Prefer a separate focused conversation when switching context materially changes authorization, purpose, or sensitive context.
+-   Conversation histories stay distinct. Linking conversations to the same complaint does not mean every participant can read every other conversation. Authorization checks the actor, the role, the linked entity, and the conversation's visibility.
+-   A complaint can have several conversations over time (customer intake, admin review, technician work, and later customer support). Its lifecycle stays in the complaint's operational records and its workflow runs (one per run, Doc 06 §5.4). Work-order conversations link to the work order and complaint as appropriate.
+-   Conversation history, agent checkpoints, and workflow checkpoints are distinct persistence concerns. A general conversation's agent state is not the complaint lifecycle graph's state.
+-   Do not store operational query results as authoritative snapshots in conversation records. Messages may summarize results, but the source data stays in the business tables.
+
+Persist original messages and support pagination. Store uploaded files
+in object storage; keep metadata and access-controlled references in
+PostgreSQL.
+
+**tool_executions** (if needed for audit/observability) -
+conversation/message linkage, tool name, validated input, status,
+result/error summary, timestamps, correlation ID - exclude secrets and
+unnecessary personal data
+
+### 4.5 Complaints
+
+**complaints** - ID (PK), organization ID (FK), human-readable reference (unique per organization) - customer account ID, initiating user ID, conversation ID - asset ID (nullable if
+permitted) - complaint description/validated summary -
+category/severity/priority if defined - status (canonical enum, §4.6), created/updated timestamps
+
+Customer intake is conversational first (a thin fallback endpoint calls the same use case; Doc 09 §10.4). The
+agent calls `create_complaint()`, which delegates to an application use
+case. The use case validates server-derived identity/account context,
+required fields, asset ownership, and business policy before inserting.
+
+Do not trust model-provided identity, permissions, or arbitrary
+foreign-key IDs.
+
+**complaint_details** (only if warranted) - complaint ID plus structured
+fields such as symptoms, observations, environment, and metadata
+
+Keep stable, frequently queried fields relational. JSONB is for
+genuinely flexible/versioned metadata, not a replacement for relational
+modeling.
+
+### 4.6 Complaint Status History
+
+**complaint_status_history** - ID, complaint ID - previous/new status -
+actor type and ID - reason/comment - timestamp and correlation/workflow
+reference
+
+Keep lifecycle history rather than relying only on the current status.
+Application/domain operations validate allowed transitions; do not
+implement the entire workflow in triggers.
+
+#### Canonical status vocabulary
+
+All documents use these lowercase values. There is no draft state: a
+complaint exists only after its creation transaction commits.
+
+**Complaint status:** `pending_admin_review`, `awaiting_customer_info`,
+`rejected`, `approved`, `investigation_in_progress`,
+`pending_assignment_approval`, `assigned`, `in_progress`,
+`awaiting_completion_details`, `pending_report_review`,
+`awaiting_customer_confirmation`, `completed`, `cancelled`.
+
+**Work-order status:** `created`, `assigned`, `in_progress`,
+`awaiting_completion_details`, `pending_report_review`, `completed`,
+`cancelled`. After assignment, the complaint status follows its work
+order, updated by use cases in the same transaction. One exception:
+when the report is accepted, the work order becomes
+`completed` and the complaint waits in `awaiting_customer_confirmation`.
+
+**Assignment status:** `proposed`, `pending_approval`, `approved`,
+`rejected`, `cancelled`, `active`, `completed`.
+
+**Approval request status:** `pending`, `approved`, `rejected`,
+`changes_requested`, `cancelled`, `expired`.
+
+**Information request status:** `open`, `answered`, `closed`,
+`cancelled`, `expired`.
+
+`approved` is a short-lived complaint status set by the approval use
+case; the workflow then creates the work order and moves the complaint to
+`investigation_in_progress`. `rejected`, `completed`, and `cancelled` are
+terminal, except that a `completed` complaint can be reopened within the
+reopen window (§4.18). Transition guards live in the domain layer (Doc 02
+§2.5, §2.30).
+
+### 4.7 Approval Requests and Decisions
+
+**approval_requests** - ID - approval type (complaint, assignment,
+completion review, etc.) - subject reference (prefer concrete FK
+relationships where practical) - status (pending, approved, rejected, changes_requested, cancelled, expired as applicable) - requester and requested timestamp -
+assigned approver/group if required - decision actor, decision
+timestamp, reason - version/concurrency field if needed, timestamps.
+Complaint reviews have a `kind` (`initial`, `reopen`), and
+`cancellation_request` is an approval type (§4.18)
+
+Do not represent approvals only as a boolean. For a polymorphic subject,
+note that a generic `subject_type/subject_id` cannot enforce a normal
+FK. If the number of approval types is small, separate typed approval
+tables or a shared table with explicit constrained subject columns are
+safer.
+
+Decisions must be atomic and concurrency-safe. Only a pending request
+can be decided. Persist the decision and corresponding business
+transition in one transaction, and write an outbox event in that same
+transaction.
+
+**Ownership and re-review.** Approval requests are created by
+application use cases (for example `CreateComplaint` creates the
+complaint-review request in its own transaction). Workflow nodes only
+verify them or idempotently get-or-create them as a safety net, and never
+re-persist decisions. A `request_changes` decision sets the request to
+`changes_requested` and moves the complaint to `awaiting_customer_info`;
+the customer's reply creates a new request version for the same subject. The same transaction creates the `complaint_clarification` information request addressed to the customer, with the admin's comment as its prompt (§4.16).
+`organization_id` is required.
+
+### 4.8 Work Orders
+
+A complaint describes the reported problem; a work order represents
+authorized work. They should not be conflated if one complaint may lead
+to multiple visits or work scopes.
+
+**work_orders** - ID, organization ID (FK), complaint ID, work-order reference (unique per organization) -
+status, scope/instructions - scheduled window (if known) -
+created/started/completed timestamps
+
+**MVP rule:** at most one *open* work order per complaint, enforced by a
+partial unique index on `complaint_id` where status is not `completed` or
+`cancelled`. Return visits create a new work order after the previous one
+closes. Work orders are created by the `CreateWorkOrder` use case, invoked
+by the workflow's `create_work_order` node after complaint approval.
+
+### 4.9 Technician Assignments
+
+**technician_assignments** - ID, work-order ID, technician profile ID -
+status (proposed, pending approval, approved, rejected, cancelled,
+active, completed; final enum to be defined) - proposal actor/source and
+rationale/criteria snapshot if audit requires it - approver, decision
+timestamp, rejection reason - assigned/accepted/started/completed
+timestamps
+
+Keep assignment history. Reassignment should not erase the previous
+technician or decision trail. The AI may recommend; the application
+validates eligibility; a human decision is persisted. Rejection should
+retain reason and lead to a new proposal or explicit manual selection.
+
+### 4.10 Job Updates and Evidence
+
+**work_order_updates** - ID, work-order ID, actor/technician ID - update
+type, text/structured details, timestamp
+
+**evidence_items** - ID, work-order ID, submitted-by actor - evidence
+type, object-storage key/durable URI - file size, content type,
+checksum, description - upload/capture timestamp and validation status
+
+Store file bytes in object storage or a managed file service; PostgreSQL
+holds metadata and controlled references. Validate file size/type,
+authorization, and scanning requirements. Avoid public permanent links
+for private evidence.
+
+### 4.11 Completion Reports
+
+**completion_reports** - ID, work-order ID, version - generated
+content/structured report - generator, review status, reviewer, review
+comments - timestamps
+
+Retain source references (updates/evidence IDs) used to produce the
+report. AI output is a draft until the required review is completed.
+Preserve original technician updates and evidence rather than treating
+the report as the only record.
+
+### 4.12 Workflow-produced artifacts
+
+**investigation_reports** - ID, organization ID, complaint ID, work-order
+ID, version, structured findings (hypotheses, recommended checks, safety
+cautions, confidence), source references (document version and chunk
+IDs), producing workflow run ID, timestamps. Unique on (complaint ID,
+version).
+
+**technician_recommendations** - ID, organization ID, complaint ID,
+work-order ID, investigation report ID, version, ranked candidates
+(technician profile ID, rank, rationale, eligibility snapshot), feedback
+from earlier rejections, timestamps. A `proposed` technician assignment
+references the recommendation it came from.
+
+**completion_submissions** - ID, organization ID, work-order ID, version,
+submitted by, structured content (work performed, parts, observations),
+evidence item IDs, validation result (`incomplete`/`complete`), missing
+fields, timestamps. Completion reports reference a submission.
+
+### 4.13 Notifications
+
+**notifications** - ID, organization ID, recipient user ID, channel
+(in-app, email, push), template/version, related entity reference, status,
+timestamps.
+
+**notification_attempts** - ID, notification ID, attempt number, provider
+message ID, result, error classification, timestamps. The outbox records
+dispatch intent; these tables record delivery.
+
+### 4.14 Knowledge versions and ingestion jobs
+
+**knowledge_doc_versions** - ID, document ID, version/revision, lifecycle
+status (draft, approved, active, superseded, revoked), content hash,
+object-storage key, timestamps. `knowledge_chunks.document_version_id`
+references it.
+
+**ingestion_jobs** - ID, document version ID, stage, status, attempt
+count, error class, timestamps (Doc 07 §15).
+
+**knowledge_chunks** is the table managed through LangChain's
+`PGVectorStore` (Doc 07 §9.2): chunk text, embedding, and metadata as
+real columns (organization ID, document ID, document version ID, doc
+type, status/effective dates, equipment model/family, language, access
+scope, revision, section path, page, embedding model/version, content
+hash). Alembic owns the schema. If the LangChain indexing API is adopted
+(Doc 07 §3.1), its record manager needs one small table
+(`knowledge_index_records`).
+
+### 4.15 Task failures
+
+**task_failures** - ID, organization ID (nullable), task name, safe
+payload reference (IDs only), error class, attempts, first/last failure
+timestamps, resolution status (Doc 08 §17).
+
+### 4.16 Information requests
+
+When the workflow or an admin needs information from a person, the need
+is stored as a request. The person answers in their chat (or a form), and
+the answer is stored as a response.
+
+**information_requests** - ID, organization ID, complaint ID, work-order
+ID (nullable), `kind` (`complaint_clarification`, `completion_details`,
+`report_correction`, `resolution_confirmation`), addressee (user ID and role: customer or
+technician), requested by (admin user ID or system/workflow run), source
+(`review_changes_requested`, `completion_validation`,
+`report_review_changes_requested`, `report_accepted`), source reference (approval request ID
+or completion submission ID), prompt text, field specs (JSON list of key,
+label, type, required, hint), status (§4.6), version, optional due date,
+reminder count and last reminder time, idempotency key, timestamps.
+Unique on (source, source reference, version).
+
+**information_responses** - ID, request ID, request version, submitted
+by, submitted via (`chat_tool` or `form`), answers (JSON validated against
+the field specs), evidence item IDs, validation result, idempotency key,
+timestamps. Responses are never edited; a resubmission is a new response.
+
+**Rules.** Requests are created only by application use cases: the
+review-decision use case for `request_changes`, and
+`CreateInformationRequest` (invoked by workflow nodes, idempotent) for
+workflow-originated requests. Status changes only through use cases:
+`answered` when a valid response is accepted, `closed` when the workflow
+consumes it, `cancelled` by an admin. Answers to completion requests
+produce a new `completion_submissions` version; answers to complaint
+clarifications attach to the complaint and open a new review version.
+`organization_id` is required. Creating a request also posts the matching
+`information_request` card to the addressee's resolved conversation for
+that complaint or work order, in the same transaction.
+
+### 4.17 Setup data
+
+Setup data is what must exist before technician ranking can work: skills, technicians, customers, and assets. Admins create it through screens or CSV import (Doc 09 §26, Doc 10 §6.4). Both paths call the same use cases (Doc 02 §2.29). AI agents never create or edit setup data (MVP). Every table below carries `organization_id`, and every change is audited (§12).
+
+**Catalogs (per organization).** Short lists that other records point to. Each has a stable `code` (unique per organization) that CSV files use. Entries are deactivated, never deleted, once referenced.
+
+- **skill_catalog** - ID, organization ID, `code`, name, description, active, timestamps.
+- **service_regions** - ID, organization ID, `code`, name, active. A region is a named service area, not a map. Distance routing is deferred.
+- **asset_types** - ID, organization ID, `code`, name, active.
+- **asset_type_skills** - asset type ID, skill ID, `requirement` (`required` or `preferred`). Unique on (asset type, skill). This is the link from an asset to the skills a job needs.
+
+**Technicians.**
+
+- **technician_profiles** (extends §4.2) - adds `employee_ref` (unique per organization), `time_zone` (default: the organization's), `max_active_jobs` (null = use the organization default in `organizations.settings`; no value anywhere = no cap), `status` (`active`, `inactive`). Login state lives on `users`.
+- **technician_skills** - technician ID, skill ID, `proficiency` (`basic`, `qualified`, `expert`), `valid_until` (nullable; an expired skill does not count), timestamps. Unique on (technician, skill).
+- **technician_regions** - technician ID, region ID.
+- **technician_work_hours** - technician ID, `weekday` (1 = Monday to 7 = Sunday), `start_time`, `end_time` (local time in the technician's time zone). A day may have several rows (split shifts); rows must not overlap.
+- **technician_time_off** - ID, technician ID, `starts_at`, `ends_at`, `kind` (`leave`, `sick`, `training`, `other`), note (never shown to customers), `source` (`admin` or `technician`), created by, timestamps.
+- Workload is derived, not stored: the technician's assignments in `approved` or `active` status (§4.6). `pending_approval` does not reserve anyone.
+
+**Assets and customers.**
+
+- **assets** (extends §4.3) - adds `asset_type_id` (required), `service_region_id` (nullable), `external_ref` (the customer's or ERP tag; unique per organization when present; required for CSV rows), `status` (`active`, `retired`), site address and notes. A retired asset cannot be chosen for a new complaint. A duplicate manufacturer plus serial number within an organization is a warning, not an error. An asset belongs to exactly one customer account.
+- **customer_accounts** (extends §4.1) - adds `account_ref` (unique per organization), `name`, contact email and phone, address, `status` (`active`, `inactive`). An inactive account cannot create complaints.
+- **customer_account_members** - unchanged. The people are `users` rows created through invitations.
+
+**Users and invitations.**
+
+- **users** (extends §4.1) - `clerk_user_id` is nullable until the person's first sign-in. Adds normalized `email` (unique) and `status` (`invited`, `active`, `disabled`). An invited person exists as a `users` row, with a technician profile or account membership, before they ever sign in.
+- **user_invitations** - ID, organization ID, normalized email, `role` (`admin`, `technician`, `customer`), target (technician profile ID, or customer account ID for `customer`), user ID, `clerk_invitation_id`, `status` (`pending_send`, `sent`, `accepted`, `expired`, `revoked`, `failed`), invited by, sent, expires, and accepted timestamps, last error class, resend count, idempotency key. Only one open invitation (`pending_send` or `sent`) per organization, email, role, and target. How an invitation is claimed is in Doc 04 §5.
+
+**CSV imports.**
+
+- **import_jobs** - ID, organization ID, `type` (`skills`, `regions`, `asset_types`, `technicians`, `customers`, `contacts`, `assets`), `status` (`uploaded`, `validating`, `validated`, `committing`, `completed`, `completed_with_errors`, `failed`, `cancelled`, `expired`), original file name, private file reference, SHA-256 hash, counts (total, create, update, unchanged, warning, error), created by, validated and committed timestamps, committed by, idempotency key, timestamps.
+- **import_rows** - job ID, row number, natural key, `action` (`create`, `update`, `unchanged`, `error`), warnings and errors (JSON lists of code, column, message), raw values (JSON; purged under the retention rule in Doc 11 §17.2), applied timestamp, resulting record ID. Unique on (job, row number).
+- **Natural keys** make re-uploads safe: `code` for catalogs, `employee_ref` for technicians, `account_ref` for customers, contact `email` within an account, and `external_ref` for assets.
+
+**Work-order requirements.**
+
+- **work_order_required_skills** - work order ID, skill ID, `requirement` (`required` or `preferred`). `CreateWorkOrder` copies the asset type's skills at creation. An admin may edit them until the assignment is approved (Doc 09 §26.9). With no asset type and no edits, there is no skill filter, and the recommendation says so.
+
+**Eligibility** is derived at query time, never stored. The rules are in Doc 02 §2.29. An old recommendation does not reserve a technician, so eligibility is checked again when an assignment is committed (§9).
+
+### 4.18 Closing the loop: confirm, reopen, cancel, duplicates
+
+A complaint is finished when the customer says it is fixed, or after a quiet period. The customer can also cancel and reopen. The same problem reported twice is caught at intake. Use cases: Doc 02 §2.30. APIs: Doc 09 §27. Screens: Doc 10 §6.5.
+
+**New complaint fields** (extends §4.5):
+
+- `completed_at`, `closed_by` (`customer`, `system_timeout`).
+- `reopen_count`, `last_reopened_at`.
+- `cancelled_at`, `cancelled_by_user_id`, `cancel_reason_code` (`customer_request`, `duplicate`, `admin_decision`), `cancel_reason_text`.
+- `related_complaint_id` (nullable) and `relation_kind` (`follow_up` or `duplicate_of`). A follow-up is a new complaint linked to an earlier completed one. `duplicate_of` is set when a complaint is cancelled as a duplicate of another.
+
+**complaint_notes** - ID, organization ID, complaint ID, author user ID and role, body, evidence item IDs, created at. Notes are never edited. Customers add them to give more details to a complaint that is already open. Admins and the assigned technician can read them. Notes are untrusted text (Doc 11 §10.5).
+
+**Workflow runs** (§8): `workflow_runs` carries `run_number` and `run_kind` (`initial`, `reopen`). A complaint has one run for its first pass and a new run for each reopen. Unique on (complaint, run number).
+
+**Information request kind** (§4.16): `resolution_confirmation`, source `report_accepted`, addressed to the customer who reported the complaint. Field specs: `outcome` (`fixed` or `not_fixed`, required), `comment` (required when `not_fixed`), optional evidence. Its due date is the creation time plus `confirmation_days`. This is the only kind that expires (status `expired`). Other kinds never expire in the MVP.
+
+**Approval types** (§4.7): complaint reviews have a `kind` (`initial` or `reopen`). New type `cancellation_request`: a customer's request to cancel after work has started, decided by an admin.
+
+**Organization settings** (`organizations.settings`): `confirmation_days` (default 7), `confirmation_reminder_days` (default 3; one reminder), `reopen_window_days` (default 14). Defaults are suggestions that admins can change later.
+
+**The path after the work is done.**
+
+```text
+pending_report_review
+  ↓ report accepted (work order becomes completed)
+awaiting_customer_confirmation   (customer asked "Is it fixed?")
+  ├─ customer says fixed ─────────────→ completed (closed_by = customer)
+  ├─ no answer in confirmation_days ──→ completed (closed_by = system_timeout)
+  └─ customer says not fixed ─────────→ pending_admin_review (reopen review)
+
+completed ── customer reopens within reopen_window_days ─→ pending_admin_review (reopen review)
+```
+
+An admin approving a reopen review creates a new work order and starts a new workflow run. An admin rejecting it returns the complaint to `completed`: the earlier outcome stands, the customer is told why, and the reopen window is not extended. After the window, the customer starts a new complaint linked to the old one (`relation_kind = follow_up`).
+
+**Who can cancel, reopen, or add notes.**
+
+| Complaint status | Customer | Admin |
+|---|---|---|
+| `pending_admin_review`, `awaiting_customer_info`, `approved`, `investigation_in_progress`, `pending_assignment_approval`, `assigned` | Cancel | Cancel, mark as duplicate |
+| `in_progress`, `awaiting_completion_details` | Ask to cancel (an admin decides) | Cancel, mark as duplicate |
+| `pending_report_review`, `awaiting_customer_confirmation` | Confirm or say not fixed (at `awaiting_customer_confirmation`) | None |
+| `completed` | Reopen within the window | None |
+| `rejected`, `cancelled` | None | None |
+
+Customers can add notes while the complaint is in any status from `pending_admin_review` to `awaiting_customer_confirmation`. Any member of the customer account may act, because the work belongs to the account. Every action is audited.
+
+**Cancelling** (one transaction): the complaint becomes `cancelled`; its open work order becomes `cancelled`; its open assignment (`proposed`, `pending_approval`, `approved`, or `active`) becomes `cancelled`; pending approval requests and open information requests become `cancelled`; a status-history row, an audit event, and a `ComplaintCancelled` outbox event are written. History is kept and nothing is deleted.
+
+**Reopening** (one transaction): the complaint becomes `pending_admin_review`; `reopen_count` goes up by one; any open `resolution_confirmation` request becomes `answered` with outcome `not_fixed`; a new complaint-review approval request with `kind = reopen` is created, carrying the customer's reason and evidence and pointing to the earlier work order and report; a `ComplaintReopened` outbox event starts the next workflow run. The earlier work order stays `completed`, so the one-open-work-order rule (§4.8) still holds.
+
+**Possible duplicate rule** (deterministic, no AI): another complaint in the same customer account with the same asset that is open, is in `awaiting_customer_confirmation`, or was completed within the reopen window. Complaints that were `rejected` or `cancelled` never match. If the new complaint has no asset, no automatic check runs. Admins can still mark a duplicate by hand. A duplicate marked by an admin must be in the same customer account as the original, and the original must not itself be cancelled.
+
+## 5. Relationships
+
+-   Organization 1 → many members, customer accounts, technician
+    profiles, assets, conversations, complaints, work orders, and
+    organization-owned knowledge documents.
+-   Customer account (belongs to one organization) 1 → many account
+    members, assets, conversations, complaints.
+-   Conversation 1 → many messages.
+-   Complaint belongs to a customer account and initiating user; may
+    reference an asset and conversation.
+-   Complaint 1 → many status-history entries and approval records.
+-   Complaint 1 → many work orders over time, at most one open at a time (MVP rule, §4.8).
+-   Work order 1 → many assignment records over time, updates, evidence
+    items, report versions.
+
+Avoid cascade deletion of operational history. Use deactivation/soft
+deletion for identities where appropriate and controlled retention for
+conversations/files.
+
+## 6. Complaint Creation: Transaction and Idempotency
+
+Primary intake is chat. The agent invokes `create_complaint()` when it
+has enough information; the tool calls an application use case.
+
+The use case: 1. derives authenticated customer, account, and organization context from the server; 2. validates structured complaint input; 3. checks asset
+existence/ownership if referenced; 4. applies business rules; 5. inserts
+complaint and initial status-history record; 6. creates its approval
+request; 7. inserts an outbox event for notifications/workflow
+continuation; 8. commits; 9. returns the confirmed complaint
+ID/reference and status to the tool and agent.
+
+Steps 5--7 should share a transaction when all writes are in PostgreSQL.
+The agent must not tell the customer that creation succeeded until it
+receives the confirmed result.
+
+### Idempotency
+
+Retries can occur due to timeouts, runtime retries, or duplicate events.
+Use an idempotency key scoped to principal and operation, store its
+request fingerprint and resulting resource ID. Same key/same payload
+returns the existing result; same key/different payload is rejected.
+
+Do not use semantic similarity as the idempotency mechanism. Similar
+reports can be legitimate. Similarity-based duplicate detection may be a
+separate advisory feature.
+
+## 7. Transactional Outbox
+
+For a committed business change that must trigger a notification, Celery
+task, workflow resume, or external integration, write an outbox row in
+the same transaction. A dispatcher publishes/processes committed events
+and records delivery attempts.
+
+At-least-once delivery is expected; consumers must be idempotent. The
+outbox makes the intent durable but does not guarantee exactly-once
+external delivery.
+
+Examples: complaint awaiting approval, decision recorded, assignment
+proposed/decided, technician update submitted, report ready for review,
+customer notification required.
+
+## 8. Workflow Persistence
+
+LangGraph state/checkpoints represent execution progress, not business
+truth. Persist durable metadata connecting a workflow run to the
+relevant complaint/work order/approval: - run ID and business-record
+reference - current stage/wait reason if useful operationally -
+checkpoint reference/backend - status, timestamps, terminal error
+metadata
+
+Decision: the LangGraph checkpointer is PostgreSQL-backed, in a dedicated schema (Doc 06 §8). Domain tables and checkpoint records keep separate responsibilities.
+
+For human waits, persist the approval and business status, checkpoint
+the workflow, release worker/request resources, then resume on a durable
+decision event. Revalidate business state and authorization when
+resuming. Do not hold transactions or Celery workers open during
+approval waits.
+
+## 9. Concurrency and Consistency
+
+### Approval races
+
+Guard decision updates with current status = pending; verify affected
+row count. If already decided, return a conflict or idempotent prior
+result, never silently overwrite.
+
+### Optimistic concurrency
+
+Use a version field or expected-current-state condition for records that
+can be edited concurrently. Detect stale updates.
+
+### Assignment races
+
+Re-check workload and availability when committing assignment. Where
+capacity limits are strict, enforce through appropriate constraints,
+locking, or transactional allocation. Recommendation-time checks are not
+reservations.
+
+### Cancellation and reopen races
+
+Cancel, reopen, confirm, notes, and the technician's start-work action all
+lock the complaint row and check its current status. If a customer taps
+Cancel while the complaint is `assigned` and the technician starts work
+first, the cancel use case sees `in_progress` and turns the action into a
+cancellation request for an admin. The result tells the customer which
+one happened. A confirmation answer and the automatic close can race;
+whichever commits first wins, and the other sees a non-matching status and
+changes nothing.
+
+### Workflow retries
+
+Use stable operation IDs and idempotent application use cases. Retry
+should re-read state and safely continue, not repeat non-idempotent side
+effects.
+
+## 10. Indexing
+
+Add indexes based on query patterns and confirm them with query plans.
+Likely initial indexes: - primary keys and unique complaint reference; -
+complaints by account + created time; - complaints by status + created
+time (admin queue); - messages by conversation + sequence/time; -
+approval requests by status + created time and approver + status; - work
+orders by complaint + status; - assignments by technician + status and
+work-order ID; - evidence by work-order + created time; - outbox by
+delivery status + created time; - idempotency key unique within scope.
+
+Avoid indexing every field; indexes add storage and write cost.
+
+## 11. PostgreSQL and pgvector
+
+PostgreSQL and pgvector are the planned platform. Operational tables and
+knowledge vectors may share a database initially but have distinct
+lifecycle and access patterns.
+
+Candidate RAG tables: - knowledge sources/documents and version
+metadata; - ingestion status/errors; - chunk text/metadata and source
+references; - embeddings and index configuration; - tenant/access
+metadata where required.
+
+The RAG document defines chunking, embedding model/version, retrieval
+filters, re-indexing, freshness, and vector index. Do not store
+embeddings in complaint/job records. Similarity is not authorization;
+retrieval must enforce access scope.
+
+## 12. Audit, Privacy, and Retention
+
+Audit consequential actions: complaint creation/transitions, approval
+decisions/reasons, assignment changes, technician updates, evidence
+lifecycle, report generation/review, and privileged changes.
+
+Capture actor, action, target, timestamp, request/correlation ID, and
+minimal relevant before/after values. Do not log credentials, tokens, or
+unnecessary sensitive content.
+
+Define retention/deletion rules for conversation messages, attachments,
+audit events, and customer data. Preserve records required by
+legal/business policy. Deletion should be controlled and auditable, not
+an accidental cascade.
+
+## 13. Migrations
+
+Use versioned migrations (e.g., Alembic) as the controlled schema-change
+mechanism: - reviewed and tested migrations; - no manual production
+schema edits; - backward-compatible changes when possible; - deploy
+schema before dependent code; - expand-and-contract for risky changes; -
+repeatable controlled seed data; - test upgrade paths.
+
+Data rollback may require a forward corrective migration rather than
+destructive rollback.
+
+## 14. Candidate Table Inventory
+
+This is a starting inventory, not a commitment to create every table
+immediately.
+
+  Table                      Purpose
+  -------------------------- -----------------------------------
+  organizations              Tenants (service companies)
+  organization_members       Staff membership and role per organization
+  users                      Identity/profile reference
+  customer_accounts          Customer accounts (belong to an organization)
+  customer_account_members   Account membership
+  technician_profiles        Technician operational profile
+  skill_catalog              Normalized skills
+  technician_skills          Qualifications
+  service_regions            Named service areas
+  technician_regions         Regions a technician covers
+  technician_work_hours      Weekly working hours
+  technician_time_off        Leave and unavailability
+  asset_types                Equipment types
+  asset_type_skills          Skills an equipment type needs
+  user_invitations           Invitations to sign in
+  import_jobs                CSV import runs
+  import_rows                Per-row import results
+  assets                     Customer equipment
+  conversations              Chat sessions
+  messages                   Conversation history
+  tool_executions            Tool-call audit/observability
+  complaints                 Core complaint
+  complaint_details          Optional structured details
+  complaint_status_history   Lifecycle audit
+  complaint_notes            Customer details added to an open complaint
+  approval_requests          Human approvals
+  work_orders                Authorized work
+  work_order_required_skills Skills a work order needs
+  technician_assignments     Assignment history
+  work_order_updates         Progress
+  evidence_items             File metadata
+  completion_reports         Report versions
+  investigation_reports      Persisted investigation findings
+  technician_recommendations Ranked technician candidates
+  completion_submissions     Technician completion data
+  information_requests       Requests for information from a person
+  information_responses      Answers submitted to those requests
+  notifications              Notification records
+  notification_attempts      Delivery attempts per notification
+  knowledge_doc_versions     Knowledge document versions
+  ingestion_jobs             Ingestion progress and errors
+  task_failures              Durable failed-task records
+  workflow_runs              Business-linked workflow metadata
+  idempotency_records        Duplicate request protection
+  outbox_events              Durable event dispatch
+  audit_events               Audit trail
+  knowledge_documents        RAG source metadata
+  knowledge_chunks           Chunk text/metadata/vector
+
+## 15. Domain decisions and open items
+
+**Decided**
+
+-   A complaint has at most one open work order in the MVP. A return visit creates a new work order after the previous one closes (§4.8, §4.18).
+-   An asset may be unknown at intake. The customer picks from their registered assets, and the work order's required skills come from the asset type (§4.17).
+-   Tenant = organization. Customer accounts belong to an organization and may have several users. Row-level security is deferred, and `organization_id` is mandatory on every operational row (§4.0).
+-   Complaint, approval, assignment, work-order, and report statuses and transitions are fixed in §4.6.
+-   Technician availability comes from admin-entered weekly work hours and time off, plus derived workload, with a per-technician active-job cap. There is no external calendar sync in the MVP (§4.17).
+
+**Still open** (business or domain decisions, not details to guess in migrations)
+
+1.  Which approval types share a table and which are typed separately.
+2.  Audit data requirements and retention periods.
+3.  Attachment storage provider and its retention and security controls.
+4.  Canonical user IDs from the identity system.
+
+## 16. Summary
+
+-   PostgreSQL is authoritative for operational business state.
+-   Customer intake is conversational; `create_complaint()` is a
+    server-side tool that invokes an application use case. A thin fallback endpoint calls the same use case when chat is unavailable.
+-   Complaints, approval decisions, assignments, job updates, evidence
+    metadata, reports, and audit history are durable relational records.
+-   Workflow checkpoints preserve execution progress but do not replace
+    domain state.
+-   Transactions stay short; AI calls, human waits, and external
+    delivery happen outside transactions.
+-   Idempotency, guarded transitions, and transactional outbox address
+    retries and concurrency.
+-   Files live in object storage with metadata/access-controlled
+    references in PostgreSQL.
+-   pgvector supports knowledge retrieval; similarity never grants
+    access.
+-   Exact physical schema and state transitions are finalized after
+    domain questions are answered, then implemented through migrations.

@@ -1,0 +1,262 @@
+# 00 --- Changelog
+
+This file is the only place where the revision history lives. Documents 01 to 12 describe the current design and contain no revision notes. The decision register in Doc 01 §1.16 is the canonical summary of cross-document decisions.
+
+## Revision 1.1 -- Consistency update
+
+Resolves the cross-document inconsistencies found in Documents 01--12.
+
+### Decisions applied
+
+1. **Tenancy:** tenant = organization; customer accounts belong to one organization; staff join via `organization_members`; `organization_id` on every operational table; RLS deferred.
+2. **Intake:** chat-first, plus a thin `POST /api/v1/complaints` fallback using the same use case.
+3. **Frontend:** one Expo (React Native) app for all roles, including admin. No separate web app; Expo Web only if validated.
+4. **Async dispatch:** business change + outbox row in one transaction, then dispatcher, Celery, graph resume. Lifecycle graphs run only in Celery workers.
+5. **Approvals:** application use cases are the only writers; workflow nodes verify/load (`apply_*` renamed `load_*`).
+6. **Statuses:** one lowercase vocabulary (Doc 03 §4.6); no draft state.
+7. **Lifecycle:** added `create_work_order`; MVP allows one open work order per complaint; investigation and recommendation included in the Phase 7 workflow (retrieval stubbed until Phase 10).
+8. **Gaps filled:** new tables (investigation reports, recommendations, completion submissions, notifications, knowledge versions, ingestion jobs, task failures); new endpoints (`/me`, knowledge management, `/operations`).
+9. **Review decisions:** `approve`, `reject` (terminal), `request_changes` (to `awaiting_customer_info`); assignment retry cap then manual assignment.
+10. **Conventions:** single complaint graph; conversation `scope` enum; `resource:action` permissions; tool and SSE names owned by Doc 09; repo layout owned by Doc 02; build order owned by Doc 12.
+
+### Assumptions to confirm
+
+- Tenant model and one-open-work-order rule (items 1 and 7) follow the proposed defaults.
+- Assignment retry cap default is 3.
+- `approved` remains a short-lived complaint status before work-order creation.
+
+### Per-document changes
+
+| Doc | Main changes |
+|-----|--------------|
+| 01 | Expo app, tenancy goals/invariants, outbox in diagrams, new lifecycle diagram, decision table rows, decision register §1.16 |
+| 02 | Canonical statuses, outbox-only dispatch, graphs in workers only, investigation as graph node, canonical module tree, fallback endpoint |
+| 03 | §4.0 organizations, §4.6 status vocabulary, approval ownership, work-order rule, §4.12--4.15 new tables, table inventory |
+| 04 | Org membership, canonical actor context, new permissions |
+| 05 | Actor context, event/tool names defer to 09, diagram and module layout updates |
+| 06 | New graph and node table, `load_*` nodes, request-changes, retry cap, PostgreSQL checkpointer |
+| 07 | Org scoping, `knowledge:manage`, version table reference |
+| 08 | `workers/` layout, `organization_id` in envelope, channels, `task_failures` |
+| 09 | `/me`, fallback complaint endpoint, scope enum, event list, decision values, knowledge/operations endpoints, canonical tools |
+| 10 | Single Expo app decision, `/me`, scopes, confirmation event, build order defers to 12 |
+| 11 | Colon-style permissions, actor context, MVP scope (no departments/sites), fallback form, sequencing |
+| 12 | Outbox in Phase 3, workflow stages, conversation screens in Phase 5, tools/events by reference, layouts by reference |
+
+### Second-pass verification fixes
+
+- Removed leftover "React client/app" wording (Docs 01, 04, 09) in favor of the Expo app.
+- Aligned channels: WhatsApp and SMS are deferred in Docs 01, 02, and 08.
+- Renamed `actor_user_id` to `actor_id` in the Doc 06 decision example.
+- Replaced non-canonical tool names in Doc 05 (`approve_complaint`, `assign_technician`, `request_additional_information`) with the Doc 09 §15 names.
+- Aligned permission names: Doc 11 now uses `evidence:upload_assigned`; Doc 04 gained `work_order:read_assigned`.
+- Clarified in Doc 09 §11.4 that API decision verbs map to stored outcomes (`approved`, `rejected`, `changes_requested`).
+- Fixed indentation artifacts in several diagrams and code blocks (Docs 01, 02, 05, 07, 08).
+- Verified: all 78 cross-document section references resolve; code fences are balanced in every file.
+
+## Revision 1.2 -- Agentic retrieval (`create_agent` only)
+
+Retrieval is now agentic: agents built with LangChain `create_agent` call retrieval tools on demand, instead of the system retrieving once up front. No deep-agent harness is used; one can replace the agent later behind the same tool.
+
+| Doc | Change |
+|-----|--------|
+| 07 | New §10.6 (tool contract, backend-injected scope, compact evidence, search caps, grounding, logging); investigation node rewritten as a bounded agent loop; diagrams and principle 11 updated; agentic retrieval evaluation added |
+| 05 | All agents use `create_agent`; knowledge tools are agentic-RAG tools; context assembly no longer pre-loads knowledge; decision-table row added |
+| 06 | `investigate_complaint` runs a bounded agent loop; reruns from scratch on retry, persists only the validated report |
+| 09 | Knowledge tool contracts in §15 (arguments, injected context, result shape, default caps); `/knowledge/search` is for UI only |
+| 11 | Retrieval-tool controls in §7.2; agentic evaluation criteria; extra adversarial tests |
+| 12 | Phase 7 stubs the retrieval tool; Phase 10 implements tools, caps, citation validation, and agentic evaluation |
+| 01 | Decision register row 11 |
+
+Default caps (adjustable): investigation 5 searches per run, technician 5 per turn, customer 2 per turn.
+
+## Revision 1.3 -- LangChain prebuilt RAG components
+
+Based on LangChain's current docs, the generic RAG pipeline now uses prebuilt components. Custom code is limited to what is specific to FieldOps.
+
+| Stage | Use (LangChain) | We still build |
+|-------|-----------------|----------------|
+| Load/parse | `BaseLoader` implementations: `PyMuPDF4LLMLoader` or `DoclingLoader` (picked by spike), `PyPDFLoader` baseline, `UnstructuredLoader` | Validation, malware scan, sandboxing, quality checks |
+| Split | `MarkdownHeaderTextSplitter` then `RecursiveCharacterTextSplitter` | Post-processing only where evaluation shows a need |
+| Embed | `Embeddings` integration | Model/version tracking |
+| Store/search | `PGVectorStore` (replaces deprecated `PGVector`) with native hybrid search | Table, indexes, org/ACL/status filters |
+| Retriever/rerank | `as_retriever`; optional `ContextualCompressionRetriever` + `CrossEncoderReranker` | Thin `KnowledgeRetrievalService` |
+| Re-indexing | Indexing API `index()` + `RecordManager` (if spike confirms) | Version lifecycle; fallback deterministic chunk IDs |
+| Agent tool/limits | `@tool(response_format="content_and_artifact")`, `ToolCallLimitMiddleware`, `ModelCallLimitMiddleware` | Evidence IDs, citation validation, time/size caps |
+
+| Doc | Change |
+|-----|--------|
+| 07 | New §3.1 (build vs reuse), §9.2 rewritten for `PGVectorStore`, hybrid search and extraction/chunking now use LangChain, slimmer module layout, new decision rows, §22.1 verification gates |
+| 03 | `knowledge_chunks` managed through `PGVectorStore`; optional record-manager table |
+| 09 | Tool implementation note (artifact responses, middleware caps) |
+| 11 | Parser sandboxing, dependency pinning, embedding-provider data handling |
+| 12 | Phase 10 rewritten: component spike first, then wiring |
+| 01, 02, 05, 08 | Register row 12 and small alignment notes |
+
+Items to confirm in the Phase 10 spike (Doc 07 §22.1): loader choice on real manuals, `PGVectorStore` with an Alembic-managed table, indexing-API compatibility, and package locations for retriever/reranker helpers.
+
+## Revision 1.4 -- Chat and workflow integration
+
+Seven additions that make the chat the place where people see and act on workflow events.
+
+| # | Addition | Where |
+|---|----------|-------|
+| 1 | Notification taps open the right chat (deep link with IDs only; app resolves the conversation, access checked server-side) | 08 §14.1, 09 §8.1, 10 §7.6 |
+| 2 | Approve/Reject (and other) cards inside the chat; admin items appear as live pinned cards, not copied into every admin chat | 03 §4.4, 09 §8.3, 10 §7.6 |
+| 3 | Customer resumes the same intake conversation (get-or-create resolution rule; conversation links to one complaint) | 03 §4.4, 09 §8.1 |
+| 4 | Information request records (`information_requests`, `information_responses`) | 03 §4.16 |
+| 5 | Tools `get_open_information_requests` and `submit_requested_information`, plus REST fallback | 09 §10.5, §15; 04 permissions |
+| 6 | Chat agent told about open requests (case context block rebuilt every turn) | 05 §8.1, §6.5 |
+| 7 | Card message type (`approval_request`, `assignment_review`, `information_request`, `status_update`), backend-created only | 03 §4.4, 09 §8.3 |
+
+Related: workflow nodes and sequence diagram (06 §6.4), outbox events and reminders (08 §14.1), use cases (02 §2.28), security controls and tests (11 §6.8, §19), work items by phase (12 §10.1), decision register row 13 (01).
+
+Rule of thumb: the workflow never chats and the chat agent never wakes the workflow. They meet in the database, and the outbox does the waking.
+
+Open policy decisions: reminder escalation, request expiry, and a push channel (WebSocket) for a shared thread (post-MVP).
+
+## Revision 1.5 -- Risk-first build (Phase 0.5 spikes)
+
+Prove the riskiest parts in small throwaway prototypes before building the rest. If they work, the remaining work is mostly ordinary CRUD.
+
+| # | Change | Where |
+|---|--------|-------|
+| 1 | New Phase 0.5, "Core risk spikes". Spike A: the workflow sleep-and-wake loop (12 scenarios). Spike B: the retrieval components on real manuals. Spike code is throwaway and lives in `spikes/`. | 12 §4 |
+| 2 | Gate 0.5 (go, adjust, or stop) decides before Phase 1 starts. The decision is recorded as an ADR. | 12 §4, §8 (Milestone 0), §10 |
+| 3 | The component spike moves from Phase 10 to Phase 0.5. Phase 10 now re-checks the results on the larger corpus. | 12 Phase 10, 07 §22.1 |
+| 4 | Phase 7 rebuilds the Spike A scenarios as permanent tests and applies the confirmed settings. | 12 Phase 7, 06 §13.1, 08 §20 |
+| 5 | New principle 11, new risk rows, dependency graph and progression updated, build order renumbered (now 25 items). | 12 §2, §5, §10, §13, §14 |
+| 6 | Decision register row 14. | 01 §1.16 |
+| 7 | New §22.1 checks: access filters on both search paths, and the agent retrieval tool (caps, evidence IDs, citation validation, abstention). | 07 §22.1 |
+
+Also in this revision (consistency fixes found while reading):
+
+- Doc 12 Phase 5 SSE list now includes `card_posted`, matching Doc 09 §9.
+- Doc 12 §6 frontend layout now matches Doc 10 §5 (`src/features/...`, `src/lib/api/`).
+
+Related: Doc 11 §27 notes that Phase C async cases are first proven in Phase 0.5.
+
+Open items for the spikes: numeric targets for Spike B must be written in the report before it runs; the timebox (suggested one week each) and the real-manuals set need confirming.
+
+Superseded wording: earlier notes in this file and in Docs 07 and 12 that say "Phase 10 spike" mean the retrieval spike, which now runs in Phase 0.5 (Spike B).
+
+## Revision 1.6 -- Setup data (skills, availability, assets, customers)
+
+Technician ranking only works if technicians, skills, availability, assets, and customers are already in the system. Before this revision the tables existed, but nothing wrote to them: no admin screens, no CSV import, no way for people to get logins, and no link from an asset to the skills it needs.
+
+| # | Change | Where |
+|---|--------|-------|
+| 1 | Setup data model: skill, region, and asset-type catalogs; asset-type-to-skill requirements; technician skills, regions, weekly work hours, and time off (replacing `technician_availability`); extra asset and customer fields; work-order required skills; invitations; import jobs and rows. | 03 §4.17, §14 |
+| 2 | Invitation-only sign-up. Admin adds a person, the system emails a Clerk invitation, and the first sign-in links the account on a verified email. First admin created by a bootstrap command. Backend `disabled` status is authoritative on deactivation. New permissions `setup:read`, `setup:manage`, `availability:update_own`. | 04 §5, §6, §7, §9, §12, §16 |
+| 3 | Setup use cases (screens and CSV import call the same ones) and the deterministic technician eligibility rules. | 02 §2.29, §2.9 |
+| 4 | `recommend_technician` uses the eligibility function. Empty result: reasons, "needs revision" loop, no override in the MVP. | 06 §5.3 |
+| 5 | New setup APIs: catalogs, technicians (skills, regions, hours, time off), customers, contacts, assets, invitations, CSV import wizard endpoints, setup status, `GET /me/assets`, work-order required skills. New error codes. | 09 §26, §4.1, §15 |
+| 6 | Background work: `validate_import`, `commit_import`, `send_invitation`, `expire_invitations`, `purge_import_data`. No new queue. | 08 §4.5, §4.6, §8, §13.1, §14.2, §15, §22 |
+| 7 | Admin setup screens, import wizard, technician "My time off", assignment screen additions. | 10 §6.2, §6.3, §6.4, §22, §23 |
+| 8 | Import and invitation controls (formula injection, tenant override, limits, privacy), audit events, retention, and tests. | 11 §9.3, §10.4, §17.2, §18, §19.1, §19.2, §5.3 |
+| 9 | New Phase 4.5 (setup screens, invitations, CSV import). Phase 2 adds invitation claiming and the bootstrap command. Phase 3 adds the setup model, eligibility, and a seed script. Phase 7 and Phase 13 updated. Milestone 2.5, principle 12, new risks, graph, and build order (now 27 items). | 12 §2, §3.3, §3.4, §4, §5, §8, §10, §13, §14 |
+| 10 | Decision register row 15. | 01 §1.16, §E |
+
+**Resolved by this revision:** Doc 03 open questions 2 (asset at intake is optional) and 7 (availability source and capacity); Doc 04 open questions 6 (first admin), 7 (provisioning policy), and 10 (deactivation).
+
+**Assumptions to confirm** (written into the docs as the current design):
+
+- A technician must hold every `required` skill. `preferred` skills only help ranking.
+- Availability is weekly work hours plus time off plus a job cap. No calendar sync. With no time window, a technician must have hours and not be on time off now.
+- Technicians can add and cancel their own time off, but not their skills, regions, or hours.
+- A region is a named service area, not a map.
+- A technician with open assignments cannot be deactivated.
+- No override: an ineligible technician is never assigned in the MVP.
+- Required skills come from the asset type and can be edited by an admin until the assignment is approved.
+- CSV: a blank cell leaves the value unchanged; rows with errors are skipped and valid rows apply; imports never send invitations; time off is not imported.
+- Suggested values to confirm: 5,000 rows and 5 MB per file, import files and raw rows deleted 30 days after the job ends, unfinished previews expire after 7 days, invitations expire after 14 days.
+
+**Still open (unchanged):** one open work order per complaint, the assignment rejection cap of 3, reminder escalation, and request expiry.
+
+## Revision 1.7 -- Closing the loop (confirm fixed, reopen, cancel, duplicates)
+
+Before this revision the lifecycle ended when the admin accepted the report. The customer was only told, and could not say "not fixed". There was no customer path to cancel, and only a request sent twice was handled, not the same problem reported twice. Reopen had no path because return visits were out of scope.
+
+| # | Change | Where |
+|---|--------|-------|
+| 1 | New complaint status `awaiting_customer_confirmation`. After the report is accepted the work order is `completed` and the complaint waits for the customer. Fixed, or no reply for 7 days, completes it. `completed` can be reopened within 14 days. | 03 §4.6, §4.18, 02 §2.5 |
+| 2 | New data: complaint closing, cancel, and link fields; `complaint_notes`; workflow run numbers; information request kind `resolution_confirmation` (the only kind that expires); approval kinds `reopen` and `cancellation_request`; settings `confirmation_days`, `confirmation_reminder_days`, `reopen_window_days`. | 03 §4.7, §4.16, §4.18, §8 |
+| 3 | Rules: who can cancel or reopen in each status; the cancel and reopen effects; the deterministic possible-duplicate rule; cancel, confirm, and timeout races. | 03 §4.18, §9 |
+| 4 | Use cases: `CheckSimilarComplaints`, extended `CreateComplaint`, `AddComplaintNote`, `CancelComplaint` (with cancellation requests), `MarkComplaintDuplicate`, `ConfirmResolution`, `ReopenComplaint`, `CompleteComplaintByTimeout`. | 02 §2.30 |
+| 5 | Workflow: the run now ends at `request_customer_confirmation`. Confirm, automatic close, and reopen are use cases. A reopen starts a new run. Cancellation never resumes the graph. | 06 §5.1, §5.2, §5.4, §7, §8, §9, §15 |
+| 6 | Background: `ComplaintCompleted`, `ComplaintCancelled`, `ComplaintReopened` handlers; `close_unconfirmed_complaints`; one confirmation reminder. | 08 §4.5, §14.1, §14.3, §15, §22 |
+| 7 | APIs: similar complaints, notes, cancel, resolution, reopen, admin cancel and duplicate marking, reopen and cancellation reviews, `allowed_actions`; create complaint gains `confirm_not_duplicate` and `follow_up_of_complaint_id`; error codes `POSSIBLE_DUPLICATE` and `REOPEN_WINDOW_CLOSED`. | 09 §10.2, §10.4, §10.5, §11.1, §15, §16, §27 |
+| 8 | Customer Agent: duplicate-first intake and four tools (`check_similar_complaints`, `add_complaint_note`, `cancel_complaint`, `reopen_complaint`); cancel and reopen are confirmation-gated. New permissions `complaint:update_own`, `complaint:cancel_own`, `complaint:resolve_own`, `complaint:cancel`. | 05 §5.1, §6.2, §6.3, 04 §6, §7, §9 |
+| 9 | Screens: "Is it fixed?" card, complaint screen actions, duplicate prompt, admin cancel, duplicate, and reopen review, technician cancelled-job notice. | 10 §6.1, §6.5, §7.6 |
+| 10 | Security: authorization, races, agent limits, abuse limits, automatic-close fairness, audit events, and tests. | 11 §10.4, §10.5, §18, §19.1, §19.2 |
+| 11 | Plan: Phase 3 tasks 21 to 24, §10.2 work items by phase, milestone items, new risks, and updated exit criteria. | 12 §3.3, §3.4, Phase 3, Phase 7, §8, §10.2, §13 |
+| 12 | Lifecycle diagram updated and decision register row 16. | 01 §1.16, flow diagram |
+
+**Assumptions to confirm** (written into the docs as the current design):
+
+- A complaint closes automatically 7 days after the customer is asked "Is it fixed?". There is one reminder at day 3. Both are organization settings.
+- A customer can reopen within 14 days after any close. After that, the customer starts a new linked complaint. Every reopen goes to an admin review.
+- A rejected reopen returns the complaint to `completed`, and the window is not extended.
+- Customers cancel directly until the technician starts work. After that they can only ask, and an admin decides. Nobody can cancel once the report is in review or the customer is being asked if it is fixed.
+- Any member of the customer account can confirm, reopen, cancel, or add notes.
+- Duplicate matching is the same account and the same asset, among open, awaiting-confirmation, and recently completed complaints. With no asset there is no automatic check. No AI similarity in the MVP.
+- Admins mark duplicates by cancelling with a link to the original in the same customer account. Admin cancel and duplicate marking are screen actions, with no admin agent tool.
+- The graph run ends at the confirmation request instead of waiting for the answer (simpler, no week-long sleeping run).
+
+**Still open (unchanged):** one open work order per complaint, the assignment rejection cap of 3, and escalation of overdue requests other than the confirmation request.
+
+## Revision 1.8 -- Tracing privacy (LLM traces in LangSmith)
+
+Traces from LLM tracing contain prompts, replies, tool arguments, and tool results. In production that is customer data. Before this revision the docs only said "redact LLM traces" and "define retention". This revision decides where traces are stored, what is masked, and how long they live. It was checked against LangSmith's documentation in December 2026.
+
+**Decision (yours):** production traces may include message text, masked (names, phones, emails, addresses). My recommendation was metadata only. The design below makes the masked option as safe as it can reasonably be, and keeps a one-setting switch back to metadata only.
+
+| # | Change | Where |
+|---|--------|-------|
+| 1 | New LLM trace privacy section: LangSmith cloud in one region chosen once; four trace modes (`off`, `metadata_only`, `masked`, `full`); what a trace may contain; how masking works (known values and field names first, then patterns, then best-effort entity detection, fail closed, one factory, covers streamed tokens); per-conversation sampling; retention and deletion; access; vendor terms; ongoing checks; leak rule. | 11 §16.6 |
+| 2 | Supporting edits: new threat asset, infrastructure-vs-LLM trace note, retention and redaction bullets, evaluation dataset rule, leak-and-deletion runbook, environment separation, definition of done, incident category, decisions list (trace retention decided; region and model provider terms still open). | 11 §3.1, §16.4, §17.2, §17.3, §21 to §24, §26, §28 |
+| 3 | Tests: masking evaluation with numeric targets set before the run; canary test on a staging project covering inputs, outputs, streamed tokens, errors, metadata, tags, and run names; fail-closed, production-refuses-`full`, single-factory, and SDK-version checks. | 11 §18, §19.2 |
+| 4 | Per-organization opt-out setting `llm_tracing`. New `infrastructure/observability/` module. | 03 §4.0, 02 §2.9 |
+| 5 | Pointers from the agent, workflow, and RAG docs; evaluation datasets use made-up or hand-cleaned cases only. | 05, 06 §16, 07 §3.1 table |
+| 6 | Build tasks in Phase 6, the privacy gate before production tracing (new §10.3), milestone item, and a new risk. | 12 Phase 6, Phase 12, §8, §10.3, §13 |
+| 7 | Decision register row 17. | 01 §1.16 |
+
+**What I found in LangSmith's docs that shaped this:** all traces are logged by default; hide and masking controls exist but masking covers only inputs, outputs, errors, and metadata, not run names, tags, or attachments; older SDK versions did not hide streamed output (fixed in Python 0.7.31 and JS 0.5.19); retention tiers are 14 days (base) and extended (SaaS maximum now 180 days), some features upgrade traces to extended, and datasets are kept indefinitely; US, EU, and APAC regions with no later migration; a DPA is available; restricting who can see inputs and outputs is Enterprise-only.
+
+**Assumptions to confirm** (written into the docs as the current design):
+
+- Text sampling rate 20% in production (the pilot may raise it with a recorded approval). All other conversations are metadata only.
+- Base retention (14 days) only. Online evaluators and automatic datasets are off in production.
+- Named engineers only have access. Monthly review of a random sample of production traces.
+- Dev and staging use made-up data only and may use `full`.
+- Self-hosted tracing is not in the MVP.
+
+**Still open:** the LangSmith region (US, EU, or APAC), the vendor contract terms, the numeric masking targets (to be written before the evaluation runs), and the model provider's own data terms (the model sees real text; that is a separate decision).
+
+## Revision 1.9 -- Documentation cleanup
+
+The documents had been patched through revisions 1.1 to 1.8. This revision folds the patches into clean text. No design decision changed.
+
+| # | Change | Where |
+|---|--------|-------|
+| 1 | All revision banners and "(Revision 1.x)" tags removed. History now lives only in this file. | 01 to 12 |
+| 2 | The 17 add-on sections at the ends of nine documents ("Architecture clarification", "Architecture Amendment", "API Contract Amendment", "Database Amendment", and one "Correction") were folded into the sections they belong to, with repeated text removed. The correction note was dropped because the main text already said the same thing. | see the map below |
+| 3 | "Resolved in Revision…" notes became plain decisions, and decided items were removed from the open-question lists. | 03 §15, 04 §16, 05 §19, 06 §20, 11 §28 |
+| 4 | Summaries moved to the end of their documents. The duplicate section number 2.28 in Doc 02 is gone. | 01, 02, 09 |
+| 5 | Stale text fixed: Doc 05's tool table listed a workflow node as a tool (it now lists `get_open_information_requests` and `submit_requested_information`); the build-order ownership statement moved into Doc 12 §10; Doc 02 §2.27 now says what is not covered here. | 05 §6.2, 12 §10, 02 §2.27 |
+| 6 | This file was renamed from `00_revision_1_1_changelog.md` to `00_changelog.md`. | 00 |
+
+**Where the folded text went**
+
+| Document | New or changed section |
+|---|---|
+| 01 | New §1.15 Role-specific conversations. Summary is now §1.17. The register stays §1.16. |
+| 02 | Folded into §2.13 (complaint intake path, role-scoped conversations, general conversations). Summary is now §2.31. §2.28 is Chat integration use cases. |
+| 03 | Folded into §4.4 (linkage rules and conversation column names). §15 is now "Domain decisions and open items". |
+| 04 | Folded into §9 (trusted context and role-specific rules). §16 is now "Decisions and open items". |
+| 05 | New §4.4 (shared factory), §5.5 (Admin copilot), §5.6 (general assistants), §7.1, §8.4, §9.4, §11.1. |
+| 06 | New §2.2 Conversations across the lifecycle. |
+| 07 | Technician conversations and "Retrieval by caller" added to §12. |
+| 08 | New §2.1 Chat execution versus lifecycle execution. |
+| 09 | New §25 Operational query contracts. Summary is now §28. §26 and §27 are unchanged. |
+
+Section numbers that other documents cite did not change, except the three summaries above.

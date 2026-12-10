@@ -1,0 +1,924 @@
+# 06 --- LangGraph Workflow and State Design
+
+## 1. Purpose
+
+This document defines how FieldOps AI orchestrates the
+complaint-to-service lifecycle using LangGraph. It covers workflow
+boundaries, graph structure, durable state, node responsibilities, human
+interrupts, resumption, failure handling, and consistency with the
+application/database architecture.
+
+The workflow must survive long human waits, process restarts, retries,
+and partial failures. It must not depend on a running HTTP request, a
+continuously occupied Celery worker, or an LLM remembering the previous
+steps.
+
+## 2. Architectural separation
+
+FieldOps AI has three related but distinct concerns:
+
+  -----------------------------------------------------------------------
+  Concern                 Owner                   Responsibility
+  ----------------------- ----------------------- -----------------------
+  Conversational          Chat service +          Understand messages,
+  interaction             LangChain agent runtime clarify, use allowed
+                                                  tools, respond
+                                                  naturally
+
+  Business operations and Application/domain +    Validate operations,
+  truth                   PostgreSQL              authorize actors,
+                                                  persist records,
+                                                  enforce invariants
+
+  Durable orchestration   LangGraph               Coordinate steps,
+                                                  maintain workflow
+                                                  checkpoints,
+                                                  pause/resume, route
+                                                  execution
+  -----------------------------------------------------------------------
+
+LangGraph is an orchestration engine. It is not a replacement for domain
+logic, the database, authentication, authorization, or the chat agent.
+
+### 2.1 Chat agent versus lifecycle graph
+
+The customer chat agent is not necessarily running the entire lifecycle
+graph on every message.
+
+-   Chat turns are handled by the conversation service and configured
+    LangChain agent.
+-   Complaint creation is a tool call into an application use case.
+-   A successful complaint creation starts or advances a durable
+    complaint workflow.
+-   The lifecycle graph executes its steps, invokes bounded AI
+    capabilities where useful, and pauses at human decision boundaries.
+-   Later chat messages can read workflow/business status and, when
+    appropriate, provide information to a workflow that is waiting for
+    input.
+
+This prevents a chat request from becoming a long-running service
+process.
+
+### 2.2 Conversations across the lifecycle
+
+The lifecycle graph is complaint-centric and independent of any one chat conversation. A complaint can be discussed in separate customer, admin, and technician conversations while the same durable workflow (one run at a time) coordinates its progression.
+
+-   **Admin review.** At a review boundary the graph interrupts and releases the worker (§6). The admin uses an authorized Admin Agent conversation, an explicit UI action, or both, to inspect context and decide. The application use case validates and persists the decision with audit and an outbox event, and a resume task then reloads the authoritative decision and the checkpoint. The Admin Agent never resumes or modifies the graph directly. Persisted decision events are the bridge.
+-   **Technician.** After assignment, the technician uses a role-scoped conversation linked to the work order and complaint. The Technician Agent loads authorized job context, retrieves knowledge, and records observations and evidence through application tools. Those updates are persisted business records and events, and a relevant event can resume the lifecycle to validate completion or continue. The graph does not assume the technician's chat text is verified operational evidence.
+-   **Customer status and support.** Customer conversations can continue while the workflow is active or waiting. The Customer Agent reads customer-authorized status from backend records and explains it. It does not run the lifecycle graph for every status question.
+-   **General conversations.** General Admin and Technician conversations never need a lifecycle graph to answer operational questions. A count of pending approvals, a list of overdue complaints, or today's assigned jobs comes from scoped query services, and no graph starts or resumes. If a technician reports a blocker on a specific work order, the use case persists it and may emit an event that resumes the relevant orchestration, if policy defines one. Do not create a lifecycle graph per general chat, or make the graph responsible for arbitrary operational queries.
+-   **Triggers.** A workflow is invoked by defined business events or explicit workflow use cases, never by the presence of a chat message. A general conversation may discuss several records without changing any of their lifecycle states.
+-   **Separate identifiers.** Conversation IDs, optional agent checkpoint thread IDs, and lifecycle workflow IDs are distinct. Several conversations can reference one complaint or work order, but conversation messages and agent state never become workflow state. PostgreSQL business records stay authoritative, and the lifecycle checkpointer stores orchestration progress.
+-   **Workflow-invoked AI.** Workflow nodes may call bounded AI capabilities (investigation, recommendation support, report drafting). The graph initiates these calls and they return structured, validated outputs. They are not interactive chat agents and do not replace the role-specific conversational agents.
+
+## 3. Workflow boundary and lifecycle
+
+The initial lifecycle is complaint-centric. Each complaint has a durable
+workflow instance, using a stable workflow identifier linked to the
+complaint record.
+
+### High-level flow
+
+``` mermaid
+flowchart TD
+    A[Complaint created by application use case<br/>complaint + review request + outbox event] --> B[Start workflow]
+    B --> C[Verify admin review request]
+    C --> D[Wait for complaint decision]
+    D --> E{Decision}
+    E -->|Rejected| F[Load decision and persist outcome notification]
+    F --> G[Notify customer]
+    G --> Z[End]
+    E -->|Request changes| RC[Notify customer and wait for information]
+    RC --> C
+
+    E -->|Approved| WO[Create work order]
+    WO --> H[Technical investigation]
+    H --> I[Generate technician recommendation]
+    I --> J[Prepare assignment review]
+    J --> K[Wait for assignment decision]
+    K --> L{Decision}
+    L -->|Rejected, under retry cap| M[Record feedback]
+    M --> I
+    L -->|Rejected, retry cap reached| MA[Escalate: admin selects technician manually]
+    MA --> K
+    L -->|Approved| N[Load committed assignment]
+    N --> O[Notify technician and customer]
+    O --> P[Technician work]
+    P --> Q[Collect completion information]
+    Q --> R{Information complete?}
+    R -->|No| S[Request missing information]
+    S --> P
+    R -->|Yes| T[Generate completion report draft]
+    T --> U[Admin review if required]
+    U --> V{Report decision}
+    V -->|Needs changes| W[Request corrections]
+    W --> P
+    V -->|Accepted| X[Finalize job]
+    X --> Y[Notify customer]
+    Y --> Z
+```
+
+The exact finalization and report-review policy are domain decisions.
+The graph supports the review step if required, but the business rules
+must specify which fields, evidence, or conditions are mandatory.
+
+## 4. Workflow lifecycle states
+
+Workflow state is a technical execution state. Complaint/work-order
+status is business state. They are related but should not be conflated.
+
+Illustrative workflow execution statuses:
+
+-   `running`
+-   `waiting_for_human`
+-   `waiting_for_external_input`
+-   `retry_scheduled` (managed by execution infrastructure, not
+    necessarily a graph state)
+-   `completed`
+-   `failed`
+-   `cancelled`
+
+Canonical business statuses are defined in Document 03 §4.6 (complaint,
+work order, assignment, and approval-request vocabularies). They are
+lowercase, there is no draft state, and the workflow never invents its
+own. The database/domain model owns the values and valid transitions;
+the workflow only requests transitions through application use cases.
+
+## 5. Graph design
+
+Use a graph with explicit nodes and conditional routing. Nodes should
+perform one meaningful step, and should delegate business mutations to
+application use cases.
+
+### 5.1 Proposed nodes
+
+| Node | Responsibility | Side effects? |
+|------|----------------|---------------|
+| `load_complaint_context` | Load complaint and workflow context from authoritative records | No |
+| `verify_review_request` | Verify the complaint-review request created by `CreateComplaint` (idempotent get-or-create as a safety net); build the review summary | Idempotent; never overwrites a decision |
+| `await_complaint_decision` | Interrupt and wait for the persisted decision | No business mutation before interrupt |
+| `load_complaint_decision` | Reload the decision persisted by the approval use case, check it applies to the current review version, and route | No (read-only) |
+| `request_customer_information` | Wait for the customer's answer to the information request created by the admin's request-changes decision; on `InformationRequestAnswered`, load the response and reopen review as a new version | Interrupt; reads only |
+| `notify_complaint_outcome` | Create notification/outbox event | Yes, idempotent |
+| `create_work_order` | Create the work order through the `CreateWorkOrder` use case | Yes, idempotent |
+| `investigate_complaint` | Run a bounded `create_agent` loop that calls the retrieval tool (Doc 07 §10.6) and returns evidence-cited findings; validate citations | Persists an investigation report, only after validation |
+| `recommend_technician` | Propose suitable candidates with reasons (from the backend-filtered eligible set) | Persists a recommendation; no assignment mutation |
+| `prepare_assignment_review` | Create the assignment review request and present the recommendation | Yes, idempotent |
+| `await_assignment_decision` | Pause for admin approval, rejection, or alternative selection | No business mutation before interrupt |
+| `load_assignment_decision` | Reload the decision and the committed assignment (created by the decision use case after an eligibility re-check) and route | No (read-only) |
+| `escalate_manual_assignment` | After the retry cap, ask the admin to select a technician manually | Notification side effect |
+| `notify_assignment` | Notify technician/customer after confirmed assignment | Outbox-based side effect |
+| `await_work_completion` | Wait for technician actions or external completion event | Interrupt/wait node or graph suspension |
+| `validate_completion_details` | Validate required completion data/evidence | No or validation artifact |
+| `request_missing_completion_data` | Create the completion-details information request through `CreateInformationRequest` (idempotent), then wait; on `InformationRequestAnswered`, load the response and re-run validation | Idempotent use case, then interrupt |
+| `generate_completion_report` | Generate report draft from persisted facts/evidence | Draft artifact persistence |
+| `await_report_review` | Admin review if product policy requires it | Interrupt |
+| `finalize_work_order` | Apply final domain transition: work order `completed`, complaint `awaiting_customer_confirmation` | Yes, idempotent |
+| `request_customer_confirmation` | Create the `resolution_confirmation` information request through `CreateInformationRequest` (idempotent), then end the run. It does not wait (§5.4) | Yes, idempotent |
+| `handle_failure` | Route known terminal failures to safe handling/alerting | Controlled side effects |
+
+**Agent loops inside nodes.** `investigate_complaint` is the only node
+that runs an agent loop. It has caps on searches, tool time, and total
+run time. On retry or resume the node reruns the agent from scratch and
+persists only the validated report through the use case; the agent's
+intermediate messages and tool results are never the source of truth
+(they may be logged for observability).
+
+Nodes should remain small enough to test and retry independently. Do not
+hide an entire lifecycle inside a single opaque node.
+
+### 5.2 Graph edges
+
+-   `load_complaint_context` → `verify_review_request`
+-   `verify_review_request` → `await_complaint_decision`
+-   `await_complaint_decision` → `load_complaint_decision`
+-   `load_complaint_decision` → conditional route:
+    -   rejected → `notify_complaint_outcome` → end
+    -   changes requested → `request_customer_information` → (customer
+        reply event) → `verify_review_request` with a new review version
+    -   approved → `create_work_order` → `investigate_complaint`
+-   `investigate_complaint` → `recommend_technician`
+-   `recommend_technician` → `prepare_assignment_review`
+-   `prepare_assignment_review` → `await_assignment_decision`
+-   `await_assignment_decision` → `load_assignment_decision`
+-   `load_assignment_decision` → conditional route:
+    -   approved → `notify_assignment` → `await_work_completion`
+    -   rejected / needs revision and attempts < cap (default 3) →
+        `recommend_technician` (with persisted feedback)
+    -   rejected and cap reached → `escalate_manual_assignment` →
+        `await_assignment_decision`
+    -   cancelled → cancellation handling → end
+-   `await_work_completion` → `validate_completion_details`
+-   `validate_completion_details` → conditional route:
+    -   incomplete → `request_missing_completion_data` → wait for
+        technician input → `validate_completion_details`
+    -   complete → `generate_completion_report`
+-   `generate_completion_report` → conditional route:
+    -   report review required → `await_report_review`
+    -   no review required → `finalize_work_order`
+-   `await_report_review` → review outcome:
+    -   changes requested → `request_missing_completion_data` or
+        correction step → report generation
+    -   accepted → `finalize_work_order`
+    -   rejected/cancelled → policy-specific handling
+-   `finalize_work_order` → `request_customer_confirmation` → end (run outcome `awaiting_customer_confirmation`; §5.4). Final notifications to the customer and admin come from the `ComplaintCompleted` event, not from a node.
+
+The graph's final routing must use validated decision objects and
+current business state, not free-form model text.
+
+### 5.3 Technician eligibility and the empty set
+
+`recommend_technician` calls `find_eligible_technicians` (Doc 02 §2.29)
+with the work order's current required skills and its asset's region. It
+never reads technician tables directly, and it never adds a technician the
+backend did not return.
+
+-   **Candidates found:** rank them, persist the recommendation with
+    reasons that cite the returned facts, and go to
+    `prepare_assignment_review`.
+-   **No candidates:** persist a recommendation with no candidates and the
+    reasons (for example, "no technician holds the required skill", or
+    "every matching technician is on leave or at the job cap").
+    `prepare_assignment_review` then tells the admin that nobody is
+    eligible. There are no automatic retries.
+-   **What the admin can do:** fix the setup data (skills, time off,
+    regions), or edit the work order's required skills (Doc 09 §26.9), and
+    choose "needs revision". That re-runs `recommend_technician` with the
+    current requirements and counts toward the rejection cap (default 3),
+    after which `escalate_manual_assignment` applies as before.
+-   **No override in the MVP.** The system never assigns an ineligible
+    technician, because the assignment-decision use case re-checks
+    eligibility at commit time. Policy exceptions are deferred (Doc 12
+    §3.4).
+-   **Setup gaps appear as reasons, not silent failures.** For example, if
+    the asset has no type, the reason says that no skill requirement was
+    set.
+
+### 5.4 After the run ends: confirm, reopen, automatic close
+
+The last node, `request_customer_confirmation`, creates the "Is it fixed?" request and ends the run. The graph does not wait for the answer. Nothing after the answer needs a sleeping graph, and a reopen needs a fresh run anyway. The rest is handled by use cases (Doc 02 §2.30):
+
+-   **Fixed:** `ConfirmResolution` completes the complaint. The `ComplaintCompleted` outbox event drives the final notifications (the work the old `notify_final_completion` node did).
+-   **No answer:** the scheduled task completes the complaint after `confirmation_days` (Doc 08 §14.3).
+-   **Not fixed, or a reopen after completion:** `ReopenComplaint` moves the complaint to `pending_admin_review` and writes `ComplaintReopened`. That event starts a new run (`run_number` plus one, `run_kind = reopen`). The run starts at `load_complaint_context` and `verify_review_request` for a review with `kind = reopen`, then follows the normal path: admin decision, new work order, investigation, recommendation, assignment, work, report, and a new confirmation request. The investigation's context includes the customer's reason and the earlier visit's report.
+-   **Reopen rejected:** the review-decision use case returns the complaint to `completed`, `notify_complaint_outcome` tells the customer why, and the run ends.
+-   **No old checkpoints:** the earlier run has already ended, so a reopen never resumes an old checkpoint.
+
+## 6. Human-in-the-loop interrupts
+
+Human approval is a durable pause.
+
+### 6.1 Interrupt flow
+
+``` mermaid
+sequenceDiagram
+    participant G as LangGraph
+    participant DB as PostgreSQL
+    participant O as Outbox
+    participant A as Admin UI
+    participant API as Approval API
+
+    G->>DB: Verify review request (created by the originating use case)
+    G->>G: Checkpoint and interrupt
+    O->>A: Notify admin
+    Note over G: No HTTP request or worker remains occupied
+    A->>API: Submit decision
+    API->>DB: Authenticate, authorize, validate and persist decision
+    API->>O: Write resume event / outbox
+    O->>G: Trigger workflow resumption
+    G->>DB: Reload authoritative decision
+    G->>G: Resume from checkpoint
+```
+
+The workflow is not resumed directly based solely on the browser's
+button click. The approval API first validates and persists the
+decision. The graph then resumes using the durable decision record.
+
+### 6.2 Interrupt safety
+
+LangGraph interrupt/resume semantics can cause the interrupted node to
+execute again when resumed. Therefore:
+
+-   Avoid non-idempotent side effects before the interrupt.
+-   Verify (or idempotently get-or-create) the review request through an idempotent application
+    use case.
+-   Keep interrupt nodes focused on obtaining a decision.
+-   When resumed, load the persisted decision from the database.
+-   Validate that the decision applies to the correct complaint/workflow
+    and current version.
+-   Treat the resumed payload as untrusted until validated.
+-   Use a decision ID and idempotency key.
+-   Do not assume in-memory state survived.
+
+An interrupt is a checkpoint boundary, not a database transaction
+spanning human time.
+
+### 6.3 Approval decision schema
+
+Illustrative decision:
+
+``` json
+{
+  "decision_id": "decision-id",
+  "review_request_id": "review-id",
+  "actor_id": "internal-user-id",
+  "decision": "approved",
+  "reason": null,
+  "selected_technician_id": null,
+  "created_at": "timestamp"
+}
+```
+
+`decision` is one of `approved`, `rejected`, or `changes_requested`. Only the approval use case persists it; the workflow reloads it.
+
+For assignment review, the decision may include the selected technician
+and feedback/reason. The backend must validate that the selected
+technician remains eligible and available at the time the assignment is
+committed.
+
+### 6.4 Requesting information from a person
+
+The workflow never talks to a person, and the chat agent never wakes the
+workflow. They meet in the database: the workflow asks for information by
+creating an information request (Doc 03 §4.16); the person's chat agent
+collects the answer and submits it through a tool; the backend saves it and
+wakes the workflow through the outbox.
+
+``` mermaid
+sequenceDiagram
+    participant WF as Workflow (Celery)
+    participant UC as Use case
+    participant DB as PostgreSQL
+    participant D as Outbox dispatcher
+    participant N as Notification worker
+    participant App as Person's chat (Expo app)
+    participant AG as Chat agent (API)
+
+    WF->>UC: CreateInformationRequest (idempotent)
+    UC->>DB: Request + card message + outbox event (one transaction)
+    WF-->>WF: Interrupt, checkpoint, task exits
+    D->>N: InformationRequested
+    N->>App: Push notification with deep link
+    App->>AG: Open the complaint or work-order chat
+    AG->>DB: Case context includes the open request
+    AG-->>App: Asks conversationally (card shown in the thread)
+    App->>AG: Person answers
+    AG->>UC: submit_requested_information (tool)
+    UC->>DB: Validate, save response, mark answered, outbox event (one transaction)
+    D->>WF: Resume task (InformationRequestAnswered)
+    WF->>DB: Load the response and re-check
+```
+
+Notes:
+
+-   For an admin `request_changes` decision, the decision use case (not a
+    node) creates the request, because the admin's comment is the prompt.
+-   The node on resume only reads the response and routes; it never writes
+    the answer itself.
+-   Reminders for unanswered requests are a scheduled task (Doc 08 §14.1).
+    There is no automatic expiry or cancellation in the MVP; an admin can
+    cancel a request, and the workflow then follows the cancelled outcome.
+    The one exception is the `resolution_confirmation`
+    request: it expires after `confirmation_days`, and the graph does not
+    wait for it (§5.4).
+
+## 7. Durable graph state
+
+LangGraph state should be typed and deliberately limited. Persist
+identifiers, workflow progress, validated summaries, and references to
+durable business artifacts rather than copying the entire operational
+database into graph state.
+
+Illustrative schema:
+
+``` python
+from typing import TypedDict, Literal
+
+class ComplaintWorkflowState(TypedDict):
+    workflow_id: str
+    complaint_id: str
+    work_order_id: str | None
+    run_number: int            # 1 for the first pass; plus one for each reopen
+    run_kind: Literal["initial", "reopen"]
+    previous_work_order_ids: list[str]
+
+    current_stage: Literal[
+        "complaint_review",
+        "awaiting_customer_info",
+        "investigation",
+        "assignment_review",
+        "technician_work",
+        "completion_review",
+        "finalization",
+    ]
+
+    execution_status: Literal[
+        "running",
+        "waiting_for_human",
+        "waiting_for_external_input",
+        "completed",
+        "failed",
+        "cancelled",
+    ]
+
+    review_request_id: str | None
+    decision_id: str | None
+
+    investigation_artifact_id: str | None
+    recommendation_id: str | None
+    assignment_id: str | None
+    completion_submission_id: str | None
+    report_id: str | None
+
+    revision: int
+    retry_count: int
+    assignment_attempts: int   # capped by policy; escalates to manual assignment
+    last_error_code: str | None
+    correlation_id: str
+```
+
+`work_order_id` is single-valued by design: the MVP allows one open work
+order per complaint (Doc 03 §4.8). A reopen starts a new
+run with its own work order; earlier work orders are listed in
+`previous_work_order_ids` (§5.4).
+
+This is illustrative. State fields should be finalized against actual
+graph nodes and database entities. Avoid storing: - Credentials or
+authentication tokens. - Full customer profiles. - Unbounded message
+history. - Large retrieved-document contents. - Duplicate mutable copies
+of complaint/work-order status. - Sensitive data that is not necessary
+for resumption.
+
+### 7.1 Authoritative state versus graph checkpoint
+
+  ---------------------------------------------------------------------
+  Data                               Authority
+  ---------------------------------- ----------------------------------
+  Complaint status and fields        PostgreSQL/domain
+
+  Approval decision                  PostgreSQL decision record
+
+  Technician assignment              PostgreSQL assignment record
+
+  Completion evidence                Persisted application
+                                     records/object storage
+
+  Workflow progress/checkpoint       LangGraph checkpointer
+
+  Conversation messages              Conversation persistence
+
+  Notification delivery status       Notification/outbox records
+
+  Retrieved document content         Knowledge store, referenced in
+                                     artifacts
+  ---------------------------------------------------------------------
+
+Graph checkpoint state helps the workflow resume. It does not override a
+changed business record.
+
+## 8. Checkpointer and thread identity
+
+Use a persistent LangGraph checkpointer in production. An in-memory
+checkpointer is appropriate only for local experiments or tests.
+
+Each complaint lifecycle workflow should use a stable, unique graph
+thread identifier. Conceptually:
+
+``` python
+config = {
+    "configurable": {
+        "thread_id": workflow_id,
+    }
+}
+```
+
+A complaint has one workflow per run. `workflow_id` is unique
+per run (the complaint plus its run number), so a reopen never reuses an
+old checkpoint.
+
+Decision: use the PostgreSQL-backed LangGraph checkpointer in a dedicated schema of the primary database (Doc 03 §8); configuration is verified against the pinned LangGraph version.
+
+Important requirements: - Stable workflow/thread identity. - Durable
+checkpoints. - Access controls for checkpoint storage. - Retention and
+cleanup policy. - Monitoring for stale or failed workflows. -
+Compatibility strategy for graph state/schema changes. - Avoid treating
+checkpoint storage as a substitute for domain records.
+
+## 9. Workflow creation and execution trigger
+
+Complaint creation and workflow initiation must be coordinated reliably.
+
+Recommended sequence:
+
+1.  Agent calls `create_complaint()` tool.
+2.  Tool invokes application use case.
+3.  Application validates and creates the complaint, its status history, and its review (approval) request in one database transaction.
+4.  The same transaction records an outbox event such as
+    `ComplaintCreated`.
+5.  Outbox dispatcher publishes/dispatches the event.
+6.  Workflow executor starts or advances the graph using the stable
+    workflow ID.
+7.  Graph loads authoritative complaint context and checkpoints
+    progress.
+
+Do not create the complaint in one transaction and depend on an
+in-process callback that can disappear before the workflow starts.
+
+Use idempotent workflow-start handling. Repeated `ComplaintCreated`
+deliveries must not create multiple lifecycle workflows for the same
+complaint. A reopen follows the same pattern: `ComplaintReopened` starts
+run N+1, and the start handler is keyed by the complaint and the run
+number, so a repeated delivery never starts two runs.
+
+## 10. Side effects, idempotency, and transaction boundaries
+
+LangGraph nodes can be retried, replayed, or resumed. Every node that
+performs an external or database side effect must be designed for that
+reality.
+
+Examples:
+
+  ---------------------------------------------------------------------
+  Operation                          Idempotency strategy
+  ---------------------------------- ----------------------------------
+  Create review request              Unique request key per complaint
+                                     and review stage
+
+  Persist decision                   Unique decision ID; enforce one
+                                     valid decision per review/version
+
+  Assign technician                  Assignment operation key and
+                                     domain concurrency checks
+
+  Create report draft                Unique draft generation
+                                     key/version
+
+  Notify customer/admin              Notification/outbox deduplication
+                                     key
+
+  Start workflow                     Unique workflow per
+                                     complaint/lifecycle
+
+  Store evidence                     Stable evidence IDs and
+                                     upload/session deduplication
+  ---------------------------------------------------------------------
+
+Do not hold a database transaction open across LLM calls, retrieval,
+notifications, or human approval.
+
+Recommended node pattern: 1. Read current state and relevant records. 2.
+Perform external computation (LLM/RAG) outside a database transaction.
+3. Validate output. 4. Call application use case to persist the result
+in a short transaction. 5. Return identifiers and minimal state updates.
+6. Checkpoint.
+
+If an operation times out with an unknown outcome, reconcile by
+operation/idempotency ID before retrying.
+
+## 11. Concurrency and stale decisions
+
+Human decisions may arrive late or conflict with another update.
+
+Before applying a decision: - Confirm the review request is still
+open. - Confirm the complaint/work-order is in the expected state. -
+Confirm the decision actor is authorized. - Confirm the request/version
+matches the current revision. - Confirm no prior decision has already
+been applied. - For technician assignment, re-check eligibility,
+availability, and assignment constraints at commit time. - Use
+optimistic concurrency/version checks or appropriate locking in the
+application/database layer.
+
+The graph must not assume that because a decision was valid when the UI
+opened, it remains valid when submitted.
+
+## 12. Technician work and external input
+
+Technician work can take hours or days. The workflow should wait for
+durable events, not keep a graph execution or worker alive.
+
+Possible external events: - Technician accepts/rejects assignment, if
+supported. - Technician submits progress or observations. - Technician
+uploads evidence. - Technician submits completion details. - Admin
+requests changes to report.
+
+Each event should: 1. Authenticate its actor or service source. 2.
+Authorize the actor against the work order and action. 3. Validate
+payload and business state. 4. Persist the event/data in the database.
+5. Write a durable event/outbox record. 6. Trigger workflow
+continuation. 7. Reconcile with the graph checkpoint and authoritative
+records.
+
+The workflow may use LangGraph interrupts for expected human waits. For
+long waits and external events, the executor should resume the persisted
+graph only when the event is validated and recorded.
+
+## 13. Celery and graph execution
+
+Celery is the execution mechanism for asynchronous workflow runs;
+LangGraph is the workflow orchestration/state engine. They are
+complementary.
+
+### Recommended responsibilities
+
+-   API request: authenticate, validate, persist (business change plus outbox row in one transaction), return quickly. The API never executes graph nodes.
+-   Outbox dispatcher: reliably enqueue workflow execution.
+-   Celery worker: execute/resume a graph run.
+-   LangGraph: perform node routing, state transitions, checkpoints,
+    interrupts.
+-   PostgreSQL: authoritative business state and durable event/outbox.
+-   Checkpointer: durable graph state.
+-   Redis: Celery broker/cache where configured, not business authority.
+
+### Worker behavior
+
+A worker should: - Load workflow ID and event/run metadata. - Acquire
+appropriate execution coordination/lock if needed. - Load persisted
+graph checkpoint. - Verify current business state and expected event. -
+Run graph until completion, interrupt, or bounded execution limit. -
+Persist checkpoint. - Exit.
+
+It should not: - Sleep or poll for human approval while occupying a
+worker. - Hold a database transaction across graph execution. - Assume
+an event is delivered exactly once. - Start duplicate concurrent graph
+executions for one workflow without an explicit concurrency strategy.
+
+Use a graph execution lock/lease or equivalent coordination plus
+idempotency and database concurrency protections. The exact mechanism is
+implementation-level; correctness must not depend only on Celery's
+delivery semantics.
+
+### 13.1 Early validation
+
+This loop is the riskiest part of the design, so it is proven before the
+backend is built (Doc 12 Phase 0.5, Spike A). A throwaway prototype checks:
+
+-   Waiting holds no worker, and the workflow wakes from an outbox event
+    through Celery, also after every process restarts.
+-   The interrupted node runs again on resume (§6.2). Work before the
+    interrupt is idempotent, and the node loads the decision from the
+    database, not from the resume payload.
+-   One run per workflow under duplicate events and races (§11).
+-   The crash and outage cases in §14 and Doc 08 §20.
+-   The checkpointer package, version, schema, connection pool, and driver
+    (§8), the lock mechanism, and what happens to old checkpoints when the
+    graph state changes.
+
+The spike scenarios become permanent tests in Doc 12 Phase 7 (§17). If the
+spike changes anything above, this document is corrected first.
+
+## 14. Failure handling and recovery
+
+  ---------------------------------------------------------------------
+  Failure                            Recovery
+  ---------------------------------- ----------------------------------
+  LLM provider error                 Retry within configured limits;
+                                     checkpoint before/after safe
+                                     boundaries
+
+  Retrieval service error            Retry or route to safe fallback;
+                                     do not fabricate technical
+                                     evidence
+
+  Node exception                     Record error metadata; retry if
+                                     classified transient
+
+  Worker killed                      Re-delivery/recovery loads last
+                                     durable checkpoint
+
+  Duplicate event                    Deduplicate by event/workflow
+                                     operation key
+
+  Human decision already applied     Reconcile decision record; avoid
+                                     reapplying mutation
+
+  Stale approval                     Reject or route to review; do not
+                                     apply against changed state
+
+  Notification failure               Retry notification outbox
+                                     separately
+
+  Checkpoint storage unavailable     Fail safely; do not claim workflow
+                                     progress is durable
+
+  Graph state version mismatch       Apply controlled migration or
+                                     route to recovery; do not
+                                     deserialize blindly
+
+  Business record changed externally Reload authoritative record and
+                                     re-evaluate expected transition
+  ---------------------------------------------------------------------
+
+A failed workflow must have an operational recovery path. It should not
+silently remain stuck or automatically make a potentially unsafe
+business decision.
+
+## 15. Cancellation and manual recovery
+
+The system should support authorized cancellation where business policy
+permits.
+
+Cancellation should: - Be recorded as a domain event/decision. -
+Validate the current complaint/work-order state. - Prevent inappropriate
+future transitions. - Reconcile pending tasks, notifications, and
+assignments. - Mark or terminate the workflow using a controlled path. -
+Preserve audit history.
+
+Manual recovery may include: - Retry a safe failed node. - Resume from a
+checkpoint after correcting a transient infrastructure issue. -
+Reconcile graph state with business records. - Move a workflow into an
+explicit recovery state. - Require admin intervention for ambiguous or
+conflicting state.
+
+**Cancellation.** `CancelComplaint` (Doc 02 §2.30) changes
+the business state and writes `ComplaintCancelled`. The workflow does not
+decide it. The handler marks the run `cancelled`, and the graph is never
+resumed: resume tasks check the complaint status first and skip a
+cancelled or finished complaint. A node that is running at that moment
+fails its next use-case call on the state guard; it catches that, ends the
+run as `cancelled`, and raises no failure alert. The use case cancels
+pending approval requests and open information requests in the same
+transaction, so no stale card stays actionable. This works at every
+interrupt without a special route in the graph, and the "cancelled"
+routes in §5.2 use the same mechanism.
+
+Do not edit checkpoint data casually in production. Recovery operations
+should be audited and ideally implemented as supported administrative
+commands.
+
+## 16. Observability
+
+Every workflow execution should carry: - `workflow_id` -
+`complaint_id` - `work_order_id` if present - `correlation_id` -
+`event_id` - `execution_id` - graph/node name - checkpoint/revision
+identifier - actor/system execution context - retry count - start/end
+timestamps - result/error classification
+
+Monitor: - Workflows by business and execution status. - Age of human
+approval waits. - Stuck workflow age. - Node duration and failure
+rate. - Retry and duplicate event rate. - Checkpoint failures. - Outbox
+backlog. - Notification delivery failures. - Graph/business-state
+divergence. - Workflows that exceed expected stage duration.
+
+Do not log tokens, unnecessary personal information, or unrestricted
+prompt contents. Workflow traces in the LLM tracing vendor follow Doc 11
+§16.6: node inputs and outputs are masked, and workflow state should hold
+IDs and short summaries rather than raw complaint text where possible.
+
+## 17. Testing strategy
+
+### Unit tests
+
+-   Node transformations.
+-   Conditional routing.
+-   Decision parsing/validation.
+-   Structured state updates.
+-   Retry classification.
+
+### Application integration tests
+
+-   Review request creation.
+-   Approval/rejection use cases.
+-   Assignment validation and persistence.
+-   Completion submission and report persistence.
+-   Idempotency behavior.
+-   Authorization and concurrency checks.
+
+### Graph tests
+
+-   Complaint approval path.
+-   Complaint rejection path.
+-   Assignment approval.
+-   Assignment revision/rejection loop.
+-   Missing technician completion details.
+-   Report review and correction loop.
+-   Interrupt and resume.
+-   Checkpoint restoration after simulated process loss.
+-   Duplicate events.
+-   Stale/conflicting decisions.
+-   Cancellation.
+-   Failure recovery.
+
+### End-to-end tests
+
+Run a complaint through the workflow using a test database, fake
+model/provider, and controlled external events. Assert both graph
+outcomes and authoritative database state. Do not rely solely on
+model-generated text for assertions.
+
+## 18. Proposed module organization
+
+Illustrative organization:
+
+``` text
+app/
+  workflows/
+    complaint/
+      graph.py
+      state.py
+      config.py
+      nodes/
+        review.py
+        investigation.py
+        recommendation.py
+        assignment.py
+        technician_work.py
+        completion.py
+        notifications.py
+      routing.py
+      interrupts.py
+      executor.py
+      recovery.py
+      tests/
+  infrastructure/
+    checkpointing/
+      factory.py
+    execution/
+      locks.py
+      dispatch.py
+```
+
+Nodes should call application services/use cases. Do not embed SQL or
+duplicate domain transition rules in graph nodes.
+
+## 19. Architectural decisions
+
+  ---------------------------------------------------------------------
+  Decision                           Rationale
+  ---------------------------------- ----------------------------------
+  Complaint-centric durable workflow Each service case has an
+                                     independently traceable lifecycle
+
+  Chat agent and lifecycle graph are Conversation stays responsive;
+  separate concerns                  workflow survives long waits
+
+  LangGraph for explicit             Durable progress, routing, and
+  orchestration/checkpointing        interrupt/resume
+
+  PostgreSQL remains business-state  Prevent divergence between graph
+  authority                          and domain records
+
+  Persistent checkpointer in         Survive process restarts and long
+  production                         waits
+
+  Human approvals use interrupts     Pause safely without holding
+                                     requests/workers
+
+  Human decisions persist before     The graph resumes from a confirmed
+  graph resumes                      decision
+
+  Application use cases own          Centralize authorization,
+  mutations                          validation, transactions, and
+                                     domain invariants
+
+  Celery runs bounded graph          Scale async execution without
+  executions                         treating workers as workflow state
+
+  Outbox starts/resumes workflows    Avoid lost dispatch between
+  reliably                           database commit and enqueue
+
+  Idempotent nodes and event         Safe retries and duplicate
+  handling                           deliveries
+
+  Stable workflow ID/thread ID       Reliable checkpoint lookup and
+                                     correlation
+
+  State stores references and        Avoid bloated, stale, or sensitive
+  bounded context                    checkpoint data
+
+  Concurrency checks before          Prevent stale approvals and
+  consequential transitions          duplicate assignments
+  ---------------------------------------------------------------------
+
+## 20. Decisions intentionally left open
+
+-   Exact LangGraph version and checkpointer implementation.
+-   Subgraphs inside the single complaint graph (investigation/completion) remain an internal option; the lifecycle stays one graph per complaint.
+-   Detailed transition guards (status enums are resolved: Doc 03 §4.6).
+-   Whether technician acceptance is a separate approval stage.
+-   Whether report review is always required or conditionally required.
+-   Execution lock/lease strategy and timeout policy.
+-   Workflow retry limits and retry schedules.
+-   Checkpoint retention and archival.
+-   Graph state versioning/migration strategy.
+-   Recovery/admin tooling.
+-   Exact Celery task boundaries and event payloads, finalized in
+    Document 08.
+-   Approval and workflow event/API schemas, finalized in Document 09.
+
+## 21. Summary
+
+LangGraph is the durable orchestration layer for the FieldOps complaint
+lifecycle. The chat agent remains responsible for conversational
+reasoning and tool selection; the graph coordinates the lifecycle;
+application/domain services validate and persist business operations;
+PostgreSQL remains authoritative.
+
+Human approvals and technician input are persisted external events. The
+graph checkpoints and pauses, then resumes only after the relevant
+decision or submission is authenticated, authorized, validated, and
+recorded. Celery executes bounded graph runs and exits, rather than
+holding workers while the workflow waits.
+
+This design supports long-running real-world service processes while
+keeping retries, interruptions, human decisions, and business
+consistency explicit and testable.

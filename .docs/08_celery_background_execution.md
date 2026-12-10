@@ -1,0 +1,855 @@
+# 08 --- Celery Background Execution
+
+## 1. Purpose
+
+This document defines FieldOps AI's background execution architecture
+using Celery. It covers task boundaries, queue design, dispatch
+reliability, retries, idempotency, worker configuration, scheduling,
+failure handling, observability, and integration with LangGraph and
+document ingestion.
+
+The goal is to execute asynchronous work reliably without blocking HTTP
+requests, holding workers while humans decide, or duplicating business
+operations after retries.
+
+## 2. Responsibilities and separation
+
+  ---------------------------------------------------------------------
+  Component                          Responsibility
+  ---------------------------------- ----------------------------------
+  FastAPI                            Authenticate requests, validate,
+                                     execute short application
+                                     operations, return responses
+
+  Application/domain                 Business validation,
+                                     authorization, transactions, state
+                                     changes
+
+  PostgreSQL                         Source of truth for business
+                                     records, outbox, task/job records,
+                                     audit
+
+  Transactional Outbox               Reliably record work to dispatch
+                                     alongside a business transaction
+
+  Celery                             Execute asynchronous jobs and
+                                     bounded workflow runs
+
+  Redis broker                       Deliver task messages to workers
+
+  LangGraph                          Workflow progression, graph state,
+                                     checkpoints, interrupts/resume
+
+  Checkpointer                       Persist graph checkpoint state
+
+  Celery Beat                        Schedule periodic jobs
+
+  Object storage                     Original files, evidence, report
+                                     assets, ingestion artifacts
+  ---------------------------------------------------------------------
+
+Celery is the execution infrastructure. It does not define the business
+lifecycle. LangGraph does not replace Celery's worker pool. Redis does
+not replace PostgreSQL.
+
+### 2.1 Chat execution versus lifecycle execution
+
+Celery may be used for bounded asynchronous work required by chat (for
+example, expensive retrieval, report/artifact work, or execution that
+exceeds request limits) according to the API/streaming contract. Normal
+conversational turns should not automatically be dispatched as complaint
+lifecycle tasks.
+
+The complaint lifecycle graph is dispatched/resumed by persisted
+business events and outbox messages. Admin conversational deliberation
+and technician chat turns do not keep the lifecycle worker alive. Only
+validated, persisted business events (such as an approval decision or
+technician update) trigger lifecycle resumption when appropriate.
+
+Conversational agent execution and lifecycle graph execution have
+separate state identities, resource limits, and observability, even if
+both use LangGraph infrastructure internally.
+
+## 3. High-level architecture
+
+``` mermaid
+flowchart TD
+    API[FastAPI / Application] --> DB[(PostgreSQL)]
+    DB --> OUT[Transactional Outbox]
+    OUT --> DISP[Outbox Dispatcher]
+    DISP --> REDIS[(Redis Broker)]
+    REDIS --> W1[Workflow Workers]
+    REDIS --> W2[Ingestion Workers]
+    REDIS --> W3[Notification Workers]
+    REDIS --> W4[General Async Workers]
+
+    W1 --> LG[LangGraph Executor]
+    LG --> CP[Persistent Checkpointer]
+    LG --> DB
+
+    W2 --> ING[Knowledge Ingestion Pipeline]
+    ING --> OBJ[Object Storage]
+    ING --> DB
+
+    W3 --> NOTIF[Notification Providers]
+    NOTIF --> DB
+
+    BEAT[Celery Beat] --> REDIS
+    BEAT --> SCHED[Scheduled Task Dispatch]
+```
+
+Workers execute bounded tasks. A task can finish successfully, fail,
+retry, or persist a waiting state and exit. Long human waits are not
+represented by worker sleep.
+
+## 4. Workload categories
+
+Initial task categories:
+
+### 4.1 Workflow execution
+
+-   Start complaint workflow after complaint creation.
+-   Resume workflow after a persisted approval decision.
+-   Resume workflow after technician input or completion submission.
+-   Execute bounded graph work until completion, interrupt, or
+    controlled yield.
+
+### 4.2 Knowledge ingestion
+
+-   File validation.
+-   Text/layout extraction.
+-   OCR.
+-   Normalization and metadata enrichment.
+-   Chunking.
+-   Embedding generation.
+-   Quality checks.
+-   Publishing a document version.
+
+### 4.3 Notifications
+
+-   Notify customer/admin/technician after persisted business events.
+-   Send in-app, email, and push notifications (WhatsApp and SMS are deferred; Doc 12 §3.4).
+-   Track delivery attempts and provider results.
+-   Retry transient provider failures.
+
+### 4.4 Reports and exports
+
+-   Generate report files from persisted facts.
+-   Produce large exports.
+-   Create thumbnails or derived assets when required.
+-   Store artifacts in object storage and persist references.
+
+Report generation can be a task if computationally expensive, but
+business workflow routing and review policy remain in
+LangGraph/application logic.
+
+### 4.5 Scheduled maintenance
+
+-   Outbox polling/dispatch.
+-   Stale workflow detection.
+-   Retry/recovery dispatch.
+-   Notification retry scheduling.
+-   Document expiration/supersession checks.
+-   Cleanup of temporary artifacts under retention policy.
+-   Operational health checks.
+-   Setup data: expire invitations, expire stale imports,
+    purge import files and raw rows under the retention rule.
+-   Closing the loop: close complaints whose customer
+    confirmation is overdue (§14.3).
+
+Do not use periodic tasks to poll every workflow continuously when
+event-driven execution can resume it directly.
+
+### 4.6 Setup imports and invitations
+
+-   Validate an uploaded CSV without changing business data.
+-   Commit a validated import through the application use cases.
+-   Send, resend, and revoke invitation emails through Clerk.
+
+Details: §13.1 and §14.2.
+
+## 5. Task design principles
+
+1.  **Tasks are bounded.** A worker should perform a finite unit of work
+    and exit.
+2.  **Tasks are idempotent.** Duplicate delivery must not duplicate
+    consequential business operations.
+3.  **Task payloads are small.** Pass IDs and metadata, not large files,
+    full conversation histories, secrets, or entire graph state.
+4.  **Business operations use application services.** Celery task code
+    should not duplicate business rules.
+5.  **Persist before dispatch.** Work must be durably recorded before it
+    is queued.
+6.  **Retries are classified.** Retry transient failures; do not retry
+    permanent validation or authorization failures blindly.
+7.  **Unknown outcomes are reconciled.** A timeout does not prove a
+    mutation failed.
+8.  **No human wait inside a task.** Persist waiting state, checkpoint,
+    and exit.
+9.  **Concurrency is explicit.** Prevent simultaneous executions of the
+    same workflow or operation where they can conflict.
+10. **Task messages are not trusted business input.** Validate task
+    payload and reload authoritative state.
+
+## 6. Transactional Outbox
+
+The Outbox pattern prevents losing a task dispatch when a business
+transaction commits but the broker enqueue fails, or when enqueue
+succeeds but the application crashes before recording dispatch.
+
+### 6.1 Example: complaint creation
+
+``` mermaid
+sequenceDiagram
+    participant T as Tool / Application Use Case
+    participant DB as PostgreSQL
+    participant O as Outbox Dispatcher
+    participant R as Redis Broker
+    participant C as Celery Worker
+
+    T->>DB: Transaction: create complaint + outbox event
+    DB-->>T: Commit
+    O->>DB: Claim pending outbox event
+    O->>R: Publish task
+    R-->>O: Broker confirms (as configured)
+    O->>DB: Mark dispatched
+    R->>C: Deliver task
+    C->>DB: Load complaint and workflow state
+    C->>C: Execute bounded graph run
+```
+
+### 6.2 Outbox event fields
+
+Illustrative fields: - `event_id` - `event_type` - `aggregate_type` -
+`aggregate_id` - `organization_id` - `payload` (small, versioned) - `created_at` -
+`available_at` - `attempt_count` - `dispatched_at` - `last_error` -
+`status` - `correlation_id`
+
+Actual schema belongs in Document 03.
+
+### 6.3 Dispatcher behavior
+
+The dispatcher should: - Claim a bounded batch of eligible rows. - Use a
+safe concurrent claiming mechanism (e.g. leases/row locking). - Publish
+tasks with stable event IDs. - Mark dispatch only after the configured
+broker-confirmation strategy. - Release or expire claims after
+crashes. - Retry dispatch failures with bounded backoff. - Avoid
+blocking a transaction on broker availability.
+
+A message may be published more than once. Consumers must deduplicate or
+be idempotent.
+
+Outbox dispatch is generally at-least-once, not exactly-once. The design
+relies on idempotency and reconciliation.
+
+## 7. Task envelope
+
+Use a versioned, small task payload.
+
+Illustrative envelope:
+
+``` json
+{
+  "event_id": "event-id",
+  "task_type": "workflow.resume",
+  "schema_version": 1,
+  "workflow_id": "workflow-id",
+  "complaint_id": "complaint-id",
+  "organization_id": "organization-id",
+  "trigger": "admin_decision_persisted",
+  "correlation_id": "correlation-id"
+}
+```
+
+Payloads should contain references, not authority: - IDs. -
+Trigger/event references. - Schema version. - Correlation information.
+
+Workers load current business records and validate that the event is still applicable. The envelope's `organization_id` is checked against the loaded record; a mismatch is a permanent failure, never a retry (Doc 11 §5.1).
+
+Do not pass: - Access tokens. - Passwords. - Large documents. -
+Unbounded message history. - Untrusted identity/role assertions. - Full
+database records as stale snapshots.
+
+## 8. Queue topology
+
+Start with a small, workload-separated set of queues to prevent one
+expensive workload starving another.
+
+Illustrative queues:
+
+  -----------------------------------------------------------------------
+  Queue                   Workload                Worker profile
+  ----------------------- ----------------------- -----------------------
+  `workflow`              LangGraph               Moderate concurrency,
+                          execution/resumption    bounded tasks
+
+  `ingestion`             Extraction, OCR,        Resource-aware,
+                          embeddings              potentially lower
+                                                  concurrency
+
+  `notifications`         External delivery       High concurrency, I/O
+                                                  oriented
+
+  `general`               Miscellaneous async     Default profile
+                          tasks                   
+
+  `maintenance`           Periodic housekeeping   Low concurrency
+                          and recovery            
+  -----------------------------------------------------------------------
+
+`validate_import` and `commit_import` run on `general`; `send_invitation`
+runs on `notifications`. No separate queue is needed for them.
+
+Queue names and count are provisional. Avoid creating a queue for every
+task type before workload measurements justify it.
+
+### 8.1 Isolation
+
+-   Separate worker pools for CPU/memory-heavy extraction from
+    latency-sensitive notification tasks.
+-   Configure concurrency based on memory, CPU, provider limits, and
+    task duration.
+-   Use queue routing so a long OCR task cannot occupy all workflow
+    workers.
+-   Consider separate deployments for workloads with different scaling
+    or failure characteristics.
+-   Apply provider rate limits for LLM, embedding, OCR, and notification
+    APIs.
+
+## 9. Workflow execution tasks
+
+Celery tasks execute a bounded LangGraph run. Lifecycle graphs never execute in the FastAPI process.
+
+### 9.1 Start workflow task
+
+Conceptual task:
+
+``` python
+@celery_app.task
+def start_complaint_workflow(event_id: str, workflow_id: str):
+    # Validate event and workflow references.
+    # Load authoritative complaint and workflow records.
+    # Ensure workflow start is idempotent.
+    # Execute graph until completion, interrupt, or controlled yield.
+    # Persist execution result and checkpoint metadata.
+    # Return.
+    ...
+```
+
+This is illustrative, not final code.
+
+### 9.2 Resume workflow task
+
+Triggers include: - Admin approval/rejection persisted. - Assignment
+decision persisted. - Technician completion/progress event persisted. -
+Report review decision persisted. - Approved external input persisted.
+
+The task should: 1. Load the event and workflow ID. 2. Deduplicate the
+trigger. 3. Acquire execution coordination. 4. Load graph checkpoint. 5.
+Load authoritative business state. 6. Verify the event is valid for the
+current workflow stage. 7. Resume graph. 8. Persist result/checkpoint.
+9. Release coordination. 10. Exit.
+
+### 9.3 Human wait
+
+When LangGraph interrupts for a human: - Checkpoint the graph. - Persist
+workflow waiting status. - Persist the review request and notification
+event. - Return from the task. - Do not sleep, poll, or hold a worker.
+
+A decision later creates a new resume task.
+
+### 9.4 Graph run limits
+
+Set bounded execution policies: - Maximum wall-clock duration per
+task. - Maximum node/step budget per execution where supported. -
+Maximum retries per node/task. - LLM call timeout. - Tool timeout. -
+Controlled yield for workflows that need more work than one execution
+budget.
+
+The exact limits should be based on operational testing and the graph
+design.
+
+## 10. Idempotency and duplicate delivery
+
+Celery delivery can duplicate tasks. Workers can crash after a side
+effect but before acknowledging completion. A task may be redelivered.
+
+Therefore, task idempotency is mandatory.
+
+### 10.1 Idempotency keys
+
+Examples: - `event_id` for event-driven tasks. -
+`workflow_id + trigger_event_id` for workflow resumption. -
+`document_version_id + ingestion_stage` for ingestion. -
+`notification_id` for message delivery. - `report_generation_id` for
+report generation.
+
+Use durable deduplication records or unique constraints where necessary.
+
+### 10.2 Workflow concurrency
+
+Prevent two workers from advancing the same workflow concurrently unless
+the graph/execution model explicitly supports it.
+
+Potential mechanisms: - Database lease/lock with expiration. - Advisory
+lock. - Durable execution ownership record. - Checkpoint revision
+compare-and-swap. - Unique execution claim.
+
+A Redis lock alone should not be the sole correctness guarantee for a
+consequential business transition. Database constraints and application
+concurrency checks remain necessary.
+
+## 11. Retry policy
+
+Retries should distinguish transient from permanent failures.
+
+### Transient examples
+
+-   Broker/provider temporary outage.
+-   Network timeout.
+-   Rate limit with retry-after.
+-   Temporary database connection failure.
+-   Object storage transient error.
+-   Model-provider overload.
+
+### Permanent examples
+
+-   Invalid file.
+-   Unsupported format.
+-   Unauthorized operation.
+-   Invalid workflow event.
+-   Missing required business data.
+-   Domain conflict that requires human resolution.
+
+### Retry design
+
+-   Exponential backoff.
+-   Jitter to prevent synchronized retry storms.
+-   Respect provider retry-after.
+-   Bound retry count.
+-   Classify errors.
+-   Persist attempt/error metadata.
+-   Escalate exhausted tasks to operational recovery.
+-   Ensure task retry is safe.
+
+Do not retry an authorization failure by changing the identity or scope.
+Do not blindly retry a mutation after an ambiguous timeout; first
+reconcile using operation/idempotency IDs.
+
+## 12. Acknowledgement and worker behavior
+
+Celery acknowledgement configuration affects loss and duplicate behavior
+and must be selected carefully.
+
+Evaluate settings such as: - Late acknowledgement for tasks where
+appropriate. - Worker-lost handling. - Prefetch limits. - Task time
+limits. - Soft and hard limits. - Visibility/transport timeout
+behavior. - Broker durability and persistence. - Queue routing and retry
+semantics.
+
+These settings are not a substitute for idempotency. Depending on the
+broker and configuration, a worker crash can cause either redelivery or
+lost work. Test the actual deployment behavior.
+
+### 12.1 Task time limits
+
+-   Use soft limits to permit controlled cleanup where supported.
+-   Hard limits prevent runaway tasks but may terminate processes
+    abruptly.
+-   Ensure external calls have their own timeouts.
+-   Persist safe checkpoints before long/expensive stages where
+    feasible.
+-   Avoid task timeouts that can kill a worker while holding unreleased
+    coordination.
+
+## 13. Knowledge ingestion tasks
+
+Ingestion stages may be orchestrated as: - One pipeline task for
+simpler, bounded documents. - Separate stage tasks for large/complex
+workloads. - A persisted ingestion job state machine if multi-stage
+execution and recovery require it.
+
+Do not introduce a second workflow engine unnecessarily. For a
+straightforward pipeline, Celery task chaining/grouping may be enough.
+For complex durable ingestion with many stages, explicit persisted job
+state and stage transitions may be warranted.
+
+Stage behavior (stages wrap LangChain loaders, splitters, `Embeddings`, and `PGVectorStore`; tasks stay thin, Doc 07 §3.1): 1. Validate file and job. 2. Extract content. 3. Normalize and enrich. 4. Chunk. 5. Generate embeddings. 6. Run quality
+checks. 7. Publish atomically. 8. Record completion.
+
+Each stage should be safe to retry or produce immutable stage artifacts
+keyed by content/version.
+
+### 13.1 Setup imports
+
+CSV imports of setup data (Doc 03 §4.17) run as two background tasks on the `general` queue. Payloads carry only `import_job_id` and `organization_id`. Validation and commit are separate steps, and the admin confirms in between (Doc 09 §26.6).
+
+**`validate_import(import_job_id)`** moves the job from `uploaded` to `validating` to `validated`, and changes no business data.
+
+- It reads the private file and checks the file: UTF-8 (with or without a BOM), comma-separated, a header that matches the template for the type, no `organization_id` column, and the row limit (configurable; suggested 5,000 rows, and 5 MB enforced at upload).
+- Per row it trims and normalizes values (emails lowercased, codes compared without case), checks required values and formats, unknown catalog codes, and duplicates within the file, and runs each upsert use case's validation step without writing.
+- It writes `import_rows` (action `create`, `update`, `unchanged`, or `error`, with warnings and errors) and the job counts, and stores each target record's version for the stale check below.
+- Rows are processed in batches (suggested 200) and progress counters are updated, so the app shows progress and a restarted task resumes from the last batch. Running it again replaces that job's rows.
+
+**`commit_import(import_job_id)`** runs only from `validated`, after the admin confirms.
+
+- It applies `create` and `update` rows by calling the same upsert use cases as the screens, one transaction per row, each with an audit event. The idempotency key is the job ID plus the row number, so a crash and restart never duplicates a row.
+- Before applying a row it checks that the target has not changed since validation. If it has, the row becomes an error (`changed_since_preview`) and nothing is overwritten.
+- A failing row is marked `error` and the rest continue. At the end the job is `completed` (no errors) or `completed_with_errors`. An `import.committed` audit event is written and the admin gets an in-app notification through the outbox.
+- Only one `committing` job per organization and type at a time; a second commit request gets a conflict.
+- Transient failures (database, deadlock) retry with backoff and resume where the task stopped. A fatal failure sets the job `failed` and writes a `task_failures` record (Doc 03 §4.15). Cancel is allowed before the commit starts, not during it.
+
+**Expiry and purge.** A `validated` job not committed within a configurable time (suggested 7 days) becomes `expired`. A maintenance task, `purge_import_data`, deletes the uploaded file and the raw row values a configurable time after the job ends (suggested 30 days, so error reports stay available). Counts and audit events stay (Doc 11 §17.2). Imports never send invitations.
+
+## 14. Notifications
+
+Notification tasks should be decoupled from the business transaction.
+
+Recommended flow: 1. Application operation commits business state and
+notification/outbox event. 2. Dispatcher enqueues notification task. 3.
+Worker loads notification payload and recipient policy. 4. Worker sends
+through provider. 5. Provider result is persisted. 6. Retry transient
+failures. 7. Permanent failures are surfaced and handled according to
+policy.
+
+A notification failure must not roll back a complaint approval or
+technician assignment that has already committed.
+
+Track: - Notification ID. - Recipient reference. - Channel. -
+Template/version. - Provider message ID. - Status. - Attempts. - Last
+error. - Delivery timestamps.
+
+Avoid sending sensitive complaint details through channels that do not
+support appropriate privacy controls.
+
+### 14.1 Chat-linked notifications and information requests
+
+Outbox events that drive chat-visible work: `ApprovalRequested`,
+`AssignmentReviewRequested`, `AssignmentConfirmed`,
+`InformationRequested`, `InformationRequestAnswered`, and
+`ComplaintCompleted`, `ComplaintCancelled`, `ComplaintReopened` (§14.3).
+
+**Notification payloads carry IDs and a route only**, never sensitive
+text: the notification type, the entity references, and a deep link such as
+`/complaints/{complaint_id}/chat` (customers and admins) or
+`/work-orders/{work_order_id}/chat` (technicians), optionally with the
+card's message ID. The app resolves the person's conversation for that
+entity (Doc 09 §8.1), so access is checked server-side when the link is
+opened.
+
+**Cards.** Cards for known addressees (information requests, technician
+assignment) are posted by the use case in the same transaction as the
+business change. `status_update` cards for customers (approved, assigned,
+completed) are posted by the outbox handler, idempotent by event ID.
+Admin-addressed items are not copied into chats; they appear as live
+pinned cards (Doc 03 §4.4).
+
+**Reminders.** A scheduled maintenance task, `send_information_request_reminders`,
+finds open requests older than a configured age and sends a limited number
+of reminders. Escalation to an admin and expiry are open policy decisions;
+no automatic cancellation in the MVP. The one exception is
+the `resolution_confirmation` request, which follows §14.3.
+
+### 14.2 Invitation emails
+
+Clerk sends the invitation email, but FieldOps owns the invitation record and its status (Doc 04 §5). The flow follows the outbox pattern.
+
+- `InviteUsers` saves the invitation (`pending_send`) and an `InvitationRequested` outbox event in one transaction. The handler queues `send_invitation(invitation_id)` on the `notifications` queue.
+- `send_invitation` skips an invitation that is not waiting to be sent, so duplicate delivery is harmless. It calls Clerk's invitation API and then marks the invitation `sent` with its sent and expiry times. If the outcome is unclear (a timeout), it checks Clerk for an invitation to that email before it retries (Doc 09 §19). A permanent error (for example, an invalid email) marks the invitation `failed` with an error class; a transient error retries with backoff.
+- Resend raises the resend count and queues a new send. Revoke marks the invitation `revoked` and queues `revoke_clerk_invitation`, best effort.
+- The Beat task `expire_invitations` marks `sent` invitations past their expiry as `expired`.
+- Bulk invites are queued one task per invitation and respect the provider rate limit. `InviteUsers` is also rate-limited per organization.
+- Failed and expired invitations show in the Invitations screen and the setup status (Doc 09 §26.7). They do not trigger push notifications.
+
+### 14.3 Closing-the-loop tasks and handlers
+
+**Events and handlers.** New outbox events: `ComplaintCompleted`, `ComplaintCancelled`, and `ComplaintReopened`. Cancellation requests and reopen reviews use the existing `ApprovalRequested` event.
+
+- `ComplaintCompleted` (customer confirmed, or automatic close) runs `notify_final_completion`: it posts the customer's `status_update` card and notifies admins. It is idempotent by event ID.
+- `ComplaintCancelled` runs `cancel_workflow_run`, which marks the run `cancelled` so it is never resumed (Doc 06 §15). It also notifies the assigned technician, if there is one, and admins, posts the customer's status card, and closes pinned cards.
+- `ComplaintReopened` runs `start_workflow_run` for run N+1 on the `workflow` queue, idempotent by complaint and run number (Doc 06 §9). It also posts the customer's status card. Admins see the reopen review as a pinned card.
+
+**Scheduled task `close_unconfirmed_complaints`** (Beat; suggested hourly). It finds `resolution_confirmation` requests that are still `open` and past their due date, and calls `CompleteComplaintByTimeout` for each one in its own transaction (Doc 02 §2.30). A request that was already answered or expired is skipped, so reruns are safe. A race with a customer's answer is settled by the row lock and the status check (Doc 03 §9). The task works in bounded batches, and failures go to `task_failures`.
+
+**Reminder.** `send_information_request_reminders` sends one reminder for a `resolution_confirmation` request at `confirmation_reminder_days` (default 3) after it was created. The reminder text states the date the complaint will close automatically. Other request kinds keep the reminder rules in §14.1.
+
+**Closing message.** The status card for an automatic close says the complaint was closed after N days without a reply, and states the reopen deadline.
+
+## 15. Celery Beat and scheduled work
+
+Celery Beat is used for periodic dispatch/maintenance, not as a
+substitute for event-driven workflow resumption.
+
+Possible periodic tasks: - Outbox dispatch. - Stale workflow
+detection. - Recovery task dispatch. - Notification retry scan. -
+Expired document status scan. - Temporary artifact cleanup. -
+Operational metrics aggregation. - Invitation expiry (`expire_invitations`).
+- Import expiry and purge (`purge_import_data`). - Automatic close of
+unconfirmed complaints (`close_unconfirmed_complaints`).
+
+### Scheduler considerations
+
+-   Run a single authoritative Beat instance per schedule unless a safe
+    HA strategy is implemented.
+-   Ensure scheduled tasks are idempotent.
+-   Use database-backed claims/leases to prevent overlapping runs.
+-   Keep schedule definitions in code/configuration with controlled
+    deployment.
+-   Avoid creating unbounded periodic tasks dynamically.
+
+## 16. Failure handling and recovery
+
+  ---------------------------------------------------------------------
+  Failure                            Expected handling
+  ---------------------------------- ----------------------------------
+  Worker crash                       Broker redelivery according to
+                                     configuration; idempotent task
+                                     execution
+
+  Broker unavailable                 Outbox remains pending; dispatcher
+                                     retries
+
+  Duplicate task                     Deduplicate or safely execute
+                                     idempotently
+
+  Database unavailable               Retry transiently; no claim of
+                                     success
+
+  LLM provider failure               Bounded retry; workflow remains
+                                     recoverable
+
+  OCR/embedding failure              Retry stage or mark ingestion
+                                     failed
+
+  Notification provider failure      Retry notification independently
+
+  Task retries exhausted             Persist failed status and
+                                     alert/recovery queue
+
+  Unknown mutation outcome           Reconcile operation ID before
+                                     retry
+
+  Workflow execution lock expires    Safe takeover after checking
+                                     checkpoint/current state
+
+  Stale event                        Validate against current business
+                                     state and ignore/reconcile
+
+  Poison task                        Quarantine/failure record and
+                                     alert; avoid infinite retries
+  ---------------------------------------------------------------------
+
+Celery's exhausted-retry state is not a business recovery plan. Store
+enough durable state for operators or recovery processes to determine
+what happened.
+
+## 17. Dead-letter and failed-task handling
+
+A dead-letter mechanism may be implemented using broker routing, a
+failed-task queue, or a durable task/job table depending on broker and
+deployment configuration.
+
+The architecture must provide: - Failed task/event ID. - Task name and
+payload reference. - Error classification and sanitized message. - Retry
+count. - Related workflow/document/notification ID. - Correlation ID. -
+Failure time. - Recovery status. - Operator action/audit if manually
+retried.
+
+Do not store sensitive full payloads in a broadly accessible failure queue. Failed tasks are persisted in `task_failures` (Doc 03 §4.15) with IDs only.
+
+## 18. Security
+
+-   Workers use least-privilege service credentials.
+-   Task messages contain references and minimal data.
+-   Validate task payload schema/version.
+-   Reload and authorize business records in the application layer.
+-   Never trust task arguments as proof of user identity or permission.
+-   Do not pass user access tokens through queues.
+-   Protect broker credentials and TLS where applicable.
+-   Restrict queue access and worker deployment permissions.
+-   Separate sensitive workloads and data scopes where needed.
+-   Redact sensitive data from logs and task monitoring.
+-   Use controlled secret management for provider credentials.
+
+System-initiated tasks should use explicit service/system actor context
+and a reason, not an implicit superuser identity.
+
+## 19. Observability and operations
+
+Track: - Queue depth and queue age. - Task throughput. - Task duration
+percentiles. - Worker health and utilization. - Retry rates. -
+Failure/exhaustion counts. - Broker connection and delivery health. -
+Outbox backlog and age. - Workflow dispatch/resume lag. - Ingestion
+stage latency. - Notification delivery latency. - Duplicate task/event
+rate. - Stale workflow and task count.
+
+Every task should include correlation metadata and structured logs: -
+`task_id` - `event_id` - `workflow_id` - `complaint_id` -
+`document_job_id` - `notification_id` - `correlation_id` - queue/task
+name - attempt number
+
+Avoid logging secrets, tokens, or unrestricted user/document content.
+
+## 20. Testing strategy
+
+### Unit tests
+
+-   Task argument validation.
+-   Retry classification.
+-   Idempotency-key generation.
+-   Outbox state transitions.
+-   Stage logic.
+
+### Integration tests
+
+-   Outbox dispatch.
+-   Broker enqueue and worker execution.
+-   Duplicate event/task delivery.
+-   Worker crash and redelivery behavior.
+-   Retry/backoff behavior.
+-   Notification failure/retry.
+-   Ingestion stage recovery.
+-   Workflow start/resume.
+-   Concurrency coordination.
+-   Task exhaustion and recovery.
+
+### Failure injection
+
+Simulate: - DB commit followed by broker outage. - Broker publish
+followed by dispatcher crash before marking dispatched. - Worker crash
+after side effect but before acknowledgement. - Provider timeout with
+unknown outcome. - Duplicate approval/resume events. - Redis restart. -
+Checkpointer unavailable. - OCR/embedding provider rate limits. -
+Long-running task exceeding configured limits.
+
+Tests should verify authoritative database state, not merely task return
+values.
+
+### Early validation
+
+The failure-injection list above is also the base of Spike A (Doc 12
+Phase 0.5): the same cases run early, on a throwaway prototype, before the
+real workers are built (Doc 06 §13.1). They are rebuilt as permanent tests
+in Doc 12 Phase 7.
+
+## 21. Proposed module organization
+
+Illustrative:
+
+``` text
+app/
+  workers/                 # canonical location (Doc 02 §2.9)
+    celery_app.py
+    config.py
+    routing.py
+    tasks/
+      workflow.py
+      ingestion.py
+      notifications.py
+      reports.py
+      maintenance.py
+    dispatch/
+      outbox_dispatcher.py
+      event_handlers.py
+    scheduling/
+      beat_schedule.py
+    recovery/
+      failed_tasks.py
+      stale_workflows.py
+    monitoring/
+      metrics.py
+      logging.py
+  infrastructure/
+    outbox/                # outbox table access
+    checkpointing/         # LangGraph checkpointer factory (Doc 06)
+```
+
+Application use cases and domain rules remain in their own modules.
+Celery tasks are thin execution adapters.
+
+## 22. Architectural decisions
+
+  ---------------------------------------------------------------------
+  Decision                           Rationale
+  ---------------------------------- ----------------------------------
+  Celery for background execution    Mature task execution and queueing
+                                     infrastructure
+
+  Redis broker initially             Reuse existing infrastructure and
+                                     operational simplicity
+
+  PostgreSQL-backed outbox           Reliable dispatch across DB/broker
+                                     failure boundary
+
+  Small workload-separated queue set Avoid expensive workloads starving
+                                     latency-sensitive work
+
+  Celery executes bounded LangGraph  Separate execution resources from
+  runs                               workflow state
+
+  No worker waits for humans         Release resources during long
+                                     approval/work periods
+
+  Idempotency and deduplication      Safe against retries and duplicate
+                                     delivery
+
+  Application services own mutations Consistent business rules and
+                                     authorization
+
+  Small ID-based task payloads       Reduce stale data, leakage, and
+                                     message size
+
+  Explicit retry classification      Avoid retry storms and pointless
+                                     retries
+
+  Durable failed-task records        Operational recovery after retries
+                                     are exhausted
+
+  Beat for maintenance, events for   Avoid unnecessary polling
+  workflow progression               
+
+  Separate worker profiles           Scale and isolate CPU-heavy,
+                                     I/O-heavy, and workflow workloads
+
+  Imports validate, then commit      Admins see changes before they
+                                     happen; bad rows are reported,
+                                     not applied
+
+  Complaints close by confirmation   The customer confirms, or the system
+  or timeout                         closes after a quiet period; a
+                                     reopen starts a new workflow run
+  ---------------------------------------------------------------------
+
+## 23. Decisions intentionally left open
+
+-   Redis broker topology, persistence, HA, and failover.
+-   Queue names/count and worker deployment sizing.
+-   Celery version and exact acknowledgement/retry settings.
+-   Outbox dispatcher implementation and polling interval.
+-   Task leases/locks and concurrency strategy.
+-   Task time limits and execution budgets.
+-   Ingestion pipeline task granularity.
+-   Failed-task/dead-letter implementation.
+-   Celery Beat HA strategy.
+-   Notification provider and rate limits.
+-   Metrics/tracing stack.
+-   Recovery/operator tooling.
+-   Production deployment topology.
+
+## 24. Summary
+
+Celery is FieldOps AI's asynchronous execution layer. It runs bounded
+tasks for workflow execution, document ingestion, notifications, report
+artifacts, and scheduled maintenance. It does not own business lifecycle
+state or replace LangGraph.
+
+Reliable dispatch uses a transactional outbox. Task execution assumes
+duplicate delivery and retries, so mutations are idempotent and business
+operations are delegated to application services. Human waits persist
+workflow state and release workers. PostgreSQL remains authoritative,
+Redis transports task messages, and LangGraph checkpoints durable
+workflow progress.
+
+This architecture allows FieldOps AI to scale asynchronous work while
+remaining recoverable under failures and avoiding hidden state inside
+long-lived workers.

@@ -1,0 +1,1342 @@
+# 09 --- API Contracts
+
+## 1. Purpose
+
+This document defines the communication contracts between the FieldOps
+AI frontend, FastAPI backend, conversational agent runtime, business
+application services, lifecycle workflow, and external integrations.
+
+API contracts should expose stable product capabilities and business
+operations. They should not expose internal implementation details such
+as raw database schemas, LangGraph node names, Celery task IDs, agent
+checkpoint contents, or repository interfaces.
+
+## 2. Contract principles
+
+1.  **Authenticated identity comes from Clerk verification.**
+    Client-supplied actor IDs, roles, or permissions are never
+    authoritative.
+2.  **Authorization is enforced in the backend.** UI permission checks
+    improve UX but do not secure APIs.
+3.  **Business operations are application use cases.** REST handlers and
+    agent tools call the same application layer.
+4.  **Conversation is not business state.** A chat message does not by
+    itself change complaint status.
+5.  **Agent tool calls are internal capability contracts.** They are not
+    automatically public HTTP endpoints.
+6.  **Lifecycle progression is event-driven.** APIs persist decisions or
+    operational updates; outbox events trigger asynchronous workflow
+    execution.
+7.  **PostgreSQL is authoritative.** Status and decisions are read from
+    business records, not generated text, Celery results, or graph
+    checkpoints.
+8.  **Mutations require idempotency and concurrency controls.**
+9.  **API responses are versioned and typed.** Errors and event payloads
+    follow predictable schemas.
+10. **Sensitive data is scoped.** Return only the information the caller
+    is authorized to access.
+
+## 3. API base and versioning
+
+Proposed public API prefix:
+
+``` text
+/api/v1
+```
+
+Versioning is at the API boundary. Additive optional fields may be
+introduced compatibly. Breaking contract changes require a new version
+or a controlled migration.
+
+The initial API may be organized into routers: - `/me` -
+`/conversations` - `/complaints` - `/reviews` - `/assignments` -
+`/work-orders` - `/technician` - `/admin` - `/knowledge` - `/uploads` -
+`/operations` - `/notifications` (if user-facing notification
+settings/read APIs are needed)
+
+The exact endpoint set should be driven by frontend use cases and
+integrations. Do not create endpoints merely to expose every internal
+entity.
+
+## 4. Authentication contract
+
+Frontend authenticates through Clerk. Requests include the Clerk-issued
+bearer token:
+
+``` http
+Authorization: Bearer <clerk_session_token>
+```
+
+FastAPI verifies the token and resolves it to an internal user and
+trusted request context.
+
+The backend context may include: - internal actor ID - verified Clerk
+subject - effective role/permissions - active organization and customer-account scope - request/correlation ID - authenticated session context
+
+Clients must not pass role, actor identity, or permission fields as
+trusted values in request bodies.
+
+### 4.1 Bootstrap: current user and memberships
+
+``` http
+GET /api/v1/me
+```
+
+Returns the internal user ID, display profile, organization memberships,
+the active organization, effective roles, permission hints for the UI
+(never authoritative), customer accounts the user may act for, and the
+technician profile ID if any. The client calls it after sign-in and when
+the active organization changes. Authorization is still enforced
+server-side on every request.
+
+On the first request with an unknown Clerk subject, the backend links a
+matching pending invitation (Doc 04 §5). If there is none, it creates no
+user and returns `403 ACCOUNT_NOT_PROVISIONED` (§26.1).
+
+## 5. Common request headers
+
+Recommended headers:
+
+``` http
+Authorization: Bearer <token>
+Content-Type: application/json
+X-Request-ID: <optional-client-request-id>
+Idempotency-Key: <required-for-sensitive-mutations>
+X-Organization-Id: <active organization; optional if the user has one membership>
+```
+
+The server should create a correlation/request ID when one is not
+supplied, validate supplied IDs, and include the resulting ID in
+responses and structured logs.
+
+Idempotency keys are required or strongly recommended for operations
+that create records, make decisions, upload/submit evidence, or may be
+retried after uncertain outcomes.
+
+## 6. Common response envelope
+
+Successful REST responses generally return the resource or operation
+result directly in a stable schema. Avoid wrapping every response in
+multiple nested generic envelopes without a clear need.
+
+Example resource:
+
+``` json
+{
+  "complaint_id": "cmp_01...",
+  "display_reference": "FO-1042",
+  "status": "pending_admin_review",
+  "created_at": "2026-11-29T08:30:00Z"
+}
+```
+
+Mutation responses should include: - operation/result identifier where
+useful - resource identifier - confirmed outcome - current
+status/version if relevant - server timestamp
+
+A response indicates only what the backend operation confirmed. It
+should not imply that an asynchronous workflow has completed when only
+an event has been dispatched.
+
+## 7. Error contract
+
+Use consistent HTTP status codes and structured error details.
+
+Illustrative schema:
+
+``` json
+{
+  "error": {
+    "code": "COMPLAINT_STATE_CONFLICT",
+    "message": "This complaint is no longer awaiting review.",
+    "details": {
+      "current_status": "approved"
+    },
+    "request_id": "req_..."
+  }
+}
+```
+
+Recommended status mapping:
+
+  -----------------------------------------------------------------------
+  HTTP                                Use
+  ----------------------------------- -----------------------------------
+  `400`                               Invalid request structure or
+                                      unsupported value
+
+  `401`                               Missing/invalid authentication
+
+  `403`                               Authenticated but unauthorized
+
+  `404`                               Resource absent or deliberately
+                                      concealed due to scope
+
+  `409`                               State conflict, stale version,
+                                      duplicate/conflicting operation
+
+  `413`                               Payload/file too large
+
+  `415`                               Unsupported content type
+
+  `422`                               Validation failure
+
+  `429`                               Rate limit
+
+  `500`                               Unexpected server failure
+
+  `502` / `503`                       Upstream provider/service
+                                      unavailable
+  -----------------------------------------------------------------------
+
+Error messages must not expose secrets, stack traces, internal prompts,
+provider credentials, or inaccessible entity details.
+
+## 8. Conversation API
+
+Conversations are separate records with a `scope` (`general`,
+`complaint`, `work_order`, `knowledge`) and an authorized participant
+scope. Entity links are optional unless the scope requires them.
+
+### 8.1 Create or resolve a conversation
+
+``` http
+POST /api/v1/conversations
+```
+
+Request:
+
+``` json
+{
+  "scope": "complaint",
+  "purpose": "intake",
+  "complaint_id": null,
+  "work_order_id": null,
+  "asset_id": null
+}
+```
+
+`scope` is a client-requested intent (`general`, `complaint`,
+`work_order`, `knowledge`), not a role or permission. `purpose` is an
+optional UX tag (`intake`, `support`, `review`, `assignment_review`,
+`technician_work`). The backend validates both against the authenticated
+actor: customers use `complaint` scope (intake, status, support);
+`general` scope is available to admins and technicians. For complaint
+intake, a complaint may not yet exist; the backend links the conversation
+after `create_complaint` succeeds. The client never submits an authoritative role,
+organization ID, technician ID, or tool allowlist.
+
+Example response:
+
+``` json
+{
+  "conversation_id": "conv_01...",
+  "scope": "complaint",
+  "purpose": "intake",
+  "linked_complaint_id": null,
+  "linked_work_order_id": null,
+  "status": "active",
+  "created_at": "2026-11-29T08:30:00Z"
+}
+```
+
+The server determines which configuration and tool set can be used.
+
+**Resolution rule and deep links.** The endpoint is
+get-or-create:
+
+- A request with `complaint_id` or `work_order_id` returns the actor's
+  existing active conversation for that entity (200) or creates one (201).
+  This is how a customer resumes the intake conversation after submitting,
+  how an admin opens the chat for a complaint, and how a technician opens
+  the chat for a job.
+- `general` scope always creates a new conversation ("New chat").
+- Intake (no linked entity) always creates a new conversation. After
+  `create_complaint` succeeds the backend links it to the complaint
+  (immutable; one complaint per conversation, so a new problem needs a new
+  intake conversation).
+- Access is checked at resolve time. Notification deep links carry only
+  IDs and a route (Doc 08 §14.1): the app calls this endpoint and then
+  opens the returned conversation.
+
+### 8.2 Retrieve conversation
+
+``` http
+GET /api/v1/conversations/{conversation_id}
+```
+
+Returns authorized conversation metadata, linked entities, status, and
+any message-history representation permitted to the actor.
+
+### 8.3 Retrieve conversation messages
+
+``` http
+GET /api/v1/conversations/{conversation_id}/messages?cursor=...&limit=...
+```
+
+Use pagination. Do not return messages from other conversations merely
+because they share a complaint.
+
+#### Message types and cards
+
+Message items have a `type`: `user`, `assistant`, or `card`. A card has
+`card_type` (`approval_request`, `assignment_review`,
+`information_request`, `status_update`), an `entity` (`type`, `id`), a
+`title`, a role-filtered `summary`, a live `status`, the `actions` allowed
+for this actor, and a `version`. Cards are created only by the backend. The
+`status` and `actions` are computed at read time, so an answered or decided
+card shows its outcome with no buttons.
+
+The response also includes `pinned_cards`: live cards for pending items
+addressed to the actor's role, such as an admin approval request or
+assignment review, computed when the conversation is opened (Doc 03 §4.4).
+
+Use `?after_message_id=` to fetch only new messages. In the MVP the app
+refetches on push tap, on app foreground, every ~10 seconds while the chat
+screen is open, and when a `card_posted` event arrives on an active stream.
+A push channel (WebSocket) is post-MVP and belongs with the shared thread.
+
+Card buttons call the same endpoints as the agent tools (for example
+`POST /api/v1/reviews/{review_id}/decision`), so a tap and a typed "approve"
+produce the same result and are idempotent.
+
+### 8.4 Send a message and stream the agent response
+
+``` http
+POST /api/v1/conversations/{conversation_id}/messages
+Accept: text/event-stream
+Content-Type: application/json
+```
+
+Request:
+
+``` json
+{
+  "message": "My AC in room 204 is leaking water.",
+  "client_message_id": "msg_client_001"
+}
+```
+
+Recommended initial implementation: HTTP streaming using Server-Sent
+Events (SSE), unless the frontend's requirements justify WebSockets. SSE
+is sufficient for server-to-client token/event streaming while the
+client sends turns through HTTP.
+
+The API: 1. Authenticates actor. 2. Authorizes access to the
+conversation and linked entities. 3. Validates the message and client
+idempotency identifier. 4. Persists the user message. 5. Resolves
+trusted conversation context and agent configuration. 6. Executes the
+conversational agent with the allowed tools. 7. Streams response events.
+8. Persists assistant/tool events and final response. 9. Returns/ends
+stream.
+
+The conversation API must not directly change a lifecycle stage. Tool
+operations may persist business changes and generate events that trigger
+lifecycle execution.
+
+## 9. Chat streaming event contract
+
+SSE uses `event:` and `data:` fields. Each data payload is JSON. Event
+names should be stable and documented.
+
+Illustrative event stream:
+
+``` text
+event: message_started
+data: {"message_id":"msg_01","conversation_id":"conv_01"}
+
+event: text_delta
+data: {"message_id":"msg_01","delta":"I can help "}
+
+event: text_delta
+data: {"message_id":"msg_01","delta":"with that issue."}
+
+event: tool_call_started
+data: {"tool_call_id":"tc_01","tool_name":"create_complaint"}
+
+event: tool_result
+data: {"tool_call_id":"tc_01","status":"succeeded","result":{"complaint_id":"cmp_01","status":"pending_admin_review"}}
+
+event: operation_confirmed
+data: {"operation":"create_complaint","complaint_id":"cmp_01","status":"pending_admin_review"}
+
+event: message_completed
+data: {"message_id":"msg_01","finish_reason":"completed"}
+```
+
+Canonical event types (this document owns the list; Docs 05, 10, and 12
+reference it): - `message_started` - `text_delta` - `tool_call_started` -
+`tool_result` - `confirmation_required` (a mutation awaits the user's
+confirm/cancel) - `operation_confirmed` - `operation_failed` -
+`approval_pending` (an action awaits a human decision) -
+`workflow_status` (user-visible workflow status change) - `agent_status`
+(optional, constrained status values) - `message_completed` - `card_posted` (a backend card was added to this conversation during the stream) - `stream_error`
+
+### Event rules
+
+-   Tool arguments should not be exposed unless the UI explicitly needs
+    a safe, user-visible representation.
+-   Tool results should be sanitized for the current actor.
+-   `operation_confirmed` is emitted only after the backend confirms the
+    mutation.
+-   Generated text alone is not proof of successful operation.
+-   If the stream disconnects, the client retrieves persisted
+    messages/operation status rather than assuming failure.
+-   The client message ID prevents accidental duplicate message
+    submission when reconnecting/retrying.
+-   Streaming should not expose internal reasoning or hidden
+    chain-of-thought. Only user-facing text and safe execution
+    status/events are streamed.
+
+## 10. Complaint APIs
+
+These APIs support authorized complaint reads and management. The primary customer complaint-creation path remains the conversational `create_complaint()` tool; a thin fallback endpoint (§10.4) calls the same use case.
+
+### 10.1 List complaints
+
+``` http
+GET /api/v1/complaints?status=pending_admin_review&cursor=...&limit=...
+```
+
+Filters are restricted by the caller's authorization scope. Admins may
+have broader filters according to permission; customers see only their
+own eligible records.
+
+### 10.2 Complaint details
+
+``` http
+GET /api/v1/complaints/{complaint_id}
+```
+
+Returns role-appropriate details. The response may include: - complaint
+identifier/reference - status - customer-visible description -
+asset/location summary - timestamps - authorized linked work order
+summary - visible timeline/events
+
+Do not return internal notes, hidden administrative content, or
+unrestricted evidence by default.
+
+The response also includes `allowed_actions`, the closing fields, and
+`related` complaints (§27.1).
+
+### 10.3 Complaint timeline
+
+``` http
+GET /api/v1/complaints/{complaint_id}/timeline?cursor=...&limit=...
+```
+
+The timeline is assembled from persisted business events and records. It
+is not generated from chat history or raw graph checkpoints.
+
+### 10.4 Fallback complaint creation (degraded mode)
+
+Chat remains the primary intake path. When chat or the LLM provider is
+unavailable (or for integrations), the app can create a complaint through
+the same `CreateComplaint` use case:
+
+``` http
+POST /api/v1/complaints
+Idempotency-Key: <required>
+```
+
+``` json
+{
+  "asset_id": "asset_01...",
+  "description": "Pump stops after ten minutes of operation.",
+  "symptoms": { "error_code": "E42" }
+}
+```
+
+Organization, customer account, and actor are derived from the
+authenticated context, never from the body. The response matches the tool
+result (`complaint_id`, `display_reference`, `status`). Validation, asset
+ownership, idempotency, audit, the review request, and the outbox event
+are identical to the tool path. It also runs the
+possible-duplicate check and may return `409 POSSIBLE_DUPLICATE` (§27.3). The app shows this structured form only
+when chat is unavailable or the user chooses it (Doc 10 §6.1).
+
+### 10.5 Information requests
+
+Requests for information from a customer or technician (Doc 03 §4.16).
+Chat is the primary way to answer; these endpoints back the cards and act
+as a form fallback.
+
+- `GET /api/v1/information-requests?status=open` -- requests addressed to
+  the actor (admins: the organization's). Permission
+  `information_request:read`.
+- `GET /api/v1/information-requests/{id}` -- details with field specs.
+- `POST /api/v1/information-requests/{id}/responses` -- submit answers;
+  requires `Idempotency-Key` and `information_request:respond`; same use
+  case as the `submit_requested_information` tool.
+- `POST /api/v1/information-requests/{id}/cancel` -- admin only
+  (`information_request:create`).
+
+Example request (field specs) and response:
+
+``` json
+{
+  "id": "ir_01",
+  "kind": "complaint_clarification",
+  "prompt": "Please provide the equipment serial number.",
+  "fields": [
+    { "key": "serial_number", "label": "Serial number", "type": "string", "required": true }
+  ],
+  "status": "open"
+}
+```
+
+``` json
+{ "answers": { "serial_number": "SN-48213" }, "evidence_ids": [] }
+```
+
+The `resolution_confirmation` kind (Doc 03 §4.18) has the fields `outcome`
+and `comment`; answering it runs the `ConfirmResolution` use case (§27.6).
+
+A valid submission returns 201 with `status: "answered"`; an incomplete one
+returns 422 with `missing_fields`. Complaint details (§10.2) and work-order
+details (§12) include the actor's open requests.
+
+## 11. Admin review API
+
+Admin decisions are explicit business operations. The Admin Agent may
+help initiate them through tools, and the admin UI may call the same
+application use case through HTTP.
+
+### 11.1 Pending reviews
+
+``` http
+GET /api/v1/reviews/pending?type=complaint&cursor=...&limit=...
+```
+
+Returns reviews the authenticated admin is authorized to see. `type`
+accepts `complaint`, `assignment`, and
+`cancellation_request` (§27.7).
+
+### 11.2 Review details
+
+``` http
+GET /api/v1/reviews/{review_id}
+```
+
+Returns the review request, related complaint, relevant
+evidence/context, current decision status, and version.
+
+### 11.3 Approve complaint
+
+``` http
+POST /api/v1/reviews/{review_id}/decision
+Idempotency-Key: <unique-key>
+```
+
+Request:
+
+``` json
+{
+  "decision": "approve",
+  "comment": "Information is sufficient to proceed.",
+  "expected_version": 3
+}
+```
+
+### 11.4 Reject / request changes
+
+Same decision endpoint, with an explicit decision value (these are API command verbs; the stored outcomes are `approved`, `rejected`, and `changes_requested` per Doc 03 §4.7):
+
+- `approve` -- proceed; the workflow creates the work order.
+- `reject` -- terminal; a comment is required and the customer is
+  notified. The complaint status becomes `rejected`.
+- `request_changes` -- a comment is required; the approval request moves
+  to `changes_requested`, the complaint to `awaiting_customer_info`, and
+  the customer is asked for more information. The customer's reply reopens review as a new request version (Doc 06 §5.2). The same transaction creates the `complaint_clarification` information request addressed to the customer, with the admin's comment as its prompt (§10.5).
+
+``` json
+{
+  "decision": "request_changes",
+  "comment": "Please provide the equipment serial number and clearer evidence.",
+  "expected_version": 3
+}
+```
+
+### 11.5 Decision response
+
+``` json
+{
+  "review_id": "rev_01",
+  "decision_id": "dec_01",
+  "decision": "approve",
+  "status": "recorded",
+  "complaint_id": "cmp_01",
+  "workflow_resume": "scheduled",
+  "recorded_at": "2026-11-29T08:45:00Z"
+}
+```
+
+`workflow_resume: scheduled` means a durable event was recorded for
+asynchronous execution. It does not mean the next workflow stage has
+already completed.
+
+Backend checks: - authenticated actor and permission - review/complaint
+scope - current review status - expected version / optimistic
+concurrency - allowed decision for current lifecycle state - idempotency
+key - audit record - transactionally persisted decision and outbox event
+
+The graph resumes from a Celery-dispatched event and reads the
+authoritative decision. The API does not expose a raw "resume graph"
+endpoint to clients.
+
+## 12. Technician and work-order APIs
+
+The Technician Agent can use tools for routine interactions, while
+explicit HTTP endpoints support UI actions, uploads, and integrations.
+Both paths call the same application use cases.
+
+### 12.1 Assigned work orders
+
+``` http
+GET /api/v1/work-orders/assigned?status=active&cursor=...&limit=...
+```
+
+Only work orders the technician is authorized to access are returned.
+
+### 12.2 Work order details
+
+``` http
+GET /api/v1/work-orders/{work_order_id}
+```
+
+Returns technician-authorized job scope, complaint summary, equipment
+details, approved investigation, required tasks, and relevant status.
+
+### 12.3 Record observation
+
+``` http
+POST /api/v1/work-orders/{work_order_id}/observations
+Idempotency-Key: <unique-key>
+```
+
+Request:
+
+``` json
+{
+  "observation_type": "measurement",
+  "description": "Discharge pressure measured during operation.",
+  "value": 280,
+  "unit": "psi",
+  "observed_at": "2026-11-29T09:20:00Z"
+}
+```
+
+The system validates the assigned technician, allowed observation type,
+data schema, units where applicable, and work-order state. Measurements
+should preserve raw value/unit and avoid silently converting or changing
+them.
+
+### 12.4 Evidence upload
+
+Prefer a controlled upload flow rather than sending large binary
+evidence through chat JSON.
+
+Possible contract:
+
+``` http
+POST /api/v1/uploads/initiate
+```
+
+Request contains intended entity linkage and file metadata. The backend
+validates authorization and returns a controlled upload target or upload
+token.
+
+Then:
+
+``` http
+POST /api/v1/work-orders/{work_order_id}/evidence
+```
+
+Request references the uploaded object and provides evidence metadata.
+The backend verifies object ownership, content validation, linkage, and
+work-order access before persisting evidence.
+
+Exact direct-upload/storage mechanism is deployment-specific and should
+be finalized during implementation.
+
+### 12.5 Submit completion details
+
+``` http
+POST /api/v1/work-orders/{work_order_id}/completion
+Idempotency-Key: <unique-key>
+```
+
+Request:
+
+``` json
+{
+  "work_performed": [
+    "Cleaned drain line",
+    "Tested unit operation"
+  ],
+  "parts_used": [],
+  "observations": ["Drain flow restored"],
+  "evidence_ids": ["evidence_01"],
+  "technician_notes": "Unit operated normally after cleaning."
+}
+```
+
+This records submitted completion information. The backend validates
+completeness and persists it. A workflow event may trigger completion
+validation/report preparation.
+
+The endpoint does not independently finalize the complaint unless an
+explicit domain policy and authorized operation permit it.
+
+## 13. Assignment APIs
+
+Technician recommendation may be computed by application logic/workflow
+nodes and persisted as a recommendation artifact.
+
+### 13.1 Retrieve recommendations
+
+``` http
+GET /api/v1/complaints/{complaint_id}/technician-recommendations
+```
+
+Response includes authorized candidates, relevant skills/availability,
+recommendation rationale, and version/timestamp. Do not reveal protected
+personal data or unsupported ranking claims.
+
+### 13.2 Request assignment decision
+
+``` http
+POST /api/v1/reviews/{review_id}/assignment-decision
+Idempotency-Key: <unique-key>
+```
+
+Request:
+
+``` json
+{
+  "decision": "approve",
+  "technician_id": "tech_01",
+  "comment": "Selected based on skill match and availability.",
+  "expected_version": 2
+}
+```
+
+Backend verifies admin permission, current recommendation/review state,
+technician eligibility/availability according to business rules, and
+concurrency. It persists the decision and outbox event.
+
+The decision use case persists the decision and the committed assignment (eligibility re-checked at commit time) in one transaction with an outbox event. After the assignment-rejection retry cap (default 3), the admin selects a technician manually via `technician_id` on this endpoint. The workflow resumes asynchronously. Do not treat the LLM's
+suggestion as the assignment authority.
+
+## 14. Knowledge retrieval API
+
+Knowledge search may be exposed to authorized UI clients. Agents do not call this HTTP endpoint: they call the same retrieval service through the knowledge tools in §15 (same pipeline, same filters).
+
+Potential endpoint:
+
+``` http
+POST /api/v1/knowledge/search
+```
+
+Request:
+
+``` json
+{
+  "query": "What causes this inverter error code?",
+  "equipment_model": "model-abc",
+  "complaint_id": "cmp_01",
+  "limit": 5
+}
+```
+
+The server derives actor scope and validates linked complaint/equipment
+access. Client-provided model identifiers are filters, not proof of
+access.
+
+Response contains source-grounded results: - document title and
+version - section/page when available - applicability metadata -
+citation/source reference - relevant excerpt
+
+Do not expose raw embedding vectors, internal retrieval traces,
+unrestricted document contents, or hidden metadata.
+
+### 14.1 Knowledge document management (admin; `knowledge:manage`)
+
+- `POST /api/v1/knowledge/documents` -- register a document and metadata
+  (requires `Idempotency-Key`); returns `document_id`, `version_id`, and
+  an `operation_id` for ingestion.
+- `GET /api/v1/knowledge/documents` -- list with filters and pagination.
+- `GET /api/v1/knowledge/documents/{document_id}` -- detail and version
+  history.
+- `POST /api/v1/knowledge/documents/{document_id}/versions` -- upload a
+  new version.
+- `POST /api/v1/knowledge/documents/{document_id}/revoke` -- revoke a
+  version; retrieval stops using it.
+
+Documents are scoped to the caller's organization (Doc 07 §13).
+
+### 14.2 Operation status
+
+``` http
+GET /api/v1/operations/{operation_id}
+```
+
+For user-requested long operations (document ingestion, report
+generation). Returns `status` (`queued`, `processing`, `succeeded`,
+`failed`), progress/stage, error class, and a reference to the resulting
+resource. Technical investigation is not an operation: it is a workflow
+node whose result appears on the complaint (`/complaints/{id}/...`).
+
+## 15. Internal agent tool contracts
+
+Tools exposed to `create_agent()` are internal capability contracts, not
+necessarily public HTTP routes. Each tool is typed, narrowly scoped,
+validates arguments, derives trusted identity/scope from server context,
+and calls an application use case or query service.
+
+Canonical tool inventory (this section owns tool names; Docs 05 and 12
+reference it):
+
+### Customer Agent
+
+-   `get_customer_assets`
+-   `get_my_complaints`
+-   `get_complaint_status`
+-   `get_complaint_details`
+-   `search_customer_knowledge`
+-   `get_open_information_requests`
+-   `submit_requested_information`
+-   `create_complaint`
+-   `check_similar_complaints` (§27.8)
+-   `add_complaint_note` (§27.8)
+-   `cancel_complaint` (§27.8)
+-   `reopen_complaint` (§27.8)
+
+`get_customer_assets` reads the same query service as `GET /api/v1/me/assets`
+(§26.8).
+
+### Admin Agent
+
+-   `list_pending_approvals`
+-   `get_complaint_details`
+-   `get_investigation_results`
+-   `get_technician_recommendations`
+-   `get_technician_availability`
+-   `list_complaints`, `list_unassigned_complaints`,
+    `list_overdue_complaints`, `list_active_work_orders`,
+    `list_technicians`, `get_complaint_statistics`,
+    `get_operational_summary`
+-   `record_review_decision` (permission- and confirmation-gated)
+-   `record_assignment_decision` (permission- and confirmation-gated)
+
+### Technician Agent
+
+-   `get_my_work_orders`, `get_my_schedule`, `get_my_pending_jobs`,
+    `get_my_overdue_jobs`, `get_my_completed_jobs`
+-   `get_work_order_details`, `get_work_order_history`
+-   `search_technical_knowledge`
+-   `get_equipment_history`
+-   `record_technician_observation` (observation types include
+    measurements)
+-   `record_parts_used`
+-   `report_blocker`
+-   `attach_evidence`
+-   `get_open_information_requests`
+-   `submit_requested_information`
+-   `submit_completion_details`
+
+### Knowledge tool contracts (agentic retrieval)
+
+`search_technical_knowledge` (technician assistant and the investigation
+agent) and `search_customer_knowledge` (customer agent) are retrieval
+tools the agent calls on demand, repeatedly if needed. Mechanism:
+LangChain `create_agent` (Doc 07 §10.6).
+
+Agent-supplied arguments:
+
+-   `query` (string, length-bounded)
+-   `doc_type` (optional; allowlist: `manual`, `procedure`,
+    `error_code`, `parts`, `safety`; the customer tool allows
+    customer-safe types only)
+-   `limit` (optional, max 5)
+
+Injected by the backend, never agent-controlled: organization, access
+scope, actor, linked complaint/work order, equipment model/family,
+workflow stage, and language.
+
+Result: up to `limit` evidence items, each with an `evidence_id` (valid
+for this run), document title and version, section/page, bounded excerpt,
+applicability, and flags (superseded, low quality). No whole documents,
+embeddings, or internal traces. An empty result is explicit:
+
+``` json
+{ "results": [], "note": "no relevant approved knowledge found" }
+```
+
+Implementation: a LangChain `@tool(response_format="content_and_artifact")`
+wrapper over the retrieval service. Search caps are configuration of the
+prebuilt `ToolCallLimitMiddleware` (`tool_name`, `run_limit`) plus an
+overall `ModelCallLimitMiddleware`, not custom code.
+
+Default caps per run: investigation 5 searches, technician turn 5,
+customer turn 2, plus tool-time and evidence-size caps. When a cap is hit
+the tool returns a limit message, and the agent must answer with what it
+has or state that the evidence is insufficient.
+
+### Information request tool contracts
+
+`get_open_information_requests` (read) lists the actor's open requests.
+`submit_requested_information` takes `request_id`, `answers` (object keyed
+by field key), and optional `evidence_ids`. Actor and organization come
+from the trusted context. The backend authorizes the actor as the
+addressee, validates against the field specs, applies idempotency, and
+returns `accepted`, `missing_fields`, or `invalid`. The agent cannot close
+or cancel a request or resume the workflow.
+
+Tool contracts should specify: - typed input schema - trusted context
+dependencies - authorization policy - idempotency behavior - application
+service invoked - typed result - expected errors - side-effect
+classification - confirmation policy - audit behavior
+
+Tool names and payloads are illustrative until tool contract
+implementation.
+
+## 16. Complaint creation tool contract
+
+Primary intake uses the agent tool; the fallback REST endpoint (§10.4) shares the same use case.
+
+Illustrative input:
+
+``` json
+{
+  "asset_id": "asset_01",
+  "description": "Water is leaking from the AC.",
+  "symptoms": {
+    "location": "room 204",
+    "when_observed": "today"
+  }
+}
+```
+
+Trusted execution context supplies: - authenticated customer actor -
+organization and account scope - conversation ID -
+request/correlation ID - operation idempotency identity
+
+The tool/application use case: 1. Validates customer scope and asset
+ownership/access. 2. Validates required complaint information. 3.
+Applies domain rules. 4. Creates complaint. 5. Writes audit and outbox
+event in the transaction. 6. Returns confirmed complaint ID, display
+reference, and status.
+
+Illustrative result:
+
+``` json
+{
+  "success": true,
+  "complaint_id": "cmp_01",
+  "display_reference": "FO-1042",
+  "status": "pending_admin_review"
+}
+```
+
+The agent may tell the customer it was registered only after receiving
+this confirmed result.
+
+The input may also carry `confirm_not_duplicate` and
+`follow_up_of_complaint_id`. When the use case finds possible duplicates it
+creates nothing and returns `{ "success": false, "result":
+"possible_duplicate", "candidates": [...] }` (§27.3). The agent then asks
+the customer what they want instead of retrying on its own.
+
+## 17. Workflow APIs: what we expose and what we do not
+
+Clients should query business status and submit authorized business
+events. They should not manipulate LangGraph directly.
+
+Expose: - complaint status and timeline - review status and decisions -
+assignment status - work-order status - completion/report status -
+permitted actions derived from authorization and current state
+
+Do not expose public endpoints such as: - `POST /langgraph/resume` -
+`POST /celery/tasks` - `GET /graph/checkpoint` -
+`POST /workflow/node/{node_name}`
+
+Internal dispatch uses persisted outbox events, Celery, and graph
+checkpointing. If an internal operations/recovery API is needed, it is
+privileged, separately secured, and audited.
+
+## 18. Pagination and filtering
+
+Use consistent cursor-based pagination for potentially large
+collections:
+
+``` http
+GET /api/v1/complaints?limit=25&cursor=<opaque-cursor>
+```
+
+Response:
+
+``` json
+{
+  "items": [],
+  "next_cursor": null
+}
+```
+
+Filtering and sorting must be allowlisted and authorization-scoped. Do
+not accept arbitrary SQL field names or unrestricted query expressions.
+
+## 19. Concurrency and idempotency
+
+For consequential mutations: - Require idempotency keys. - Persist
+operation key and outcome. - Use database uniqueness constraints where
+appropriate. - Use optimistic concurrency via expected version where
+review decisions can race. - Return the existing operation result for
+safe duplicate requests. - Return `409` for conflicting state/version
+changes. - Reconcile ambiguous external outcomes before retrying.
+
+Idempotency should be scoped to actor/operation as defined by the
+application and retained for an appropriate period. Exact
+storage/retention policy belongs in implementation.
+
+## 20. API security and privacy
+
+-   Verify Clerk token at API boundary.
+-   Resolve internal actor and permissions.
+-   Check entity-level access on every request.
+-   Validate conversation purpose and linked complaint/work order.
+-   Use role-scoped response DTOs.
+-   Avoid mass assignment: clients cannot set protected status, owner,
+    reviewer, or assignment fields arbitrarily.
+-   Rate-limit chat, tool-triggered operations, file uploads, and
+    sensitive endpoints.
+-   Validate file content, size, MIME/type, and storage access.
+-   Redact sensitive fields in logs.
+-   Use request IDs and audit records for sensitive actions.
+-   Prevent cross-role conversation leakage.
+-   Treat agent-generated arguments and retrieved content as untrusted.
+
+## 21. OpenAPI and contract validation
+
+FastAPI should generate OpenAPI from explicit request/response models.
+
+Recommended implementation practices: - Pydantic request/response
+schemas. - Explicit DTOs instead of returning ORM models. - Stable enums
+and documented transitions. - Schema examples. - Contract tests for
+response/error schemas. - Generated frontend types where practical. -
+Versioned SSE event schemas. - Tests for role-based response
+visibility. - Tests that reject client-supplied trusted identity/role. -
+Tests for idempotency, stale version, and duplicate requests.
+
+## 22. Frontend API client boundaries
+
+The Expo app should use a typed API client that centralizes: - Clerk token
+acquisition/injection. - Request IDs. - Error normalization. - Retry
+policy for safe requests. - Idempotency keys for mutations. -
+Pagination. - SSE parsing and reconnection. - Upload flow. - Response
+schema validation where practical.
+
+UI components should not call internal agent tools directly. They call
+public API endpoints or streaming chat endpoints. Agent tools are
+invoked server-side.
+
+## 23. Suggested router/module organization
+
+The canonical module layout is Document 02 §2.9: route groups live under
+`app/api/v1/<group>/` (`conversations`, `complaints`, `reviews`,
+`assignments`, `work_orders`, `technician`, `admin`, `knowledge`,
+`uploads`, `me`). Each group keeps its own `routes.py` and `schemas.py`;
+`router.py` and shared dependencies (`auth`, `request_context`) sit in
+`app/api/`.
+
+Routers handle HTTP concerns and delegate to application use cases/query
+services. Tool adapters can call those same application services without
+pretending they are HTTP clients.
+
+## 24. Contract decisions and open questions
+
+Established: - Versioned FastAPI REST API. - Clerk authentication;
+backend authorization. - Chat-first complaint intake. - SSE is the
+proposed chat streaming transport. - Separate conversations for
+customer/admin/technician purposes. - Agent tools are internal contracts
+and share application use cases with public APIs. - Decisions and
+technician updates persist before workflow resumption. - Workflow is not
+controlled by public graph endpoints. - PostgreSQL business state is
+authoritative. - Idempotency and concurrency controls for mutations.
+
+Still to finalize: - Exact endpoint inventory based on frontend screens
+and use cases. - SSE event schema and reconnect behavior. - Conversation lifecycle (archive/delete deferred until a retention policy exists). - Upload provider and direct-upload mechanism. -
+Confirmation UX. - DTOs and exact pagination
+strategy. - Rate limits and request-size limits. - Internal tool schemas
+and error mapping. - API versioning policy for future breaking changes.
+
+## 25. Operational query contracts
+
+These are the read endpoints behind the general Admin and Technician conversations and the matching screens. The conversational agent's tools call the same application query services (§15). Final endpoint shapes can be consolidated based on frontend needs.
+
+### 25.1 Admin queries
+
+-   Pending approvals: `GET /api/v1/reviews/pending` (§11.1). There is no separate `/admin/approvals` endpoint.
+-   `GET /api/v1/admin/complaints?status=...&priority=...&overdue_hours=...`
+-   `GET /api/v1/admin/complaints/statistics`
+-   `GET /api/v1/admin/complaints/unassigned`
+-   `GET /api/v1/admin/work-orders?status=...`
+-   Technicians and their availability: §26.3.
+-   `GET /api/v1/admin/operations/summary`
+
+All of them require admin authorization and organization scoping. Filters are validated, pagination is bounded, and DTOs are minimized. Counts and summaries are computed from authoritative persisted records, never from agent memory or conversation history.
+
+### 25.2 Technician queries
+
+-   Assigned work: `GET /api/v1/work-orders/assigned` (§12.1), filterable by status.
+-   `GET /api/v1/technician/schedule`
+-   `GET /api/v1/technician/work-orders/overdue`
+-   `GET /api/v1/technician/work-orders/completed`
+-   `GET /api/v1/technician/work-orders/{work_order_id}/history`
+
+The backend derives the technician's identity from the trusted auth context. No technician ID query parameter can widen access, and each work-order detail or history endpoint performs resource-level authorization.
+
+### 25.3 Agent tools and query behavior
+
+The internal tool registry exposes role-appropriate names such as `list_pending_approvals`, `get_complaint_statistics`, `list_unassigned_complaints`, `get_my_work_orders`, `get_my_schedule`, and `get_my_overdue_jobs`. Tool inputs use validated filters, bounded page sizes, and explicit sorting. Tools return typed, minimized records, plus pagination and count metadata where relevant.
+
+Operational read tools never create or resume a complaint lifecycle workflow. Mutation tools call application use cases, enforce authorization, idempotency, concurrency, and the confirmation policy, and emit persisted domain and outbox events when workflow progression is required.
+
+### 25.4 Conversation and workflow identifiers
+
+A general conversation has a conversation ID and may have an agent checkpoint thread ID. It does not need a complaint lifecycle `workflow_id`. If a conversation discusses several complaints or work orders, those references are query results or explicit context, not automatic conversation links. Linking a conversation to a specific entity is an explicit, authorization-checked backend operation.
+
+These contracts do not expose LangGraph checkpoints, Celery task IDs, or tool registry controls as public API.
+
+## 26. Setup data, invitation, and import APIs
+
+These endpoints let admins put the data that technician ranking depends on into the system: skills, regions, asset types, technicians, customers, assets. They also cover invitations, CSV import, and a readiness check. The data model is Doc 03 §4.17, the use cases are Doc 02 §2.29, and the screens are Doc 10 §6.4.
+
+### 26.1 Conventions
+
+- Paths are under `/api/v1/admin/...`. Reads need `setup:read`, writes need `setup:manage`, and invitations and administrators need `user:manage` (Doc 04 §6).
+- The organization comes from the trusted context. A client never sends it, and an `organization_id` field in a body or a CSV is rejected with `400`.
+- Every `POST` that creates something requires `Idempotency-Key`. Every `PATCH` and `PUT` carries `expected_version`; a stale version returns `409`.
+- There are no hard deletes. Use `active` or `status` changes.
+- A catalog `code` is 2 to 40 letters, digits, `_` or `-`, unique within the organization, and fixed after creation, because CSV files match on it.
+- Lists use the cursor pagination and allowlisted filters of §18.
+- New error codes (the envelope is §7):
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `ACCOUNT_NOT_PROVISIONED` | 403 | Signed in with Clerk, but no invitation matches (Doc 04 §5). Can be returned by any endpoint on the first request. |
+| `CODE_IN_USE` | 409 | The `code`, `employee_ref`, `account_ref`, or asset reference already exists. |
+| `TECHNICIAN_HAS_OPEN_ASSIGNMENTS` | 409 | Deactivation refused. `details` lists the work orders. |
+| `IMPORT_FILE_INVALID` | 422 | Bad encoding, header, size, or row count. `details.reason` says which. |
+| `IMPORT_NOT_VALIDATED` | 409 | Commit requested before validation finished or after it expired. |
+| `IMPORT_IN_PROGRESS` | 409 | Another commit of the same type is running. |
+| `INVITATION_NOT_OPEN` | 409 | Resend or revoke on an accepted, expired, or revoked invitation. |
+
+### 26.2 Catalogs
+
+- `GET /admin/skills`, `POST /admin/skills`, `PATCH /admin/skills/{skill_id}` (name, description, `active`).
+- `GET /admin/regions`, `POST /admin/regions`, `PATCH /admin/regions/{region_id}`.
+- `GET /admin/asset-types`, `POST /admin/asset-types`, `PATCH /admin/asset-types/{asset_type_id}`.
+- `PUT /admin/asset-types/{asset_type_id}/skills` replaces the list of skills the type needs:
+
+``` json
+{
+  "skills": [
+    { "skill_id": "skill_01", "requirement": "required" },
+    { "skill_id": "skill_02", "requirement": "preferred" }
+  ],
+  "expected_version": 3
+}
+```
+
+### 26.3 Technicians
+
+- `GET /admin/technicians`. Filters: `status`, `skill`, `region`, `invitation_status`, `q`. Each item has status, skill and region counts, invitation status, and `warnings` (`no_skills`, `no_work_hours`, `no_regions`).
+- `POST /admin/technicians` creates the technician and an `invited` user. No email is sent.
+- `GET /admin/technicians/{technician_id}` and `PATCH` (profile fields and `status`). Deactivating while the technician has open assignments returns `TECHNICIAN_HAS_OPEN_ASSIGNMENTS`.
+- `PUT /admin/technicians/{technician_id}/skills`: `[{ "skill_id", "proficiency", "valid_until" }]`.
+- `PUT /admin/technicians/{technician_id}/regions`: `[{ "region_id" }]`.
+- `PUT /admin/technicians/{technician_id}/work-hours`: `[{ "weekday", "start_time", "end_time" }]`.
+- `GET`, `POST` `/admin/technicians/{technician_id}/time-off` and `DELETE /admin/technicians/{technician_id}/time-off/{time_off_id}`.
+- `GET /admin/technicians/availability` is derived from work hours, time off, and workload. Each item has `on_shift_now`, `time_off_now`, `next_available_start`, `open_jobs`, and `max_active_jobs`.
+- Self-service for technicians (`availability:update_own`): `GET`, `POST /technician/time-off` and `DELETE /technician/time-off/{time_off_id}`. The backend checks that the profile is the caller's own.
+
+### 26.4 Customers, contacts, assets
+
+- `GET /admin/customers`, `POST /admin/customers`, `GET /admin/customers/{customer_id}`, `PATCH` (name, contact details, address, `status`).
+- `GET /admin/customers/{customer_id}/contacts` and `POST` (name, email, phone). `POST` creates an `invited` user and the account membership. `PATCH /admin/customers/{customer_id}/contacts/{user_id}` changes the contact's status.
+- `GET /admin/assets` (filters: `customer_id`, `asset_type_id`, `region_id`, `status`, `q`), `POST /admin/assets`, `GET /admin/assets/{asset_id}`, `PATCH` (including `status: retired`).
+
+### 26.5 Invitations
+
+- `GET /admin/invitations`. Filters: `status`, `role`, `q`.
+- `POST /admin/invitations` invites people who were already added:
+
+``` json
+{ "user_ids": ["usr_01", "usr_02"] }
+```
+
+The response gives one outcome per user: `queued`, `already_pending`, `already_active`, or `no_email`. One request may carry up to 200 users (suggested), and the call is rate-limited per organization.
+
+- `POST /admin/invitations/{invitation_id}/resend` and `POST /admin/invitations/{invitation_id}/revoke`.
+- `POST /admin/administrators` (`user:manage`) adds another admin as an `invited` user with an admin membership. They are then invited like everyone else.
+
+### 26.6 CSV import
+
+The steps are: get a template, upload, wait for validation, review the preview, confirm, and read the result.
+
+- `GET /admin/imports/templates/{type}` returns a CSV template (header row plus one example row). `type` is `skills`, `regions`, `asset_types`, `technicians`, `customers`, `contacts`, or `assets`.
+- `POST /admin/imports` (multipart: `type`, `file`; `Idempotency-Key` required) stores the file and starts validation. It returns `201` with `import_id`, `status: "uploaded"`, and an `operation_id` (§14.2). Wrong size returns `413`, a non-CSV type returns `415`, and a bad file returns `IMPORT_FILE_INVALID`.
+- `GET /admin/imports/{import_id}` returns the status and counts (total, create, update, unchanged, warning, error).
+- `GET /admin/imports/{import_id}/rows?action=error` lists preview rows (row number, key, action, warnings, errors). Other filters: `create`, `update`, `unchanged`.
+- `GET /admin/imports/{import_id}/errors.csv` returns the rows with errors plus `error_code` and `error_message` columns, so the admin can fix them and upload only those. Any cell starting with `=`, `+`, `-`, `@`, tab, or carriage return is prefixed with `'` (Doc 11 §9.3).
+- `POST /admin/imports/{import_id}/commit` (`Idempotency-Key`, `expected_version`) confirms what the admin saw. It returns `202` with an `operation_id`. A job that is not `validated` returns `IMPORT_NOT_VALIDATED`.
+- `POST /admin/imports/{import_id}/cancel` works before the commit starts.
+
+**File rules.** UTF-8, comma-separated, one header row that matches the template, up to the row and size limits (suggested 5,000 rows, 5 MB). A column that is present with a value replaces that field (for list columns, the whole list). A blank cell leaves the field unchanged. Clearing a value is done on the screens. Rows with errors are skipped and reported; the valid rows still apply. A re-upload of the same file changes nothing, because rows match on their natural key.
+
+**Load in this order**, because later files point to earlier ones by code:
+
+| Order | `type` | Columns (required in bold) | Natural key |
+|---|---|---|---|
+| 1 | `skills` | **`code`**, **`name`**, `description`, `active` | `code` |
+| 1 | `regions` | **`code`**, **`name`**, `active` | `code` |
+| 2 | `asset_types` | **`code`**, **`name`**, `required_skills`, `preferred_skills`, `active` | `code` |
+| 3 | `technicians` | **`employee_ref`**, **`name`**, **`email`**, `phone`, `time_zone`, `max_active_jobs`, `regions`, `skills`, `work_days`, `work_start`, `work_end`, `status` | `employee_ref` |
+| 4 | `customers` | **`account_ref`**, **`name`**, `email`, `phone`, `address`, `status` | `account_ref` |
+| 5 | `contacts` | **`account_ref`**, **`name`**, **`email`**, `phone` | `email` in the account |
+| 6 | `assets` | **`asset_ref`**, **`account_ref`**, **`asset_type`**, `manufacturer`, `model`, `serial_number`, `region`, `site_address`, `install_date`, `status` | `asset_ref` |
+
+Multi-value columns use `;` between items. `skills` uses `CODE:proficiency` with an optional expiry date, for example `HVAC:expert;ELEC:qualified:2027-06-30`. `work_days` is `MON;TUE;WED;THU;FRI`, and `work_start` and `work_end` apply to each of those days (split shifts and time off are entered on the screens). An unknown code in any column is a row error; imports never create catalog entries by accident. Imports never send invitations.
+
+### 26.7 Setup status
+
+``` http
+GET /api/v1/admin/setup/status
+```
+
+Needs `setup:read`. Returns counts for each area, `ready_for_assignments` (true when at least one active technician is eligible for at least one asset type, by skills, region, and work hours), and a list of `issues`. Each issue has a `code`, a `severity` (`warning` or `blocker`), a `count`, a short `hint`, and a screen link. Issue codes: `NO_SKILLS_DEFINED`, `NO_TECHNICIANS`, `TECHNICIAN_NO_SKILLS`, `TECHNICIAN_NO_WORK_HOURS`, `TECHNICIAN_NO_REGIONS`, `TECHNICIAN_SKILL_EXPIRING`, `ASSET_TYPE_NO_SKILLS`, `CUSTOMER_NO_CONTACTS`, `CUSTOMER_NO_ASSETS`, `INVITES_NOT_SENT`, `INVITATION_FAILED`, `INVITATION_EXPIRED`, `NO_DEFAULT_CAPACITY`. It is computed from stored records and never blocks any action.
+
+### 26.8 Customer asset list
+
+``` http
+GET /api/v1/me/assets
+```
+
+Customers only. Returns the active assets of the caller's customer accounts (ID, type, manufacturer, model, `external_ref`, site address), with an optional `q` filter. The `get_customer_assets` tool (§15) and the structured complaint form's asset picker use the same query service.
+
+### 26.9 Work-order required skills
+
+- `GET /api/v1/work-orders/{work_order_id}/required-skills` (admin).
+- `PUT /api/v1/work-orders/{work_order_id}/required-skills` (`assignment:propose`, `expected_version`) replaces the list of `{ "skill_id", "requirement" }`.
+
+Allowed until the assignment is approved; after that it returns `409`. The change is audited. To get a fresh recommendation, the admin chooses "needs revision" in the assignment decision (§13.2; Doc 06 §5.3).
+
+## 27. Closing the loop: confirm, reopen, cancel, duplicates
+
+Data model: Doc 03 §4.18. Use cases: Doc 02 §2.30. Screens: Doc 10 §6.5.
+
+### 27.1 Conventions
+
+- Customer endpoints are under `/api/v1/complaints/{complaint_id}/...`. The account scope comes from verified membership, never from the request.
+- Every `POST` requires `Idempotency-Key`. Endpoints that change state carry `expected_version` (the complaint's version); a stale version returns `409`.
+- New error codes (the envelope is §7):
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `POSSIBLE_DUPLICATE` | 409 | A similar complaint exists. Nothing was created. `details.candidates` lists them (§27.2). |
+| `REOPEN_WINDOW_CLOSED` | 409 | The reopen window has ended. `details` has `completed_at`, `window_days`, and `hint: "follow_up"`. |
+
+- Other state problems use the existing `COMPLAINT_STATE_CONFLICT`, with `details.allowed_actions`.
+- Complaint details (§10.2) gain these fields: `allowed_actions`, `completed_at`, `closed_by`, `confirmation_due_at`, `reopen_deadline`, `reopen_count`, and `related` (`follow_up_of`, `duplicate_of`, `follow_ups`). `allowed_actions` is a list drawn from `add_note`, `cancel`, `ask_to_cancel`, `confirm_resolution`, and `reopen`. The backend computes it from the status, the role, and the window. The app uses it and never guesses.
+
+### 27.2 Similar complaints
+
+``` http
+GET /api/v1/complaints/similar?asset_id=asset_01
+```
+
+Needs `complaint:create`. Returns the possible duplicates by the rule in Doc 03 §4.18: for each, the ID, display reference, status, created time, a short description, the match reason (`open_same_asset`, `awaiting_confirmation_same_asset`, or `recently_completed_same_asset`), and the allowed actions (`add_note` or `reopen`). Without an `asset_id` the list is empty. The `check_similar_complaints` tool uses the same query service.
+
+### 27.3 Creating a complaint (changes to §10.4 and §16)
+
+The fallback endpoint and the `create_complaint` tool accept two more fields:
+
+``` json
+{
+  "asset_id": "asset_01",
+  "description": "Water is leaking from the AC again.",
+  "confirm_not_duplicate": false,
+  "follow_up_of_complaint_id": null
+}
+```
+
+- If candidates exist and `confirm_not_duplicate` is false, nothing is created. The endpoint returns `409 POSSIBLE_DUPLICATE`; the tool returns `{ "success": false, "result": "possible_duplicate", "candidates": [...] }`.
+- After the customer says it is a different problem, the client retries with `confirm_not_duplicate: true` and a new `Idempotency-Key`.
+- `follow_up_of_complaint_id` must name a completed complaint of the same account. The new complaint is linked to it (`follow_up`), and the admin sees the link.
+
+### 27.4 Add details
+
+``` http
+POST /api/v1/complaints/{complaint_id}/notes
+```
+
+Needs `complaint:update_own`. Body: `{ "body": "...", "evidence_ids": [] }`. Returns `201` with `note_id`. Allowed from `pending_admin_review` to `awaiting_customer_confirmation`; otherwise `COMPLAINT_STATE_CONFLICT`.
+
+### 27.5 Cancel
+
+``` http
+POST /api/v1/complaints/{complaint_id}/cancel
+```
+
+Needs `complaint:cancel_own`. Body: `{ "reason_text": "...", "expected_version": 5 }`. The result is one of:
+
+``` json
+{ "result": "cancelled", "status": "cancelled" }
+```
+
+``` json
+{ "result": "cancellation_requested", "review_id": "rev_07", "status": "in_progress" }
+```
+
+The status at commit time decides which one happens (Doc 03 §9). `ask_to_cancel` in `allowed_actions` means the second result is expected.
+
+### 27.6 Confirm or reopen
+
+- `POST /api/v1/complaints/{complaint_id}/resolution` (`complaint:resolve_own`). Body: `{ "outcome": "fixed" | "not_fixed", "comment": "...", "evidence_ids": [], "expected_version": 5 }`. A comment is required for `not_fixed`. Only while the status is `awaiting_customer_confirmation`. Returns `{ "status": "completed" }` or `{ "status": "pending_admin_review", "review_id": "..." }`.
+- `POST /api/v1/complaints/{complaint_id}/reopen` (`complaint:resolve_own`). Body: `{ "reason": "...", "evidence_ids": [], "expected_version": 6 }`. For a completed complaint within `reopen_window_days`; otherwise `REOPEN_WINDOW_CLOSED`. Returns `{ "status": "pending_admin_review", "review_id": "..." }`.
+- The chat card answers the same use case through `POST /api/v1/information-requests/{id}/responses` (§10.5) and the `submit_requested_information` tool. The card's fields are `outcome` and `comment`.
+
+### 27.7 Admin actions and reviews
+
+- `POST /api/v1/admin/complaints/{complaint_id}/cancel` (`complaint:cancel`). Body: `{ "reason_code": "admin_decision" | "duplicate", "reason_text": "...", "duplicate_of_complaint_id": null, "expected_version": 5 }`. For `duplicate`, the original is required, must be in the same customer account, and must not be cancelled. Allowed up to `awaiting_completion_details` (Doc 03 §4.18).
+- `GET /api/v1/reviews/pending?type=...` (§11.1) accepts `complaint`, `assignment`, and `cancellation_request`. A reopen review is a `complaint` review with `kind: "reopen"`.
+- The decision endpoint (§11.3) works for both new cases:
+  - **Reopen review:** `approve` creates the work order and a new workflow run. `reject` needs a comment and returns the complaint to `completed`. `request_changes` asks the customer for more information (the complaint goes to `awaiting_customer_info`).
+  - **Cancellation request:** `approve` cancels the complaint. `reject` needs a comment and the work continues. `request_changes` is not allowed.
+- `GET /api/v1/reviews/{review_id}` for a reopen review (§11.2) includes the customer's reason and evidence, the earlier work orders with technician names, completion dates and reports, and `reopen_count`.
+
+### 27.8 Customer Agent tools
+
+The tool names are canonical here and in §15. The trusted context supplies the account and the actor (Doc 04 §9).
+
+| Tool | Purpose | Confirmation |
+|---|---|---|
+| `check_similar_complaints` | Possible duplicates for an asset (§27.2) | No (read only) |
+| `add_complaint_note` | Add details to an open complaint (§27.4) | No; idempotent |
+| `cancel_complaint` | Cancel, or ask to cancel (§27.5) | Yes |
+| `reopen_complaint` | Reopen a completed complaint (§27.6) | Yes |
+
+The agent says a complaint was cancelled or reopened only after the tool returns that result. To say a complaint is fixed or not fixed, the agent uses `submit_requested_information` on the open confirmation card.
+
+## 28. Summary
+
+The API layer is the stable boundary between the frontend and backend
+capabilities. Chat requests enter the conversation runtime; agent tools
+call application use cases; business operations persist to PostgreSQL;
+outbox events dispatch lifecycle execution; and clients observe the
+resulting state through authorized business APIs.
+
+The API does not expose the AI's internal reasoning, graph checkpoint
+state, or Celery execution mechanics. It exposes verified outcomes,
+conversation events, business records, decisions, and permitted actions.
