@@ -1,0 +1,109 @@
+# Spike B question set. Written from the manuals before any retrieval run.
+# A retrieved chunk is relevant if it comes from one of `answers[].doc` AND contains (case-insensitive,
+# markdown emphasis and extra whitespace removed) at least one of that answer's `keys`.
+# org: which organization asks (A = most manuals + platform-wide; B = Carrier + scanned TM copy + platform-wide).
+# kind: error_code | part_number | symptom | procedure | spec | no_answer | foreign
+# `exact`: the identifier in the question that hybrid search must find (error code / part number).
+questions:
+  # ---------- Grundfos ALPHA (org A) ----------
+  - {id: q01, org: A, kind: error_code, exact: E1, q: "Grundfos ALPHA display shows E1 and the pump stops. What does it mean?",
+     answers: [{doc: grundfos-alpha, keys: ["Blocked motor"]}]}
+  - {id: q02, org: A, kind: error_code, exact: E2, q: "What is error E2 on the ALPHA circulator?",
+     answers: [{doc: grundfos-alpha, keys: ["Undervoltage"]}]}
+  - {id: q03, org: A, kind: error_code, exact: "Code 29", q: "ALPHA alarm code 29 forced pumping remedy",
+     answers: [{doc: grundfos-alpha, keys: ["Forced pumping"]}]}
+  - {id: q04, org: A, kind: error_code, exact: "Code 72", q: "Code 72 on a Grundfos circulator",
+     answers: [{doc: grundfos-alpha, keys: ["Internal fault"]}]}
+  - {id: q05, org: A, kind: symptom, q: "The circulator light is flashing red and the pump will not turn. What should I check?",
+     answers: [{doc: grundfos-alpha, keys: ["Blocked motor", "pump is blocked"]}]}
+  # ---------- Haier/GE ductless (org A) ----------
+  - {id: q06, org: A, kind: error_code, exact: F1, q: "Ductless outdoor unit error F1, LED flashes twice",
+     answers: [{doc: haier-ge-low-ambient, keys: ["IPM Power Module"]}]}
+  - {id: q07, org: A, kind: error_code, exact: F2, q: "What causes error code F2 on the Haier low ambient unit?",
+     answers: [{doc: haier-ge-low-ambient, keys: ["Overcurrent of the Compressor"]}]}
+  - {id: q08, org: A, kind: error_code, exact: F8, q: "Error code F8 outdoor unit",
+     answers: [{doc: haier-ge-low-ambient, keys: ["DC Fan Motor"]}]}
+  - {id: q09, org: A, kind: error_code, exact: E5, q: "Haier mini split shows E5 in heating",
+     answers: [{doc: haier-ge-low-ambient, keys: ["Coil Frost Protection", "E5/LED1"]}]}
+  - {id: q10, org: A, kind: error_code, exact: E7, q: "E7 error indoor and outdoor unit",
+     answers: [{doc: haier-ge-low-ambient, keys: ["Loss of Communication", "E7/LED1"]}]}
+  - {id: q11, org: A, kind: symptom, q: "Indoor and outdoor units of the mini split have lost communication with each other",
+     answers: [{doc: haier-ge-low-ambient, keys: ["Loss of Communication", "communication"]}]}
+  - {id: q12, org: A, kind: spec, q: "What wire gauge connects the ductless indoor and outdoor units?",
+     answers: [{doc: haier-ge-low-ambient, keys: ["#14 AWG", "14/4"]}]}
+  # ---------- Rheem HiE combi (org A) ----------
+  - {id: q13, org: A, kind: symptom, q: "Combi boiler tried to light three times and then locked out",
+     answers: [{doc: rheem-hie-combi, keys: ["Ignition trials", "3 successive attempts"]}]}
+  - {id: q14, org: A, kind: spec, q: "What should the ignition probe rod gap be on the Rheem combi boiler?",
+     answers: [{doc: rheem-hie-combi, keys: ["probe rod gap"]}]}
+  - {id: q15, org: A, kind: error_code, exact: "Water High Limit", q: "Rheem boiler Water High Limit error, what temperature trips it?",
+     answers: [{doc: rheem-hie-combi, keys: ["208"]}]}
+  - {id: q16, org: A, kind: symptom, q: "Exhaust gas temperature too high on a PVC vented condensing boiler, boiler in hard lockout",
+     answers: [{doc: rheem-hie-combi, keys: ["Vent High Limit"]}]}
+  - {id: q17, org: A, kind: error_code, exact: "Interlock", q: "Interlock 1 or 2 open error on the combi boiler",
+     answers: [{doc: rheem-hie-combi, keys: ["Interlock"]}]}
+  - {id: q18, org: A, kind: procedure, q: "How do I reset the boiler after a hi-limit temperature lockout?",
+     answers: [{doc: rheem-hie-combi, keys: ["Clear Errors", "Hi-Limit Test"]}]}
+  # ---------- Lennox GWB9 (org A) ----------
+  - {id: q19, org: A, kind: spec, q: "What is the setpoint of the casting temperature safety switch on the GWB9 boiler?",
+     answers: [{doc: lennox-gwb9, keys: ["Casting Temperature Safety Switch"]}]}
+  - {id: q20, org: A, kind: spec, q: "How hot does the hot surface igniter get on the Lennox boiler?",
+     answers: [{doc: lennox-gwb9, keys: ["1800"]}]}
+  - {id: q21, org: A, kind: part_number, exact: S9301A, q: "Honeywell S9301A integrated boiler control indicator lights",
+     answers: [{doc: lennox-gwb9, keys: ["S9301A"]}]}
+  - {id: q22, org: A, kind: procedure, q: "How is the Lennox boiler control reset from lockout?",
+     answers: [{doc: lennox-gwb9, keys: ["fifteen (15) minutes", "reset from lockout", "RESET, WHICH CAN BE ACCOMPLISHED"]}]}
+  - {id: q23, org: A, kind: symptom, q: "Boiler burner does not prove flame and the control locks out after trials",
+     answers: [{doc: lennox-gwb9, keys: ["3 TRIALS", "LOCKOUT"]}, {doc: rheem-hie-combi, keys: ["Ignition trials"]},
+               {doc: lochinvar-cf-ch, keys: ["flame failure"]}]}
+  # ---------- Lochinvar CF/CH (org A) ----------
+  - {id: q24, org: A, kind: error_code, exact: "Three Flashes", q: "Lochinvar ignition module status LED three flashes",
+     answers: [{doc: lochinvar-cf-ch, keys: ["Three Flashes"]}]}
+  - {id: q25, org: A, kind: error_code, exact: "Six Flashes", q: "Copper-fin ignition module six flashes meaning",
+     answers: [{doc: lochinvar-cf-ch, keys: ["Six Flashes"]}]}
+  # ---------- Bell & Gossett TechnoForce (org A) ----------
+  - {id: q26, org: A, kind: symptom, q: "Booster pumps run but the system does not build the desired pressure",
+     answers: [{doc: bg-technoforce, keys: ["do not build desired pressure", "design curve"]}]}
+  - {id: q27, org: A, kind: symptom, q: "The pump station does not power up at all",
+     answers: [{doc: bg-technoforce, keys: ["does not power up", "site voltage"]}]}
+  - {id: q28, org: A, kind: part_number, exact: IM228, q: "Which manual covers the e-SV pumps in the pump station? IM228",
+     answers: [{doc: bg-technoforce, keys: ["IM228"]}]}
+  # ---------- TM 9-4520-260-23P parts list (platform-wide) ----------
+  - {id: q29, org: A, kind: part_number, exact: MS51321-1, q: "What is part MS51321-1 on the radiant space heater?",
+     answers: [{doc: tm9-4520-260-23p, keys: ["MS51321-1"]}]}
+  - {id: q30, org: A, kind: part_number, exact: MS35058-22, q: "MS35058-22",
+     answers: [{doc: tm9-4520-260-23p, keys: ["MS35058-22"]}]}
+  - {id: q31, org: A, kind: part_number, exact: 06R018-027, q: "Fuel pump filter part number 06R018-027",
+     answers: [{doc: tm9-4520-260-23p, keys: ["06R018-027"]}]}
+  - {id: q32, org: A, kind: part_number, exact: "48085", q: "Control panel part number 48085 for the space heater",
+     answers: [{doc: tm9-4520-260-23p, keys: ["48085"]}]}
+  - {id: q33, org: A, kind: part_number, q: "What is the part number of the electric fuel pump on the radiant space heater?",
+     answers: [{doc: tm9-4520-260-23p, keys: ["MS51321-1"]}]}
+  # ---------- TM 5-642 small heating systems (platform-wide) ----------
+  - {id: q34, org: A, kind: procedure, q: "When may I test a boiler safety valve by lifting it by hand?",
+     answers: [{doc: tm5-642, keys: ["80 to 85", "lifting the valve"]}]}
+  - {id: q35, org: A, kind: spec, q: "Do steam boilers need a second low water cutoff?",
+     answers: [{doc: tm5-642, keys: ["second low water cutoff"]}]}
+  - {id: q36, org: A, kind: procedure, q: "What happens to the gas supply when a furnace pilot goes out?",
+     answers: [{doc: tm5-642, keys: ["pilotstat"]}]}
+  - {id: q37, org: A, kind: symptom, q: "Safety valve leaks, can I tighten the spring to stop it?",
+     answers: [{doc: tm5-642, keys: ["tightening the spring"]}]}
+  # ---------- Carrier 37MAHA (org B) ----------
+  - {id: q38, org: B, kind: error_code, exact: "EC 53", q: "37MAHA error EC 53",
+     answers: [{doc: carrier-37maha, keys: ["Ambient temp. sensor", "T4"]}]}
+  - {id: q39, org: B, kind: error_code, exact: "PC 08", q: "What does PC 08 mean on the outdoor unit?",
+     answers: [{doc: carrier-37maha, keys: ["overcurrent"]}]}
+  - {id: q40, org: B, kind: error_code, exact: "PC 31", q: "PC 31 low pressure protection diagnosis",
+     answers: [{doc: carrier-37maha, keys: ["Low Pressure"]}]}
+  - {id: q41, org: B, kind: symptom, q: "Ductless heat pump stops in very cold weather with a low ambient protection code",
+     answers: [{doc: carrier-37maha, keys: ["Low Ambient"]}]}
+  # ---------- No answer in the corpus ----------
+  - {id: q42, org: A, kind: no_answer, q: "What is the torque for the cylinder head bolts on a diesel generator?"}
+  - {id: q43, org: A, kind: no_answer, q: "How do I clear error E15 on a Bosch dishwasher?"}
+  - {id: q44, org: A, kind: no_answer, q: "How much refrigerant does a Mitsubishi MSZ-GL12 need?"}
+  - {id: q45, org: A, kind: no_answer, q: "Elevator door sensor fault reset procedure"}
+  - {id: q46, org: A, kind: no_answer, q: "What is the warranty period for a Navien NCB-240 combi boiler?"}
+  - {id: q47, org: A, kind: no_answer, q: "How do I replace the brushes on a car alternator?"}
+  # ---------- Another organization's manual (must never be returned to org A) ----------
+  - {id: q48, org: A, kind: foreign, foreign_doc: carrier-37maha, q: "37MAHA error EC 53 ambient sensor"}
+  - {id: q49, org: A, kind: foreign, foreign_doc: carrier-37maha, q: "What does PC 08 mean on the 37MAHA outdoor unit?"}
