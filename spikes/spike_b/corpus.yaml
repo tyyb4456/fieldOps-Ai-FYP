@@ -1,0 +1,98 @@
+# Public manuals used by Spike B (no real customer manuals exist yet; Phase 10 re-checks on real ones).
+# PDFs are NOT committed: they are downloaded into corpus/<id>/ by scripts/fetch_manuals.py and treated
+# as untrusted data. sha256/pages/scanned are filled in by the fetch and loader scripts.
+# Licence: US government works are public domain (17 U.S.C. 105). Manufacturer manuals are copyrighted,
+# published free for download by the manufacturer or a distributor; used here only for internal
+# evaluation, never redistributed.
+documents:
+  - id: tm5-642
+    title: "TM 5-642 Operation and Maintenance: Small Heating Systems"
+    publisher: "US Army Corps of Engineers"
+    url: "https://www.wbdg.org/FFC/ARMYCOE/COETM/tm_5_642.pdf"
+    licence: "US government work, public domain"
+    equipment_family: boiler
+    manufacturer: generic
+    models: []
+    doc_type: manual
+  - id: tm9-4520-260-23p
+    title: "TM 9-4520-260-23P Heater, Space, Radiant: Repair Parts and Special Tools List"
+    publisher: "US Army"
+    url: "https://www.rattrig.com/Documents%20&%20Manuals/Heaters/TM%209-4520-260-23P.pdf"
+    licence: "US government work, public domain (copy hosted by a vendor)"
+    equipment_family: space_heater
+    manufacturer: generic
+    models: []
+    doc_type: parts
+  - id: lennox-gwb9
+    title: "Lennox GWB9 Gas-Fired Hot Water Boiler Installation, Operation and Maintenance"
+    publisher: "Lennox"
+    url: "https://www.lennox.com/lib/legacy-res/pdfs/installation_maintenance/lennox_gwb9_iom.pdf"
+    licence: "Copyright Lennox; free public download from manufacturer"
+    equipment_family: boiler
+    manufacturer: lennox
+    models: [GWB9]
+    doc_type: manual
+  - id: lochinvar-cf-ch
+    title: "Lochinvar Copper-Fin CF/CH Installation and Service Manual"
+    publisher: "Lochinvar (copy hosted by InspectApedia)"
+    url: "https://inspectapedia.com/heat/Lochinvar-ManualsCF-CH(E)-I-S-10.pdf"
+    licence: "Copyright Lochinvar; publicly hosted copy"
+    equipment_family: boiler
+    manufacturer: lochinvar
+    models: [CF, CH]
+    doc_type: manual
+  - id: rheem-hie-combi
+    title: "Rheem High Efficiency Condensing Combi Boiler Installation and Operation"
+    publisher: "Rheem"
+    url: "https://files.rheem.com/blobazrheem/wp-content/uploads/sites/2/120-622E1_HiE-Combi_IO.pdf"
+    licence: "Copyright Rheem; free public download from manufacturer"
+    equipment_family: boiler
+    manufacturer: rheem
+    models: [HiE-Combi]
+    doc_type: manual
+  - id: haier-ge-low-ambient
+    title: "Haier / GE Low Ambient Cooling Ductless Service Manual"
+    publisher: "Haier Appliances"
+    url: "https://www.haierappliances.com/content/downloads/ductless/Tempo-Series/Haier_GE_Low_Ambient_Cooling_Service_Manual_4.11.22.pdf"
+    licence: "Copyright Haier/GE Appliances; free public download from manufacturer"
+    equipment_family: heat_pump
+    manufacturer: haier
+    models: [Tempo]
+    doc_type: manual
+  - id: carrier-37maha
+    title: "37MAHA Ductless Heat Pump Service Manual"
+    publisher: "Carrier (shareddocs.com)"
+    url: "https://www.shareddocs.com/hvac/docs/1009/Public/09/37MAHA-01SM.pdf"
+    licence: "Copyright Carrier; free public download from manufacturer document site"
+    equipment_family: heat_pump
+    manufacturer: carrier
+    models: [37MAHA]
+    doc_type: manual
+  - id: bg-technoforce
+    title: "Bell & Gossett TechnoForce Booster Pump System IOM"
+    publisher: "Xylem / Bell & Gossett"
+    url: "https://prod.xylem.com/siteassets/brand/bell-amp-gossett/resources/manual/10-001-247_5_en.us_2019-03_iom_technoforce.pdf"
+    licence: "Copyright Xylem; free public download from manufacturer"
+    equipment_family: pump
+    manufacturer: bell_gossett
+    models: [TechnoForce]
+    doc_type: manual
+  - id: grundfos-alpha
+    title: "Grundfos ALPHA circulator installation and operating instructions"
+    publisher: "Grundfos"
+    url: "https://api.grundfos.com/literature/Grundfosliterature-6908923.pdf"
+    licence: "Copyright Grundfos; free public download from manufacturer"
+    equipment_family: pump
+    manufacturer: grundfos
+    models: [ALPHA]
+    doc_type: manual
+  - id: tm9-4520-260-23p-scanned
+    title: "TM 9-4520-260-23P (image-only copy, simulated scan)"
+    publisher: "US Army (derived locally by scripts/make_scanned.py)"
+    derived_from: tm9-4520-260-23p
+    licence: "US government work, public domain"
+    note: "No true scan-only PDF was found in time; each page rasterized at 200 dpi grayscale JPEG with no text layer. The original's text layer is the OCR ground truth."
+    equipment_family: space_heater
+    manufacturer: generic
+    models: []
+    doc_type: parts

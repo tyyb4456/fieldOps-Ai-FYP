@@ -1,0 +1,38 @@
+{
+  "tm5-642": {
+    "sha256": "a74a47b73b9f870512cb24644b372b94751143791c66f953309a0bce3f8ed6a6",
+    "bytes": 38583499
+  },
+  "tm9-4520-260-23p": {
+    "sha256": "ba53f617c2418dace5b024b12ce444e455466db9f727ae3e8f787082239cc1ee",
+    "bytes": 502413
+  },
+  "lennox-gwb9": {
+    "sha256": "68050707f06f4b9f5b9706cc585ffaede5bd85e5f9a50b9625bead09967806e3",
+    "bytes": 3853331
+  },
+  "lochinvar-cf-ch": {
+    "sha256": "88d6f26353d1aba30ea338f418d156ee2edfc526c2039742ee66e71a8c344872",
+    "bytes": 2990304
+  },
+  "rheem-hie-combi": {
+    "sha256": "9c7594861d97534989f9f862860b733154ce851a946d39e02a3e7f8f9a54447b",
+    "bytes": 13757751
+  },
+  "haier-ge-low-ambient": {
+    "sha256": "51231ba0cc8da10d8a1cf2efd94a2d74a8aa4f8f0e6fa3c32a19bebf4d18a7a7",
+    "bytes": 7443158
+  },
+  "carrier-37maha": {
+    "sha256": "591faa4d64e035ffb1721aeb703bfefdda156c0d966141fb31538a016d37b4bf",
+    "bytes": 9350109
+  },
+  "bg-technoforce": {
+    "sha256": "13a873d0acee48a032558b649aa3f0e13594a0b8a7456ff7e4fbf9ab5a93e8bb",
+    "bytes": 2162909
+  },
+  "grundfos-alpha": {
+    "sha256": "19094a75e33b10115870a68d35e20ba666dc26d633b2c6af274a7de062e26612",
+    "bytes": 2477444
+  }
+}

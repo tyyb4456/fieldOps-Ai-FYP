@@ -1,0 +1,23 @@
+{
+ "ours": {
+  "n_vectors": 3,
+  "dims": 768,
+  "norm": 1.0,
+  "sims": [
+   0.8194,
+   0.5732,
+   0.5871
+  ],
+  "api_calls": 0
+ },
+ "langchain": {
+  "n_vectors": 3,
+  "dims": 768,
+  "sims": [
+   0.8282,
+   0.5722,
+   0.595
+  ]
+ },
+ "bare_list_of_strings_vectors": 1
+}
