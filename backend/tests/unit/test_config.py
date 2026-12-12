@@ -1,5 +1,5 @@
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from app.config import AppEnv, LlmTraceMode, Settings
 
@@ -27,3 +27,16 @@ def test_database_url_is_not_leaked_in_repr() -> None:
     settings = Settings(_env_file=None)
 
     assert "fieldops:fieldops" not in repr(settings)
+
+
+@pytest.mark.parametrize("env", [AppEnv.STAGING, AppEnv.PRODUCTION])
+def test_deployed_environments_refuse_local_defaults(env: AppEnv) -> None:
+    with pytest.raises(ValidationError, match="DATABASE_URL must be set"):
+        Settings(app_env=env, _env_file=None)
+    with pytest.raises(ValidationError, match="exact origins"):
+        Settings(
+            app_env=env,
+            database_url=SecretStr("postgresql+psycopg://app@db/app"),
+            cors_allowed_origins=["*"],
+            _env_file=None,
+        )
