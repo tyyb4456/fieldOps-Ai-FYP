@@ -425,6 +425,7 @@ class ComplaintWorkflowState(TypedDict):
     ]
 
     execution_status: Literal[
+        "pending",             # run created, not started yet
         "running",
         "waiting_for_human",
         "waiting_for_external_input",

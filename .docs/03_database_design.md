@@ -84,10 +84,10 @@ The following is a logical model, not a finalized migration/schema.
 
 **Tenant = organization**, the service company operating FieldOps AI.
 
-**organizations** - ID (PK), name, status, settings, timestamps. Settings include `llm_tracing` (`on` by default, or `off` for a customer that requires zero retention; Doc 11 §16.6).
+**organizations** - ID (PK), name, status (`active`, `inactive`), `time_zone` (default `UTC`), settings, timestamps. Settings include `llm_tracing` (`on` by default, or `off` for a customer that requires zero retention; Doc 11 §16.6).
 
 **organization_members** - ID (PK), organization ID (FK), user ID (FK),
-role (`admin`, `technician`), status, timestamps. Unique on
+role (`admin`, `technician`), status (`invited`, `active`, `inactive`), timestamps. Unique on
 (organization ID, user ID). A user may hold memberships in several
 organizations; the active organization is selected per session and
 validated server-side (Docs 04 §6, 10 §6).
@@ -100,7 +100,11 @@ Customer users belong to an organization through
 outbox events, audit events, idempotency records, notifications).
 Human-readable references are unique per organization. Knowledge
 documents carry a nullable `organization_id` (NULL = platform-wide
-approved knowledge). Row-level security is deferred, but the column and
+approved knowledge). The only tables without the column are
+`organizations` and `users`, because one person can belong to several
+organizations. Foreign keys between tenant tables include `organization_id`,
+so the database itself refuses a link between two organizations (ADR 0004).
+Row-level security is deferred, but the column and
 application-layer filtering are mandatory from the first migration.
 
 ### 4.1 Users and Customers
@@ -147,7 +151,7 @@ invent an asset ID.
 
 ### 4.4 Conversations and Messages
 
-**conversations** - ID, organization ID (FK, required; tenant scope), `scope` (enum: `general`, `complaint`, `work_order`, `knowledge`), optional `purpose` UX tag (`intake`, `support`, `review`, `assignment_review`, `technician_work`), `role_context` (the role and agent configuration, selected by the server; the client and the model never assign the authorization role), customer account (nullable), `created_by_user_id`, channel, status, optional title, timestamps, and optional links: `linked_complaint_id`, `linked_work_order_id`, `linked_asset_id` (nullable FKs; the asset link gives knowledge and troubleshooting context)
+**conversations** - ID, organization ID (FK, required; tenant scope), `scope` (enum: `general`, `complaint`, `work_order`, `knowledge`), optional `purpose` UX tag (`intake`, `support`, `review`, `assignment_review`, `technician_work`), `role_context` (the role and agent configuration, selected by the server; the client and the model never assign the authorization role), customer account (nullable), `created_by_user_id`, channel, status (`active`, `closed`), optional title, timestamps, and optional links: `linked_complaint_id`, `linked_work_order_id`, `linked_asset_id` (nullable FKs; the asset link gives knowledge and troubleshooting context)
 
 **messages** - ID, conversation ID (FK), `message_type` (`user`,
 `assistant`, `card`), sender type/identity, content or structured
@@ -261,19 +265,23 @@ reopen window (§4.18). Transition guards live in the domain layer (Doc 02
 
 ### 4.7 Approval Requests and Decisions
 
-**approval_requests** - ID - approval type (complaint, assignment,
-completion review, etc.) - subject reference (prefer concrete FK
-relationships where practical) - status (pending, approved, rejected, changes_requested, cancelled, expired as applicable) - requester and requested timestamp -
-assigned approver/group if required - decision actor, decision
-timestamp, reason - version/concurrency field if needed, timestamps.
-Complaint reviews have a `kind` (`initial`, `reopen`), and
-`cancellation_request` is an approval type (§4.18)
+**approval_requests** - ID, organization ID, `approval_type`
+(`complaint_review`, `assignment_review`, `report_review`,
+`cancellation_request`), complaint ID (always set), work-order ID and
+technician-assignment ID (nullable; an assignment review needs its
+assignment), `version`, status (§4.6), requester, assigned approver
+(nullable), timestamps. Complaint reviews have a `kind` (`initial`,
+`reopen`; §4.18). The completion report becomes a subject column in Doc 12
+Phase 7.
 
-Do not represent approvals only as a boolean. For a polymorphic subject,
-note that a generic `subject_type/subject_id` cannot enforce a normal
-FK. If the number of approval types is small, separate typed approval
-tables or a shared table with explicit constrained subject columns are
-safer.
+**approval_decisions** - ID (the `decision_id` in Docs 06 and 09),
+organization ID, approval request ID (unique), outcome (`approved`,
+`rejected`, `changes_requested`), deciding user, reason, decision timestamp.
+A decision is never edited.
+
+All approval types share these two tables. Subjects are real foreign keys,
+not a generic `subject_type/subject_id` pair, which could not be enforced
+(ADR 0004).
 
 Decisions must be atomic and concurrency-safe. Only a pending request
 can be decided. Persist the decision and corresponding business
@@ -311,12 +319,11 @@ by the workflow's `create_work_order` node after complaint approval.
 
 ### 4.9 Technician Assignments
 
-**technician_assignments** - ID, work-order ID, technician profile ID -
-status (proposed, pending approval, approved, rejected, cancelled,
-active, completed; final enum to be defined) - proposal actor/source and
-rationale/criteria snapshot if audit requires it - approver, decision
-timestamp, rejection reason - assigned/accepted/started/completed
-timestamps
+**technician_assignments** - ID, organization ID, work-order ID,
+technician profile ID - status (§4.6) - proposal actor and
+rationale/criteria snapshot if audit requires it -
+assigned/accepted/started/completed timestamps. The approver, decision time,
+and reason are in `approval_decisions` (§4.7).
 
 Keep assignment history. Reassignment should not erase the previous
 technician or decision trail. The AI may recommend; the application
@@ -328,9 +335,12 @@ retain reason and lead to a new proposal or explicit manual selection.
 **work_order_updates** - ID, work-order ID, actor/technician ID - update
 type, text/structured details, timestamp
 
-**evidence_items** - ID, work-order ID, submitted-by actor - evidence
-type, object-storage key/durable URI - file size, content type,
-checksum, description - upload/capture timestamp and validation status
+**evidence_items** - ID, organization ID, complaint ID (required),
+work-order ID (nullable: customers attach evidence before any work order
+exists), submitted-by user - evidence type (`photo`, `video`, `document`),
+object-storage key - file size, content type, checksum, description -
+upload/capture timestamp and validation status (`pending`, `available`,
+`rejected`). Evidence is usable only when `available` (Doc 11 §9.2).
 
 Store file bytes in object storage or a managed file service; PostgreSQL
 holds metadata and controlled references. Validate file size/type,
@@ -462,7 +472,7 @@ Setup data is what must exist before technician ranking can work: skills, techni
 
 **Assets and customers.**
 
-- **assets** (extends §4.3) - adds `asset_type_id` (required), `service_region_id` (nullable), `external_ref` (the customer's or ERP tag; unique per organization when present; required for CSV rows), `status` (`active`, `retired`), site address and notes. A retired asset cannot be chosen for a new complaint. A duplicate manufacturer plus serial number within an organization is a warning, not an error. An asset belongs to exactly one customer account.
+- **assets** (extends §4.3) - adds `asset_type_id` (required) and `service_region_id` (nullable), both created in Doc 12 Phase 3 together with the tables they point to, `external_ref` (the customer's or ERP tag; unique per organization when present; required for CSV rows), `status` (`active`, `retired`), site address and notes. A retired asset cannot be chosen for a new complaint. A duplicate manufacturer plus serial number within an organization is a warning, not an error. An asset belongs to exactly one customer account.
 - **customer_accounts** (extends §4.1) - adds `account_ref` (unique per organization), `name`, contact email and phone, address, `status` (`active`, `inactive`). An inactive account cannot create complaints.
 - **customer_account_members** - unchanged. The people are `users` rows created through invitations.
 
@@ -575,7 +585,7 @@ receives the confirmed result.
 ### Idempotency
 
 Retries can occur due to timeouts, runtime retries, or duplicate events.
-Use an idempotency key scoped to principal and operation, store its
+Use an idempotency key scoped to organization, actor, and operation, store its
 request fingerprint and resulting resource ID. Same key/same payload
 returns the existing result; same key/different payload is rejected.
 
@@ -622,7 +632,7 @@ metadata
 **workflow_runs** - ID (PK; also the LangGraph `thread_id` and the
 `workflow_id` used in Docs 06 and 08), organization ID, complaint ID,
 `run_number`, `run_kind` (§4.18), `graph_version` (the graph version the run
-started with, Doc 06 §14), execution status, current stage, last error code,
+started with, Doc 06 §14), execution status (Doc 06 §7), current stage, last error code,
 started, finished, created, and updated timestamps.
 
 **workflow_leases** - workflow run ID (PK), organization ID, owner, fencing
@@ -763,6 +773,7 @@ immediately.
   complaint_status_history   Lifecycle audit
   complaint_notes            Customer details added to an open complaint
   approval_requests          Human approvals
+  approval_decisions         One permanent decision per request
   work_orders                Authorized work
   work_order_required_skills Skills a work order needs
   technician_assignments     Assignment history
@@ -797,14 +808,14 @@ immediately.
 -   An asset may be unknown at intake. The customer picks from their registered assets, and the work order's required skills come from the asset type (§4.17).
 -   Tenant = organization. Customer accounts belong to an organization and may have several users. Row-level security is deferred, and `organization_id` is mandatory on every operational row (§4.0).
 -   Complaint, approval, assignment, work-order, and report statuses and transitions are fixed in §4.6.
+-   All approval types share `approval_requests`, and each request has at most one `approval_decisions` row (§4.7, ADR 0004).
 -   Technician availability comes from admin-entered weekly work hours and time off, plus derived workload, with a per-technician active-job cap. There is no external calendar sync in the MVP (§4.17).
 
 **Still open** (business or domain decisions, not details to guess in migrations)
 
-1.  Which approval types share a table and which are typed separately.
-2.  Audit data requirements and retention periods.
-3.  Attachment storage provider and its retention and security controls.
-4.  Canonical user IDs from the identity system.
+1.  Audit data requirements and retention periods.
+2.  Attachment storage provider and its retention and security controls.
+3.  Complaint category, severity, and priority values.
 
 ## 16. Summary
 

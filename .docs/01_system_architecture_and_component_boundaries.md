@@ -637,7 +637,6 @@ fieldops-ai/
 ├── backend/
 │   ├── app/
 │   │   ├── api/
-│   │   ├── core/
 │   │   ├── application/
 │   │   ├── domain/
 │   │   │   ├── complaints/
@@ -652,9 +651,9 @@ fieldops-ai/
 │   │   ├── workflows/
 │   │   ├── knowledge/
 │   │   ├── infrastructure/
-│   │   ├── notifications/
+│   │   ├── workers/
+│   │   ├── common/
 │   │   └── main.py
-│   ├── workers/
 │   ├── tests/
 │   └── migrations/
 ├── .docs/                 # architecture documents and ADRs (.docs/adr/)

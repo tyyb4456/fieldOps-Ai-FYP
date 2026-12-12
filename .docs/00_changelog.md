@@ -297,3 +297,23 @@ Applies the doc changes listed in `spikes/spike_a/REPORT.md` §6 and `spikes/spi
 | README | Local Redis address warning |
 
 **Still open until Phase 10:** the embedding provider, the PDF loader (PyMuPDF licence), and the missed exact-identifier target T1 (21 of 22 found, target all).
+
+## Revision 2.2 -- Phase 1 decisions (ADR 0003, ADR 0004)
+
+Settles the conflicts and gaps found while planning Phase 1.
+
+| Decision | Where |
+|---|---|
+| Database access and use cases are synchronous | 02 §2.11, ADR 0003 |
+| One table for all approval requests; one permanent `approval_decisions` row per request; assignments no longer repeat the decision | 03 §4.7, §4.9, §14, §15, ADR 0004 |
+| Evidence belongs to a complaint and optionally to a work order | 03 §4.10 |
+| `organizations` and `users` are the only tables without `organization_id`; foreign keys between tenant tables include it | 03 §4.0 |
+| Outbox table and workflow run numbers in Phase 1, stub dispatcher in Phase 3, event receipts in Phase 4.5, workflow leases in Phase 7 | 11 §27, 12 Phases 1, 3, 4.5, 7, §10 |
+| Asset type and region columns arrive in Phase 3 with their tables | 03 §4.17, 12 Phase 3 |
+| User status is `invited`, `active`, `disabled` (Doc 04 said `suspended`) | 04 §2, §5 |
+| Missing values defined: workflow `pending`; conversation, evidence, membership, and organization statuses; organization time zone | 03 §4.0, §4.4, §4.10, 06 §7 |
+| The actor context covers system and workflow actors, which have no Clerk ID | 04 §8 |
+| Idempotency keys are scoped to organization, actor, and operation | 03 §6, 11 §10.3 |
+| The repository tree in Doc 01 matches Doc 02 §2.9 | 01 §1.11 |
+
+**New open item:** complaint category, severity, and priority values are not defined (03 §15).

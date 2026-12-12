@@ -551,7 +551,7 @@ For contested operations, such as approvals, assignments, or completion:
 
 Mutations that may be retried must support idempotency where practical.
 
-Use a persisted idempotency record or equivalent mechanism scoped to actor/tenant and operation.
+Use a persisted idempotency record scoped to organization, actor, and operation.
 
 The system must distinguish:
 
@@ -1496,7 +1496,7 @@ FieldOps AI is not production-ready until the following are true:
 
 Implement these controls alongside the core product rather than postponing all security and reliability work.
 
-Sequencing follows Document 12 §10: Phases A--B land in Doc 12 Phases 1--3 (the outbox table and a stub dispatcher arrive in Phase 3); Phase C in Doc 12 Phase 7 (its main cases are first proven in a throwaway prototype in Doc 12 Phase 0.5); Phase D from Doc 12 Phase 0 onward; Phase E continuously, with final gates in Doc 12 Phase 12.
+Sequencing follows Document 12 §10: Phases A--B land in Doc 12 Phases 1--3 (the outbox table arrives in Phase 1 and a stub dispatcher in Phase 3); Phase C in Doc 12 Phase 7 (its main cases are first proven in a throwaway prototype in Doc 12 Phase 0.5); Phase D from Doc 12 Phase 0 onward; Phase E continuously, with final gates in Doc 12 Phase 12.
 
 ### Phase A — Baseline security
 
