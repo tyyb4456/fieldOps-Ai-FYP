@@ -1,0 +1,48 @@
+"""Importing this package registers every table on ``Base.metadata``."""
+
+from app.infrastructure.database.models.approvals import ApprovalDecision, ApprovalRequest
+from app.infrastructure.database.models.assets import Asset
+from app.infrastructure.database.models.complaints import Complaint, ComplaintStatusHistory
+from app.infrastructure.database.models.conversations import Conversation, Message
+from app.infrastructure.database.models.identity import (
+    CustomerAccount,
+    CustomerAccountMember,
+    Organization,
+    OrganizationMember,
+    TechnicianProfile,
+    User,
+)
+from app.infrastructure.database.models.reliability import (
+    AuditEvent,
+    IdempotencyRecord,
+    OutboxEvent,
+    WorkflowRun,
+)
+from app.infrastructure.database.models.work_orders import (
+    EvidenceItem,
+    TechnicianAssignment,
+    WorkOrder,
+)
+
+__all__ = [
+    "ApprovalDecision",
+    "ApprovalRequest",
+    "Asset",
+    "AuditEvent",
+    "Complaint",
+    "ComplaintStatusHistory",
+    "Conversation",
+    "CustomerAccount",
+    "CustomerAccountMember",
+    "EvidenceItem",
+    "IdempotencyRecord",
+    "Message",
+    "Organization",
+    "OrganizationMember",
+    "OutboxEvent",
+    "TechnicianAssignment",
+    "TechnicianProfile",
+    "User",
+    "WorkOrder",
+    "WorkflowRun",
+]

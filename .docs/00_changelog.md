@@ -280,3 +280,40 @@ Replaces the Expo (React Native) frontend with one responsive, mobile-first Reac
 | 12 | Phase 0 frontend baseline, Phase 4 objective and task 6, Phase 4.5 task 13, §6 frontend layout, §7 workstream B, §10.1 deep links |
 
 Phase 0 also added: `.docs/adr/` (template and ADR 0001), root `README.md`, `CONTRIBUTING.md`, `docker-compose.yml`, CI workflow, and environment-variable conventions (`.env.example` files).
+
+## Revision 2.1 -- Gate 0.5 results applied (ADR 0002)
+
+Applies the doc changes listed in `spikes/spike_a/REPORT.md` §6 and `spikes/spike_b/REPORT.md` §7. Gate 0.5 was accepted as "adjust, then go". The architecture is unchanged; the documents now state the rules the spikes showed are needed.
+
+| Doc | Change |
+|-----|--------|
+| 01 | §1.16 rows 12 and 14: hybrid-search rules, gate result, open retrieval points |
+| 03 | §4.7 one decision per request and one request per complaint, type, and version; §4.14 chunk columns, link table for several models, `upsertion_record` (replaces `knowledge_index_records`); §7 outbox columns and `event_receipts`; §8 `workflow_runs.graph_version` and `workflow_leases`; §14 inventory |
+| 06 | §5.1 and §6.2 await nodes check the database before interrupting, `wake_key`, event ID as the only resume payload; §8 checkpointer settings and pinned versions; §13 executor algorithm and database lease; §13.1 result; §14 graph versions; §20 closed items |
+| 07 | §3.1 pins, import paths, loader result; §6 OCR and quality rules; §8 chunk size and context line; §9 new search config per search, text trigger, filter list; §10 identifiers only on the keyword side, threshold, `identifiers_not_found`, reranker off; §13 provider terms; §15.1 and §16 `index()` and deleting superseded chunks; §22 and §22.1 results |
+| 08 | §6.2 and §6.3 claim columns and dispatcher rules; §10.2 lease and fencing token; §12 Redis and Celery settings; §15 reconciler and stale task sweep; §16 and §23 |
+| 09 | §15 knowledge tools: `doc_type` (`manual`, `parts`) split from `content_type` (`procedure`, `safety`, `error_code`); `identifiers_not_found` |
+| 12 | Phase 7: spike tests, Linux re-run, reconciler, leases. Phase 10: entry conditions and re-checks |
+| README | Local Redis address warning |
+
+**Still open until Phase 10:** the embedding provider, the PDF loader (PyMuPDF licence), and the missed exact-identifier target T1 (21 of 22 found, target all).
+
+## Revision 2.2 -- Phase 1 decisions (ADR 0003, ADR 0004)
+
+Settles the conflicts and gaps found while planning Phase 1.
+
+| Decision | Where |
+|---|---|
+| Database access and use cases are synchronous | 02 §2.11, ADR 0003 |
+| One table for all approval requests; one permanent `approval_decisions` row per request; assignments no longer repeat the decision | 03 §4.7, §4.9, §14, §15, ADR 0004 |
+| Evidence belongs to a complaint and optionally to a work order | 03 §4.10 |
+| `organizations` and `users` are the only tables without `organization_id`; foreign keys between tenant tables include it | 03 §4.0 |
+| Outbox table and workflow run numbers in Phase 1, stub dispatcher in Phase 3, event receipts in Phase 4.5, workflow leases in Phase 7 | 11 §27, 12 Phases 1, 3, 4.5, 7, §10 |
+| Asset type and region columns arrive in Phase 3 with their tables | 03 §4.17, 12 Phase 3 |
+| User status is `invited`, `active`, `disabled` (Doc 04 said `suspended`) | 04 §2, §5 |
+| Missing values defined: workflow `pending`; conversation, evidence, membership, and organization statuses; organization time zone | 03 §4.0, §4.4, §4.10, 06 §7 |
+| The actor context covers system and workflow actors, which have no Clerk ID | 04 §8 |
+| Idempotency keys are scoped to organization, actor, and operation | 03 §6, 11 §10.3 |
+| The repository tree in Doc 01 matches Doc 02 §2.9 | 01 §1.11 |
+
+**New open item:** complaint category, severity, and priority values are not defined (03 §15).

@@ -1,0 +1,57 @@
+"""SQLAlchemy unit of work: one session, one transaction, one organization."""
+
+from types import TracebackType
+from typing import Self
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.application.context import ActorContext
+from app.infrastructure.database.base import TenantBase
+from app.infrastructure.database.errors import translate_database_error
+from app.infrastructure.database.tenancy import scope_session
+from app.infrastructure.outbox.writer import SqlOutbox
+from app.infrastructure.repositories.base import TenantRepository
+from app.infrastructure.repositories.reliability import SqlAuditLog, SqlIdempotencyStore
+
+
+class SqlUnitOfWork:
+    """Implements ``app.application.ports.UnitOfWork``."""
+
+    def __init__(self, session_factory: sessionmaker[Session], actor: ActorContext) -> None:
+        self._session_factory = session_factory
+        self._actor = actor
+        self._session: Session | None = None
+
+    @property
+    def session(self) -> Session:
+        if self._session is None:
+            raise RuntimeError("use the unit of work inside a 'with' block")
+        return self._session
+
+    def __enter__(self) -> Self:
+        if self._session is not None:
+            raise RuntimeError("this unit of work is already open")
+        self._session = self._session_factory()
+        scope_session(self._session, self._actor.organization_id)
+        self.outbox = SqlOutbox(self._session, self._actor)
+        self.audit = SqlAuditLog(self._session, self._actor)
+        self.idempotency = SqlIdempotencyStore(self._session, self._actor)
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        session, self._session = self.session, None
+        # close() rolls back whatever was not committed.
+        session.close()
+        if exc is not None and (translated := translate_database_error(exc)) is not None:
+            raise translated from exc
+
+    def commit(self) -> None:
+        self.session.commit()
+
+    def repository[RowT: TenantBase](self, model: type[RowT]) -> TenantRepository[RowT]:
+        return TenantRepository(model, self.session, self._actor.organization_id)

@@ -1,0 +1,96 @@
+"""What use cases need from the infrastructure (Doc 02 §2.8).
+
+The application layer defines these interfaces and never imports SQLAlchemy.
+Phase 3 adds repository ports next to the use cases that need them.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from types import TracebackType
+from typing import Protocol, Self
+from uuid import UUID
+
+from app.application.context import ActorContext
+from app.common.types import AuditOutcome
+
+# Event payloads hold references, not records (Doc 08 §7), so values are scalars.
+EventPayload = Mapping[str, str | int | bool | None]
+
+
+class Outbox(Protocol):
+    def add(
+        self, *, event_type: str, aggregate_type: str, aggregate_id: UUID, payload: EventPayload
+    ) -> UUID:
+        """Record an event in the current transaction and return its ID."""
+        ...
+
+
+class AuditLog(Protocol):
+    def record(
+        self,
+        *,
+        action: str,
+        resource_type: str,
+        resource_id: UUID | None,
+        outcome: AuditOutcome = AuditOutcome.SUCCEEDED,
+        reason: str | None = None,
+        changes: Mapping[str, object] | None = None,
+    ) -> None:
+        """Record who did what. Actor, organization, and request ID come from the context."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class StoredResult:
+    resource_id: UUID | None
+    result: Mapping[str, object]
+
+
+class IdempotencyStore(Protocol):
+    def begin(
+        self, *, operation: str, key: str, request: Mapping[str, object]
+    ) -> StoredResult | None:
+        """Claim the key. Returns the earlier result if this request already succeeded.
+
+        Raises ``IdempotencyKeyReusedError`` when the key was used with other input.
+        """
+        ...
+
+    def complete(
+        self,
+        *,
+        operation: str,
+        key: str,
+        resource_id: UUID | None,
+        result: Mapping[str, object],
+    ) -> None:
+        """Store the result in the same transaction as the business change."""
+        ...
+
+
+class UnitOfWork(Protocol):
+    """One short transaction, bound to one organization.
+
+    Leaving the block without ``commit()`` rolls everything back. Never call a
+    model, a broker, or another external service inside it (Doc 02 §2.17).
+    """
+
+    @property
+    def outbox(self) -> Outbox: ...
+    @property
+    def audit(self) -> AuditLog: ...
+    @property
+    def idempotency(self) -> IdempotencyStore: ...
+
+    def commit(self) -> None: ...
+
+    def __enter__(self) -> Self: ...
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None: ...
+
+
+UnitOfWorkFactory = Callable[[ActorContext], UnitOfWork]

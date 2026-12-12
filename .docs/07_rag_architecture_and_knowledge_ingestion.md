@@ -133,13 +133,13 @@ the FieldOps-specific parts.
 
 | Stage | Reuse (LangChain) | We build (app-specific) |
 |-------|-------------------|--------------------------|
-| Load and parse | `BaseLoader` implementations (`lazy_load()` for large files): `PyMuPDF4LLMLoader` (digital PDFs to Markdown) and `DoclingLoader` (layout- and table-aware; PDF, DOCX, PPTX, HTML), chosen by the Phase 0.5 retrieval spike (Spike B); `PyPDFLoader` as a lightweight baseline; `UnstructuredLoader` for other file types | File-type allowlist, size limits, malware scan, sandboxed parsing, extraction-quality checks, review queue |
+| Load and parse | `BaseLoader` implementations (`lazy_load()` for large files): `PyMuPDF4LLMLoader` (digital PDFs to Markdown) and `DoclingLoader` (layout- and table-aware; PDF, DOCX, PPTX, HTML), compared in Spike B (result below); `PyPDFLoader` as a lightweight baseline; `UnstructuredLoader` for other file types | File-type allowlist, size limits, malware scan, sandboxed parsing, extraction-quality checks, review queue |
 | Split | `MarkdownHeaderTextSplitter` when the loader outputs Markdown (records headings in metadata), then `RecursiveCharacterTextSplitter` through `split_documents` (preserves heading metadata; `add_start_index=True`); `from_tiktoken_encoder` if token-sized chunks are needed | Post-processing only where evaluation shows a split breaks a table, procedure, or warning |
 | Embed | LangChain `Embeddings` through a provider package | Record embedding model and version in chunk metadata; re-embed when it changes |
 | Store and search | `PGVectorStore` (`langchain-postgres`; `PGVector` is deprecated) with `PGEngine`, metadata columns, metadata filtering, and native hybrid search (`HybridSearchConfig`: vector + Postgres full-text with rank fusion) | Table layout and migrations, indexes, organization/ACL/status filters |
 | Retriever | `vector_store.as_retriever(search_type=..., search_kwargs=...)` or `similarity_search` with filters | Thin `KnowledgeRetrievalService` that always injects organization, access, status, and applicability filters |
 | Rerank (optional) | `ContextualCompressionRetriever` with `CrossEncoderReranker` (self-hosted cross-encoder) | Off by default; enable only if evaluation shows a gain |
-| Incremental indexing | LangChain indexing API `index()` with a `RecordManager` (hash-based skip of unchanged chunks, cleanup of stale ones), if the spike confirms it works with `PGVectorStore` | Document/version registry, atomic publish, supersede and revoke lifecycle; fallback: deterministic chunk IDs with upserts |
+| Incremental indexing | LangChain indexing API `index()` with a `RecordManager` (hash-based skip of unchanged chunks, cleanup of stale ones); confirmed with `PGVectorStore` (§15.1) | Document/version registry, atomic publish, supersede and revoke lifecycle |
 | Agent tool | `@tool(response_format="content_and_artifact")`: compact text for the model, raw `Document` objects as the tool-message artifact | Evidence IDs and citation validation using the artifact |
 | Loop limits | `ToolCallLimitMiddleware` (`tool_name`, `run_limit`) and `ModelCallLimitMiddleware` on `create_agent` | Tool-time and evidence-size limits |
 | Orchestration and tracing | `create_agent`; LangSmith tracing and evals (privacy rules: Doc 11 §16.6) | Our evaluation datasets (made-up or hand-cleaned cases only) |
@@ -151,9 +151,20 @@ agent retry/limit loops.
 **Rules.** Pin versions of `langchain`, `langchain-core`,
 `langchain-text-splitters`, `langchain-postgres`, and the loader packages.
 Prefer widely used, maintained loader packages: community loaders are
-not reviewed by LangChain and need vetting before use. Some retriever
-and reranker helpers live in `langchain-classic`; confirm package and
-import paths against the pinned versions (§22.1).
+not reviewed by LangChain and need vetting before use. The retriever and
+reranker helpers (`ContextualCompressionRetriever`, `CrossEncoderReranker`,
+`ParentDocumentRetriever`) are imported from `langchain_classic`.
+
+**Pinned in Spike B (ADR 0002):** langchain 1.6.0, langchain-core 1.9.4,
+langchain-classic 1.1.0, langchain-text-splitters 1.2.0, langchain-postgres
+0.0.19. The loader is not pinned yet.
+
+**Loader result: open until the licence is settled.** `PyMuPDF4LLMLoader`
+kept all the answer text in the comparison and was about 14 times faster.
+`DoclingLoader` lost text inside flowcharts, and its page numbers were wrong
+after a blank page. But PyMuPDF is AGPL-3.0 or paid, and its LangChain wrapper
+is AGPL-3.0, which may not suit a hosted commercial product. Docling (MIT) is
+the fallback. This is decided before Phase 10 starts.
 
 ## 4. Knowledge sources
 
@@ -249,6 +260,9 @@ source metadata.
 
 Do not trust file extensions alone.
 
+Decide here whether a PDF is digital or scanned, because extraction needs an
+explicit OCR setting for each file (§6.3).
+
 ### 6.3 Step 3: Extraction
 
 Extract text and structural information using LangChain document loaders
@@ -273,6 +287,13 @@ For scanned or image-heavy documentation: - OCR. - Layout-aware
 extraction. - Table reconstruction. - Image/diagram processing where
 necessary.
 
+Set OCR explicitly for each file: off for digital files, on for scanned
+ones. In Spike B the loader's automatic choice crashed on a normal digital
+manual, and without an OCR engine a scanned file produced empty pages and no
+error. Remove unreadable characters that come from diagram fonts before
+indexing, and check page numbers against the source file, because a wrong page
+number becomes a wrong citation.
+
 Extraction should preserve source locations such as page number, heading
 path, table ID, or image reference. Those locations are essential for
 evidence citations and for a technician to open the original source.
@@ -285,7 +306,8 @@ extraction completeness. - Missing page or layout anomalies. -
 Extraction warnings.
 
 Documents with poor extraction quality may require manual review rather
-than publication.
+than publication. Reject a file with a clear error when most of its pages come
+back empty.
 
 ## 7. Normalization and metadata enrichment
 
@@ -391,13 +413,16 @@ Different content may require different chunking:
 ### 8.3 Overlap
 
 Overlap may help when context crosses boundaries, but excessive overlap
-creates duplicates and dilutes ranking. Use limited overlap for prose where appropriate (start near LangChain's tutorial values, about 1000 characters with 200 overlap, then tune by evaluation); avoid blindly overlapping structured tables or numbered procedures.
+creates duplicates and dilutes ranking. Start with chunks of 1000 characters and 150 overlap. In Spike B, sizes from 500 to 1500 made no measurable difference to recall, so Phase 10 tests this again on real manuals (1500/200 cut fewer procedures). Avoid blindly overlapping structured tables or numbered procedures.
+
+Two known splitter problems: large tables lose their header row, so a small post-processing step repeats it in every piece; and long procedures are still cut in some places, which is **not solved yet**.
 
 ### 8.4 Chunk context
 
 Each chunk should be understandable without requiring the reader to
-infer its parent document. Include relevant metadata or a compact
-contextual prefix such as:
+infer its parent document. Every chunk starts with one compact context line
+(title, model, section), which also makes model names searchable by keyword.
+Useful fields:
 
 -   Document title.
 -   Equipment/model applicability.
@@ -415,6 +440,13 @@ Generate embeddings for each published chunk through a LangChain `Embeddings` in
 Track: - Model name/version. - Embedding dimensions. - Processing
 version. - Chunk content hash. - Creation time.
 
+**Provider: open until Phase 10.** The provider stays behind LangChain's
+`Embeddings` interface. Development uses the free local model
+`bge-small-en-v1.5` (English only, 512-token input, 384 dimensions).
+`gemini-embedding-2` was checked for compatibility only; its retrieval quality
+was not measured. Phase 10 runs the same question set on each candidate.
+Customer text never goes to a provider's free tier (§13).
+
 Changing embedding model or dimensions may require a new embedding
 generation and index. Avoid silently mixing incompatible vector
 dimensions/models within a search space.
@@ -431,20 +463,31 @@ only JSON) so filters are indexed:
 - `organization_id` (nullable; NULL = platform-wide approved knowledge)
 - `document_id`, `document_version_id` (references
   `knowledge_doc_versions`, Doc 03 §4.14)
-- `doc_type`, lifecycle status or effective dates, access scope, language
+- `doc_type` (the kind of document) and `chunk_type` (the kind of content),
+  lifecycle status or effective dates, access scope, language
 - equipment manufacturer, model, and family
-- revision, section path (from header metadata), page, start index
+- revision, section path (from header metadata), page, start index,
+  `chunk_index`
+- `content_tsv`, the full-text column for keyword search
 - embedding model and version, content hash
 - plus the content and embedding columns the integration requires
 
 **Schema ownership.** Alembic owns the table and indexes; `PGVectorStore`
-connects to the existing table with a column mapping. Spike B (Phase 0.5)
-confirms this setup, the supported filter operators, and the full-text
-column and index that hybrid search needs.
+connects to the existing table with a column mapping and creates nothing
+itself. Spike B confirmed this with plain SQL; the real Alembic migration
+comes in Phase 10.
+
+**Filters.** Tested operators: `$eq`, `$in`, `$nin`, `$exists`, `$between`,
+`$ilike`, `$and`, `$or`. `{"$exists": false}` finds platform-wide rows
+(NULL organization). There is no array operator, so a document that covers
+several models needs a link table or one value per row. A misspelled field
+name returns nothing.
 
 **Hybrid search.** Enabled through `HybridSearchConfig` (vector similarity
 plus PostgreSQL full-text search with rank fusion) in the same store, so
-we write no lexical/vector merge code.
+we write no lexical/vector merge code. **Build a new `HybridSearchConfig` for
+every search:** langchain-postgres 0.0.19 keeps the first search's text in a
+shared config and reuses it for later keyword searches.
 
 ### 9.3 Indexing
 
@@ -454,6 +497,10 @@ filters. - PostgreSQL full-text indexes for lexical search. - pgvector
 indexes for vector similarity at scale, chosen after measuring
 workload. - Appropriate composite or partial indexes for common
 retrieval filters.
+
+`content_tsv` is filled by a trigger that first splits on `/`, `\`, and `|`.
+Without it PostgreSQL reads `F1/LED1` as one word, and a search for `F1` never
+finds it.
 
 Start with measured workload. Do not assume a particular ANN index is
 automatically superior for the product's corpus and filter patterns.
@@ -500,7 +547,8 @@ User/role access scope. - Tenant or organization. - Knowledge visibility
 policy.
 
 Filtering is a security boundary. Do not rely on the LLM to ignore
-results it should not have received.
+results it should not have received. Organization, status, and access filters
+apply to both the vector path and the keyword path.
 
 ### 10.4 Hybrid retrieval
 
@@ -516,13 +564,31 @@ often matter more than semantic similarity.
 
 Implementation: `PGVectorStore`'s built-in hybrid search (`HybridSearchConfig` with rank fusion), so there is no custom lexical/vector merge code. Fusion settings are tuned by evaluation. If exact error-code or part-number matching proves weak, add an exact-match filter on a metadata column instead of a second search system.
 
+Rules from Spike B (ADR 0002):
+
+-   **Only identifiers go to the keyword side:** error codes, part numbers,
+    model names, and blink codes written in words ("three flashes"). Keyword
+    search needs every word to match, so whole questions rarely hit.
+-   **Similarity threshold.** Results below it are dropped, so a question with
+    no answer can return nothing. The value belongs to one embedding model
+    (0.70 for `bge-small-en-v1.5`) and is calibrated again for any other.
+-   **Identifier not found.** When an identifier in the query is in no document
+    the caller may see, the result says so (`identifiers_not_found`). It never
+    reveals whether another organization has it.
+
+**Open:** exact identifiers were found in the top 5 for 21 of 22 questions;
+the target was all of them. Phase 10 must fix this, or the project owner
+changes the target.
+
 ### 10.5 Reranking
 
 A reranker may evaluate a smaller candidate set using query-document
 relevance. It can improve precision, especially where initial search
 retrieves semantically similar but model-inapplicable content.
 
-Reranking is optional in the initial deployment. Add it if evaluation shows retrieval precision is insufficient and latency/cost are acceptable. Implementation if enabled: `ContextualCompressionRetriever` with `CrossEncoderReranker` and a self-hosted cross-encoder. Hosted rerank APIs only with explicit approval, because chunk text would leave our infrastructure. Confirm package and import paths (§22.1).
+Reranking is optional in the initial deployment. Add it if evaluation shows retrieval precision is insufficient and latency/cost are acceptable. Implementation if enabled: `ContextualCompressionRetriever` with `CrossEncoderReranker` and a self-hosted cross-encoder. Hosted rerank APIs only with explicit approval, because chunk text would leave our infrastructure.
+
+In Spike B a local reranker raised recall but did not fix exact identifiers (it gained one and lost another) and took about 3.5 seconds per search on a laptop. It stays off until Phase 10 measures it on real manuals.
 
 ### 10.6 Agentic retrieval (tool-driven)
 
@@ -543,8 +609,9 @@ agent) and `search_customer_knowledge` (customer agent, customer-safe
 corpus only).
 
 **Agent-supplied arguments:** `query` (bounded length); optional
-`doc_type` from an allowlist (`manual`, `procedure`, `error_code`,
-`parts`, `safety`); optional `limit` (max 5).
+`doc_type` (`manual`, `parts`) and `content_type` (`procedure`, `safety`,
+`error_code`), both from allowlists; optional `limit` (max 5). Any other
+argument is refused.
 
 **Injected by the backend, never agent-controlled:** organization,
 access scope, actor, linked complaint/work order, equipment
@@ -554,7 +621,8 @@ model/family, workflow stage, and language.
 this run, title and version, section/page, bounded excerpt,
 applicability, flags such as superseded or low quality). Never whole
 documents, embeddings, or internal traces. An empty result is explicit:
-no relevant approved knowledge found.
+no relevant approved knowledge found. `identifiers_not_found` lists
+identifiers from the query that no visible document contains (§10.4).
 
 **Loop controls (defaults):** investigation 5 searches per run;
 technician turn 5; customer turn 2. Also caps on total tool time and
@@ -710,6 +778,14 @@ Equipment/customer access. - Publication status.
 Do not place restricted chunks in a shared vector query result and rely
 on the model to avoid mentioning them.
 
+**Embedding providers see chunk text.** Customer manuals and other customer
+text must never go to a provider's free tier. Google's Gemini API terms
+(effective 2026-03-23) let free-tier content be used to improve products and
+possibly be read by human reviewers, and do not allow confidential data there.
+Paid-tier content is not used to improve products and is covered by Google's
+data processing addendum, but the terms do not say how long it is kept. Check
+the chosen provider's terms again in Phase 10.
+
 ## 14. Prompt injection and untrusted knowledge
 
 Documents, uploaded files, technician notes, and retrieved passages can
@@ -745,7 +821,12 @@ to be OCRed and embedded.
 -   Deduplicate repeated imports.
 -   Track stage execution and output artifacts.
 -   Retry safe stages.
--   Avoid duplicate chunks on reprocessing: deterministic chunk IDs (document version ID + chunk index) with upserts, or LangChain's `index()` API with a `RecordManager` and `scoped_full`/`incremental` cleanup keyed by `document_version_id` (confirm in Spike B, Phase 0.5).
+-   Avoid duplicate chunks on reprocessing with LangChain's `index()` API and
+    `SQLRecordManager`, using `cleanup="scoped_full"` keyed by
+    `document_version_id`. In Spike B an unchanged document embedded nothing,
+    and one edit embedded only the changed chunk.
+-   Pass a key function that formats a SHA-256 hash as a UUID. The default is
+    SHA-1, and plain `"sha256"` does not fit a UUID column.
 -   Publish only one valid active version for a given policy.
 -   Record failed processing attempts and error classification.
 
@@ -760,6 +841,10 @@ in isolation. 3. Validate extraction and retrieval quality. 4. Publish
 it. 5. Update active applicability. 6. Mark the prior version superseded
 if policy allows. 7. Preserve historical references required by audit or
 past work.
+
+**Superseding a version must delete its chunks.** Each version is its own
+scope for `index()`, so indexing a new revision leaves the old version's
+chunks in place until we delete them.
 
 For revocation/deletion: - Remove from retrieval eligibility promptly. -
 Remove or invalidate embeddings and lexical indexes as appropriate (delete chunks by `document_version_id` through the vector store, or mark them inactive through a status column that every retrieval filter excludes). -
@@ -943,12 +1028,13 @@ internals or directly query vector tables.
 ## 22. Decisions intentionally left open
 
 -   Document formats supported in the first release.
--   Extraction/OCR libraries and service selection.
--   Embedding model, dimensions, language coverage, and hosting.
--   Chunk-size and overlap policy, to be evaluated.
+-   PDF loader: PyMuPDF licence (AGPL-3.0 or paid) or Docling (§3.1).
+-   Embedding model, dimensions, language coverage, and hosting (§9.1).
+-   The missed exact-identifier target, 21 of 22 (§10.4).
+-   Final chunk size and overlap (starting value: §8.3), and how to keep long
+    procedures whole.
 -   Vector index type and tuning.
--   Hybrid search/rank fusion method.
--   Whether reranking is used initially.
+-   Whether reranking is turned on (off until Phase 10 measures it).
 -   Multimodal retrieval for diagrams/images.
 -   Citation UX and source viewer.
 -   Knowledge approval and publishing roles (resolved for MVP: the
@@ -964,9 +1050,23 @@ internals or directly query vector tables.
 
 ### 22.1 Verification gates for prebuilt components
 
-Confirm in Spike B (Phase 0.5, Doc 12 §4), against the pinned versions,
-before building on them. Phase 10 re-checks them on the larger curated
-corpus:
+Checked in Spike B (Phase 0.5, Doc 12 §4) against the pinned versions
+(ADR 0002, `spikes/spike_b/REPORT.md`): 12 of 13 targets met, and every safety
+check passed. The measurements used public manuals, a free local embedding
+model, a scripted fake model, and questions that were also used for tuning, so
+Phase 10 repeats them on real manuals with new questions and a real LLM.
+
+| Gate | Result |
+|---|---|
+| Loader | Compared; choice **open** (licence) |
+| `PGVectorStore` on our own table, filters, hybrid search | Works; **target missed: exact identifiers 21 of 22** |
+| Access filters on both paths | Passed, no leaks |
+| Indexing API | Works (§15.1) |
+| Agent tool, caps, citations, abstention | Passed with a fake model |
+| Import paths | Confirmed (§3.1) |
+| Embedding provider | Terms recorded (§13); choice **open** |
+
+The gates were:
 
 -   Loader choice (`PyMuPDF4LLMLoader` vs `DoclingLoader`) on real manuals,
     including tables and any scanned pages.

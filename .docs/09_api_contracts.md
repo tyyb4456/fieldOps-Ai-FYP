@@ -855,10 +855,14 @@ LangChain `create_agent` (Doc 07 §10.6).
 Agent-supplied arguments:
 
 -   `query` (string, length-bounded)
--   `doc_type` (optional; allowlist: `manual`, `procedure`,
-    `error_code`, `parts`, `safety`; the customer tool allows
-    customer-safe types only)
+-   `doc_type` (optional; the kind of document; allowlist: `manual`,
+    `parts`)
+-   `content_type` (optional; the kind of content; allowlist: `procedure`,
+    `safety`, `error_code`)
 -   `limit` (optional, max 5)
+
+The customer tool allows customer-safe values only. Any other argument,
+including an organization or a filter, is refused.
 
 Injected by the backend, never agent-controlled: organization, access
 scope, actor, linked complaint/work order, equipment model/family,
@@ -872,6 +876,10 @@ embeddings, or internal traces. An empty result is explicit:
 ``` json
 { "results": [], "note": "no relevant approved knowledge found" }
 ```
+
+The result may also carry `identifiers_not_found`: error codes, part numbers,
+or model names from the query that are in no document the caller may see. It
+does not reveal whether another organization has them.
 
 Implementation: a LangChain `@tool(response_format="content_and_artifact")`
 wrapper over the retrieval service. Search caps are configuration of the

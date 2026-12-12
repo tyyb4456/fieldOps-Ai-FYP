@@ -35,7 +35,7 @@ FieldOps AI should not store or manage user passwords.
 ### FieldOps AI responsibilities
 
 Our backend owns: - mapping Clerk identities to internal FieldOps user
-records; - internal user status (active, suspended, disabled); -
+records; - internal user status (invited, active, disabled); -
 business roles and granular permissions; - customer-account membership
 and tenant access; - complaint ownership/access; -
 technician-to-work-order access; - admin approval authority; -
@@ -112,7 +112,7 @@ Suggested relationship:
 
 **users** - internal UUID (primary key) - `clerk_user_id` (unique,
 stable external identifier) - account status
-(active/suspended/disabled) - display/profile fields required by the
+(invited/active/disabled) - display/profile fields required by the
 application - created/updated timestamps
 
 The internal UUID is used for application foreign keys. The Clerk ID is
@@ -129,7 +129,7 @@ Clerk ID to an internal user; - automatic provisioning is off: an unknown identi
 links only through a valid invitation (below); - assign no
 elevated role by default; - associate customer/technician/admin roles
 only through trusted business processes; - enforce internal
-disabled/suspended status even if Clerk still considers the identity
+disabled status even if Clerk still considers the identity
 authenticated.
 
 Clerk webhooks may synchronize user lifecycle/profile changes, but
@@ -384,8 +384,9 @@ Illustrative shape:
 
 ``` python
 class AuthenticatedPrincipal:
-    user_id: UUID
-    clerk_user_id: str
+    actor_type: str              # user, system, or workflow (§10)
+    user_id: UUID | None         # always set for a user
+    clerk_user_id: str | None    # set for a signed-in user
     roles: set[str]
     permissions: set[str]
     organization_id: UUID        # active organization (tenant)

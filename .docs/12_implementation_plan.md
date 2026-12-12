@@ -278,9 +278,9 @@ Build only the foundational schema needed for the first lifecycle (canonical def
 - Work orders and technician assignments.
 - Evidence metadata.
 - Audit events, outbox events, idempotency records.
-- Workflow execution references (checkpoints use the PostgreSQL checkpointer).
+- Workflow execution references (checkpoints use the PostgreSQL checkpointer), with run numbers and `graph_version`.
 
-Introduced in the phase that first uses them: investigation reports, technician recommendations, and completion submissions (Phase 7); notifications and task failures (Phases 7--8); knowledge document versions, chunks, and ingestion jobs (Phase 10).
+Introduced in the phase that first uses them: asset types, regions, and the other setup tables, information requests, complaint notes, and work-order updates (Phase 3); event receipts (Phase 4.5); workflow leases and the `langgraph` schema (Phase 7); investigation reports, technician recommendations, and completion submissions (Phase 7); notifications and task failures (Phases 7--8); knowledge document versions, chunks, and ingestion jobs (Phase 10).
 
 Avoid designing every future table in detail before the first use cases validate the model. The schema must nevertheless preserve tenant isolation, auditability, and referential integrity.
 
@@ -388,15 +388,15 @@ Implement deterministic business logic without AI dependencies.
 12. Add version/concurrency checks.
 13. Add idempotency for consequential mutations.
 14. Add audit records for all important changes.
-15. Add the outbox table and a stub dispatcher; the creation, decision, and assignment use cases write outbox rows in their own transactions from day one.
+15. Add a stub dispatcher for the outbox table (created in Phase 1); the creation, decision, and assignment use cases write outbox rows in their own transactions from day one.
 16. Create structured API contracts, including the fallback `POST /api/v1/complaints` endpoint.
-17. Implement the setup-data tables and use cases (Doc 03 §4.17, Doc 02 §2.29), without CSV import or invitation sending.
+17. Implement the setup-data tables and use cases (Doc 03 §4.17, Doc 02 §2.29), without CSV import or invitation sending. Add `asset_type_id` and `service_region_id` to assets.
 18. Implement `find_eligible_technicians` with the rules in Doc 02 §2.29, and a unit test for each rule: expired skill, missing skill, region, work hours, time off, job cap, inactive technician.
 19. Make `CreateWorkOrder` copy the asset type's skills into the work order's required skills, and add `SetWorkOrderRequiredSkills`.
 20. Add a seed script for development and staging that calls the setup use cases to build a small demo organization (an admin, a few technicians with different skills, hours, and time off, two customers, and some assets). It is repeatable and never runs in production.
 21. Add the closing-the-loop statuses and use cases (Doc 03 §4.18, Doc 02 §2.30): `awaiting_customer_confirmation`, `ConfirmResolution`, `ReopenComplaint`, `CompleteComplaintByTimeout`, `CancelComplaint` and cancellation requests, `MarkComplaintDuplicate`, and `AddComplaintNote`. Update `FinalizeWorkOrder` so the complaint waits for the customer.
 22. Add the possible-duplicate rule to `CreateComplaint` (`confirm_not_duplicate`, `follow_up_of_complaint_id`) and `CheckSimilarComplaints`.
-23. Add run numbers to workflow runs (Doc 03 §4.18) and the `ComplaintCompleted`, `ComplaintCancelled`, and `ComplaintReopened` events.
+23. Use run numbers for reopened complaints (columns from Phase 1; Doc 03 §4.18) and add the `ComplaintCompleted`, `ComplaintCancelled`, and `ComplaintReopened` events.
 24. Test each rule: every allowed and refused status for cancel, reopen, and confirm; the cancel-versus-start-work race; confirm versus timeout; the reopen window; duplicate matching.
 
 ### Deliverables
@@ -494,7 +494,7 @@ Let admins put the data that ranking depends on into the system: skills, regions
 
 1. Implement the setup APIs (Doc 09 §26.2 to §26.5, §26.7 to §26.9) on top of the Phase 3 use cases, and add them to the OpenAPI contract and typed client.
 2. Implement the setup status endpoint and its issue rules (Doc 09 §26.7).
-3. Bring up the Celery app and the `general` and `notifications` queues, plus outbox handling for `InvitationRequested`. Phase 7 adds the workflow queue and hardens the dispatcher.
+3. Bring up the Celery app and the `general` and `notifications` queues, plus outbox handling for `InvitationRequested` and the `event_receipts` table (Doc 03 §7). Phase 7 adds the workflow queue and hardens the dispatcher.
 4. Implement invitation sending through Clerk, resend, revoke, the expiry task, and reconciliation of unclear outcomes (Doc 08 §14.2).
 5. Implement CSV import: templates, upload, `validate_import`, `commit_import`, errors file, expiry, and purge (Doc 08 §13.1, Doc 09 §26.6).
 6. Build the setup screens: setup home, catalogs, technicians, customers, assets, and invitations (Doc 10 §6.4).
@@ -642,7 +642,7 @@ Implement durable lifecycle progression and asynchronous processing.
 4. Define workflow/business-state boundaries.
 5. Implement durable checkpoint storage.
 6. Implement workflow start mechanism.
-7. Harden the transactional outbox (table introduced in Phase 3).
+7. Harden the transactional outbox (table introduced in Phase 1).
 8. Implement the full outbox dispatcher (claiming, retries, backoff).
 9. Extend the Celery workers and task routing (the app and the `general` and `notifications` queues exist from Phase 4.5; add the `workflow` queue).
 10. Implement bounded workflow execution tasks.
@@ -654,8 +654,9 @@ Implement durable lifecycle progression and asynchronous processing.
 16. Implement recovery/replay procedures.
 17. Test duplicate events and task execution.
 18. Define the retrieval service interface and the `search_technical_knowledge` tool contract (Doc 09 §15) with a stub that returns "no relevant approved knowledge found"; the investigation agent uses the stub until Phase 10.
-19. Rebuild the Spike A scenarios (Phase 0.5) as permanent tests on the real graph, and apply the checkpointer, resume, and lock settings confirmed in the Spike A report (Doc 06 §13.1).
+19. Rebuild the Spike A scenarios (Phase 0.5) as permanent tests on the real graph, and apply the checkpointer, resume, and lock settings confirmed in the Spike A report (Doc 06 §13.1). Carry over `spikes/spike_a/tests/test_s*.py`, including the decision that arrives before the interrupt (scenario 14). Run the worker-kill scenario again on Linux, with the event loop and with the prefork pool.
 20. Implement `recommend_technician` over `find_eligible_technicians`, including the empty-set handling and the "needs revision" loop (Doc 06 §5.3).
+21. Add `workflow_leases` and the `langgraph` schema (Doc 03 §8, Doc 06 §8), the deploy step that runs the checkpointer's `setup()`, the workflow reconciler, and the stale task sweep (Doc 08 §15). Pass the lease's fencing token into consequential use cases.
 
 ### Initial workflow stages
 
@@ -798,14 +799,23 @@ A technician can query their own work, get troubleshooting help (grounded retrie
 
 Provide grounded technical assistance using approved knowledge sources.
 
+### Entry conditions (Gate 0.5, ADR 0002)
+
+These points are still open:
+
+- The PyMuPDF licence question is settled, with legal advice, or Docling is used instead.
+- The embedding provider is chosen by running the same question set on each candidate.
+- The missed target T1 (exact identifiers in the top 5: 21 of 22 found) is fixed, or the project owner changes the target.
+- The evaluation is repeated on real manuals, with new questions and a real LLM.
+
 ### Tasks
 
 1. Define knowledge-source model and ownership.
-2. Re-check the Spike B results (Phase 0.5; Doc 07 §22.1) on the larger curated set of real manuals: loader quality on tables and headings, `PGVectorStore` filters and hybrid search, indexing API versus deterministic chunk IDs, and chunk size and overlap. Change the settings if the results differ.
+2. Carry over the Spike B question set and safety tests, and re-check its results (Phase 0.5; Doc 07 §22.1) on the larger curated set of real manuals: loader quality on tables and headings, a poor-quality scan, `PGVectorStore` filters and hybrid search, the similarity threshold, whether the vector index loses results under filters, and chunk size and overlap (including 1500/200). Change the settings if the results differ.
 3. Implement upload/ingestion API (`knowledge:manage`; Doc 09 §14.1) and the `/operations/{id}` status endpoint.
 4. Implement file validation, malware scan, and sandboxed parsing (ours).
 5. Wire the ingestion pipeline from LangChain components: loader, `MarkdownHeaderTextSplitter` plus `RecursiveCharacterTextSplitter`, `Embeddings`, `PGVectorStore`, with domain metadata enrichment.
-6. Persist document versions and chunk metadata columns; implement idempotent re-indexing (indexing API or deterministic chunk IDs).
+6. Persist document versions and chunk metadata columns; implement idempotent re-indexing with `index()` and `SQLRecordManager` (Doc 07 §15.1), and delete a superseded version's chunks.
 7. Implement `KnowledgeRetrievalService`: organization/role/document ACL filters injected by the backend, hybrid search through `PGVectorStore`.
 8. Return source references and per-run evidence IDs.
 9. Implement the `search_technical_knowledge` and `search_customer_knowledge` tools (`content_and_artifact`; Doc 09 §15) with `ToolCallLimitMiddleware` and `ModelCallLimitMiddleware` caps, compact evidence output, and explicit empty results.
@@ -1164,7 +1174,7 @@ For the first implementation cycle, follow this order:
 4. Database and migrations.
 5. Clerk verification and trusted actor context.
 6. Authorization and tenant isolation, including invitation claiming and the first-admin bootstrap.
-7. Complaint model and use cases (including the outbox table and stub dispatcher).
+7. Complaint model and use cases (including the stub outbox dispatcher).
 8. Work-order model and use cases.
 9. Approval and assignment policies.
 10. Setup data model and use cases: catalogs, technician skills, hours and time off, customers, assets, and the eligibility rules (Phase 3).

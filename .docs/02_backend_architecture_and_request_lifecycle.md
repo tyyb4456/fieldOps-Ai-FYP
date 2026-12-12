@@ -431,6 +431,12 @@ PostgreSQL
 Benefits: separation of business logic and SQL, consistent data access,
 easier unit testing, transaction management, and query control.
 
+**Decision (ADR 0003):** sessions, repositories, and use cases are
+synchronous, so the API, Celery tasks, and graph nodes share one code path.
+Routes that use the database are plain `def` functions. Async routes such as
+chat streaming call use cases through the thread pool. The `async def`
+examples in this document are illustrative.
+
 We will not create a repository for every table automatically. Use
 abstractions when they clarify data access, ownership, or testing. Avoid
 pattern-heavy code without practical value.
