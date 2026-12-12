@@ -8,17 +8,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.common.types import ActorType
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome, ReviewKind
 from app.infrastructure.database.base import (
-    Base,
     CreatedAtMixin,
-    IdMixin,
-    TenantMixin,
+    TenantBase,
     TimestampMixin,
     enum_type,
     tenant_fk,
 )
 
 
-class ApprovalRequest(IdMixin, TenantMixin, TimestampMixin, Base):
+class ApprovalRequest(TimestampMixin, TenantBase):
     __tablename__ = "approval_requests"
     __table_args__ = (
         UniqueConstraint("organization_id", "id"),
@@ -65,7 +63,7 @@ class ApprovalRequest(IdMixin, TenantMixin, TimestampMixin, Base):
     assigned_approver_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
 
 
-class ApprovalDecision(IdMixin, TenantMixin, CreatedAtMixin, Base):
+class ApprovalDecision(CreatedAtMixin, TenantBase):
     """One per request, never edited. ``created_at`` is the decision time."""
 
     __tablename__ = "approval_decisions"

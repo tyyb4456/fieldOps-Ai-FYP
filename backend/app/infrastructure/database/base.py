@@ -69,6 +69,12 @@ class TenantMixin:
     organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
 
 
+class TenantBase(IdMixin, TenantMixin, Base):
+    """What every tenant table extends."""
+
+    __abstract__ = True
+
+
 class VersionMixin:
     """Optimistic concurrency: an UPDATE of a row that changed meanwhile fails."""
 

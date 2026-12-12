@@ -13,18 +13,16 @@ from app.domain.conversations.enums import (
 )
 from app.domain.organizations.enums import Role
 from app.infrastructure.database.base import (
-    Base,
     CreatedAtMixin,
-    IdMixin,
     JsonObject,
-    TenantMixin,
+    TenantBase,
     TimestampMixin,
     enum_type,
     tenant_fk,
 )
 
 
-class Conversation(IdMixin, TenantMixin, TimestampMixin, Base):
+class Conversation(TimestampMixin, TenantBase):
     __tablename__ = "conversations"
     __table_args__ = (
         UniqueConstraint("organization_id", "id"),
@@ -78,7 +76,7 @@ class Conversation(IdMixin, TenantMixin, TimestampMixin, Base):
     linked_asset_id: Mapped[UUID | None]
 
 
-class Message(IdMixin, TenantMixin, CreatedAtMixin, Base):
+class Message(CreatedAtMixin, TenantBase):
     __tablename__ = "messages"
     __table_args__ = (
         UniqueConstraint("conversation_id", "sequence"),

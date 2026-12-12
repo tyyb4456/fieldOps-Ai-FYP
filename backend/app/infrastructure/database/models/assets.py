@@ -7,9 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.domain.assets.enums import AssetStatus
 from app.infrastructure.database.base import (
-    Base,
-    IdMixin,
-    TenantMixin,
+    TenantBase,
     TimestampMixin,
     VersionMixin,
     enum_type,
@@ -17,7 +15,7 @@ from app.infrastructure.database.base import (
 )
 
 
-class Asset(IdMixin, TenantMixin, VersionMixin, TimestampMixin, Base):
+class Asset(VersionMixin, TimestampMixin, TenantBase):
     """``asset_type_id`` and ``service_region_id`` arrive in Phase 3 with their tables."""
 
     __tablename__ = "assets"

@@ -1,0 +1,35 @@
+"""Writes outbox events in the caller's transaction (Doc 03 §7).
+
+Phase 1 only stores events. The dispatcher that publishes them arrives in Phase 3.
+"""
+
+from uuid import UUID, uuid4
+
+from sqlalchemy.orm import Session
+
+from app.application.context import ActorContext
+from app.application.ports import EventPayload
+from app.infrastructure.database.models import OutboxEvent
+
+
+class SqlOutbox:
+    def __init__(self, session: Session, actor: ActorContext) -> None:
+        self._session = session
+        self._actor = actor
+
+    def add(
+        self, *, event_type: str, aggregate_type: str, aggregate_id: UUID, payload: EventPayload
+    ) -> UUID:
+        event_id = uuid4()
+        self._session.add(
+            OutboxEvent(
+                id=event_id,
+                organization_id=self._actor.organization_id,
+                event_type=event_type,
+                aggregate_type=aggregate_type,
+                aggregate_id=aggregate_id,
+                payload=dict(payload),
+                correlation_id=self._actor.request_id,
+            )
+        )
+        return event_id

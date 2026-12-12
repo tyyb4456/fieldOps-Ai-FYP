@@ -12,18 +12,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.common.types import ActionSource, ActorType, AuditOutcome, IdempotencyStatus, OutboxStatus
 from app.domain.workflows.enums import WorkflowExecutionStatus, WorkflowRunKind
 from app.infrastructure.database.base import (
-    Base,
     CreatedAtMixin,
-    IdMixin,
     JsonObject,
-    TenantMixin,
+    TenantBase,
     TimestampMixin,
     enum_type,
     tenant_fk,
 )
 
 
-class WorkflowRun(IdMixin, TenantMixin, TimestampMixin, Base):
+class WorkflowRun(TimestampMixin, TenantBase):
     """``id`` is also the LangGraph thread ID."""
 
     __tablename__ = "workflow_runs"
@@ -55,7 +53,7 @@ class WorkflowRun(IdMixin, TenantMixin, TimestampMixin, Base):
     finished_at: Mapped[datetime | None]
 
 
-class OutboxEvent(IdMixin, TenantMixin, CreatedAtMixin, Base):
+class OutboxEvent(CreatedAtMixin, TenantBase):
     """``id`` is the event ID. The dispatcher (Phase 3) uses the claim columns."""
 
     __tablename__ = "outbox_events"
@@ -91,7 +89,7 @@ class OutboxEvent(IdMixin, TenantMixin, CreatedAtMixin, Base):
     correlation_id: Mapped[str | None]
 
 
-class IdempotencyRecord(IdMixin, TenantMixin, CreatedAtMixin, Base):
+class IdempotencyRecord(CreatedAtMixin, TenantBase):
     __tablename__ = "idempotency_records"
     __table_args__ = (
         # System actors have no ID, and two NULLs must count as the same actor.
@@ -124,7 +122,7 @@ class IdempotencyRecord(IdMixin, TenantMixin, CreatedAtMixin, Base):
     completed_at: Mapped[datetime | None]
 
 
-class AuditEvent(IdMixin, TenantMixin, CreatedAtMixin, Base):
+class AuditEvent(CreatedAtMixin, TenantBase):
     """Rows are only ever added."""
 
     __tablename__ = "audit_events"

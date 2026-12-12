@@ -10,10 +10,8 @@ from app.common.types import ActorType
 from app.domain.evidence.enums import EvidenceStatus, EvidenceType
 from app.domain.work_orders.enums import AssignmentStatus, WorkOrderStatus
 from app.infrastructure.database.base import (
-    Base,
-    IdMixin,
     JsonObject,
-    TenantMixin,
+    TenantBase,
     TimestampMixin,
     VersionMixin,
     enum_type,
@@ -21,7 +19,7 @@ from app.infrastructure.database.base import (
 )
 
 
-class WorkOrder(IdMixin, TenantMixin, VersionMixin, TimestampMixin, Base):
+class WorkOrder(VersionMixin, TimestampMixin, TenantBase):
     __tablename__ = "work_orders"
     __table_args__ = (
         UniqueConstraint("organization_id", "id"),
@@ -51,7 +49,7 @@ class WorkOrder(IdMixin, TenantMixin, VersionMixin, TimestampMixin, Base):
     completed_at: Mapped[datetime | None]
 
 
-class TechnicianAssignment(IdMixin, TenantMixin, VersionMixin, TimestampMixin, Base):
+class TechnicianAssignment(VersionMixin, TimestampMixin, TenantBase):
     """The approver, time, and reason are in ``approval_decisions`` (ADR 0004)."""
 
     __tablename__ = "technician_assignments"
@@ -87,7 +85,7 @@ class TechnicianAssignment(IdMixin, TenantMixin, VersionMixin, TimestampMixin, B
     completed_at: Mapped[datetime | None]
 
 
-class EvidenceItem(IdMixin, TenantMixin, TimestampMixin, Base):
+class EvidenceItem(TimestampMixin, TenantBase):
     """Metadata only. The file itself is in object storage."""
 
     __tablename__ = "evidence_items"

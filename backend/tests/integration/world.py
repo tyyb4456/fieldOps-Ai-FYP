@@ -1,0 +1,213 @@
+"""One organization with a row in every tenant table, written through the persistence layer."""
+
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.application.context import ActorContext
+from app.application.permissions import Permission
+from app.common.types import ActionSource, ActorType
+from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome, ReviewKind
+from app.domain.complaints.enums import ComplaintStatus
+from app.domain.conversations.enums import ConversationPurpose, ConversationScope, MessageType
+from app.domain.evidence.enums import EvidenceType
+from app.domain.organizations.enums import MembershipStatus, Role, StaffRole, UserStatus
+from app.domain.workflows.enums import WorkflowRunKind
+from app.infrastructure.database.base import TenantBase
+from app.infrastructure.database.models import (
+    ApprovalDecision,
+    ApprovalRequest,
+    Asset,
+    AuditEvent,
+    Complaint,
+    ComplaintStatusHistory,
+    Conversation,
+    CustomerAccount,
+    CustomerAccountMember,
+    EvidenceItem,
+    IdempotencyRecord,
+    Message,
+    Organization,
+    OrganizationMember,
+    OutboxEvent,
+    TechnicianAssignment,
+    TechnicianProfile,
+    User,
+    WorkflowRun,
+    WorkOrder,
+)
+from app.infrastructure.database.unit_of_work import SqlUnitOfWork
+
+
+@dataclass
+class World:
+    organization_id: UUID
+    admin_id: UUID
+    customer_id: UUID
+    technician_user_id: UUID
+    # The ID of one row per tenant table.
+    ids: dict[type[TenantBase], UUID] = field(default_factory=dict)
+
+    def actor(self, *permissions: Permission) -> ActorContext:
+        return ActorContext(
+            actor_type=ActorType.USER,
+            user_id=self.admin_id,
+            organization_id=self.organization_id,
+            source=ActionSource.API,
+            roles=frozenset({Role.ADMIN}),
+            permissions=frozenset(permissions),
+            request_id="req_test",
+        )
+
+
+def _user(name: str) -> User:
+    return User(
+        email=f"{name}-{uuid4().hex}@example.test",
+        display_name=name.title(),
+        clerk_user_id=f"user_{uuid4().hex}",
+        status=UserStatus.ACTIVE,
+    )
+
+
+def build_world(session_factory: sessionmaker[Session]) -> World:
+    # Organizations and users are global, so they are created outside a tenant session.
+    with session_factory.begin() as session:
+        organization = Organization(name=f"Org {uuid4().hex[:6]}")
+        admin, customer, technician = _user("admin"), _user("customer"), _user("technician")
+        session.add_all([organization, admin, customer, technician])
+        session.flush()
+        world = World(organization.id, admin.id, customer.id, technician.id)
+
+    with SqlUnitOfWork(session_factory, world.actor()) as uow:
+
+        def add[RowT: TenantBase](row: RowT) -> RowT:
+            uow.repository(type(row)).add(row)
+            world.ids[type(row)] = row.id
+            return row
+
+        for user_id, role in (
+            (admin.id, StaffRole.ADMIN),
+            (technician.id, StaffRole.TECHNICIAN),
+        ):
+            add(OrganizationMember(user_id=user_id, role=role, status=MembershipStatus.ACTIVE))
+        account = add(CustomerAccount(account_ref="ACC-1", name="Acme"))
+        add(CustomerAccountMember(customer_account_id=account.id, user_id=customer.id))
+        profile = add(TechnicianProfile(user_id=technician.id, employee_ref="T-1"))
+        asset = add(Asset(customer_account_id=account.id, external_ref="PUMP-1", model="X1"))
+        conversation = add(
+            Conversation(
+                scope=ConversationScope.COMPLAINT,
+                purpose=ConversationPurpose.INTAKE,
+                role_context=Role.CUSTOMER,
+                customer_account_id=account.id,
+                created_by_user_id=customer.id,
+                linked_asset_id=asset.id,
+            )
+        )
+        add(
+            Message(
+                conversation_id=conversation.id,
+                sequence=1,
+                message_type=MessageType.USER,
+                sender_user_id=customer.id,
+                content="The pump stops after ten minutes.",
+            )
+        )
+        complaint = add(
+            Complaint(
+                reference="FO-1",
+                customer_account_id=account.id,
+                created_by_user_id=customer.id,
+                conversation_id=conversation.id,
+                asset_id=asset.id,
+                description="The pump stops after ten minutes.",
+                symptoms={"error_code": "E42"},
+            )
+        )
+        conversation.linked_complaint_id = complaint.id
+        add(
+            ComplaintStatusHistory(
+                complaint_id=complaint.id,
+                new_status=ComplaintStatus.PENDING_ADMIN_REVIEW,
+                actor_type=ActorType.USER,
+                actor_id=customer.id,
+            )
+        )
+        review = add(
+            ApprovalRequest(
+                approval_type=ApprovalType.COMPLAINT_REVIEW,
+                kind=ReviewKind.INITIAL,
+                complaint_id=complaint.id,
+                version=1,
+                status=ApprovalStatus.APPROVED,
+                requested_by_type=ActorType.USER,
+                requested_by_user_id=customer.id,
+            )
+        )
+        add(
+            ApprovalDecision(
+                approval_request_id=review.id,
+                outcome=DecisionOutcome.APPROVED,
+                decided_by_user_id=admin.id,
+            )
+        )
+        work_order = add(WorkOrder(complaint_id=complaint.id, reference="WO-1"))
+        add(
+            TechnicianAssignment(
+                work_order_id=work_order.id,
+                technician_profile_id=profile.id,
+                proposed_by_type=ActorType.WORKFLOW,
+            )
+        )
+        add(
+            EvidenceItem(
+                complaint_id=complaint.id,
+                work_order_id=work_order.id,
+                submitted_by_user_id=technician.id,
+                evidence_type=EvidenceType.PHOTO,
+                storage_key=f"evidence/{uuid4()}",
+                content_type="image/jpeg",
+                size_bytes=1024,
+                checksum_sha256="0" * 64,
+            )
+        )
+        add(
+            WorkflowRun(
+                complaint_id=complaint.id,
+                run_number=1,
+                run_kind=WorkflowRunKind.INITIAL,
+            )
+        )
+        add(
+            OutboxEvent(
+                event_type="ComplaintCreated",
+                aggregate_type="complaint",
+                aggregate_id=complaint.id,
+                payload={"complaint_id": str(complaint.id)},
+                available_at=datetime.now(UTC),
+            )
+        )
+        add(
+            IdempotencyRecord(
+                actor_type=ActorType.USER,
+                actor_id=customer.id,
+                operation="complaint.create",
+                key="k-1",
+                request_fingerprint="f" * 64,
+            )
+        )
+        add(
+            AuditEvent(
+                actor_type=ActorType.USER,
+                actor_id=customer.id,
+                source=ActionSource.API,
+                action="complaint.created",
+                resource_type="complaint",
+                resource_id=complaint.id,
+                outcome="succeeded",
+            )
+        )
+        uow.commit()
+    return world

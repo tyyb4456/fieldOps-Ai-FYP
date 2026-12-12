@@ -17,7 +17,7 @@ from app.infrastructure.database.base import (
     Base,
     IdMixin,
     JsonObject,
-    TenantMixin,
+    TenantBase,
     TimestampMixin,
     VersionMixin,
     enum_type,
@@ -54,7 +54,7 @@ class User(IdMixin, TimestampMixin, Base):
     )
 
 
-class OrganizationMember(IdMixin, TenantMixin, TimestampMixin, Base):
+class OrganizationMember(TimestampMixin, TenantBase):
     __tablename__ = "organization_members"
     __table_args__ = (
         UniqueConstraint("organization_id", "user_id"),
@@ -68,7 +68,7 @@ class OrganizationMember(IdMixin, TenantMixin, TimestampMixin, Base):
     )
 
 
-class CustomerAccount(IdMixin, TenantMixin, VersionMixin, TimestampMixin, Base):
+class CustomerAccount(VersionMixin, TimestampMixin, TenantBase):
     __tablename__ = "customer_accounts"
     __table_args__ = (
         UniqueConstraint("organization_id", "id"),
@@ -85,7 +85,7 @@ class CustomerAccount(IdMixin, TenantMixin, VersionMixin, TimestampMixin, Base):
     )
 
 
-class CustomerAccountMember(IdMixin, TenantMixin, TimestampMixin, Base):
+class CustomerAccountMember(TimestampMixin, TenantBase):
     __tablename__ = "customer_account_members"
     __table_args__ = (
         UniqueConstraint("customer_account_id", "user_id"),
@@ -100,7 +100,7 @@ class CustomerAccountMember(IdMixin, TenantMixin, TimestampMixin, Base):
     )
 
 
-class TechnicianProfile(IdMixin, TenantMixin, VersionMixin, TimestampMixin, Base):
+class TechnicianProfile(VersionMixin, TimestampMixin, TenantBase):
     __tablename__ = "technician_profiles"
     __table_args__ = (
         UniqueConstraint("organization_id", "id"),

@@ -11,11 +11,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.common.types import ActorType
 from app.domain.complaints.enums import ComplaintStatus
 from app.infrastructure.database.base import (
-    Base,
     CreatedAtMixin,
-    IdMixin,
     JsonObject,
-    TenantMixin,
+    TenantBase,
     TimestampMixin,
     VersionMixin,
     enum_type,
@@ -23,7 +21,7 @@ from app.infrastructure.database.base import (
 )
 
 
-class Complaint(IdMixin, TenantMixin, VersionMixin, TimestampMixin, Base):
+class Complaint(VersionMixin, TimestampMixin, TenantBase):
     __tablename__ = "complaints"
     __table_args__ = (
         UniqueConstraint("organization_id", "id"),
@@ -51,7 +49,7 @@ class Complaint(IdMixin, TenantMixin, VersionMixin, TimestampMixin, Base):
     )
 
 
-class ComplaintStatusHistory(IdMixin, TenantMixin, CreatedAtMixin, Base):
+class ComplaintStatusHistory(CreatedAtMixin, TenantBase):
     """Rows are only ever added."""
 
     __tablename__ = "complaint_status_history"
