@@ -1,6 +1,6 @@
 # ADR 0002 — Gate 0.5: adjust, then go (workflow loop and retrieval components)
 
-- **Status:** Proposed (both spikes have reported; waiting for the owner's decision)
+- **Status:** Accepted (2026-12-12, "adjust, then go")
 - **Date:** 2026-12-12 (Spike A part: 2026-12-11)
 - **Deciders:** Project owner
 - **Related docs:** Doc 12 Phase 0.5 and Phase 7; Doc 06 §5.1, §6.2, §8, §13, §14, §20; Doc 08 §6.3, §10.2, §12, §15, §16; Doc 03; Doc 07 §3.1, §6–§10, §15, §16, §22.1; Doc 09 §15; `spikes/spike_a/REPORT.md`; `spikes/spike_b/REPORT.md`
@@ -118,4 +118,4 @@ langchain-postgres 0.0.19. The loader is not pinned until the licence is settled
 
 ## Documents updated
 
-- None yet (draft). On acceptance: Doc 06 §5.1, §6.2, §8, §13, §14, §20; Doc 08 §6.3, §10.2, §12, §15, §16; Doc 03; Doc 07 §3.1, §6–§10, §13, §15, §16, §22.1; Doc 09 §15; Doc 12 Phases 7 and 10; Doc 01 §1.16; `00_changelog.md`.
+- Not yet updated. To do at the start of Phase 1: Doc 06 §5.1, §6.2, §8, §13, §14, §20; Doc 08 §6.3, §10.2, §12, §15, §16; Doc 03; Doc 07 §3.1, §6–§10, §13, §15, §16, §22.1; Doc 09 §15; Doc 12 Phases 7 and 10; Doc 01 §1.16; `00_changelog.md`.
