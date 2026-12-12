@@ -118,4 +118,16 @@ langchain-postgres 0.0.19. The loader is not pinned until the licence is settled
 
 ## Documents updated
 
-- Not yet updated. To do at the start of Phase 1: Doc 06 §5.1, §6.2, §8, §13, §14, §20; Doc 08 §6.3, §10.2, §12, §15, §16; Doc 03; Doc 07 §3.1, §6–§10, §13, §15, §16, §22.1; Doc 09 §15; Doc 12 Phases 7 and 10; Doc 01 §1.16; `00_changelog.md`.
+Updated on 2026-12-12, at the start of Phase 1:
+
+- Doc 01 §1.16 — rows 12 and 14: hybrid-search rules, gate result, open retrieval points.
+- Doc 03 §4.7, §4.14, §7, §8, §14 — review uniqueness, knowledge chunk columns, `upsertion_record`, outbox claim columns, `event_receipts`, `workflow_runs.graph_version`, `workflow_leases`.
+- Doc 06 §5.1, §6.2, §8, §13, §13.1, §14, §20 — await nodes check first, checkpointer settings, executor algorithm, lease, graph versions.
+- Doc 07 §3.1, §6.2–6.4, §8.3, §8.4, §9.1–9.3, §10.3–10.6, §13, §15.1, §16, §22, §22.1 — Spike B results and rules.
+- Doc 08 §6.2, §6.3, §10.2, §12, §15, §16, §23 — dispatcher, lease, Redis settings, reconciler.
+- Doc 09 §15 — `doc_type` split from `content_type`; `identifiers_not_found`.
+- Doc 12 Phases 7 and 10 — tests to carry over, entry conditions.
+- `README.md` — local Redis address warning.
+- `00_changelog.md` — revision 2.1.
+
+Still open until Phase 10: the PDF loader (PyMuPDF licence), the embedding provider, and target T1 (21 of 22).

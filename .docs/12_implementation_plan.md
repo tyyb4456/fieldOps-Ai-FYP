@@ -654,8 +654,9 @@ Implement durable lifecycle progression and asynchronous processing.
 16. Implement recovery/replay procedures.
 17. Test duplicate events and task execution.
 18. Define the retrieval service interface and the `search_technical_knowledge` tool contract (Doc 09 §15) with a stub that returns "no relevant approved knowledge found"; the investigation agent uses the stub until Phase 10.
-19. Rebuild the Spike A scenarios (Phase 0.5) as permanent tests on the real graph, and apply the checkpointer, resume, and lock settings confirmed in the Spike A report (Doc 06 §13.1).
+19. Rebuild the Spike A scenarios (Phase 0.5) as permanent tests on the real graph, and apply the checkpointer, resume, and lock settings confirmed in the Spike A report (Doc 06 §13.1). Carry over `spikes/spike_a/tests/test_s*.py`, including the decision that arrives before the interrupt (scenario 14). Run the worker-kill scenario again on Linux, with the event loop and with the prefork pool.
 20. Implement `recommend_technician` over `find_eligible_technicians`, including the empty-set handling and the "needs revision" loop (Doc 06 §5.3).
+21. Add `workflow_leases` and the `langgraph` schema (Doc 03 §8, Doc 06 §8), the deploy step that runs the checkpointer's `setup()`, the workflow reconciler, and the stale task sweep (Doc 08 §15). Pass the lease's fencing token into consequential use cases.
 
 ### Initial workflow stages
 
@@ -798,14 +799,23 @@ A technician can query their own work, get troubleshooting help (grounded retrie
 
 Provide grounded technical assistance using approved knowledge sources.
 
+### Entry conditions (Gate 0.5, ADR 0002)
+
+These points are still open:
+
+- The PyMuPDF licence question is settled, with legal advice, or Docling is used instead.
+- The embedding provider is chosen by running the same question set on each candidate.
+- The missed target T1 (exact identifiers in the top 5: 21 of 22 found) is fixed, or the project owner changes the target.
+- The evaluation is repeated on real manuals, with new questions and a real LLM.
+
 ### Tasks
 
 1. Define knowledge-source model and ownership.
-2. Re-check the Spike B results (Phase 0.5; Doc 07 §22.1) on the larger curated set of real manuals: loader quality on tables and headings, `PGVectorStore` filters and hybrid search, indexing API versus deterministic chunk IDs, and chunk size and overlap. Change the settings if the results differ.
+2. Carry over the Spike B question set and safety tests, and re-check its results (Phase 0.5; Doc 07 §22.1) on the larger curated set of real manuals: loader quality on tables and headings, a poor-quality scan, `PGVectorStore` filters and hybrid search, the similarity threshold, whether the vector index loses results under filters, and chunk size and overlap (including 1500/200). Change the settings if the results differ.
 3. Implement upload/ingestion API (`knowledge:manage`; Doc 09 §14.1) and the `/operations/{id}` status endpoint.
 4. Implement file validation, malware scan, and sandboxed parsing (ours).
 5. Wire the ingestion pipeline from LangChain components: loader, `MarkdownHeaderTextSplitter` plus `RecursiveCharacterTextSplitter`, `Embeddings`, `PGVectorStore`, with domain metadata enrichment.
-6. Persist document versions and chunk metadata columns; implement idempotent re-indexing (indexing API or deterministic chunk IDs).
+6. Persist document versions and chunk metadata columns; implement idempotent re-indexing with `index()` and `SQLRecordManager` (Doc 07 §15.1), and delete a superseded version's chunks.
 7. Implement `KnowledgeRetrievalService`: organization/role/document ACL filters injected by the backend, hybrid search through `PGVectorStore`.
 8. Return source references and per-run evidence IDs.
 9. Implement the `search_technical_knowledge` and `search_customer_knowledge` tools (`content_and_artifact`; Doc 09 §15) with `ToolCallLimitMiddleware` and `ModelCallLimitMiddleware` caps, compact evidence output, and explicit empty results.

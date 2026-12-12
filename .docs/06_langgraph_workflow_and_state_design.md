@@ -184,6 +184,13 @@ persists only the validated report through the use case; the agent's
 intermediate messages and tool results are never the source of truth
 (they may be logged for observability).
 
+**Await nodes check the database first.** A decision or answer can be
+committed before the graph reaches its interrupt, for example when an
+admin decides before `ComplaintCreated` is processed. The wake event then
+finds nothing to resume, and a graph that interrupts anyway waits forever.
+So every node that waits first looks for a stored decision or answer, and
+calls `interrupt()` only when there is none (ADR 0002).
+
 Nodes should remain small enough to test and retry independently. Do not
 hide an entire lifecycle inside a single opaque node.
 
@@ -300,13 +307,18 @@ LangGraph interrupt/resume semantics can cause the interrupted node to
 execute again when resumed. Therefore:
 
 -   Avoid non-idempotent side effects before the interrupt.
+-   Check the database for an existing decision or answer before calling
+    `interrupt()` (§5.1).
+-   Give every interrupt a `wake_key` (`review:<id>` or `info:<id>`). An
+    event resumes the graph only when its key equals the pending one.
 -   Verify (or idempotently get-or-create) the review request through an idempotent application
     use case.
 -   Keep interrupt nodes focused on obtaining a decision.
 -   When resumed, load the persisted decision from the database.
 -   Validate that the decision applies to the correct complaint/workflow
     and current version.
--   Treat the resumed payload as untrusted until validated.
+-   Put only the event ID in the resume payload. Never read the decision
+    from it.
 -   Use a decision ID and idempotency key.
 -   Do not assume in-memory state survived.
 
@@ -496,7 +508,15 @@ A complaint has one workflow per run. `workflow_id` is unique
 per run (the complaint plus its run number), so a reopen never reuses an
 old checkpoint.
 
-Decision: use the PostgreSQL-backed LangGraph checkpointer in a dedicated schema of the primary database (Doc 03 §8); configuration is verified against the pinned LangGraph version.
+Decision: use the PostgreSQL-backed LangGraph checkpointer in a dedicated schema of the primary database (Doc 03 §8). Spike A confirmed it with these settings (ADR 0002):
+
+-   **Implementation:** the synchronous `PostgresSaver`. The async saver was not tested.
+-   **Schema:** the saver uses unqualified table names, so the `langgraph` schema comes from `search_path` on a separate checkpointer connection pool.
+-   **Pool:** `autocommit=True`, `prepare_threshold=0`, `row_factory=dict_row`, and `check=ConnectionPool.check_connection`, so broken connections are dropped after an outage.
+-   **Creating the tables:** Alembic creates the `langgraph` schema and its grants, and ignores the tables in it. A deploy step, in the same job that runs `alembic upgrade`, then calls `PostgresSaver.setup()` on an autocommit connection. `setup()` runs `CREATE INDEX CONCURRENTLY`, so it cannot run inside a migration transaction. The application never calls it at startup.
+-   **Durability:** every run passes `durability="sync"`. The default writes checkpoints in the background, and a killed worker could lose a step that already had side effects.
+
+Pinned versions: langgraph 1.3.2, langgraph-checkpoint 4.3.2, langgraph-checkpoint-postgres 3.3.0, psycopg 3.3.10, psycopg-pool 3.3.4, celery 5.7.0, kombu 5.7.0, redis (Python) 8.2.0.
 
 Important requirements: - Stable workflow/thread identity. - Durable
 checkpoints. - Access controls for checkpoint storage. - Retention and
@@ -642,10 +662,26 @@ worker. - Hold a database transaction across graph execution. - Assume
 an event is delivered exactly once. - Start duplicate concurrent graph
 executions for one workflow without an explicit concurrency strategy.
 
-Use a graph execution lock/lease or equivalent coordination plus
-idempotency and database concurrency protections. The exact mechanism is
-implementation-level; correctness must not depend only on Celery's
-delivery semantics.
+**Executor algorithm (one event).** Skip the event if it already has a
+receipt. Take the workflow lease. Read the checkpoint. Then do exactly one
+of these and record the outcome as the event's receipt:
+
+| Checkpoint | Action | Receipt |
+|---|---|---|
+| Empty, and this is the start event | `invoke(initial input)` | `started` |
+| `next` is set, no interrupt is pending (a run died mid-way) | `invoke(None)`, which continues from the last checkpoint | `recovered` |
+| Pending interrupt with the event's `wake_key` | `invoke(Command(resume={"event_id": ...}))` | `resumed` |
+| Anything else | Nothing | `ignored_stale`, `ignored_not_started`, or `ignored_cancelled` |
+
+**Execution lock.** A database lease: one `workflow_leases` row per
+workflow with an owner, an expiry, a heartbeat, and a fencing token that
+goes up by one on each takeover. Start with a 30-second lease and a
+heartbeat every 10 seconds, and check that the lease is still held before
+recording the result. A session advisory lock also passed the tests, but it
+holds a connection for each running workflow and does not work behind a
+transaction-mode pooler. The lock does not replace idempotent use cases and
+database constraints. Correctness must not depend only on Celery's delivery
+semantics.
 
 ### 13.1 Early validation
 
@@ -663,8 +699,12 @@ backend is built (Doc 12 Phase 0.5, Spike A). A throwaway prototype checks:
     (§8), the lock mechanism, and what happens to old checkpoints when the
     graph state changes.
 
-The spike scenarios become permanent tests in Doc 12 Phase 7 (§17). If the
-spike changes anything above, this document is corrected first.
+**Result (2026-12-11):** all scenarios passed in three full runs in a row,
+with the adjustments now written into §5.1, §6.2, §8, §13, and §14 (ADR
+0002, `spikes/spike_a/REPORT.md`). Not yet tested: Linux workers, the
+prefork pool, and a connection pooler in front of PostgreSQL.
+
+The spike scenarios become permanent tests in Doc 12 Phase 7 (§17).
 
 ## 14. Failure handling and recovery
 
@@ -707,6 +747,16 @@ spike changes anything above, this document is corrected first.
   Business record changed externally Reload authoritative record and
                                      re-evaluate expected transition
   ---------------------------------------------------------------------
+
+**Graph versions.** If the node a thread is waiting in is renamed or
+removed, resuming raises no error: the thread ends and looks completed.
+Therefore:
+
+-   `workflow_runs.graph_version` stores the version each run started with.
+-   Never rename or remove a node that a thread can wait in.
+-   New state fields are optional, and nodes read them with `.get()`.
+-   For a breaking change, keep the old graph version until its threads
+    finish, or migrate them explicitly.
 
 A failed workflow must have an operational recovery path. It should not
 silently remain stuck or automatically make a potentially unsafe
@@ -891,15 +941,13 @@ duplicate domain transition rules in graph nodes.
 
 ## 20. Decisions intentionally left open
 
--   Exact LangGraph version and checkpointer implementation.
 -   Subgraphs inside the single complaint graph (investigation/completion) remain an internal option; the lifecycle stays one graph per complaint.
 -   Detailed transition guards (status enums are resolved: Doc 03 §4.6).
 -   Whether technician acceptance is a separate approval stage.
 -   Whether report review is always required or conditionally required.
--   Execution lock/lease strategy and timeout policy.
+-   Final lease and task timeout values (starting values: §13).
 -   Workflow retry limits and retry schedules.
 -   Checkpoint retention and archival.
--   Graph state versioning/migration strategy.
 -   Recovery/admin tooling.
 -   Exact Celery task boundaries and event payloads, finalized in
     Document 08.

@@ -289,6 +289,10 @@ re-persist decisions. A `request_changes` decision sets the request to
 the customer's reply creates a new request version for the same subject. The same transaction creates the `complaint_clarification` information request addressed to the customer, with the admin's comment as its prompt (§4.16).
 `organization_id` is required.
 
+**Uniqueness.** A review request is unique per complaint, approval type, and
+version, and a request has at most one decision. The database enforces both,
+so a duplicate or late decision cannot create a second one (ADR 0002).
+
 ### 4.8 Work Orders
 
 A complaint describes the reported problem; a work order represents
@@ -388,9 +392,13 @@ count, error class, timestamps (Doc 07 §15).
 real columns (organization ID, document ID, document version ID, doc
 type, status/effective dates, equipment model/family, language, access
 scope, revision, section path, page, embedding model/version, content
-hash). Alembic owns the schema. If the LangChain indexing API is adopted
-(Doc 07 §3.1), its record manager needs one small table
-(`knowledge_index_records`).
+hash). Spike B added `chunk_type`, `chunk_index`, and `content_tsv`, the
+full-text column filled by a trigger (Doc 07 §9.3). Alembic owns the schema.
+
+The store has no filter for array columns, so a document that covers several
+equipment models needs a link table (or one value per row). LangChain's
+indexing API is adopted (Doc 07 §15.1); its record manager uses one small
+table with the fixed name `upsertion_record`.
 
 ### 4.15 Task failures
 
@@ -586,6 +594,18 @@ At-least-once delivery is expected; consumers must be idempotent. The
 outbox makes the intent durable but does not guarantee exactly-once
 external delivery.
 
+**outbox_events** - event ID (PK), organization ID, event type, aggregate
+type and ID, small versioned payload (IDs only), status (`pending`,
+`dispatched`, `failed`), attempt count, `available_at`, `claimed_by`,
+`claimed_until`, `dispatched_at`, last error, correlation ID, created at. The
+claim columns let several dispatchers work safely and let a crashed
+dispatcher's claim expire (Doc 08 §6.3).
+
+**event_receipts** - event ID (PK), organization ID, consumer reference
+(for example the workflow run), outcome, created at. Consumers use it to skip
+an event they have already handled. Added with the first event consumer
+(Doc 12 Phase 4.5).
+
 Examples: complaint awaiting approval, decision recorded, assignment
 proposed/decided, technician update submitted, report ready for review,
 customer notification required.
@@ -598,6 +618,17 @@ relevant complaint/work order/approval: - run ID and business-record
 reference - current stage/wait reason if useful operationally -
 checkpoint reference/backend - status, timestamps, terminal error
 metadata
+
+**workflow_runs** - ID (PK; also the LangGraph `thread_id` and the
+`workflow_id` used in Docs 06 and 08), organization ID, complaint ID,
+`run_number`, `run_kind` (§4.18), `graph_version` (the graph version the run
+started with, Doc 06 §14), execution status, current stage, last error code,
+started, finished, created, and updated timestamps.
+
+**workflow_leases** - workflow run ID (PK), organization ID, owner, fencing
+token (plus one on each takeover), `lease_until`. One row per run; only the
+worker holding the lease may advance the graph (Doc 06 §13). Added in Doc 12
+Phase 7.
 
 Decision: the LangGraph checkpointer is PostgreSQL-backed, in a dedicated schema (Doc 06 §8). Domain tables and checkpoint records keep separate responsibilities.
 
@@ -749,11 +780,14 @@ immediately.
   ingestion_jobs             Ingestion progress and errors
   task_failures              Durable failed-task records
   workflow_runs              Business-linked workflow metadata
+  workflow_leases            Execution lock per workflow run
   idempotency_records        Duplicate request protection
   outbox_events              Durable event dispatch
+  event_receipts             Events already handled by a consumer
   audit_events               Audit trail
   knowledge_documents        RAG source metadata
   knowledge_chunks           Chunk text/metadata/vector
+  upsertion_record           LangChain indexing record manager
 
 ## 15. Domain decisions and open items
 

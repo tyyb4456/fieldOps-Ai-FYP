@@ -52,6 +52,8 @@ npm install
 npm run dev                   # http://localhost:5173  (proxies /api and /health to :8000)
 ```
 
+**Redis on Windows:** use `localhost`, not `127.0.0.1`, in `REDIS_URL`. An older Redis installed as a Windows service can own `127.0.0.1:6379` while Docker's Redis answers on `localhost`. Docker's Redis reports version 7.4.
+
 Open http://localhost:5173 and click **Check API health**. You should see `{"status":"ok","env":"development"}`.
 
 ## Running checks

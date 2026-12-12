@@ -223,9 +223,9 @@ sequenceDiagram
 Illustrative fields: - `event_id` - `event_type` - `aggregate_type` -
 `aggregate_id` - `organization_id` - `payload` (small, versioned) - `created_at` -
 `available_at` - `attempt_count` - `dispatched_at` - `last_error` -
-`status` - `correlation_id`
+`status` - `correlation_id` - `claimed_by` - `claimed_until`
 
-Actual schema belongs in Document 03.
+The actual schema is in Doc 03 §7.
 
 ### 6.3 Dispatcher behavior
 
@@ -235,6 +235,17 @@ tasks with stable event IDs. - Mark dispatch only after the configured
 broker-confirmation strategy. - Release or expire claims after
 crashes. - Retry dispatch failures with bounded backoff. - Avoid
 blocking a transaction on broker availability.
+
+Confirmed in Spike A (ADR 0002):
+
+-   Claim with `SELECT ... FOR UPDATE SKIP LOCKED`, set `claimed_by` and
+    `claimed_until`, and commit before publishing. An expired claim can be
+    taken by another dispatcher.
+-   Publish with `send_task(..., retry=False)` and a short broker
+    connection timeout (2 seconds). The outbox row is the retry.
+-   Use the event ID as the Celery `task_id`.
+-   On failure, save `last_error`, raise `attempt_count`, and move
+    `available_at` forward with backoff.
 
 A message may be published more than once. Consumers must deduplicate or
 be idempotent.
@@ -391,9 +402,11 @@ Use durable deduplication records or unique constraints where necessary.
 Prevent two workers from advancing the same workflow concurrently unless
 the graph/execution model explicitly supports it.
 
-Potential mechanisms: - Database lease/lock with expiration. - Advisory
-lock. - Durable execution ownership record. - Checkpoint revision
-compare-and-swap. - Unique execution claim.
+Decision (ADR 0002): a database lease in `workflow_leases`, with an
+expiry, a heartbeat, and a fencing token (Doc 06 §13). The worker checks
+that it still holds the lease before recording a result. In Phase 7 the
+fencing token is also passed into consequential use cases and checked in
+the same transaction, so a worker that lost its lease cannot write.
 
 A Redis lock alone should not be the sole correctness guarantee for a
 consequential business transition. Database constraints and application
@@ -446,6 +459,20 @@ appropriate. - Worker-lost handling. - Prefetch limits. - Task time
 limits. - Soft and hard limits. - Visibility/transport timeout
 behavior. - Broker durability and persistence. - Queue routing and retry
 semantics.
+
+Settings for workflow tasks (Spike A, ADR 0002):
+
+| Setting | Value | Why |
+|---|---|---|
+| `task_acks_late` | on | A dead worker's message stays available |
+| `task_reject_on_worker_lost` | on | Same, for the prefork pool |
+| `worker_prefetch_multiplier` | 1 | No long task holds other messages |
+| `visibility_timeout` | above the task's hard time limit | A shorter value re-delivers tasks that still run; the 1-hour default delays recovery |
+| `unacked_restore_interval` and its throttle | low | The defaults scan only about every 100 seconds |
+
+On Windows, idle Celery workers never run the restore scan, so a killed
+worker's message returns only if another process restores it. This affects
+local development only. The reconciler (§15) covers it in any case.
 
 These settings are not a substitute for idempotency. Depending on the
 broker and configuration, a worker crash can cause either redelivery or
@@ -587,6 +614,16 @@ Operational metrics aggregation. - Invitation expiry (`expire_invitations`).
 - Import expiry and purge (`purge_import_data`). - Automatic close of
 unconfirmed complaints (`close_unconfirmed_complaints`).
 
+**Workflow reconciler** (maintenance queue, Phase 7). It finds runs whose
+lease expired while the checkpoint still has a next step, and writes a
+`WorkflowRecover` outbox event. The executor continues them through its
+`recovered` path (Doc 06 §13). This way recovery does not depend on broker
+redelivery alone.
+
+**Stale task sweep** (Phase 7). A dead worker leaves its task record in
+`running`. A periodic task marks such records as failed once they are past
+the hard time limit.
+
 ### Scheduler considerations
 
 -   Run a single authoritative Beat instance per schedule unless a safe
@@ -604,7 +641,8 @@ unconfirmed complaints (`close_unconfirmed_complaints`).
   ---------------------------------- ----------------------------------
   Worker crash                       Broker redelivery according to
                                      configuration; idempotent task
-                                     execution
+                                     execution; the reconciler picks up
+                                     runs that were never redelivered
 
   Broker unavailable                 Outbox remains pending; dispatcher
                                      retries
@@ -824,9 +862,8 @@ Celery tasks are thin execution adapters.
 
 -   Redis broker topology, persistence, HA, and failover.
 -   Queue names/count and worker deployment sizing.
--   Celery version and exact acknowledgement/retry settings.
--   Outbox dispatcher implementation and polling interval.
--   Task leases/locks and concurrency strategy.
+-   Exact retry counts and backoff values.
+-   Outbox polling interval.
 -   Task time limits and execution budgets.
 -   Ingestion pipeline task granularity.
 -   Failed-task/dead-letter implementation.
