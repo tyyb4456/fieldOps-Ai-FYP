@@ -30,7 +30,10 @@ def test_database_url_is_not_leaked_in_repr() -> None:
 
 
 @pytest.mark.parametrize("env", [AppEnv.STAGING, AppEnv.PRODUCTION])
-def test_deployed_environments_refuse_local_defaults(env: AppEnv) -> None:
+def test_deployed_environments_refuse_local_defaults(
+    env: AppEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     with pytest.raises(ValidationError, match="DATABASE_URL must be set"):
         Settings(app_env=env, _env_file=None)
     with pytest.raises(ValidationError, match="exact origins"):
