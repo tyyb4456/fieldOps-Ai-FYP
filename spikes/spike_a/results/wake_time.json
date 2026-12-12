@@ -1,0 +1,19 @@
+{
+  "n": 20,
+  "dispatcher_poll_s": 0.2,
+  "commit_to_dispatched": {
+    "p50": 109,
+    "p95": 227,
+    "max": 252
+  },
+  "commit_to_task_start": {
+    "p50": 106,
+    "p95": 225,
+    "max": 250
+  },
+  "commit_to_load_decision_node": {
+    "p50": 305,
+    "p95": 453,
+    "max": 561
+  }
+}

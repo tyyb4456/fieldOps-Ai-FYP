@@ -1,0 +1,19 @@
+=== RUN 1 06:12:50
+........................s..............                                  [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_s06_redis_down.py:44: restarts the shared Redis container
+38 passed, 1 skipped in 335.02s (0:05:35)
+=== RUN 2 06:18:33
+........................s..............                                  [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_s06_redis_down.py:44: restarts the shared Redis container
+38 passed, 1 skipped in 337.66s (0:05:37)
+=== RUN 3 06:24:18
+........................s..............                                  [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_s06_redis_down.py:44: restarts the shared Redis container
+38 passed, 1 skipped in 343.45s (0:05:43)
+=== DOCKER REDIS RESTART 06:30:08
+.                                                                        [100%]
+1 passed in 14.50s
+=== END 06:30:29

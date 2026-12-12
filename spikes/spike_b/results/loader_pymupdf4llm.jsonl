@@ -1,0 +1,10 @@
+{"loader": "pymupdf4llm", "doc": "bg-technoforce", "seconds": 39.0, "peak_rss_mb": 337, "error": null, "pages_out": 44, "empty_pages": 2, "chars": 79656, "headings": 120, "tables": 37, "table_rows": 349}
+{"loader": "pymupdf4llm", "doc": "carrier-37maha", "seconds": 79.0, "peak_rss_mb": 432, "error": null, "pages_out": 90, "empty_pages": 0, "chars": 131084, "headings": 146, "tables": 20, "table_rows": 336}
+{"loader": "pymupdf4llm", "doc": "grundfos-alpha", "seconds": 24.5, "peak_rss_mb": 442, "error": null, "pages_out": 28, "empty_pages": 1, "chars": 52963, "headings": 124, "tables": 22, "table_rows": 201}
+{"loader": "pymupdf4llm", "doc": "haier-ge-low-ambient", "seconds": 86.9, "peak_rss_mb": 368, "error": null, "pages_out": 77, "empty_pages": 0, "chars": 166840, "headings": 191, "tables": 30, "table_rows": 737}
+{"loader": "pymupdf4llm", "doc": "lennox-gwb9", "seconds": 51.9, "peak_rss_mb": 350, "error": null, "pages_out": 72, "empty_pages": 0, "chars": 141115, "headings": 152, "tables": 22, "table_rows": 390}
+{"loader": "pymupdf4llm", "doc": "lochinvar-cf-ch", "seconds": 110.9, "peak_rss_mb": 341, "error": null, "pages_out": 72, "empty_pages": 0, "chars": 229365, "headings": 378, "tables": 32, "table_rows": 406}
+{"loader": "pymupdf4llm", "doc": "rheem-hie-combi", "seconds": 103.6, "peak_rss_mb": 572, "error": null, "pages_out": 120, "empty_pages": 3, "chars": 159577, "headings": 225, "tables": 57, "table_rows": 645}
+{"loader": "pymupdf4llm", "doc": "tm5-642", "seconds": 154.2, "peak_rss_mb": 574, "error": null, "pages_out": 168, "empty_pages": 10, "chars": 441494, "headings": 302, "tables": 15, "table_rows": 479}
+{"loader": "pymupdf4llm", "doc": "tm9-4520-260-23p", "seconds": 37.9, "peak_rss_mb": 375, "error": null, "pages_out": 48, "empty_pages": 4, "chars": 60016, "headings": 58, "tables": 24, "table_rows": 724}
+{"loader": "pymupdf4llm", "doc": "tm9-4520-260-23p-scanned", "seconds": 29.3, "peak_rss_mb": 374, "error": null, "pages_out": 48, "empty_pages": 48, "chars": 47, "headings": 0, "tables": 0, "table_rows": 0}

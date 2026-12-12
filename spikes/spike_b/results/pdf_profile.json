@@ -1,0 +1,65 @@
+{
+  "bg-technoforce": {
+    "pages": 44,
+    "empty_text_pages": 2,
+    "image_only_pages": 0,
+    "avg_chars": 1703,
+    "title_meta": "Mechanical Installation, Operation, and Maintenance Manual"
+  },
+  "carrier-37maha": {
+    "pages": 90,
+    "empty_text_pages": 0,
+    "image_only_pages": 0,
+    "avg_chars": 1299,
+    "title_meta": "37MAHA-01SM.fm"
+  },
+  "grundfos-alpha": {
+    "pages": 28,
+    "empty_text_pages": 1,
+    "image_only_pages": 0,
+    "avg_chars": 1736,
+    "title_meta": ""
+  },
+  "haier-ge-low-ambient": {
+    "pages": 77,
+    "empty_text_pages": 0,
+    "image_only_pages": 0,
+    "avg_chars": 1984,
+    "title_meta": ""
+  },
+  "lennox-gwb9": {
+    "pages": 72,
+    "empty_text_pages": 0,
+    "image_only_pages": 0,
+    "avg_chars": 1822,
+    "title_meta": ""
+  },
+  "lochinvar-cf-ch": {
+    "pages": 72,
+    "empty_text_pages": 0,
+    "image_only_pages": 0,
+    "avg_chars": 3000,
+    "title_meta": "LOCHINVAR Hyronic Heating Boilers & Domestic Water Heaters C"
+  },
+  "rheem-hie-combi": {
+    "pages": 0,
+    "empty_text_pages": 0,
+    "image_only_pages": 0,
+    "avg_chars": 0,
+    "title_meta": ""
+  },
+  "tm5-642": {
+    "pages": 168,
+    "empty_text_pages": 10,
+    "image_only_pages": 10,
+    "avg_chars": 2559,
+    "title_meta": "TM 5-642 Operation and Maintenance Small Heating Systems"
+  },
+  "tm9-4520-260-23p": {
+    "pages": 48,
+    "empty_text_pages": 4,
+    "image_only_pages": 3,
+    "avg_chars": 1141,
+    "title_meta": "17034.doc"
+  }
+}

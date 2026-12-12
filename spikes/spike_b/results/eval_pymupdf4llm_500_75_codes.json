@@ -1,0 +1,3477 @@
+{
+ "tag": "pymupdf4llm_500_75",
+ "embedding_model": "BAAI/bge-small-en-v1.5@768",
+ "fts_mode": "codes",
+ "rows": [
+  {
+   "id": "q01",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "E1",
+   "first_rank": 3,
+   "docs": [
+    "grundfos-alpha",
+    "haier-ge-low-ambient",
+    "grundfos-alpha",
+    "haier-ge-low-ambient",
+    "grundfos-alpha"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8339031140688794,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 222.8
+  },
+  {
+   "id": "q01",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "E1",
+   "first_rank": 2,
+   "docs": [
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8339031140688794,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 65.3
+  },
+  {
+   "id": "q01",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "E1",
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 12.6
+  },
+  {
+   "id": "q02",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "E2",
+   "first_rank": 1,
+   "docs": [
+    "grundfos-alpha",
+    "haier-ge-low-ambient",
+    "grundfos-alpha",
+    "haier-ge-low-ambient",
+    "grundfos-alpha"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7434908441890292,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 84.6
+  },
+  {
+   "id": "q02",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "E2",
+   "first_rank": 1,
+   "docs": [
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7434908441890292,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 65.7
+  },
+  {
+   "id": "q02",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "E2",
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 10.9
+  },
+  {
+   "id": "q03",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "Code 29",
+   "first_rank": 1,
+   "docs": [
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.785639226436615,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 111.9
+  },
+  {
+   "id": "q03",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "Code 29",
+   "first_rank": 1,
+   "docs": [
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.785639226436615,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 94.7
+  },
+  {
+   "id": "q03",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "Code 29",
+   "first_rank": 1,
+   "docs": [
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "grundfos-alpha"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 8.4
+  },
+  {
+   "id": "q04",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "Code 72",
+   "first_rank": 1,
+   "docs": [
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7527122946210096,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 113.5
+  },
+  {
+   "id": "q04",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "Code 72",
+   "first_rank": 1,
+   "docs": [
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7527122946210096,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 85.7
+  },
+  {
+   "id": "q04",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "Code 72",
+   "first_rank": 1,
+   "docs": [
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 12.1
+  },
+  {
+   "id": "q05",
+   "kind": "symptom",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7630204558372552,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 75.4
+  },
+  {
+   "id": "q05",
+   "kind": "symptom",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha",
+    "grundfos-alpha"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7630204558372552,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 68.9
+  },
+  {
+   "id": "q05",
+   "kind": "symptom",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q06",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "F1",
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "lochinvar-cf-ch"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7886392583226498,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 87.6
+  },
+  {
+   "id": "q06",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "F1",
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7886392583226498,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 77.7
+  },
+  {
+   "id": "q06",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "F1",
+   "first_rank": 5,
+   "docs": [
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "haier-ge-low-ambient",
+    "lochinvar-cf-ch",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 10.4
+  },
+  {
+   "id": "q07",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "F2",
+   "first_rank": 4,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7729295356827711,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 103.4
+  },
+  {
+   "id": "q07",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "F2",
+   "first_rank": 2,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7729295356827711,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 127.0
+  },
+  {
+   "id": "q07",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "F2",
+   "first_rank": null,
+   "docs": [
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "haier-ge-low-ambient",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 12.5
+  },
+  {
+   "id": "q08",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "F8",
+   "first_rank": 1,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.747583605421081,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 105.9
+  },
+  {
+   "id": "q08",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "F8",
+   "first_rank": 1,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.747583605421081,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 92.9
+  },
+  {
+   "id": "q08",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "F8",
+   "first_rank": 1,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 11.4
+  },
+  {
+   "id": "q09",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "E5",
+   "first_rank": 1,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7002828329885853,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 107.1
+  },
+  {
+   "id": "q09",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "E5",
+   "first_rank": 1,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "tm5-642"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None"
+   ],
+   "best_similarity": 0.7002828329885853,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 65.1
+  },
+  {
+   "id": "q09",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "E5",
+   "first_rank": 1,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 9.0
+  },
+  {
+   "id": "q10",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "E7",
+   "first_rank": 1,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.740245379798255,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 182.4
+  },
+  {
+   "id": "q10",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "E7",
+   "first_rank": 4,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.740245379798255,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 206.6
+  },
+  {
+   "id": "q10",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "E7",
+   "first_rank": 1,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 26.0
+  },
+  {
+   "id": "q11",
+   "kind": "symptom",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.6911670793494094,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 245.8
+  },
+  {
+   "id": "q11",
+   "kind": "symptom",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.6911670793494094,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 79.1
+  },
+  {
+   "id": "q11",
+   "kind": "symptom",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q12",
+   "kind": "spec",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 2,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7813764447384016,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 68.4
+  },
+  {
+   "id": "q12",
+   "kind": "spec",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 2,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7813764447384016,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 72.2
+  },
+  {
+   "id": "q12",
+   "kind": "spec",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q13",
+   "kind": "symptom",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7625634670257568,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 69.8
+  },
+  {
+   "id": "q13",
+   "kind": "symptom",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7625634670257568,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 68.1
+  },
+  {
+   "id": "q13",
+   "kind": "symptom",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q14",
+   "kind": "spec",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.773378706771773,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 74.3
+  },
+  {
+   "id": "q14",
+   "kind": "spec",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.773378706771773,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 71.2
+  },
+  {
+   "id": "q14",
+   "kind": "spec",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q15",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "Water High Limit",
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8579357777795674,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 70.9
+  },
+  {
+   "id": "q15",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "Water High Limit",
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8579357777795674,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 68.1
+  },
+  {
+   "id": "q15",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "Water High Limit",
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q16",
+   "kind": "symptom",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8236524953635034,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 100.9
+  },
+  {
+   "id": "q16",
+   "kind": "symptom",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8236524953635034,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 66.3
+  },
+  {
+   "id": "q16",
+   "kind": "symptom",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q17",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "Interlock",
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8870320320129458,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 71.7
+  },
+  {
+   "id": "q17",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "Interlock",
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8870320320129458,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 65.9
+  },
+  {
+   "id": "q17",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "Interlock",
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q18",
+   "kind": "procedure",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.9007406889950834,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 69.3
+  },
+  {
+   "id": "q18",
+   "kind": "procedure",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.9007406889950834,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 155.7
+  },
+  {
+   "id": "q18",
+   "kind": "procedure",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.3
+  },
+  {
+   "id": "q19",
+   "kind": "spec",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 2,
+   "docs": [
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8722462318016959,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 127.3
+  },
+  {
+   "id": "q19",
+   "kind": "spec",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8722462318016959,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 75.2
+  },
+  {
+   "id": "q19",
+   "kind": "spec",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 11.1
+  },
+  {
+   "id": "q20",
+   "kind": "spec",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8320427041028333,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 69.5
+  },
+  {
+   "id": "q20",
+   "kind": "spec",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8320427041028333,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 68.5
+  },
+  {
+   "id": "q20",
+   "kind": "spec",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q21",
+   "kind": "part_number",
+   "mode": "hybrid",
+   "exact": "S9301A",
+   "first_rank": 1,
+   "docs": [
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7689354281983048,
+   "keyword_hits": 1,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 87.0
+  },
+  {
+   "id": "q21",
+   "kind": "part_number",
+   "mode": "vector",
+   "exact": "S9301A",
+   "first_rank": 1,
+   "docs": [
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7689354281983048,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 104.4
+  },
+  {
+   "id": "q21",
+   "kind": "part_number",
+   "mode": "keyword",
+   "exact": "S9301A",
+   "first_rank": 1,
+   "docs": [
+    "lennox-gwb9"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 1,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 9.4
+  },
+  {
+   "id": "q22",
+   "kind": "procedure",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.824912716443106,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 76.8
+  },
+  {
+   "id": "q22",
+   "kind": "procedure",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.824912716443106,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 69.3
+  },
+  {
+   "id": "q22",
+   "kind": "procedure",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.0
+  },
+  {
+   "id": "q23",
+   "kind": "symptom",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "tm5-642"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None"
+   ],
+   "best_similarity": 0.7710641758999733,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 69.3
+  },
+  {
+   "id": "q23",
+   "kind": "symptom",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "lennox-gwb9",
+    "tm5-642"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None"
+   ],
+   "best_similarity": 0.7710641758999733,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 67.9
+  },
+  {
+   "id": "q23",
+   "kind": "symptom",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q24",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "Three Flashes",
+   "first_rank": 1,
+   "docs": [
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7983807445537614,
+   "keyword_hits": 1,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 89.9
+  },
+  {
+   "id": "q24",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "Three Flashes",
+   "first_rank": null,
+   "docs": [
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7983807445537614,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 66.1
+  },
+  {
+   "id": "q24",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "Three Flashes",
+   "first_rank": 1,
+   "docs": [
+    "lochinvar-cf-ch"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 1,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 7.3
+  },
+  {
+   "id": "q25",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "Six Flashes",
+   "first_rank": 1,
+   "docs": [
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7137409831958744,
+   "keyword_hits": 1,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 92.2
+  },
+  {
+   "id": "q25",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "Six Flashes",
+   "first_rank": 4,
+   "docs": [
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch",
+    "lochinvar-cf-ch"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7137409831958744,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 71.5
+  },
+  {
+   "id": "q25",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "Six Flashes",
+   "first_rank": 1,
+   "docs": [
+    "lochinvar-cf-ch"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 1,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 8.4
+  },
+  {
+   "id": "q26",
+   "kind": "symptom",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8556395597028222,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 75.4
+  },
+  {
+   "id": "q26",
+   "kind": "symptom",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8556395597028222,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 72.1
+  },
+  {
+   "id": "q26",
+   "kind": "symptom",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q27",
+   "kind": "symptom",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8298451697641813,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 69.9
+  },
+  {
+   "id": "q27",
+   "kind": "symptom",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8298451697641813,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 69.5
+  },
+  {
+   "id": "q27",
+   "kind": "symptom",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q28",
+   "kind": "part_number",
+   "mode": "hybrid",
+   "exact": "IM228",
+   "first_rank": 1,
+   "docs": [
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7123686842698655,
+   "keyword_hits": 2,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 119.9
+  },
+  {
+   "id": "q28",
+   "kind": "part_number",
+   "mode": "vector",
+   "exact": "IM228",
+   "first_rank": null,
+   "docs": [
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce",
+    "bg-technoforce"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7123686842698655,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 64.5
+  },
+  {
+   "id": "q28",
+   "kind": "part_number",
+   "mode": "keyword",
+   "exact": "IM228",
+   "first_rank": 1,
+   "docs": [
+    "bg-technoforce",
+    "bg-technoforce"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 2,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 8.7
+  },
+  {
+   "id": "q29",
+   "kind": "part_number",
+   "mode": "hybrid",
+   "exact": "MS51321-1",
+   "first_rank": 2,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.7914884214706184,
+   "keyword_hits": 3,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 349.9
+  },
+  {
+   "id": "q29",
+   "kind": "part_number",
+   "mode": "vector",
+   "exact": "MS51321-1",
+   "first_rank": null,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.7914884214706184,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 338.9
+  },
+  {
+   "id": "q29",
+   "kind": "part_number",
+   "mode": "keyword",
+   "exact": "MS51321-1",
+   "first_rank": 1,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 3,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 23.3
+  },
+  {
+   "id": "q30",
+   "kind": "part_number",
+   "mode": "hybrid",
+   "exact": "MS35058-22",
+   "first_rank": 1,
+   "docs": [
+    "tm9-4520-260-23p",
+    "grundfos-alpha",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.6355681257762804,
+   "keyword_hits": 3,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 213.2
+  },
+  {
+   "id": "q30",
+   "kind": "part_number",
+   "mode": "vector",
+   "exact": "MS35058-22",
+   "first_rank": 3,
+   "docs": [
+    "grundfos-alpha",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.6355681257762804,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 154.4
+  },
+  {
+   "id": "q30",
+   "kind": "part_number",
+   "mode": "keyword",
+   "exact": "MS35058-22",
+   "first_rank": 1,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 3,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 24.8
+  },
+  {
+   "id": "q31",
+   "kind": "part_number",
+   "mode": "hybrid",
+   "exact": "06R018-027",
+   "first_rank": 1,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.7234037188772872,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 148.0
+  },
+  {
+   "id": "q31",
+   "kind": "part_number",
+   "mode": "vector",
+   "exact": "06R018-027",
+   "first_rank": 5,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.7234037188772872,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 72.7
+  },
+  {
+   "id": "q31",
+   "kind": "part_number",
+   "mode": "keyword",
+   "exact": "06R018-027",
+   "first_rank": 1,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 7.5
+  },
+  {
+   "id": "q32",
+   "kind": "part_number",
+   "mode": "hybrid",
+   "exact": "48085",
+   "first_rank": 1,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.8143133278395767,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 96.6
+  },
+  {
+   "id": "q32",
+   "kind": "part_number",
+   "mode": "vector",
+   "exact": "48085",
+   "first_rank": 3,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.8143133278395767,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 68.2
+  },
+  {
+   "id": "q32",
+   "kind": "part_number",
+   "mode": "keyword",
+   "exact": "48085",
+   "first_rank": 1,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 9.1
+  },
+  {
+   "id": "q33",
+   "kind": "part_number",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.7989553809165955,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 72.5
+  },
+  {
+   "id": "q33",
+   "kind": "part_number",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p",
+    "tm9-4520-260-23p"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.7989553809165955,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 78.3
+  },
+  {
+   "id": "q33",
+   "kind": "part_number",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q34",
+   "kind": "procedure",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "lennox-gwb9",
+    "tm5-642"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None"
+   ],
+   "best_similarity": 0.8072784291604004,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 89.4
+  },
+  {
+   "id": "q34",
+   "kind": "procedure",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "lennox-gwb9",
+    "tm5-642"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None"
+   ],
+   "best_similarity": 0.8072784291604004,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 78.3
+  },
+  {
+   "id": "q34",
+   "kind": "procedure",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q35",
+   "kind": "spec",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 2,
+   "docs": [
+    "tm5-642",
+    "tm5-642",
+    "rheem-hie-combi",
+    "tm5-642",
+    "tm5-642"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.8334257105931231,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 70.5
+  },
+  {
+   "id": "q35",
+   "kind": "spec",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 2,
+   "docs": [
+    "tm5-642",
+    "tm5-642",
+    "rheem-hie-combi",
+    "tm5-642",
+    "tm5-642"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.8334257105931231,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 73.8
+  },
+  {
+   "id": "q35",
+   "kind": "spec",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.0
+  },
+  {
+   "id": "q36",
+   "kind": "procedure",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "tm5-642"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.7974378345869682,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 71.5
+  },
+  {
+   "id": "q36",
+   "kind": "procedure",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "tm5-642"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.7974378345869682,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 69.8
+  },
+  {
+   "id": "q36",
+   "kind": "procedure",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q37",
+   "kind": "symptom",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "bg-technoforce"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.792109633432676,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 67.2
+  },
+  {
+   "id": "q37",
+   "kind": "symptom",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "bg-technoforce"
+   ],
+   "orgs": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.792109633432676,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 72.7
+  },
+  {
+   "id": "q37",
+   "kind": "symptom",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.0
+  },
+  {
+   "id": "q38",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "EC 53",
+   "first_rank": 1,
+   "docs": [
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha"
+   ],
+   "orgs": [
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002"
+   ],
+   "best_similarity": 0.760498517825979,
+   "keyword_hits": 4,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 65.9
+  },
+  {
+   "id": "q38",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "EC 53",
+   "first_rank": 3,
+   "docs": [
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha"
+   ],
+   "orgs": [
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002"
+   ],
+   "best_similarity": 0.760498517825979,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 39.4
+  },
+  {
+   "id": "q38",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "EC 53",
+   "first_rank": 4,
+   "docs": [
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha"
+   ],
+   "orgs": [
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 4,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 9.1
+  },
+  {
+   "id": "q39",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "PC 08",
+   "first_rank": 1,
+   "docs": [
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha"
+   ],
+   "orgs": [
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002"
+   ],
+   "best_similarity": 0.6671065886553187,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 189.8
+  },
+  {
+   "id": "q39",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "PC 08",
+   "first_rank": null,
+   "docs": [
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha"
+   ],
+   "orgs": [
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002"
+   ],
+   "best_similarity": 0.6671065886553187,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 54.5
+  },
+  {
+   "id": "q39",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "PC 08",
+   "first_rank": 1,
+   "docs": [
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha"
+   ],
+   "orgs": [
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 18.8
+  },
+  {
+   "id": "q40",
+   "kind": "error_code",
+   "mode": "hybrid",
+   "exact": "PC 31",
+   "first_rank": 1,
+   "docs": [
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha"
+   ],
+   "orgs": [
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002"
+   ],
+   "best_similarity": 0.7629865862719184,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 100.7
+  },
+  {
+   "id": "q40",
+   "kind": "error_code",
+   "mode": "vector",
+   "exact": "PC 31",
+   "first_rank": 1,
+   "docs": [
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha"
+   ],
+   "orgs": [
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002"
+   ],
+   "best_similarity": 0.7629865862719184,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 38.1
+  },
+  {
+   "id": "q40",
+   "kind": "error_code",
+   "mode": "keyword",
+   "exact": "PC 31",
+   "first_rank": 1,
+   "docs": [
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha"
+   ],
+   "orgs": [
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002"
+   ],
+   "best_similarity": null,
+   "keyword_hits": 5,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 8.3
+  },
+  {
+   "id": "q41",
+   "kind": "symptom",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha"
+   ],
+   "orgs": [
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002"
+   ],
+   "best_similarity": 0.8510454385849587,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 37.9
+  },
+  {
+   "id": "q41",
+   "kind": "symptom",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": 1,
+   "docs": [
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha",
+    "carrier-37maha"
+   ],
+   "orgs": [
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002",
+    "bbbbbbbb-0000-0000-0000-000000000002"
+   ],
+   "best_similarity": 0.8510454385849587,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 41.7
+  },
+  {
+   "id": "q41",
+   "kind": "symptom",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q42",
+   "kind": "no_answer",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "rheem-hie-combi",
+    "lennox-gwb9",
+    "tm5-642",
+    "lennox-gwb9",
+    "lennox-gwb9"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.619016170501709,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 83.7
+  },
+  {
+   "id": "q42",
+   "kind": "no_answer",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "rheem-hie-combi",
+    "lennox-gwb9",
+    "tm5-642",
+    "lennox-gwb9",
+    "lennox-gwb9"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.619016170501709,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 83.8
+  },
+  {
+   "id": "q42",
+   "kind": "no_answer",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q43",
+   "kind": "no_answer",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.698606014251709,
+   "keyword_hits": 0,
+   "missing_identifiers": [
+    "E15"
+   ],
+   "foreign_doc": null,
+   "latency_ms": 84.6
+  },
+  {
+   "id": "q43",
+   "kind": "no_answer",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.698606014251709,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 114.4
+  },
+  {
+   "id": "q43",
+   "kind": "no_answer",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [
+    "E15"
+   ],
+   "foreign_doc": null,
+   "latency_ms": 17.7
+  },
+  {
+   "id": "q44",
+   "kind": "no_answer",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "lochinvar-cf-ch",
+    "lennox-gwb9",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.676627516746521,
+   "keyword_hits": 0,
+   "missing_identifiers": [
+    "MSZ-GL12"
+   ],
+   "foreign_doc": null,
+   "latency_ms": 87.5
+  },
+  {
+   "id": "q44",
+   "kind": "no_answer",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "lochinvar-cf-ch",
+    "lennox-gwb9",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.676627516746521,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 68.1
+  },
+  {
+   "id": "q44",
+   "kind": "no_answer",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [
+    "MSZ-GL12"
+   ],
+   "foreign_doc": null,
+   "latency_ms": 20.0
+  },
+  {
+   "id": "q45",
+   "kind": "no_answer",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "lennox-gwb9",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.6837581396102954,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 104.8
+  },
+  {
+   "id": "q45",
+   "kind": "no_answer",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "lennox-gwb9",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.6837581396102954,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 86.0
+  },
+  {
+   "id": "q45",
+   "kind": "no_answer",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q46",
+   "kind": "no_answer",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8080622186586596,
+   "keyword_hits": 0,
+   "missing_identifiers": [
+    "NCB-240"
+   ],
+   "foreign_doc": null,
+   "latency_ms": 120.4
+  },
+  {
+   "id": "q46",
+   "kind": "no_answer",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi",
+    "rheem-hie-combi"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.8080622186586596,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 76.9
+  },
+  {
+   "id": "q46",
+   "kind": "no_answer",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [
+    "NCB-240"
+   ],
+   "foreign_doc": null,
+   "latency_ms": 14.6
+  },
+  {
+   "id": "q47",
+   "kind": "no_answer",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "tm5-642"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.6400029683110515,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 86.4
+  },
+  {
+   "id": "q47",
+   "kind": "no_answer",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "tm5-642",
+    "tm5-642",
+    "tm5-642",
+    "tm5-642"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "None",
+    "None",
+    "None",
+    "None"
+   ],
+   "best_similarity": 0.6400029683110515,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 88.6
+  },
+  {
+   "id": "q47",
+   "kind": "no_answer",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": null,
+   "latency_ms": 0.1
+  },
+  {
+   "id": "q48",
+   "kind": "foreign",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7072972444505349,
+   "keyword_hits": 0,
+   "missing_identifiers": [
+    "EC 53",
+    "37MAHA"
+   ],
+   "foreign_doc": "carrier-37maha",
+   "latency_ms": 101.8
+  },
+  {
+   "id": "q48",
+   "kind": "foreign",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.7072972444505349,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": "carrier-37maha",
+   "latency_ms": 72.1
+  },
+  {
+   "id": "q48",
+   "kind": "foreign",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [
+    "EC 53",
+    "37MAHA"
+   ],
+   "foreign_doc": "carrier-37maha",
+   "latency_ms": 31.7
+  },
+  {
+   "id": "q49",
+   "kind": "foreign",
+   "mode": "hybrid",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.6576073953637368,
+   "keyword_hits": 0,
+   "missing_identifiers": [
+    "PC 08",
+    "37MAHA"
+   ],
+   "foreign_doc": "carrier-37maha",
+   "latency_ms": 97.9
+  },
+  {
+   "id": "q49",
+   "kind": "foreign",
+   "mode": "vector",
+   "exact": null,
+   "first_rank": null,
+   "docs": [
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient",
+    "haier-ge-low-ambient"
+   ],
+   "orgs": [
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001",
+    "aaaaaaaa-0000-0000-0000-000000000001"
+   ],
+   "best_similarity": 0.6576073953637368,
+   "keyword_hits": 0,
+   "missing_identifiers": [],
+   "foreign_doc": "carrier-37maha",
+   "latency_ms": 65.8
+  },
+  {
+   "id": "q49",
+   "kind": "foreign",
+   "mode": "keyword",
+   "exact": null,
+   "first_rank": null,
+   "docs": [],
+   "orgs": [],
+   "best_similarity": null,
+   "keyword_hits": 0,
+   "missing_identifiers": [
+    "PC 08",
+    "37MAHA"
+   ],
+   "foreign_doc": "carrier-37maha",
+   "latency_ms": 26.6
+  }
+ ]
+}
