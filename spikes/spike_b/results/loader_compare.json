@@ -1,0 +1,63 @@
+{
+ "pages": 42,
+ "answer_checks": 76,
+ "docling_sec_per_page": 14.2,
+ "pymupdf4llm": {
+  "key_hits": 76,
+  "chars": 111674,
+  "tables": 38,
+  "headings": 132,
+  "missing": []
+ },
+ "docling": {
+  "key_hits": 70,
+  "chars": 168118,
+  "tables": 37,
+  "headings": 131,
+  "missing": [
+   "q08@haier-ge-low-ambient:32",
+   "q06@haier-ge-low-ambient:34",
+   "q09@haier-ge-low-ambient:50",
+   "q10@haier-ge-low-ambient:53",
+   "q12@haier-ge-low-ambient:53",
+   "q19@lennox-gwb9:33"
+  ]
+ },
+ "docling_ocr_scanned": [
+  {
+   "page": 11,
+   "truth": 1,
+   "found": 1,
+   "invented": [],
+   "seconds": 29.5
+  },
+  {
+   "page": 13,
+   "truth": 4,
+   "found": 4,
+   "invented": [],
+   "seconds": 16.6
+  },
+  {
+   "page": 17,
+   "truth": 9,
+   "found": 9,
+   "invented": [],
+   "seconds": 28.1
+  },
+  {
+   "page": 19,
+   "truth": 5,
+   "found": 5,
+   "invented": [],
+   "seconds": 27.7
+  },
+  {
+   "page": 25,
+   "truth": 19,
+   "found": 19,
+   "invented": [],
+   "seconds": 164.1
+  }
+ ]
+}

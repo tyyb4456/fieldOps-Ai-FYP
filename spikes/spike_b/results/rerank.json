@@ -1,0 +1,358 @@
+{
+ "base": {
+  "recall@5": 0.902,
+  "mrr": 0.829
+ },
+ "rerank": {
+  "recall@5": 0.951,
+  "mrr": 0.854
+ },
+ "recall@20": 0.976,
+ "exact_base": {
+  "recall@5": 0.955,
+  "mrr": 0.886
+ },
+ "exact_rerank": {
+  "recall@5": 0.955,
+  "mrr": 0.864
+ },
+ "lost_by_rerank": [
+  "q07"
+ ],
+ "won": [
+  "q05",
+  "q06",
+  "q19"
+ ],
+ "p50_ms": 3551,
+ "rows": [
+  {
+   "id": "q01",
+   "exact": "E1",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3368
+  },
+  {
+   "id": "q02",
+   "exact": "E2",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3551
+  },
+  {
+   "id": "q03",
+   "exact": "Code 29",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3383
+  },
+  {
+   "id": "q04",
+   "exact": "Code 72",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3405
+  },
+  {
+   "id": "q05",
+   "exact": null,
+   "top20": 9,
+   "base5": null,
+   "rerank5": 4,
+   "ms": 2449
+  },
+  {
+   "id": "q06",
+   "exact": "F1",
+   "top20": 13,
+   "base5": null,
+   "rerank5": 1,
+   "ms": 3572
+  },
+  {
+   "id": "q07",
+   "exact": "F2",
+   "top20": 2,
+   "base5": 2,
+   "rerank5": null,
+   "ms": 3412
+  },
+  {
+   "id": "q08",
+   "exact": "F8",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3752
+  },
+  {
+   "id": "q09",
+   "exact": "E5",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 4044
+  },
+  {
+   "id": "q10",
+   "exact": "E7",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 2,
+   "ms": 3513
+  },
+  {
+   "id": "q11",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 4101
+  },
+  {
+   "id": "q12",
+   "exact": null,
+   "top20": 2,
+   "base5": 2,
+   "rerank5": 2,
+   "ms": 2857
+  },
+  {
+   "id": "q13",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 4,
+   "ms": 2841
+  },
+  {
+   "id": "q14",
+   "exact": null,
+   "top20": 2,
+   "base5": 2,
+   "rerank5": 1,
+   "ms": 3863
+  },
+  {
+   "id": "q15",
+   "exact": "Water High Limit",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3845
+  },
+  {
+   "id": "q16",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3452
+  },
+  {
+   "id": "q17",
+   "exact": "Interlock",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 2949
+  },
+  {
+   "id": "q18",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 2383
+  },
+  {
+   "id": "q19",
+   "exact": null,
+   "top20": 6,
+   "base5": null,
+   "rerank5": 1,
+   "ms": 3790
+  },
+  {
+   "id": "q20",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 4062
+  },
+  {
+   "id": "q21",
+   "exact": "S9301A",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3136
+  },
+  {
+   "id": "q22",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 2606
+  },
+  {
+   "id": "q23",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3121
+  },
+  {
+   "id": "q24",
+   "exact": "Three Flashes",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 2,
+   "ms": 3523
+  },
+  {
+   "id": "q25",
+   "exact": "Six Flashes",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 2,
+   "ms": 3917
+  },
+  {
+   "id": "q26",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3922
+  },
+  {
+   "id": "q27",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3668
+  },
+  {
+   "id": "q28",
+   "exact": "IM228",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3848
+  },
+  {
+   "id": "q29",
+   "exact": "MS51321-1",
+   "top20": 2,
+   "base5": 2,
+   "rerank5": 1,
+   "ms": 3601
+  },
+  {
+   "id": "q30",
+   "exact": "MS35058-22",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3737
+  },
+  {
+   "id": "q31",
+   "exact": "06R018-027",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3990
+  },
+  {
+   "id": "q32",
+   "exact": "48085",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3562
+  },
+  {
+   "id": "q33",
+   "exact": null,
+   "top20": null,
+   "base5": null,
+   "rerank5": null,
+   "ms": 3824
+  },
+  {
+   "id": "q34",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3722
+  },
+  {
+   "id": "q35",
+   "exact": null,
+   "top20": 2,
+   "base5": 2,
+   "rerank5": 1,
+   "ms": 2603
+  },
+  {
+   "id": "q36",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3642
+  },
+  {
+   "id": "q37",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 2894
+  },
+  {
+   "id": "q38",
+   "exact": "EC 53",
+   "top20": 2,
+   "base5": 2,
+   "rerank5": 2,
+   "ms": 2670
+  },
+  {
+   "id": "q39",
+   "exact": "PC 08",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 2849
+  },
+  {
+   "id": "q40",
+   "exact": "PC 31",
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 2997
+  },
+  {
+   "id": "q41",
+   "exact": null,
+   "top20": 1,
+   "base5": 1,
+   "rerank5": 1,
+   "ms": 3765
+  }
+ ]
+}

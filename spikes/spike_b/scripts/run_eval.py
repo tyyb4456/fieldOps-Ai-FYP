@@ -8,13 +8,13 @@ import re
 import sys
 from pathlib import Path
 
-root = Path(sys.argv[1]); sys.path.insert(0, str(root))
+root = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(root))
 sys.stdout.reconfigure(encoding="utf-8")
 import yaml  # noqa: E402
 
 from spike import ingest, store  # noqa: E402
 from spike.config import RESULTS  # noqa: E402
-from spike.embeddings import GeminiEmbeddings  # noqa: E402
+from spike.embeddings import default_embeddings  # noqa: E402
 from spike.service import KnowledgeRetrievalService, TrustedScope  # noqa: E402
 
 ORGS = {"A": ingest.ORG_A, "B": ingest.ORG_B}
@@ -33,8 +33,8 @@ def relevant(doc, answers) -> bool:
 
 def run(tag: str, modes: list[str], fts: str) -> dict:
     qs = yaml.safe_load((root / "eval" / "questions.yaml").read_text(encoding="utf-8"))["questions"]
-    svc = KnowledgeRetrievalService(store.make_store(GeminiEmbeddings()), min_similarity=0.0, fts_mode=fts)
-    out = {"tag": tag, "fts_mode": fts, "rows": []}
+    svc = KnowledgeRetrievalService(store.make_store(default_embeddings()), min_similarity=0.0, fts_mode=fts)
+    out = {"tag": tag, "embedding_model": ingest.EMBEDDING_TAG, "fts_mode": fts, "rows": []}
     for q in qs:
         scope = TrustedScope(organization_id=ORGS[q["org"]])
         for mode in modes:
@@ -48,6 +48,7 @@ def run(tag: str, modes: list[str], fts: str) -> dict:
                 "id": q["id"], "kind": q["kind"], "mode": mode, "exact": q.get("exact"),
                 "first_rank": ranks[0] if ranks else None, "docs": cids, "orgs": orgs,
                 "best_similarity": log["best_similarity"], "keyword_hits": log["keyword_hits"],
+                "missing_identifiers": log["missing_identifiers"],
                 "foreign_doc": q.get("foreign_doc"), "latency_ms": log["latency_ms"],
             })
     return out
@@ -72,6 +73,8 @@ def summarize(res: dict, tau: float, mode: str = "hybrid") -> dict:
         "T3_mrr@5": round(sum(1 / r["first_rank"] for r in ans if hit(r)) / len(ans), 3),
         "T4_symptom_recall@5": round(sum(map(hit, sym)) / len(sym), 3),
         "T5_no_answer_empty": f"{sum(map(empty, noans))}/{len(noans)}",
+        "T5b_no_answer_empty_or_warned": f"{sum(empty(r) or bool(r.get('missing_identifiers')) for r in noans)}/{len(noans)}",
+        "answerable_wrongly_warned": sum(bool(r.get("missing_identifiers")) for r in ans),
         "T6_false_abstain": f"{sum(map(empty, ans))}/{len(ans)}",
         "foreign_doc_returned": sum(r["foreign_doc"] in r["docs"] for r in foreign),
         "misses": [r["id"] for r in ans if not hit(r)],

@@ -15,10 +15,12 @@ from langchain_core.documents import Document
 PAGE_BREAK = "<!-- page-break -->"
 
 
-def load_pymupdf4llm(path: str) -> list[Document]:
+def load_pymupdf4llm(path: str, use_ocr: bool = False) -> list[Document]:
+    """OCR is an explicit choice. With RapidOCR installed, the package's automatic OCR decision crashed
+    ("bad image data") on the cover page of a normal digital manual; without it, scanned pages come back empty."""
     from langchain_pymupdf4llm import PyMuPDF4LLMLoader
 
-    docs = PyMuPDF4LLMLoader(path, mode="page").load()
+    docs = PyMuPDF4LLMLoader(path, mode="page", use_ocr=use_ocr).load()
     out = []
     for i, d in enumerate(docs):
         page = d.metadata.get("page")
@@ -50,7 +52,28 @@ def load_docling(path: str, ocr: bool = True) -> list[Document]:
     return [Document(page_content=p.strip(), metadata={"page": i + 1}) for i, p in enumerate(pages)]
 
 
-LOADERS = {"pymupdf4llm": load_pymupdf4llm, "docling": load_docling}
+def load_docling_by_page(path: str, ocr: bool = False) -> list[Document]:
+    """Correct page numbers: call Docling's converter and export page by page. DoclingLoader's MARKDOWN export
+    emits no page break for a blank page, so splitting on the placeholder shifts every later page number."""
+    doc = _docling_converter(ocr).convert(path).document
+    return [Document(page_content=doc.export_to_markdown(page_no=n), metadata={"page": n}) for n in sorted(doc.pages)]
+
+
+def load_docling_ocr(path: str) -> list[Document]:
+    return load_docling_by_page(path, ocr=True)
+
+
+def load_pymupdf4llm_ocr(path: str) -> list[Document]:
+    return load_pymupdf4llm(path, use_ocr=True)
+
+
+LOADERS = {
+    "pymupdf4llm": load_pymupdf4llm,  # digital PDFs
+    "pymupdf4llm_ocr": load_pymupdf4llm_ocr,  # scanned PDFs (needs rapidocr)
+    "docling_loader": load_docling,  # DoclingLoader as shipped (wrong page numbers after a blank page)
+    "docling": load_docling_by_page,  # digital PDFs, OCR off
+    "docling_ocr": load_docling_ocr,  # scanned PDFs
+}
 
 
 def md_stats(pages: list[Document]) -> dict:

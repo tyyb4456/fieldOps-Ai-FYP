@@ -58,9 +58,19 @@ class SearchLog:
 SPACED_CODE_RE = re.compile(r"\b(?:[A-Z]{2,3}|[Cc]ode)\s+\d[0-9A-Za-z]{0,2}\b")
 
 
+# Blink codes written in words: "three flashes", "6 blinks" (added after the first eval run: q24, q25).
+BLINK_RE = re.compile(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\s+(?:flash(?:es)?|blinks?)\b", re.I)
+
+
+class SearchResult(list):
+    """list[Document] plus the identifiers from the query that exist nowhere in the caller's scope."""
+
+    missing_identifiers: list[str] = []
+
+
 def exact_terms(query: str) -> list[str]:
-    spaced = SPACED_CODE_RE.findall(query)
-    rest = SPACED_CODE_RE.sub(" ", query)
+    spaced = BLINK_RE.findall(query) + SPACED_CODE_RE.findall(query)
+    rest = SPACED_CODE_RE.sub(" ", BLINK_RE.sub(" ", query))
     single = [t for t in TOKEN_RE.findall(rest) if _is_identifier(t)]
     return list(dict.fromkeys(spaced + single))
 
@@ -109,12 +119,23 @@ class KnowledgeRetrievalService:
         fts = " ".join(terms) if self.fts_mode == "codes" else query
 
         qvec = self.store.embeddings.embed_query(query) if mode != "keyword" else None
-        keyword_hits: list[Document] = []
-        if fts and mode in ("hybrid", "keyword"):
-            keyword_hits = self.store.similarity_search_by_vector(
-                qvec or [0.0] * 768, k=limit, filter=flt,
-                hybrid_search_config=hybrid_config(fts_query=fts, primary_top_k=0,
+        def keyword(text: str, k: int) -> list[Document]:
+            return self.store.similarity_search_by_vector(
+                qvec or [0.0] * 768, k=k, filter=flt,
+                hybrid_search_config=hybrid_config(fts_query=text, primary_top_k=0,
                                                    secondary_top_k=self.secondary_top_k))
+
+        keyword_hits: list[Document] = []
+        missing: list[str] = []
+        if fts and mode in ("hybrid", "keyword"):
+            keyword_hits = keyword(fts, limit)
+            if not keyword_hits and self.fts_mode == "codes":
+                # plainto_tsquery ANDs the terms: find out which identifiers are unknown, search with the rest
+                missing = [t for t in terms if not keyword(t, 1)]
+                known = [t for t in terms if t not in missing]
+                if missing and known:
+                    fts = " ".join(known)
+                    keyword_hits = keyword(fts, limit)
         best_sim = None
         if qvec is not None:
             top = self.store.similarity_search_with_score_by_vector(qvec, k=1, filter=flt,
@@ -135,6 +156,8 @@ class KnowledgeRetrievalService:
                                                    secondary_top_k=self.secondary_top_k))
         self.log.add(actor=scope.actor, organization_id=str(scope.organization_id), query=query, mode=mode,
                      fts_query=fts, filter=json.dumps(flt), best_similarity=best_sim,
-                     keyword_hits=len(keyword_hits), returned=[d.id for d in docs],
+                     keyword_hits=len(keyword_hits), missing_identifiers=missing, returned=[d.id for d in docs],
                      latency_ms=round((time.perf_counter() - t0) * 1000, 1))
-        return docs
+        result = SearchResult(docs)
+        result.missing_identifiers = missing
+        return result

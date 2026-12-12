@@ -19,8 +19,11 @@ DB_NAME = os.environ.get("SPIKE_B_DB", "spike_b")  # tests use spike_b_test
 PG_DSN = f"postgresql://fieldops:fieldops@localhost:5432/{DB_NAME}"
 PG_ASYNC_URL = f"postgresql+asyncpg://fieldops:fieldops@localhost:5432/{DB_NAME}"
 
-EMBED_MODEL = "gemini-embedding-2"
-EMBED_DIMS = 768
+# "local" (default, free, nothing leaves the machine) or "gemini" (paid/quota: only with the owner's approval).
+EMBED_BACKEND = os.environ.get("SPIKE_B_EMBED", "local")
+GEMINI_MODEL, LOCAL_MODEL = "gemini-embedding-2", "BAAI/bge-small-en-v1.5"
+EMBED_MODEL = GEMINI_MODEL if EMBED_BACKEND == "gemini" else LOCAL_MODEL
+EMBED_DIMS = 768  # same for both, so the table is identical
 
 
 def google_api_key() -> str:

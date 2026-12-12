@@ -1,11 +1,13 @@
-# ADR 0002 — Gate 0.5 (Spike A): keep the outbox + Celery + LangGraph loop, with execution rules
+# ADR 0002 — Gate 0.5: adjust, then go (workflow loop and retrieval components)
 
-- **Status:** Proposed (draft — Spike B not yet run; Gate 0.5 is decided when both spikes report)
-- **Date:** 2026-12-11
+- **Status:** Proposed (both spikes have reported; waiting for the owner's decision)
+- **Date:** 2026-12-12 (Spike A part: 2026-12-11)
 - **Deciders:** Project owner
-- **Related docs:** Doc 12 Phase 0.5 and Phase 7; Doc 06 §5.1, §6.2, §8, §13, §14, §20; Doc 08 §6.3, §10.2, §12, §15, §16; Doc 03; `spikes/spike_a/REPORT.md`
+- **Related docs:** Doc 12 Phase 0.5 and Phase 7; Doc 06 §5.1, §6.2, §8, §13, §14, §20; Doc 08 §6.3, §10.2, §12, §15, §16; Doc 03; Doc 07 §3.1, §6–§10, §15, §16, §22.1; Doc 09 §15; `spikes/spike_a/REPORT.md`; `spikes/spike_b/REPORT.md`
 
 ## Context
+
+### Spike A — workflow loop (Gate A: passed)
 
 Doc 12 Phase 0.5 asks for proof, before Phase 1, that a workflow can sleep in a LangGraph
 interrupt and wake through the transactional outbox, Celery, and the PostgreSQL checkpointer,
@@ -22,9 +24,25 @@ redelivery after a worker death depends on Redis-transport settings whose defaul
 slow; renaming a waiting node silently ends its threads; and the checkpointer's `setup()` cannot
 run inside an Alembic transaction.
 
+### Spike B — retrieval components (Gate B: not fully met)
+
+Spike B indexed nine public manuals and asked 49 questions with known answers. Twelve of the 13 targets set in
+advance were met, and all safety checks passed. The missed target is exact identifiers: 21 of 22 found in the top
+five, where the target was all of them. The miss is an error code whose wiring-diagram page ranks above its diagnosis
+page. A local reranker fixes that question but loses another, so there is no proven fix yet.
+
+Three limits matter for this decision. The owner chose not to pay for embeddings, so retrieval was measured with a free
+local model (`bge-small-en-v1.5`), **not** `gemini-embedding-2`. Two fixes and the similarity threshold were tuned on
+the same questions they were measured on. No real LLM and no real customer manuals were used.
+
 ## Decision
 
-**Adjust, then go.** Keep the architecture of Docs 06 and 08 (outbox → dispatcher → Celery →
+**Adjust, then go**, for both parts. Phases 1–9 do not depend on the open retrieval points; those become entry
+conditions for Phase 10.
+
+### Workflow loop
+
+Keep the architecture of Docs 06 and 08 (outbox → dispatcher → Celery →
 LangGraph with `PostgresSaver` in the `langgraph` schema), with these rules:
 
 1. **Executor contract.** Per event: dedupe on an event receipt; take the workflow lock; read
@@ -46,8 +64,32 @@ LangGraph with `PostgresSaver` in the `langgraph` schema), with these rules:
    `unacked_restore_interval`. A workflow reconciler re-emits work for runs whose lease expired
    mid-run, so correctness does not depend on broker redelivery alone.
 
-Pinned: langgraph 1.3.2, langgraph-checkpoint 4.3.2, langgraph-checkpoint-postgres 3.3.0,
+Pinned (workflow): langgraph 1.3.2, langgraph-checkpoint 4.3.2, langgraph-checkpoint-postgres 3.3.0,
 psycopg 3.3.10, psycopg-pool 3.3.4, celery 5.7.0, kombu 5.7.0, redis-py 8.2.0.
+
+### Retrieval
+
+Keep the design of Doc 07 (LangChain components, `PGVectorStore` on our own table, agent tool), with these rules:
+
+8. **Hybrid search, with only identifiers sent to the keyword side.** Create a new `HybridSearchConfig` for every
+   search: `langchain-postgres` 0.0.19 otherwise reuses the first search's text.
+9. **Two guards against false answers:** a similarity threshold calibrated per embedding model, and a warning when an
+   identifier from the question is in no manual the caller may see.
+10. **Scope comes only from the server.** The tool has no organization or filter argument, and refuses extra ones.
+    Citations must match evidence returned in the same run.
+11. **Re-indexing uses `index()` with `SQLRecordManager`** (`scoped_full`, keyed by document version). Superseding or
+    revoking a version must delete its chunks.
+12. **Chunks of 1000 characters with 150 overlap** as the starting value, with table headers repeated in each piece.
+13. **Reranker off** until Phase 10 measures it on real manuals.
+14. **The embedding provider stays open**, behind LangChain's `Embeddings` interface. Development uses the local model.
+    Customer text never goes to a provider's free tier.
+
+**Entry conditions for Phase 10:** the PyMuPDF licence question is settled; the embedding provider is chosen by running
+the same question set on each candidate; T1 is fixed or its target is changed by the owner; the evaluation is repeated
+on real manuals with new questions and a real LLM.
+
+Pinned (retrieval): langchain 1.6.0, langchain-core 1.9.4, langchain-classic 1.1.0, langchain-text-splitters 1.2.0,
+langchain-postgres 0.0.19. The loader is not pinned until the licence is settled.
 
 ## Alternatives considered
 
@@ -57,17 +99,23 @@ psycopg 3.3.10, psycopg-pool 3.3.4, celery 5.7.0, kombu 5.7.0, redis-py 8.2.0.
 | Database state machine drives stages; LangGraph only inside nodes (Doc 12 stop option) | Fewer framework semantics to learn | Rebuilds routing, interrupts, and checkpoints by hand | No core assumption failed |
 | Advisory lock instead of lease | Released immediately when the holder dies; no heartbeat | Holds a connection per running workflow; breaks behind transaction-mode poolers; no owner or fencing token | Faster takeover is hidden by redelivery time anyway |
 | Rely on Celery redelivery only (no reconciler) | Less code | Default `visibility_timeout` is 1 h; restore scan ~100 s; Windows workers never restore | Doc 08 §10.2: correctness must not depend only on Celery delivery |
+| Retrieval: vector search only | Simpler | Finds 14 of 22 exact identifiers, against 21 with hybrid | Error codes and part numbers are the main use case |
+| Loader: Docling instead of PyMuPDF4LLM | MIT licence | About 14 times slower here; lost text inside flowcharts; wrong page numbers through its LangChain loader | Still the fallback if the PyMuPDF licence is refused |
+| Deterministic chunk IDs instead of the record manager | No extra table | We would write and maintain the skip and cleanup code | `index()` already does both |
+| Stop and simplify retrieval | Less to build | Gives up the part that found the identifiers | No core assumption failed |
 
 ## Consequences
 
 - **Positive:** the riskiest part of the design is proven; failure handling is concrete and tested; Phase 7 starts from working, tested code patterns.
-- **Negative / risks:** every await node must follow rule 2, enforced by review and tests; lease TTL adds takeover delay; graph changes need version discipline; not yet tested on Linux workers, the prefork pool, or behind a pooler.
+- **Negative / risks:** every await node must follow rule 2, enforced by review and tests; lease TTL adds takeover delay; graph changes need version discipline; not yet tested on Linux workers, the prefork pool, or behind a pooler. Retrieval quality is unproven for real manuals, for a real LLM, and for any embedding model other than the local one. PyMuPDF is AGPL-3.0 or paid, which may rule out the preferred loader.
 - **Follow-up work:**
   - Docs 06, 08, 03 updated per `spikes/spike_a/REPORT.md` §6.
   - Phase 7: carry the spike scenarios as permanent tests; build the reconciler and stale-run sweep; re-run worker-kill on Linux (event loop and prefork); pass the lease fencing token into consequential use cases.
+  - Docs 03, 07, 09, 12 updated per `spikes/spike_b/REPORT.md` §7.
+  - Phase 10: carry the Spike B question set and safety tests; meet the entry conditions above.
   - README: local Redis port warning.
-  - Record the combined Gate 0.5 outcome after Spike B, in Doc 01 §1.16 if the decision register changes.
+  - Doc 01 §1.16, row 12: add the hybrid-search rules and the open loader and embedding choices.
 
 ## Documents updated
 
-- None yet (draft). On acceptance: Doc 06 §5.1, §6.2, §8, §13, §14, §20; Doc 08 §6.3, §10.2, §12, §15, §16; Doc 03; Doc 12 Phase 7; `00_changelog.md`.
+- None yet (draft). On acceptance: Doc 06 §5.1, §6.2, §8, §13, §14, §20; Doc 08 §6.3, §10.2, §12, §15, §16; Doc 03; Doc 07 §3.1, §6–§10, §13, §15, §16, §22.1; Doc 09 §15; Doc 12 Phases 7 and 10; Doc 01 §1.16; `00_changelog.md`.

@@ -1,5 +1,5 @@
 import json, sys
-import sys; sys.stdout.reconfigure(encoding="utf-8")
+sys.stdout.reconfigure(encoding="utf-8")
 from pathlib import Path
 root, loader, doc = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 pages = json.loads((root / "cache/md" / loader / f"{doc}.json").read_text(encoding="utf-8"))

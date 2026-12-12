@@ -1,5 +1,5 @@
 import json, re, sys
-import sys; sys.stdout.reconfigure(encoding="utf-8")
+sys.stdout.reconfigure(encoding="utf-8")
 from pathlib import Path
 root, loader, doc, pat = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
 n = int(sys.argv[5]) if len(sys.argv) > 5 else 15

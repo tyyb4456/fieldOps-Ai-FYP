@@ -1,0 +1,10 @@
+{"loader": "pymupdf4llm", "doc": "bg-technoforce", "pdf_pages": 44, "loader_pages": 44, "page_ok": 39, "page_wrong": 0, "examples(loader,real)": []}
+{"loader": "pymupdf4llm", "doc": "carrier-37maha", "pdf_pages": 90, "loader_pages": 90, "page_ok": 85, "page_wrong": 5, "examples(loader,real)": [[8, 5], [9, 5], [10, 5], [11, 5]]}
+{"loader": "pymupdf4llm", "doc": "grundfos-alpha", "pdf_pages": 28, "loader_pages": 28, "page_ok": 24, "page_wrong": 0, "examples(loader,real)": []}
+{"loader": "pymupdf4llm", "doc": "haier-ge-low-ambient", "pdf_pages": 77, "loader_pages": 77, "page_ok": 73, "page_wrong": 0, "examples(loader,real)": []}
+{"loader": "pymupdf4llm", "doc": "lennox-gwb9", "pdf_pages": 72, "loader_pages": 72, "page_ok": 57, "page_wrong": 0, "examples(loader,real)": []}
+{"loader": "pymupdf4llm", "doc": "lochinvar-cf-ch", "pdf_pages": 72, "loader_pages": 72, "page_ok": 67, "page_wrong": 0, "examples(loader,real)": []}
+{"loader": "pymupdf4llm", "doc": "rheem-hie-combi", "pdf_pages": 120, "loader_pages": 120, "page_ok": 108, "page_wrong": 0, "examples(loader,real)": []}
+{"loader": "pymupdf4llm", "doc": "tm5-642", "pdf_pages": 168, "loader_pages": 168, "page_ok": 151, "page_wrong": 0, "examples(loader,real)": []}
+{"loader": "pymupdf4llm", "doc": "tm9-4520-260-23p-scanned", "pdf_pages": 48, "loader_pages": 48, "page_ok": 0, "page_wrong": 0, "examples(loader,real)": []}
+{"loader": "pymupdf4llm", "doc": "tm9-4520-260-23p", "pdf_pages": 48, "loader_pages": 48, "page_ok": 31, "page_wrong": 0, "examples(loader,real)": []}

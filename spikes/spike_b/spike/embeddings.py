@@ -18,7 +18,7 @@ import time
 
 from langchain_core.embeddings import Embeddings
 
-from spike.config import CACHE, EMBED_DIMS, EMBED_MODEL, google_api_key
+from spike.config import CACHE, EMBED_BACKEND, EMBED_DIMS, GEMINI_MODEL, LOCAL_MODEL, google_api_key
 
 def doc_prefix(title: str, text: str) -> str:
     return f"title: {title or 'none'} | text: {text}"
@@ -47,7 +47,7 @@ class _Cache:
 
 
 class GeminiEmbeddings(Embeddings):
-    def __init__(self, model: str = EMBED_MODEL, dims: int = EMBED_DIMS, use_prefixes: bool = True,
+    def __init__(self, model: str = GEMINI_MODEL, dims: int = EMBED_DIMS, use_prefixes: bool = True,
                  batch_size: int = 50, offline: bool = False) -> None:
         self.model, self.dims, self.use_prefixes, self.batch_size = model, dims, use_prefixes, batch_size
         self.offline = offline  # True: fail instead of calling the API on a cache miss
@@ -103,7 +103,7 @@ class GeminiEmbeddings(Embeddings):
         return out  # type: ignore[return-value]
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        # Chunk content already starts with a compact context line (title, model, section; Doc 07 ง8.4),
+        # Chunk content already starts with a compact context line (title, model, section; Doc 07 ยง8.4),
         # so the Google "title:" field is left as "none".
         return self._embed([doc_prefix("", t) if self.use_prefixes else t for t in texts])
 
@@ -114,3 +114,61 @@ class GeminiEmbeddings(Embeddings):
         """Exact token count via the API's count_tokens (free), sampled for speed by the caller."""
         res = self.client.models.count_tokens(model=self.model, contents=texts)
         return res.total_tokens
+
+
+class LocalEmbeddings(Embeddings):
+    """Free stand-in for gemini-embedding-2: bge-small-en-v1.5 via ONNX Runtime on CPU (512-token input).
+    384 dims, zero-padded to 768 so the table is unchanged (padding does not change cosine similarity).
+    bge-base was tried first: ~2 s per chunk on the spike laptop, against ~0.33 s. Nothing leaves the machine."""
+
+    QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: "
+
+    def __init__(self, model: str = LOCAL_MODEL) -> None:
+        self.model, self.dims = model, EMBED_DIMS
+        self.cache = _Cache()
+        self.api_calls = self.texts_sent = self.chars_sent = 0
+        self._st = None
+
+    def _embed(self, texts: list[str]) -> list[list[float]]:
+        keys = [hashlib.sha256(f"{self.model}|{self.dims}|{t}".encode()).hexdigest() for t in texts]
+        out = [self.cache.get(k) for k in keys]
+        miss = [i for i, v in enumerate(out) if v is None]
+        if miss:
+            miss.sort(key=lambda i: len(texts[i]))  # similar lengths per batch: less padding
+            vecs = []
+            for k in range(0, len(miss), 16):
+                vecs += self._encode([texts[i] for i in miss[k : k + 16]])
+            self.texts_sent += len(miss)
+            self.chars_sent += sum(len(texts[i]) for i in miss)
+            self.cache.put([(keys[i], v) for i, v in zip(miss, vecs)])
+            for i, v in zip(miss, vecs):
+                out[i] = v
+        return out
+
+    def _encode(self, texts: list[str]) -> list[list[float]]:
+        import numpy as np
+
+        if self._st is None:
+            import onnxruntime as ort
+            from huggingface_hub import hf_hub_download
+            from transformers import AutoTokenizer
+
+            path = hf_hub_download("Xenova/bge-small-en-v1.5", "onnx/model.onnx")  # ONNX export of LOCAL_MODEL
+            self._st = (AutoTokenizer.from_pretrained(self.model),
+                        ort.InferenceSession(path, providers=["CPUExecutionProvider"]))
+        tok, sess = self._st
+        batch = tok(texts, padding=True, truncation=True, max_length=512, return_tensors="np")
+        names = {i.name for i in sess.get_inputs()}
+        cls = sess.run(None, {k: v.astype("int64") for k, v in batch.items() if k in names})[0][:, 0]
+        cls = cls / np.linalg.norm(cls, axis=1, keepdims=True)
+        return np.pad(cls, ((0, 0), (0, self.dims - cls.shape[1]))).astype(float).tolist()
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self._embed(texts)
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed([self.QUERY_INSTRUCTION + text])[0]
+
+
+def default_embeddings() -> Embeddings:
+    return GeminiEmbeddings() if EMBED_BACKEND == "gemini" else LocalEmbeddings()

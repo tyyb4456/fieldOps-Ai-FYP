@@ -11,7 +11,7 @@ root = Path(sys.argv[1]); sys.path.insert(0, str(root))
 sys.stdout.reconfigure(encoding="utf-8")
 from spike import ingest, store  # noqa: E402
 from spike.config import CACHE, RESULTS  # noqa: E402
-from spike.embeddings import GeminiEmbeddings  # noqa: E402
+from spike.embeddings import default_embeddings  # noqa: E402
 from spike.splitting import structure_stats  # noqa: E402
 
 loader, size, overlap = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
@@ -20,13 +20,14 @@ if "--fake" in sys.argv:
     from langchain_core.embeddings import DeterministicFakeEmbedding
     emb = DeterministicFakeEmbedding(size=768)
 else:
-    emb = GeminiEmbeddings()
+    emb = default_embeddings()
 
 store.create_database()
 store.truncate()
 s = store.make_store(emb)
 meta = ingest.corpus_meta()
-summary = {"loader": loader, "chunk_size": size, "overlap": overlap, "repeat_table_header": repeat_header, "docs": {}}
+summary = {"loader": loader, "chunk_size": size, "overlap": overlap, "repeat_table_header": repeat_header,
+           "embedding_model": "fake" if "--fake" in sys.argv else ingest.EMBEDDING_TAG, "docs": {}}
 t0 = time.perf_counter()
 for doc_id, m in meta.items():
     f = CACHE / "md" / loader / f"{doc_id}.json"
@@ -41,7 +42,7 @@ for doc_id, m in meta.items():
     s.add_documents(chunks, ids=ingest.deterministic_ids(chunks))
     summary["docs"][doc_id] = structure_stats(chunks)
 summary["seconds"] = round(time.perf_counter() - t0, 1)
-if isinstance(emb, GeminiEmbeddings):
+if hasattr(emb, "texts_sent"):
     summary["embedding"] = {"api_calls": emb.api_calls, "texts_sent": emb.texts_sent, "chars_sent": emb.chars_sent}
 tag = f"{loader}_{size}_{overlap}" + ("" if repeat_header else "_nohdr")
 (RESULTS / f"index_{tag}.json").write_text(json.dumps(summary, indent=1))

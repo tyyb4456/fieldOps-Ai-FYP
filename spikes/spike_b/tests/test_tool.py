@@ -88,3 +88,17 @@ def test_doc_type_filter(service, scope_a):
     docs = service.search(scope_a, "pump", doc_type="parts", mode="vector")
     assert docs == []  # the fixture corpus has only doc_type=manual
     assert corpus_ids(service.search(scope_a, "pump filter", doc_type="manual", mode="vector"))
+
+
+def test_unknown_identifier_is_flagged(service, scope_a):
+    msg = call(make_search_tool(service, scope_a, EvidenceRegistry()), query="circulator pump stops with error E99")
+    payload = json.loads(msg.content)
+    assert payload["identifiers_not_found"] == ["E99"] and "warning" in payload
+    ok = json.loads(call(make_search_tool(service, scope_a, EvidenceRegistry()), query="circulator pump error E1").content)
+    assert "identifiers_not_found" not in ok
+
+
+def test_another_organizations_identifier_looks_unknown(service, scope_a):
+    """The warning must not reveal that the identifier exists in another organization."""
+    r = service.search(scope_a, "pump error ZX-9000")
+    assert r.missing_identifiers == ["ZX-9000"]

@@ -1,0 +1,88 @@
+{
+ "loader": "pymupdf4llm",
+ "chunk_size": 500,
+ "overlap": 75,
+ "repeat_table_header": true,
+ "embedding_model": "BAAI/bge-small-en-v1.5@768",
+ "docs": {
+  "tm5-642": {
+   "chunks": 1366,
+   "median_chars": 491,
+   "max_chars": 750,
+   "headerless_table_fragments": 0,
+   "procedures_starting_mid_list": 0,
+   "warning_heading_cut_from_text": 0
+  },
+  "tm9-4520-260-23p": {
+   "chunks": 174,
+   "median_chars": 567,
+   "max_chars": 858,
+   "headerless_table_fragments": 0,
+   "procedures_starting_mid_list": 0,
+   "warning_heading_cut_from_text": 0
+  },
+  "lennox-gwb9": {
+   "chunks": 447,
+   "median_chars": 525,
+   "max_chars": 808,
+   "headerless_table_fragments": 0,
+   "procedures_starting_mid_list": 0,
+   "warning_heading_cut_from_text": 0
+  },
+  "lochinvar-cf-ch": {
+   "chunks": 742,
+   "median_chars": 525,
+   "max_chars": 829,
+   "headerless_table_fragments": 0,
+   "procedures_starting_mid_list": 0,
+   "warning_heading_cut_from_text": 2
+  },
+  "rheem-hie-combi": {
+   "chunks": 481,
+   "median_chars": 531,
+   "max_chars": 992,
+   "headerless_table_fragments": 0,
+   "procedures_starting_mid_list": 0,
+   "warning_heading_cut_from_text": 0
+  },
+  "haier-ge-low-ambient": {
+   "chunks": 528,
+   "median_chars": 525,
+   "max_chars": 880,
+   "headerless_table_fragments": 0,
+   "procedures_starting_mid_list": 0,
+   "warning_heading_cut_from_text": 0
+  },
+  "carrier-37maha": {
+   "chunks": 399,
+   "median_chars": 528,
+   "max_chars": 798,
+   "headerless_table_fragments": 0,
+   "procedures_starting_mid_list": 0,
+   "warning_heading_cut_from_text": 1
+  },
+  "bg-technoforce": {
+   "chunks": 234,
+   "median_chars": 535,
+   "max_chars": 764,
+   "headerless_table_fragments": 0,
+   "procedures_starting_mid_list": 0,
+   "warning_heading_cut_from_text": 0
+  },
+  "grundfos-alpha": {
+   "chunks": 174,
+   "median_chars": 460,
+   "max_chars": 732,
+   "headerless_table_fragments": 0,
+   "procedures_starting_mid_list": 0,
+   "warning_heading_cut_from_text": 0
+  },
+  "tm9-4520-260-23p-scanned": "empty extraction (rejected)"
+ },
+ "seconds": 1084.7,
+ "embedding": {
+  "api_calls": 0,
+  "texts_sent": 3649,
+  "chars_sent": 1832308
+ }
+}

@@ -3,6 +3,10 @@
 Throwaway. Nothing here is imported by `backend/`. Doc 12 Phase 0.5 Spike B; Doc 07 §3.1, §9.2,
 §10.3–10.6, §13, §14, §15.1, §22.1; Doc 03 §4.0, §4.14; Doc 09 §15.
 
+> **Changed on 2026-12-12:** the owner decided not to pay for embeddings. The evaluation ran on a free local model
+> (`bge-small-en-v1.5`), not on `gemini-embedding-2`. Docling was compared on the pages that hold answers, not on whole
+> manuals, because of laptop limits. The rest of this plan is kept as first written; `REPORT.md` has what was done.
+
 ## Inputs and decisions (already made)
 
 - **Corpus:** 5–10 *public* manuals (HVAC, boilers, pumps, water heaters). At least one scanned PDF,
