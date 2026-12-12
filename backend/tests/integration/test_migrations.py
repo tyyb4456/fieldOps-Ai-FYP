@@ -1,0 +1,135 @@
+"""Migrations against real, empty PostgreSQL databases."""
+
+from collections.abc import Iterator
+
+import pytest
+from alembic import command
+from alembic.script import ScriptDirectory
+from sqlalchemy import Engine, create_engine, text
+
+import app.infrastructure.database.models  # noqa: F401 - registers the tables
+from app.infrastructure.database.base import Base
+from tests.integration.databases import alembic_config, temporary_database
+
+pytestmark = pytest.mark.integration
+
+NOT_TENANT_SCOPED = {"organizations", "users"}
+
+# What PostgreSQL itself says about the schema, including check constraints and
+# partial indexes, which Alembic's autogenerate does not fully compare.
+_SCHEMA_QUERIES = {
+    "columns": """
+        SELECT table_name, column_name, data_type, character_maximum_length,
+               is_nullable, column_default
+        FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name <> 'alembic_version'
+    """,
+    "constraints": """
+        SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid)
+        FROM pg_constraint
+        WHERE connamespace = 'public'::regnamespace
+          AND conrelid::regclass::text <> 'alembic_version'
+    """,
+    "indexes": """
+        SELECT tablename, indexname, indexdef FROM pg_indexes
+        WHERE schemaname = 'public' AND tablename <> 'alembic_version'
+    """,
+}
+
+
+def _schema(engine: Engine) -> dict[str, set[tuple[object, ...]]]:
+    with engine.connect() as connection:
+        return {
+            kind: {tuple(row) for row in connection.execute(text(query))}
+            for kind, query in _SCHEMA_QUERIES.items()
+        }
+
+
+def _tables(engine: Engine) -> set[str]:
+    with engine.connect() as connection:
+        rows = connection.scalars(text("SELECT tablename FROM pg_tables WHERE schemaname='public'"))
+        return set(rows) - {"alembic_version"}
+
+
+@pytest.fixture
+def database_url() -> Iterator[str]:
+    with temporary_database() as url:
+        yield url
+
+
+@pytest.fixture
+def engine(database_url: str) -> Iterator[Engine]:
+    engine = create_engine(database_url)
+    yield engine
+    engine.dispose()
+
+
+def test_there_is_one_linear_history(database_url: str) -> None:
+    script = ScriptDirectory.from_config(alembic_config(database_url))
+
+    assert len(script.get_heads()) == 1
+
+
+def test_upgrade_from_empty_creates_every_table(database_url: str, engine: Engine) -> None:
+    assert _tables(engine) == set()
+
+    command.upgrade(alembic_config(database_url), "head")
+
+    assert _tables(engine) == set(Base.metadata.tables)
+
+
+def test_each_migration_goes_up_down_and_up_again(database_url: str, engine: Engine) -> None:
+    config = alembic_config(database_url)
+    revisions = [s.revision for s in ScriptDirectory.from_config(config).walk_revisions()][::-1]
+
+    for revision in revisions:
+        command.upgrade(config, revision)
+        after_first = _schema(engine)
+        command.downgrade(config, "-1")
+        command.upgrade(config, revision)
+        assert _schema(engine) == after_first, revision
+
+    command.downgrade(config, "base")
+    assert _tables(engine) == set()
+
+
+def test_migrations_match_the_models(database_url: str, engine: Engine) -> None:
+    command.upgrade(alembic_config(database_url), "head")
+    command.check(alembic_config(database_url))
+
+    with temporary_database() as models_url:
+        models_engine = create_engine(models_url)
+        Base.metadata.create_all(models_engine)
+        expected = _schema(models_engine)
+        models_engine.dispose()
+
+    actual = _schema(engine)
+    for kind in _SCHEMA_QUERIES:
+        assert actual[kind] == expected[kind], kind
+
+
+def test_every_table_is_tenant_scoped(database_url: str, engine: Engine) -> None:
+    """Reads the migrated database, so a new table cannot skip the rule by accident."""
+    command.upgrade(alembic_config(database_url), "head")
+    schema = _schema(engine)
+
+    required = {
+        table
+        for table, column, *_, nullable, _default in schema["columns"]
+        if column == "organization_id" and nullable == "NO"
+    }
+    assert _tables(engine) - required == NOT_TENANT_SCOPED
+
+
+def test_links_between_tenant_tables_include_the_organization(
+    database_url: str, engine: Engine
+) -> None:
+    command.upgrade(alembic_config(database_url), "head")
+
+    for table, name, definition in _schema(engine)["constraints"]:
+        definition = str(definition)
+        if not definition.startswith("FOREIGN KEY"):
+            continue
+        target = definition.split("REFERENCES ")[1].split("(")[0]
+        if target not in NOT_TENANT_SCOPED:
+            assert definition.startswith("FOREIGN KEY (organization_id, "), (table, name)
