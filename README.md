@@ -19,7 +19,7 @@ Architecture and the build plan live in [`.docs/`](.docs/). Start with [01 Syste
 
 ```text
 .docs/            architecture documents (00–12) and ADRs
-backend/          FastAPI app (app/), tests (tests/), migrations (Phase 1)
+backend/          FastAPI app (app/), tests (tests/), Alembic migrations (migrations/)
 frontend/         React + Vite web app for all roles
 infra/            local infrastructure files (PostgreSQL init scripts)
 spikes/           Phase 0.5 throwaway prototypes (never imported by backend/)
@@ -43,6 +43,7 @@ docker compose up -d
 cd backend
 cp .env.example .env          # edit if your ports differ
 uv sync                       # creates .venv and installs everything
+uv run alembic upgrade head   # creates the tables
 uv run fastapi dev app/main.py   # http://localhost:8000  (docs at /docs)
 
 # 3. Frontend (new terminal)
@@ -54,7 +55,7 @@ npm run dev                   # http://localhost:5173  (proxies /api and /health
 
 **Redis on Windows:** use `localhost`, not `127.0.0.1`, in `REDIS_URL`. An older Redis installed as a Windows service can own `127.0.0.1:6379` while Docker's Redis answers on `localhost`. Docker's Redis reports version 7.4.
 
-Open http://localhost:5173 and click **Check API health**. You should see `{"status":"ok","env":"development"}`.
+Open http://localhost:5173 and click **Check API health**. You should see `{"status":"ok","env":"development"}`. `http://localhost:8000/health/ready` also checks PostgreSQL and Redis.
 
 ## Running checks
 
@@ -73,7 +74,21 @@ Pre-commit hooks (optional but recommended):
 cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
 ```
 
+Integration tests create their own temporary databases and drop them. They never touch your development data.
+
 CI (`.github/workflows/ci.yml`) runs all of the above on every pull request.
+
+## Database migrations
+
+Run these in `backend/`. The database URL comes from `DATABASE_URL`.
+
+```bash
+uv run alembic upgrade head                                          # apply all migrations
+uv run alembic revision --autogenerate --rev-id 0006 -m "short name" # draft a new one from the models
+uv run alembic check                                                 # do models and migrations agree?
+```
+
+Always review a drafted migration: autogenerate misses changes to check constraints, but the integration tests catch them. A new table extends `TenantBase`, and its links to other tenant tables use `tenant_fk` (ADR 0004). Never edit a migration after it is merged.
 
 ## Environment variables
 

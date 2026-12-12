@@ -57,6 +57,13 @@ jobs:
         run: uv run mypy
       - name: Unit tests
         run: uv run pytest --cov=app --cov-report=term-missing
+      # The service database is empty here, as a new environment would be.
+      - name: Migrations (empty database to head, models in sync, down and up again)
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic downgrade base
+          uv run alembic upgrade head
       - name: Integration tests
         run: uv run pytest -m integration
 
