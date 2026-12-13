@@ -1,0 +1,116 @@
+"""Operator commands. They need access to the server, not a login (Doc 04 §12).
+
+    uv run python -m app.commands create-organization --name "Acme Service" \
+        --admin-name "Sara Khan" --admin-email sara@example.com
+    uv run python -m app.commands send-invitation <invitation id>
+"""
+
+import argparse
+import sys
+from collections.abc import Sequence
+from uuid import UUID
+
+from app.api.auth import build_identity_provider
+from app.application.identity.ports import IdentityProvider
+from app.application.invitations.send import SendInvitation
+from app.application.organizations.create import CreateOrganization
+from app.common.exceptions import AppError, IdentityProviderRejectedError
+from app.common.types import ActionSource
+from app.config import Settings, get_settings
+from app.infrastructure.database.engine import build_engine, build_session_factory
+from app.infrastructure.database.unit_of_work import unit_of_work_factory
+from app.infrastructure.observability.logging import configure_logging
+from app.infrastructure.repositories.identity import SqlIdentityDirectory
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m app.commands")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    create = commands.add_parser(
+        "create-organization",
+        help="create an organization and its first admin, and email the admin an invitation",
+    )
+    create.add_argument("--name", required=True, help="name of the organization")
+    create.add_argument("--admin-name", required=True)
+    create.add_argument("--admin-email", required=True)
+    create.add_argument("--time-zone", default="UTC", help="for example Asia/Karachi")
+
+    send = commands.add_parser(
+        "send-invitation", help="send an invitation that failed, was interrupted, or has expired"
+    )
+    send.add_argument("invitation_id", type=UUID)
+    return parser
+
+
+def run(
+    arguments: Sequence[str],
+    *,
+    settings: Settings | None = None,
+    provider: IdentityProvider | None = None,
+) -> int:
+    """Returns the exit code."""
+    options = _parser().parse_args(arguments)
+    settings = settings or get_settings()
+    configure_logging(
+        level="WARNING",
+        env=settings.app_env.value,
+        include_exception_messages=not settings.is_deployed,
+    )
+    if provider is None:
+        if settings.clerk_secret_key is None:
+            print("CLERK_SECRET_KEY is not set. Nothing was changed.", file=sys.stderr)
+            return 1
+        provider = build_identity_provider(settings)
+
+    engine = build_engine(settings)
+    try:
+        session_factory = build_session_factory(engine)
+        open_unit_of_work = unit_of_work_factory(session_factory)
+
+        if options.command == "create-organization":
+            try:
+                created = CreateOrganization(open_unit_of_work).execute(
+                    name=options.name,
+                    admin_name=options.admin_name,
+                    admin_email=options.admin_email,
+                    time_zone=options.time_zone,
+                )
+            except AppError as error:
+                print(f"{error.message} Nothing was changed.", file=sys.stderr)
+                return 1
+            print(f"Organization created: {created.organization_id}")
+            invitation_id = created.invitation_id
+        else:
+            invitation_id = options.invitation_id
+
+        send = SendInvitation(
+            SqlIdentityDirectory(session_factory),
+            provider,
+            open_unit_of_work,
+            redirect_url=f"{settings.frontend_url.rstrip('/')}/accept-invitation",
+            expiry_days=settings.invitation_expiry_days,
+            source=ActionSource.COMMAND,
+        )
+        try:
+            send.execute(invitation_id)
+        except AppError as error:
+            reason = (
+                f"Clerk refused it: {error.details.get('error_class')}."
+                if isinstance(error, IdentityProviderRejectedError)
+                else error.message
+            )
+            print(
+                f"The invitation was not sent. {reason}\n"
+                f"Try again: python -m app.commands send-invitation {invitation_id}",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"Invitation sent: {invitation_id}")
+        return 0
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    raise SystemExit(run(sys.argv[1:]))
