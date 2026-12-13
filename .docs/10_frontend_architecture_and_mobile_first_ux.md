@@ -206,6 +206,14 @@ Never trust role claims from local UI state alone to authorize backend actions. 
 - Until their phases, there are no entries for conversations, assistant, schedule, or knowledge.
 - Every screen that loads something uses `QueryState`, which has the loading, empty, error, and "may be out of date" states.
 
+**Forms, dialogs, and changes (Phase 4)**
+
+- A form is a Zod schema, `useActionForm`, and one `useAction`. Fields come from `components/forms/`. Problems that the API names in `details.fields` are shown beside their fields, and the first one gets the focus. Other errors are shown above the buttons.
+- Which dialog is open does not depend on `allowed_actions`. After a conflict the new state is loaded, and the dialog stays open with the typed text. If the action is not possible any more, the dialog says so and cannot be sent, but the text can still be copied.
+- A tap beside a dialog does not close it, so no text is lost by accident.
+- A toast only says that something worked, or that a button without a form failed. Toasts disappear when the person signs out.
+- Dates are shown in the time zone of the device.
+
 ### 6.1 Customer navigation
 
 A compact mobile structure:
@@ -284,7 +292,9 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 - **Reopen** on a completed complaint, with "You can reopen until {date}" (from `reopen_deadline`). After that date the button changes to **Report it again**, which starts a new linked complaint (`follow_up_of_complaint_id`).
 - A cancelled complaint shows the reason and, for a duplicate, a link to the original ("Merged into FO-1042").
 
-**Customer: duplicate prompt.** When the app gets `POSSIBLE_DUPLICATE` (the fallback form) or the agent finds similar complaints (chat), it shows the candidates with a button each: **Add details** or **Reopen** (when allowed), and **It's a different problem**. The last one retries with `confirm_not_duplicate: true` and a new idempotency key (Doc 09 §27.3).
+**How the customer screens are built (Phase 4).** "Needs your attention" on Home lists the open questions and opens the complaint, where they are answered. Photos follow in Phase 4.5, and chat cards in Phase 6. The screens show staff only as "Our team", and never the priority, also to a person who is an admin too.
+
+**Customer: duplicate prompt.** The form asks `GET /complaints/similar` as soon as the equipment is chosen, so the person sees candidates before writing. The backend checks again when it is sent. When the app gets `POSSIBLE_DUPLICATE` (the fallback form) or the agent finds similar complaints (chat), it shows the candidates with a button each: **Add details** **Reopen**, or **Follow up** (what `allowed_actions` has), and **No, it's a different problem**. Typed text is taken along into the note or the reason. The last one retries with `confirm_not_duplicate: true` and a new idempotency key (Doc 09 §27.3).
 
 **Chat cards** (§7.6). The "Is it fixed?" card is an information-request card with the two buttons. After it is answered it shows the result and stays readable. Status cards cover: completed (confirmed, or closed automatically with the reopen deadline), reopened, cancelled, and "cancellation requested".
 
@@ -627,6 +637,7 @@ Do not hardcode arbitrary colors and spacing in every feature. Tokens are CSS va
 
 ### End-to-end tests (Playwright, phone and desktop viewports)
 - Login and role bootstrap, with the local sign-in (ADR 0007). Tests never contact the real Clerk.
+- Each test follows one person on the screen. `e2e/others.ts` does what other people do in the meantime, through the API. Each test makes its own complaint and ends it, because a technician can only have a few open jobs.
 - Customer starts conversation and creates complaint through AI.
 - Admin general conversation queries pending approvals.
 - Admin approves a complaint from structured UI.
