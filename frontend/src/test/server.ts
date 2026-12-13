@@ -20,12 +20,15 @@ export function refusal(
 }
 
 /** Answers every GET of this path, and keeps the requests. */
-export function answerGet(path: string, answer: () => Response | Promise<Response>) {
+export function answerGet(
+  path: string,
+  answer: (request: Request) => Response | Promise<Response>,
+) {
   const requests: Request[] = []
   server.use(
     http.get(url(path), ({ request }) => {
       requests.push(request)
-      return answer()
+      return answer(request)
     }),
   )
   return requests

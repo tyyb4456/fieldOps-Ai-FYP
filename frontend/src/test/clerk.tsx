@@ -53,7 +53,6 @@ export const ClerkFailed = ({ children }: { children: ReactNode }) =>
   useSession().failed ? children : null
 export const SignIn = () => <div>Clerk sign-in form</div>
 export const SignUp = () => <div>Clerk sign-up form</div>
-export const UserButton = () => <button onClick={() => void signOut()}>User menu</button>
 export const SignOutButton = ({ children }: { children: ReactNode }) => (
   <span onClick={() => void signOut()}>{children}</span>
 )

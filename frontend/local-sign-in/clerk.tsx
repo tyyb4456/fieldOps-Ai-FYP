@@ -116,9 +116,3 @@ export const SignOutButton = ({ children }: { children: ReactNode }) => (
     {children}
   </span>
 )
-
-export const UserButton = () => (
-  <button className="min-h-11 px-2 text-sm underline" onClick={() => void signOut()}>
-    Sign out
-  </button>
-)
