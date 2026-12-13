@@ -1,9 +1,10 @@
-"""Complaints, their status history, and reference numbers (Doc 03 §4.5, §4.6, §4.18)."""
+"""Complaints, their history, notes, and reference numbers (Doc 03 §4.5, §4.6, §4.18)."""
 
 from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.common.types import ActorType
@@ -15,6 +16,7 @@ from app.domain.complaints.enums import (
     RelationKind,
     Severity,
 )
+from app.domain.organizations.enums import Role
 from app.infrastructure.database.base import (
     CreatedAtMixin,
     JsonObject,
@@ -108,6 +110,22 @@ class ComplaintStatusHistory(CreatedAtMixin, TenantBase):
     # The customer can read this. Internal reasons belong in the audit log.
     reason: Mapped[str | None]
     correlation_id: Mapped[str | None]
+
+
+class ComplaintNote(CreatedAtMixin, TenantBase):
+    """More details from a customer. Rows are only ever added."""
+
+    __tablename__ = "complaint_notes"
+    __table_args__ = (
+        tenant_fk("complaint_notes", "complaint_id", "complaints"),
+        Index(None, "complaint_id", "created_at"),
+    )
+
+    complaint_id: Mapped[UUID]
+    author_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    author_role: Mapped[Role] = mapped_column(enum_type(Role, "author_role"))
+    body: Mapped[str]
+    evidence_item_ids: Mapped[list[str]] = mapped_column(JSONB)
 
 
 class ReferenceCounter(TimestampMixin, TenantBase):
