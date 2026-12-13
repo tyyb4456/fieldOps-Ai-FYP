@@ -419,3 +419,13 @@ Decisions for Phase 4 (ADR 0007), and what was settled while Part A was built.
 | The OpenAPI document shows the real errors and short operation names | 09 §7, ADR 0007 |
 
 No new permission and no new migration.
+
+## Revision 2.9 -- Phase 4, the typed client
+
+| Decision | Where |
+|---|---|
+| The contract is `frontend/api-types/openapi.json`; the types are made from it, and CI checks both | 10 §9, README |
+| A change keeps its idempotency key until an answer comes; other input or a new action gets a new key | 10 §9 |
+| After a change or a conflict, everything on the screen is loaded again | 10 §8.4 |
+| A change is never queued while offline. It fails at once, and the person can send it again. | 10 §13 (unchanged) |
+| Local sign-in with demo people for trying and for end-to-end tests | 10 §18, README |

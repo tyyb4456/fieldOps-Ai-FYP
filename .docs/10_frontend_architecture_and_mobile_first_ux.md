@@ -439,7 +439,7 @@ Do not mirror complaint status, work-order assignment, approvals, or conversatio
 
 ### 8.4 Cache invalidation
 
-After successful mutations, invalidate the relevant query keys and refetch authoritative state. For streaming tool mutations, invalidate when a confirmed mutation event arrives or when the response returns an authoritative result.
+After successful mutations, and after a conflict, refetch authoritative state. `useAction` marks all cached data as old. Only what is on the screen is loaded again at once, so this is simple and cannot miss a list. For streaming tool mutations, invalidate when a confirmed mutation event arrives or when the response returns an authoritative result.
 
 Examples:
 - Complaint decision → approval queue, complaint detail, complaint timeline, operational summary.
@@ -458,6 +458,14 @@ The API client:
 - Keeps endpoint paths in a centralized API layer, not scattered through components.
 
 Use OpenAPI as the source for generated types and, where beneficial, generated endpoint clients. Generated artifacts should be checked into or generated in a reproducible build step. Keep handwritten code limited to domain-friendly wrappers and transport concerns.
+
+How it is built (ADR 0007): `openapi.json` and the generated `schema.ts` are committed, and CI fails when one is out of date. `openapi-fetch` uses these types, so a wrong path, field, or a missing `Idempotency-Key` does not compile.
+
+Every change goes through `useAction` (`src/lib/query/use-action.ts`):
+
+- The key belongs to one action with one input. While no answer has come (no connection, `5xx`, `OPERATION_IN_PROGRESS`), sending the same input again uses the same key. After an answer, or with other input, a new key is used.
+- It tries a temporary problem again twice by itself. It never repeats a refusal.
+- After a `409` or `404` the latest state is loaded and the message says so. What the person typed stays in the form.
 
 ## 10. Forms and structured operations
 
@@ -606,7 +614,7 @@ Do not hardcode arbitrary colors and spacing in every feature. Tokens are CSS va
 - Loading, empty, error, and retry states.
 
 ### End-to-end tests (Playwright, phone and desktop viewports)
-- Clerk login and role bootstrap (use test environment).
+- Login and role bootstrap, with the local sign-in (ADR 0007). Tests never contact the real Clerk.
 - Customer starts conversation and creates complaint through AI.
 - Admin general conversation queries pending approvals.
 - Admin approves a complaint from structured UI.
