@@ -93,6 +93,11 @@ On the first request with an unknown Clerk subject, the backend links a
 matching pending invitation (Doc 04 §5). If there is none, it creates no
 user and returns `403 ACCOUNT_NOT_PROVISIONED` (§26.1).
 
+If the person belongs to several organizations and sends no
+`X-Organization-Id`, `active_organization_id` is `null` and the roles and
+permissions are empty. The client shows a choice and calls `/me` again
+with the header.
+
 ## 5. Common request headers
 
 Recommended headers:
@@ -102,7 +107,7 @@ Authorization: Bearer <token>
 Content-Type: application/json
 X-Request-ID: <optional-client-request-id>
 Idempotency-Key: <required-for-sensitive-mutations>
-X-Organization-Id: <active organization; optional if the user has one membership>
+X-Organization-Id: <active organization; optional if the user has one membership, otherwise required except for /me>
 ```
 
 The server should create a correlation/request ID when one is not
@@ -1133,6 +1138,10 @@ These endpoints let admins put the data that technician ranking depends on into 
 | Code | HTTP | Meaning |
 |---|---|---|
 | `ACCOUNT_NOT_PROVISIONED` | 403 | Signed in with Clerk, but no invitation matches (Doc 04 §5). Can be returned by any endpoint on the first request. |
+| `ACCOUNT_DISABLED` | 403 | The person is switched off in FieldOps. Can be returned by any endpoint. |
+| `ORGANIZATION_ACCESS_DENIED` | 403 | No active membership, or `X-Organization-Id` is not one of the person's organizations. The answer does not say which. |
+| `ORGANIZATION_REQUIRED` | 400 | The person has several organizations and sent no `X-Organization-Id`. |
+| `LAST_ACTIVE_ADMIN` | 409 | The change would leave the organization without an active admin. |
 | `CODE_IN_USE` | 409 | The `code`, `employee_ref`, `account_ref`, or asset reference already exists. |
 | `TECHNICIAN_HAS_OPEN_ASSIGNMENTS` | 409 | Deactivation refused. `details` lists the work orders. |
 | `IMPORT_FILE_INVALID` | 422 | Bad encoding, header, size, or row count. `details.reason` says which. |
@@ -1239,6 +1248,15 @@ Customers only. Returns the active assets of the caller's customer accounts (ID,
 - `PUT /api/v1/work-orders/{work_order_id}/required-skills` (`assignment:propose`, `expected_version`) replaces the list of `{ "skill_id", "requirement" }`.
 
 Allowed until the assignment is approved; after that it returns `409`. The change is audited. To get a fresh recommendation, the admin chooses "needs revision" in the assignment decision (§13.2; Doc 06 §5.3).
+
+### 26.10 Staff members and roles
+
+Both need `user:manage`.
+
+- `GET /admin/members` lists the staff of the organization: `id`, `user_id`, `display_name`, `email`, `role`, `status`, `version`.
+- `PATCH /admin/members/{member_id}` changes `role` (`admin`, `technician`) or `status` (`active`, `inactive`). The body needs `expected_version` and a `reason`, which is saved in the audit log.
+- Refused with `409`: an old version (`STALE_VERSION`), the last active admin (`LAST_ACTIVE_ADMIN`), a technician with open assignments (`TECHNICIAN_HAS_OPEN_ASSIGNMENTS`), and a member who has not accepted the invitation (`INVALID_STATE_TRANSITION`).
+- A change applies to the person's next request. It affects only this organization (Doc 04 §12).
 
 ## 27. Closing the loop: confirm, reopen, cancel, duplicates
 

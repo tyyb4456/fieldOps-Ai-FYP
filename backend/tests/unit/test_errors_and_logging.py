@@ -154,6 +154,25 @@ def test_request_log_has_route_template_and_request_id(
     assert all("person@example.com" not in json.dumps(line) for line in lines)
 
 
+@pytest.mark.parametrize(
+    ("path", "route"),
+    [
+        ("/api/v1/me", "/api/v1/me"),
+        ("/api/v1/admin/members/123", "/api/v1/admin/members/{member_id}"),
+        ("/health/live", "/health/live"),
+        ("/nothing-here", "unmatched"),
+    ],
+)
+def test_request_log_shows_the_full_route(
+    client: TestClient, caplog: pytest.LogCaptureFixture, path: str, route: str
+) -> None:
+    with caplog.at_level(logging.INFO, logger="app.api.middleware.request_context"):
+        client.patch(path) if "members" in path else client.get(path)
+
+    (finished,) = [r for r in caplog.records if r.getMessage() == "request finished"]
+    assert vars(finished)["route"] == route
+
+
 def _format(formatter: JsonFormatter, record: logging.LogRecord) -> dict[str, object]:
     parsed: dict[str, object] = json.loads(formatter.format(record))
     return parsed

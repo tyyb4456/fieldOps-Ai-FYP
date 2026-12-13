@@ -91,7 +91,7 @@ def _error_code(body: dict[str, object]) -> object:
     return error["code"]
 
 
-def test_everyone_is_refused_until_phase_2(app: FastAPI, org_a: World) -> None:
+def test_without_a_token_nobody_gets_in(app: FastAPI, org_a: World) -> None:
     status, body = _put(app, org_a.ids[Complaint])
 
     assert (status, _error_code(body)) == (401, "AUTHENTICATION_REQUIRED")

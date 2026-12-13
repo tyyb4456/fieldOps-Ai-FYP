@@ -6,11 +6,18 @@ from typing import Self
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.context import ActorContext
+from app.application.ports import UnitOfWork, UnitOfWorkFactory
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.errors import translate_database_error
 from app.infrastructure.database.tenancy import scope_session
 from app.infrastructure.outbox.writer import SqlOutbox
 from app.infrastructure.repositories.base import TenantRepository
+from app.infrastructure.repositories.identity import (
+    SqlInvitationRepository,
+    SqlMemberRepository,
+    SqlOrganizationSetup,
+)
+from app.infrastructure.repositories.operations import ComplaintRepository, WorkOrderRepository
 from app.infrastructure.repositories.reliability import SqlAuditLog, SqlIdempotencyStore
 
 
@@ -36,6 +43,12 @@ class SqlUnitOfWork:
         self.outbox = SqlOutbox(self._session, self._actor)
         self.audit = SqlAuditLog(self._session, self._actor)
         self.idempotency = SqlIdempotencyStore(self._session, self._actor)
+        self.members = SqlMemberRepository(self._session, self._actor.organization_id)
+        self.invitations = SqlInvitationRepository(self._session)
+        self.organization_setup = SqlOrganizationSetup(self._session, self._actor.organization_id)
+        # These two return only what this actor may see, not the whole organization.
+        self.complaints = ComplaintRepository(self._session, self._actor)
+        self.work_orders = WorkOrderRepository(self._session, self._actor)
         return self
 
     def __exit__(
@@ -55,3 +68,10 @@ class SqlUnitOfWork:
 
     def repository[RowT: TenantBase](self, model: type[RowT]) -> TenantRepository[RowT]:
         return TenantRepository(model, self.session, self._actor.organization_id)
+
+
+def unit_of_work_factory(session_factory: sessionmaker[Session]) -> UnitOfWorkFactory:
+    def open_unit_of_work(actor: ActorContext) -> UnitOfWork:
+        return SqlUnitOfWork(session_factory, actor)
+
+    return open_unit_of_work

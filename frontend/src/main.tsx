@@ -8,6 +8,6 @@ if (!root) throw new Error('Root element #root not found')
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <App publishableKey={import.meta.env.VITE_CLERK_PUBLISHABLE_KEY} />
   </StrictMode>,
 )

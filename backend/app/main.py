@@ -1,7 +1,4 @@
-"""FastAPI application factory.
-
-Phase 1 has no business endpoints: those wait for authentication (Doc 12 Phase 2).
-"""
+"""FastAPI application factory."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -10,8 +7,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import health
+from app.api.auth import build_auth, build_identity_provider, build_session_verifier
 from app.api.errors import register_error_handlers
 from app.api.middleware.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.api.router import api_router
 from app.config import Settings, get_settings
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.observability.logging import configure_logging
@@ -44,6 +43,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = build_engine(settings)
     app.state.session_factory = build_session_factory(app.state.engine)
+    # Neither does this: Clerk is first contacted when a token arrives.
+    app.state.auth = build_auth(
+        build_session_verifier(settings),
+        build_identity_provider(settings),
+        app.state.session_factory,
+    )
 
     # The last one added is the outermost: CORS headers must also reach error responses.
     app.add_middleware(RequestContextMiddleware)
@@ -58,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(api_router)
     return app
 
 

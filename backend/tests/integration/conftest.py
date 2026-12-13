@@ -2,13 +2,18 @@ from collections.abc import Iterator
 
 import pytest
 from alembic import command
+from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.api.auth import build_auth
 from app.config import AppEnv, Settings
 from app.infrastructure.database.engine import build_engine, build_session_factory
+from app.main import create_app
+from tests.clerk import build_verifier, key_server
 from tests.integration.databases import alembic_config, temporary_database
+from tests.integration.signin import KEY, FakeClerk
 from tests.integration.world import World, build_world
 
 
@@ -44,3 +49,17 @@ def org_a(session_factory: sessionmaker[Session]) -> World:
 @pytest.fixture
 def org_b(session_factory: sessionmaker[Session]) -> World:
     return build_world(session_factory)
+
+
+@pytest.fixture
+def clerk() -> FakeClerk:
+    return FakeClerk()
+
+
+@pytest.fixture
+def signed_in_app(db_settings: Settings, clerk: FakeClerk) -> Iterator[FastAPI]:
+    """The real application. Only Clerk is replaced: local signing keys, and a fake API."""
+    app = create_app(db_settings)
+    with key_server(KEY) as server:
+        app.state.auth = build_auth(build_verifier(server), clerk, app.state.session_factory)
+        yield app

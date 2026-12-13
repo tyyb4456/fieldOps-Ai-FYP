@@ -28,6 +28,17 @@ def resolve_request_id(supplied: str | None) -> str:
     return f"req_{uuid4().hex}"
 
 
+def route_template(scope: Scope) -> str:
+    """The template, not the raw path: ``/api/v1/complaints/{complaint_id}``.
+
+    ``scope["route"]`` does not know the prefix its router was included with. FastAPI keeps
+    the full path in its own part of the scope.
+    """
+    included = scope.get("fastapi", {}).get("effective_route_context")
+    path = getattr(included, "path", None) or getattr(scope.get("route"), "path", None)
+    return path or "unmatched"
+
+
 class RequestContextMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self._app = app
@@ -57,13 +68,11 @@ class RequestContextMiddleware:
                     raise  # The response already started; the server closes the connection.
                 await unexpected_error_response()(scope, receive, send_with_request_id)
             finally:
-                route = scope.get("route")
                 logger.info(
                     "request finished",
                     extra={
                         "method": scope["method"],
-                        # The template, not the raw path: "/complaints/{complaint_id}".
-                        "route": getattr(route, "path", "unmatched"),
+                        "route": route_template(scope),
                         "status": status_code,
                         "duration_ms": round((time.perf_counter() - started) * 1000, 1),
                     },

@@ -10,5 +10,11 @@
       }
     ]
   },
+  "overrides": [
+    {
+      "files": ["src/test/**"],
+      "rules": { "react/only-export-components": "off" }
+    }
+  ],
   "ignorePatterns": ["dist", "src/components/ui"]
 }

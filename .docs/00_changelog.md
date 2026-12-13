@@ -317,3 +317,21 @@ Settles the conflicts and gaps found while planning Phase 1.
 | The repository tree in Doc 01 matches Doc 02 §2.9 | 01 §1.11 |
 
 **New open item:** complaint category, severity, and priority values are not defined (03 §15).
+
+## Revision 2.3 -- Phase 2 decisions (ADR 0005)
+
+Settles the open points of authentication and authorization.
+
+| Decision | Where |
+|---|---|
+| Which Clerk tokens are accepted; verified by our own code; no token template | 04 §4, §16 |
+| All matching invitations are accepted, not "exactly one"; a known person accepts new ones at `GET /me` | 04 §5 |
+| Table of roles and permissions; new `work_order:read_all`; roles of one person combine | 04 §6, §16 |
+| With several organizations, one must be chosen: `ORGANIZATION_REQUIRED`, `ORGANIZATION_ACCESS_DENIED` | 04 §6, 09 §4.1, §5, §26.1 |
+| Admins switch off a membership, never the person globally; member endpoints; `LAST_ACTIVE_ADMIN` | 04 §12, 09 §26.10 |
+| `send-invitation` command for an email that failed | 04 §12 |
+| No idempotency key on `user_invitations` | 03 §4.17 |
+| `app/commands/`, `application/identity/`, `application/organizations/` | 02 §2.9 |
+| React Router and TanStack Query start in Phase 2 | 12 Phases 2 and 4 |
+
+**New open item:** no operation sets a person to `disabled` yet.

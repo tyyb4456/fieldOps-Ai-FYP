@@ -96,6 +96,13 @@ audience, if configured for the API; - expiration (`exp`); - not-before
 (`nbf`), if present; - correct token type/claims for the intended
 session-token use; - a valid subject (`sub`) identifying the Clerk user.
 
+**Decision (ADR 0005).** Only Clerk's standard browser session tokens are
+accepted: RS256, with `exp`, `nbf`, `iat`, `iss`, `sub`, `sid`, and
+`azp`. `azp` must be one of our frontend origins
+(`CLERK_AUTHORIZED_PARTIES`). A token is refused if it has no `azp`, has
+an audience, belongs to a pending session, or was made by someone
+impersonating the user. No token template or custom claim is used.
+
 Use Clerk's documented token configuration and SDK guidance. JWKS keys
 should be cached appropriately and refreshed for key rotation. Do not
 fetch signing keys on every request, and do not accept arbitrary issuers
@@ -160,14 +167,16 @@ system emails the invitation.
 3.  **Sign up.** The person follows the link and signs up in Clerk.
 4.  **First sign-in links the account.** On the first request with an
     unknown Clerk subject, the backend looks for a `sent`, unexpired
-    invitation whose email equals the Clerk-verified primary email. If
-    exactly one matches, one idempotent transaction sets `clerk_user_id`,
-    sets the user `active`, marks the invitation `accepted`, activates the
-    membership, and writes an audit event. If none matches, no internal
+    invitation whose email equals the Clerk-verified primary email, read
+    from Clerk's Backend API before any transaction starts. For each match
+    (two organizations may have invited the same person), one idempotent
+    transaction sets `clerk_user_id`, sets the user `active`, marks the
+    invitation `accepted`, activates the membership, and writes an audit
+    event. If none matches, no internal
     user is created and the API returns 403 with code
     `ACCOUNT_NOT_PROVISIONED` (Doc 09 §26.1). An existing user with the
     same verified email claims a pending invitation the same way at their
-    next sign-in.
+    next `GET /me`.
 5.  **Safety rules.** Link only on a Clerk-verified email, never on
     anything the client sends. Never link to a user that already has a
     different Clerk ID. An invitation links once. Expired and revoked
@@ -208,6 +217,8 @@ Staff roles (`technician`, `admin`) are granted through
 organization. A user may hold memberships in several organizations; the
 active organization is selected per session (`X-Organization-Id`,
 validated against memberships) and defaults to the only membership.
+With several memberships and no choice, `GET /me` returns no active
+organization and every other endpoint returns `ORGANIZATION_REQUIRED`.
 A platform-level super-admin is out of MVP scope.
 
 These are internal FieldOps roles, not trusted values supplied by the
@@ -247,6 +258,8 @@ Define permissions as explicit application capabilities, for example:
   `assignment:approve`               Approve a proposed assignment
 
   `assignment:reject`                Reject assignment
+
+  `work_order:read_all`              Read work orders within admin scope
 
   `work_order:read_assigned`         Read work orders assigned to the actor
 
@@ -323,6 +336,46 @@ complex permission administration UI in the first release.
 Roles map to permissions in backend policy/configuration or
 database-managed permission tables, depending on the expected need for
 runtime administration.
+
+### Which role has which permission
+
+The backend holds this table in code (`app/application/permissions.py`), and a test compares the two.
+A person with several roles gets the permissions of each. `work_order:create` belongs to the
+workflow, not to a person.
+
+| Permission | Customer | Technician | Admin |
+|---|---|---|---|
+| `complaint:create` | yes | | |
+| `complaint:read_own` | yes | | |
+| `complaint:read_assigned` | | yes | |
+| `complaint:read_all` | | | yes |
+| `complaint:approve` | | | yes |
+| `complaint:reject` | | | yes |
+| `complaint:request_changes` | | | yes |
+| `complaint:update_own` | yes | | |
+| `complaint:cancel_own` | yes | | |
+| `complaint:resolve_own` | yes | | |
+| `complaint:cancel` | | | yes |
+| `assignment:propose` | | | yes |
+| `assignment:approve` | | | yes |
+| `assignment:reject` | | | yes |
+| `work_order:create` | | | |
+| `work_order:read_all` | | | yes |
+| `work_order:read_assigned` | | yes | |
+| `work_order:update_assigned` | | yes | |
+| `evidence:upload_assigned` | | yes | |
+| `report:review` | | | yes |
+| `user:manage` | | | yes |
+| `conversation:create` | yes | yes | yes |
+| `conversation:read_own` | yes | yes | yes |
+| `knowledge:read` | yes | yes | yes |
+| `knowledge:manage` | | | yes |
+| `information_request:read` | yes | yes | yes |
+| `information_request:respond` | yes | yes | |
+| `information_request:create` | | | yes |
+| `setup:read` | | | yes |
+| `setup:manage` | | | yes |
+| `availability:update_own` | | yes | |
 
 ## 7. Resource-Level Authorization
 
@@ -571,7 +624,14 @@ audit event. It sends the first Clerk invitation itself, because it runs outside
 is not an API endpoint, and it needs server access, not an app login. The
 first admin then signs in through the invitation like everyone else. Later
 admins are invited by an existing admin (`user:manage`), and the
-last-active-admin safeguard above applies.
+last-active-admin safeguard above applies. If Clerk does not send the
+email, `send-invitation <id>` tries again without sending it twice.
+
+**Changing staff.** An admin (`user:manage`) changes a role or switches a
+membership off and on, always with a reason (Doc 09 §26.10). This affects
+only their own organization and works from the person's next request. An
+admin cannot set `users.status` to `disabled`, because that closes every
+organization the person belongs to.
 
 Clerk metadata can hold identity-provider attributes, but FieldOps
 authorization should use backend-controlled records. Do not treat
@@ -637,17 +697,16 @@ authorization details.
 -   Permissions use the `resource:action` catalog in §6, maintained in code.
 -   The first admin of an organization is created by a bootstrap command (§12).
 -   Users are provisioned by invitation only (§5).
+-   Clerk session tokens are verified by our own code, without a token template or audience (§4, ADR 0005).
+-   A person can have a staff role and the customer role in one organization, and their permissions combine (§6).
 -   The backend `disabled` status is authoritative, and Clerk sessions are revoked on a best-effort basis (§5).
 
 **Still open**
 
-1.  Clerk configuration: application instance, token template/audience,
-    issuer, and API verification approach.
-2.  Whether users can hold multiple roles.
-3.  Admin permission granularity and separation-of-duties requirements.
-4.  Which authorization context must be persisted for workflows and
+1.  Admin permission granularity and separation-of-duties requirements.
+2.  Which authorization context must be persisted for workflows and
     background tasks.
-5.  Exact identity and webhook synchronization policy.
+3.  Exact identity and webhook synchronization policy.
 
 ## 17. Summary
 

@@ -1,0 +1,108 @@
+"""Nobody can forget the permission check: these tests find new code by themselves."""
+
+import importlib
+import inspect
+import pkgutil
+from collections.abc import Iterator
+from typing import Any
+from unittest.mock import MagicMock
+from uuid import uuid4
+
+import pytest
+from fastapi.routing import APIRoute, iter_route_contexts
+from starlette.routing import BaseRoute
+
+import app.application
+from app.api.dependencies.context import get_verified_session
+from app.application.context import ActorContext
+from app.application.permissions import Permission
+from app.common.exceptions import PermissionDeniedError
+from app.common.types import ActionSource, ActorType
+from app.config import Settings
+from app.main import create_app
+
+# These take no actor, because nobody is signed in yet or only the operator can call them.
+# Every entry needs a reason in the docstring of its class.
+WITHOUT_PERMISSION = {
+    "IdentifyPerson": "finds out who the caller is",
+    "ClaimInvitations": "the invitation and the verified email are the proof",
+    "CreateOrganization": "only the operator command calls it",
+    "SendInvitation": "only the system calls it",
+}
+
+
+def _use_cases() -> dict[str, type[Any]]:
+    """Every class under ``app.application`` with an ``execute`` method."""
+    found: dict[str, type[Any]] = {}
+    for module_info in pkgutil.walk_packages(app.application.__path__, "app.application."):
+        module = importlib.import_module(module_info.name)
+        for name, value in vars(module).items():
+            defined_here = inspect.isclass(value) and value.__module__ == module.__name__
+            if defined_here and callable(getattr(value, "execute", None)):
+                found[name] = value
+    return found
+
+
+USE_CASES = _use_cases()
+PROTECTED = sorted(set(USE_CASES) - set(WITHOUT_PERMISSION))
+
+
+def test_the_exceptions_are_still_needed() -> None:
+    assert set(WITHOUT_PERMISSION) <= set(USE_CASES)
+    for name in WITHOUT_PERMISSION:
+        assert "actor" not in inspect.signature(USE_CASES[name].execute).parameters
+    assert PROTECTED
+
+
+@pytest.mark.parametrize("name", PROTECTED)
+def test_every_use_case_checks_permission_before_it_opens_a_transaction(name: str) -> None:
+    use_case = USE_CASES[name]
+    assert isinstance(use_case.required_permission, Permission)
+    open_unit_of_work = MagicMock()
+    others = frozenset(Permission) - {use_case.required_permission}
+    actor = ActorContext(
+        actor_type=ActorType.USER,
+        user_id=uuid4(),
+        organization_id=uuid4(),
+        source=ActionSource.API,
+        permissions=others,
+    )
+    parameters = list(inspect.signature(use_case.execute).parameters.values())[2:]
+    positional = [MagicMock() for p in parameters if p.kind is not p.KEYWORD_ONLY]
+    named = {p.name: MagicMock() for p in parameters if p.kind is p.KEYWORD_ONLY}
+
+    with pytest.raises(PermissionDeniedError):
+        use_case(open_unit_of_work).execute(actor, *positional, **named)
+
+    open_unit_of_work.assert_not_called()
+
+
+def _dependency_calls(dependant: Any) -> Iterator[object]:
+    yield dependant.call
+    for child in dependant.dependencies:
+        yield from _dependency_calls(child)
+
+
+def _routes() -> list[APIRoute]:
+    routes: list[BaseRoute] = create_app(Settings(_env_file=None)).routes
+    return [
+        context.route
+        for context in iter_route_contexts(routes)
+        if isinstance(context.route, APIRoute)
+    ]
+
+
+def test_every_route_except_health_needs_a_session() -> None:
+    open_routes = {
+        route.path
+        for route in _routes()
+        if get_verified_session not in set(_dependency_calls(route.dependant))
+    }
+
+    assert open_routes == {"/health/live", "/health/ready"}
+
+
+def test_routes_that_use_the_database_are_not_async() -> None:
+    """An ``async def`` route would stop the whole server while it waits (ADR 0003)."""
+    for route in _routes():
+        assert not inspect.iscoroutinefunction(route.endpoint), route.path

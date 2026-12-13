@@ -11,6 +11,7 @@ from app.infrastructure.database.models.identity import (
     OrganizationMember,
     TechnicianProfile,
     User,
+    UserInvitation,
 )
 from app.infrastructure.database.models.reliability import (
     AuditEvent,
@@ -43,6 +44,7 @@ __all__ = [
     "TechnicianAssignment",
     "TechnicianProfile",
     "User",
+    "UserInvitation",
     "WorkOrder",
     "WorkflowRun",
 ]

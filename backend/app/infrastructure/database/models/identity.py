@@ -1,5 +1,6 @@
 """Organizations, people, and customer accounts (Doc 03 §4.0 to §4.2, §4.17)."""
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, text
@@ -7,8 +8,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.domain.organizations.enums import (
     CustomerAccountStatus,
+    InvitationStatus,
     MembershipStatus,
     OrganizationStatus,
+    Role,
     StaffRole,
     UserStatus,
 )
@@ -54,7 +57,7 @@ class User(IdMixin, TimestampMixin, Base):
     )
 
 
-class OrganizationMember(TimestampMixin, TenantBase):
+class OrganizationMember(VersionMixin, TimestampMixin, TenantBase):
     __tablename__ = "organization_members"
     __table_args__ = (
         UniqueConstraint("organization_id", "user_id"),
@@ -117,3 +120,62 @@ class TechnicianProfile(VersionMixin, TimestampMixin, TenantBase):
     status: Mapped[TechnicianStatus] = mapped_column(
         enum_type(TechnicianStatus, "status"), default=TechnicianStatus.ACTIVE
     )
+
+
+class UserInvitation(TimestampMixin, TenantBase):
+    """Lets one person sign in for the first time (Doc 04 §5).
+
+    The person, and their membership or profile, already exist when this row is created.
+    """
+
+    __tablename__ = "user_invitations"
+    __table_args__ = (
+        tenant_fk("user_invitations", "technician_profile_id", "technician_profiles"),
+        tenant_fk("user_invitations", "customer_account_id", "customer_accounts"),
+        CheckConstraint("email = lower(btrim(email))", name="email_normalized"),
+        CheckConstraint(
+            "(role = 'technician') = (technician_profile_id IS NOT NULL)"
+            " AND (role = 'customer') = (customer_account_id IS NOT NULL)",
+            name="target_matches_role",
+        ),
+        CheckConstraint(
+            "status <> 'sent' OR (sent_at IS NOT NULL AND expires_at IS NOT NULL)",
+            name="sent_has_times",
+        ),
+        CheckConstraint(
+            "(status = 'accepted') = (accepted_at IS NOT NULL)", name="accepted_has_time"
+        ),
+        CheckConstraint("resend_count >= 0", name="resend_count_not_negative"),
+        # One open invitation per person, role, and target (Doc 03 §4.17).
+        Index(
+            "uq_user_invitations_open",
+            "organization_id",
+            "email",
+            "role",
+            "technician_profile_id",
+            "customer_account_id",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+            postgresql_where=text("status IN ('pending_send', 'sent')"),
+        ),
+        # The first sign-in looks invitations up by email, across organizations.
+        Index(None, "email"),
+        Index(None, "user_id"),
+    )
+
+    email: Mapped[str]
+    role: Mapped[Role] = mapped_column(enum_type(Role, "role"))
+    technician_profile_id: Mapped[UUID | None]
+    customer_account_id: Mapped[UUID | None]
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[InvitationStatus] = mapped_column(
+        enum_type(InvitationStatus, "status"), default=InvitationStatus.PENDING_SEND
+    )
+    # NULL for the first admin, who is invited by the bootstrap command.
+    invited_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    clerk_invitation_id: Mapped[str | None]
+    sent_at: Mapped[datetime | None]
+    expires_at: Mapped[datetime | None]
+    accepted_at: Mapped[datetime | None]
+    last_error_class: Mapped[str | None]
+    resend_count: Mapped[int] = mapped_column(default=0)
