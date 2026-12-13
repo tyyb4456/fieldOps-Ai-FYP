@@ -204,6 +204,9 @@ unnecessary personal data
 permitted) - complaint description/validated summary -
 severity (`safety_risk`, `not_working`, `partly_working`, `minor`; reported by the customer, optional, an admin can correct it) - priority (`low`, `normal`, `high`, `urgent`; set by an admin, default `normal`; never derived from the severity) - status (canonical enum, §4.6), created/updated timestamps
 
+**reference_counters** - ID, organization ID, `prefix` (`FO` for complaints, `WO` for work orders), last number used.
+Unique on (organization, prefix). The row is locked while a number is taken, so no number is used twice.
+
 Customer intake is conversational first (a thin fallback endpoint calls the same use case; Doc 09 §10.4). The
 agent calls `create_complaint()`, which delegates to an application use
 case. The use case validates server-derived identity/account context,
@@ -295,8 +298,8 @@ actor that runs the lifecycle: a plain stand-in until Phase 7, then the graph.
 | `awaiting_customer_confirmation` | `completed` | System | `CompleteComplaintByTimeout` |
 | `awaiting_customer_confirmation` | `pending_admin_review` | Customer | `ReopenComplaint` |
 | `completed` | `pending_admin_review` | Customer, inside the window | `ReopenComplaint` |
-| `pending_admin_review`, `awaiting_customer_info`, `approved`, `investigation_in_progress`, `pending_assignment_approval`, `assigned` | `cancelled` | Customer (only before any work has started) or admin | `CancelComplaint`, `MarkComplaintDuplicate` (admin), or the decision on a cancellation request |
-| `in_progress`, `awaiting_completion_details` | `cancelled` | Admin | `CancelComplaint`, `MarkComplaintDuplicate`, or the decision on a cancellation request |
+| `pending_admin_review`, `awaiting_customer_info`, `approved`, `investigation_in_progress`, `pending_assignment_approval`, `assigned` | `cancelled` | Customer (only before any work has started) or admin | `CancelComplaint`, `MarkComplaintDuplicate` (admin), `DecideCancellation` |
+| `in_progress`, `awaiting_completion_details` | `cancelled` | Admin | `CancelComplaint`, `MarkComplaintDuplicate`, `DecideCancellation` |
 
 **Work order**
 
@@ -345,7 +348,7 @@ actor that runs the lifecycle: a plain stand-in until Phase 7, then the graph.
 `cancellation_request`), complaint ID (always set), work-order ID and
 technician-assignment ID (nullable; an assignment review needs its work
 order, and has no technician when nobody is eligible), `version`, status (§4.6), requester, assigned approver
-(nullable), timestamps. Complaint reviews have a `kind` (`initial`,
+(nullable), `reason` (why the requester asks), `closed_reason` (why it was closed without a decision), timestamps. Complaint reviews have a `kind` (`initial`,
 `reopen`; §4.18). The completion report becomes a subject column in Doc 12
 Phase 7.
 
@@ -507,11 +510,12 @@ ID (nullable), `kind` (`complaint_clarification`, `completion_details`,
 `report_correction`, `resolution_confirmation`), addressee (user ID and role: customer or
 technician), requested by (admin user ID or system/workflow run), source
 (`review_changes_requested`, `completion_validation`,
-`report_review_changes_requested`, `report_accepted`), source reference (approval request ID
-or completion submission ID), prompt text, field specs (JSON list of key,
+`report_review_changes_requested`, `report_accepted`), source reference (a real foreign key: approval request ID,
+or completion submission ID from Phase 3 Part C), prompt text, field specs (JSON list of key,
 label, type, required, hint), status (§4.6), version, optional due date,
-reminder count and last reminder time, idempotency key, timestamps.
-Unique on (source, source reference, version).
+reminder count and last reminder time, timestamps.
+Unique on (source reference, version), and at most one open request per
+complaint and kind. Repeated calls are recognized by `idempotency_records`.
 
 **information_responses** - ID, request ID, request version, submitted
 by, submitted via (`chat_tool` or `form`), answers (JSON validated against
