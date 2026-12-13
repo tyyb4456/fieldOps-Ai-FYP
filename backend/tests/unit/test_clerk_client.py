@@ -1,0 +1,146 @@
+"""Our side of the Clerk API, against recorded shapes. Nothing leaves the process."""
+
+import json
+import logging
+from typing import Any
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from app.common.exceptions import IdentityProviderRejectedError, ServiceUnavailableError
+from app.infrastructure.external_services.clerk_client import REFERENCE_KEY, ClerkClient
+
+SECRET = "made-up-secret-key"
+
+
+class FakeApi:
+    def __init__(
+        self, status: int = 200, body: object = None, error: Exception | None = None
+    ) -> None:
+        self.status, self.body, self.error = status, body, error
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.error is not None:
+            raise self.error
+        return httpx.Response(self.status, json=self.body)
+
+
+def _client(api: FakeApi) -> ClerkClient:
+    return ClerkClient(SECRET, transport=httpx.MockTransport(api))
+
+
+def _user(status: str | None = "verified", primary: str | None = "idn_1") -> dict[str, Any]:
+    return {
+        "id": "user_1",
+        "primary_email_address_id": primary,
+        "email_addresses": [
+            {
+                "id": "idn_2",
+                "email_address": "second@example.test",
+                "verification": {"status": "verified"},
+            },
+            {
+                "id": "idn_1",
+                "email_address": " Sara@Example.Test",
+                "verification": None if status is None else {"status": status},
+            },
+        ],
+    }
+
+
+def test_the_verified_primary_email_is_normalized() -> None:
+    api = FakeApi(body=_user())
+
+    assert _client(api).verified_primary_email("user_1") == "sara@example.test"
+    (request,) = api.requests
+    assert str(request.url) == "https://api.clerk.com/v1/users/user_1"
+    assert request.headers["authorization"] == f"Bearer {SECRET}"
+
+
+@pytest.mark.parametrize("status", ["unverified", "failed", "expired", "transferable", None])
+def test_an_unverified_primary_email_is_not_used(status: str | None) -> None:
+    """Not even when another address of the same person is verified."""
+    assert _client(FakeApi(body=_user(status))).verified_primary_email("user_1") is None
+
+
+def test_no_primary_email_and_deleted_users_give_nothing() -> None:
+    assert _client(FakeApi(body=_user(primary=None))).verified_primary_email("user_1") is None
+    assert _client(FakeApi(404, {"errors": []})).verified_primary_email("user_1") is None
+
+
+def test_a_user_id_cannot_change_the_path() -> None:
+    api = FakeApi(body=_user())
+
+    _client(api).verified_primary_email("../invitations?x=1")
+
+    assert api.requests[0].url.raw_path == b"/v1/users/..%2Finvitations%3Fx%3D1"
+
+
+def test_an_invitation_is_created_with_our_link_and_reference() -> None:
+    api, reference = FakeApi(body={"id": "inv_1"}), uuid4()
+
+    created = _client(api).create_invitation(
+        email="sara@example.test",
+        reference=reference,
+        redirect_url="https://app.example.test/accept-invitation",
+        expires_in_days=14,
+    )
+
+    assert created == "inv_1"
+    assert json.loads(api.requests[0].content) == {
+        "email_address": "sara@example.test",
+        "public_metadata": {REFERENCE_KEY: str(reference)},
+        "redirect_url": "https://app.example.test/accept-invitation",
+        "expires_in_days": 14,
+        "ignore_existing": True,
+    }
+
+
+def test_only_our_own_open_invitation_is_found() -> None:
+    reference = uuid4()
+    others = [
+        {"id": "inv_other", "public_metadata": {REFERENCE_KEY: str(uuid4())}},
+        {"id": "inv_dashboard", "public_metadata": None},
+    ]
+    ours = {"id": "inv_ours", "public_metadata": {REFERENCE_KEY: str(reference)}}
+
+    def find(body: object) -> str | None:
+        client = _client(FakeApi(body=body))
+        return client.find_open_invitation(email="sara@example.test", reference=reference)
+
+    assert find({"data": [*others, ours]}) == "inv_ours"
+    assert find([*others, ours]) == "inv_ours"  # Clerk answers with a list or an object.
+    assert find({"data": others}) is None
+
+
+@pytest.mark.parametrize(
+    "api",
+    [
+        FakeApi(500, {}),
+        FakeApi(429, {}),
+        FakeApi(401, {"errors": [{"code": "clerk_key_invalid"}]}),
+        FakeApi(error=httpx.ReadTimeout("slow")),
+        FakeApi(error=httpx.ConnectError("down")),
+        FakeApi(200, "not an object"),
+    ],
+    ids=["500", "429", "wrong key", "timeout", "no connection", "strange answer"],
+)
+def test_temporary_problems_are_unavailable(api: FakeApi, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.DEBUG, logger="app"), pytest.raises(ServiceUnavailableError):
+        _client(api).verified_primary_email("user_1")
+
+    assert SECRET not in " ".join(str(vars(record)) for record in caplog.records)
+
+
+def test_a_permanent_refusal_names_its_class_only() -> None:
+    api = FakeApi(422, {"errors": [{"code": "form_param_format_invalid", "message": "sara@"}]})
+
+    with pytest.raises(IdentityProviderRejectedError) as refused:
+        _client(api).create_invitation(
+            email="sara@", reference=uuid4(), redirect_url="https://x.test", expires_in_days=14
+        )
+
+    assert refused.value.details == {"error_class": "form_param_format_invalid"}

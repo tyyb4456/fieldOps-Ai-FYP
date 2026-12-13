@@ -11,6 +11,11 @@ from typing import Protocol, Self
 from uuid import UUID
 
 from app.application.context import ActorContext
+from app.application.organizations.ports import (
+    InvitationRepository,
+    MemberRepository,
+    OrganizationSetup,
+)
 from app.common.types import AuditOutcome
 
 # Event payloads hold references, not records (Doc 08 §7), so values are scalars.
@@ -81,6 +86,12 @@ class UnitOfWork(Protocol):
     def audit(self) -> AuditLog: ...
     @property
     def idempotency(self) -> IdempotencyStore: ...
+    @property
+    def members(self) -> MemberRepository: ...
+    @property
+    def invitations(self) -> InvitationRepository: ...
+    @property
+    def organization_setup(self) -> OrganizationSetup: ...
 
     def commit(self) -> None: ...
 
