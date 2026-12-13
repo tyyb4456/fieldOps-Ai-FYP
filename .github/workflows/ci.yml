@@ -81,8 +81,57 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # The backend job checks openapi.json, and this one the types made from it.
+      - name: API types fit the contract
+        run: |
+          npm ci --prefix api-types
+          npm run --prefix api-types check
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: The local sign-in is not in the build
+        run: |
+          if grep -rq "local-sign-in" dist; then exit 1; fi
+
+  e2e:
+    name: End-to-end (phone and desktop)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: fieldops
+          POSTGRES_PASSWORD: fieldops
+          POSTGRES_DB: fieldops
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fieldops -d fieldops"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      # Only the server is used. The tests make a database of their own.
+      DATABASE_URL: postgresql+psycopg://fieldops:fieldops@localhost:5432/fieldops
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --locked
+        working-directory: backend
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run test:e2e
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
