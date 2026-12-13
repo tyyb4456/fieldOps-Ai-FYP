@@ -12,9 +12,9 @@
   },
   "overrides": [
     {
-      "files": ["src/test/**"],
+      "files": ["src/test/**", "local-sign-in/**"],
       "rules": { "react/only-export-components": "off" }
     }
   ],
-  "ignorePatterns": ["dist", "src/components/ui"]
+  "ignorePatterns": ["dist", "src/components/ui", "src/lib/api/schema.ts"]
 }

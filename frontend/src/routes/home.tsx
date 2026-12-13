@@ -1,9 +1,9 @@
-import { useState } from 'react'
 import { SignOutButton, UserButton } from '@clerk/react'
+import { useOutletContext } from 'react-router'
 import { LoadingPage, Notice } from '@/components/layout/notice'
 import { Button } from '@/components/ui/button'
 import { useMe, type Me, type Role } from '@/features/identity/use-me'
-import type { ApiError } from '@/lib/api/client'
+import type { ApiError } from '@/lib/api/errors'
 
 const ROLE_NAMES: Record<Role, string> = {
   admin: 'Admin',
@@ -15,12 +15,12 @@ const roleNames = (roles: Role[]) => roles.map((role) => ROLE_NAMES[role]).join(
 
 /** Phase 4 replaces this with the role-aware shells (Doc 10 §6). */
 export function HomeRoute() {
-  const [organizationId, setOrganizationId] = useState<string | null>(null)
-  const me = useMe(organizationId)
+  const chooseOrganization = useOutletContext<(id: string) => void>()
+  const me = useMe()
 
   if (me.isPending) return <LoadingPage />
   if (me.isError) return <Refused error={me.error} onRetry={() => void me.refetch()} />
-  return <Profile me={me.data} onChoose={setOrganizationId} />
+  return <Profile me={me.data} onChoose={chooseOrganization} />
 }
 
 function Profile({ me, onChoose }: { me: Me; onChoose: (id: string) => void }) {
