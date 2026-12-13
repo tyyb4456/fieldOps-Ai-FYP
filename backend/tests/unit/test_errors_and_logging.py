@@ -13,6 +13,7 @@ from app.common.exceptions import (
     ConflictError,
     InvalidInputError,
     InvalidTransitionError,
+    MissingFieldsError,
     NotFoundError,
     PermissionDeniedError,
     ServiceUnavailableError,
@@ -78,6 +79,26 @@ def test_errors_map_to_the_contract(client: TestClient, index: int) -> None:
     assert SECRET_TEXT not in response.text
 
 
+@pytest.mark.parametrize(
+    ("error", "problem"),
+    [
+        (InvalidInputError("Wrong.", details={"field": "count"}), "Wrong."),
+        (InvalidInputError("Wrong.", details={"fields": ["count"]}), "Wrong."),
+        (MissingFieldsError(details={"missing_fields": ["count"]}), "This is required."),
+    ],
+)
+def test_every_error_about_an_input_names_it_in_the_same_way(
+    app: FastAPI, error: AppError, problem: str
+) -> None:
+    @app.get("/wrong")
+    def wrong() -> None:
+        raise error
+
+    details = TestClient(app).get("/wrong").json()["error"]["details"]
+
+    assert details["fields"] == [{"field": "count", "problem": problem}]
+
+
 def test_details_reach_the_client(app: FastAPI) -> None:
     @app.get("/conflict")
     def conflict() -> None:
@@ -95,7 +116,7 @@ def test_validation_error_names_the_field_without_echoing_input(client: TestClie
     assert response.status_code == 422
     error = response.json()["error"]
     assert error["code"] == "VALIDATION_FAILED"
-    assert error["details"]["fields"][0]["field"] == "body.count"
+    assert error["details"]["fields"][0]["field"] == "count"
     assert SECRET_TEXT not in response.text
 
 

@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.routing import APIRoute
 
 from app.api import health
 from app.api.auth import build_auth, build_identity_provider, build_session_verifier
@@ -22,6 +23,11 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.engine.dispose()
 
 
+def _operation_id(route: APIRoute) -> str:
+    """The name of the function. The typed client uses it, so it must not depend on the path."""
+    return route.name
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(
@@ -37,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url=None if settings.is_production else "/openapi.json",
         lifespan=_lifespan,
+        generate_unique_id_function=_operation_id,
     )
 
     # Creating the engine opens no connection, so the app starts without a database.
