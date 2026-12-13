@@ -248,10 +248,12 @@ Until Phase 7 its handlers are the stand-in workflow
 
 | Event | Step |
 |---|---|
+| `ComplaintCreated`, `ComplaintReopened` | `StartWorkflowRun` |
 | `ComplaintApproved` | `CreateWorkOrder` |
 | `WorkOrderCreated`, `AssignmentRejected`, `AssignmentReleased` | `PrepareAssignmentReview` |
 | `CompletionSubmitted` (incomplete) | `RequestCompletionDetails` |
 | `ReportAccepted` | `FinalizeWorkOrder` |
+| `WorkOrderCompleted`, `ComplaintRejected`, `ComplaintCancelled` | `EndWorkflowRun` |
 
 The event ID is the idempotency key. An event that no longer fits the
 complaint's status is done without an effect; trying it again would not help.
@@ -618,6 +620,8 @@ Clerk sends the invitation email, but FieldOps owns the invitation record and it
 - `ComplaintReopened` runs `start_workflow_run` for run N+1 on the `workflow` queue, idempotent by complaint and run number (Doc 06 §9). It also posts the customer's status card. Admins see the reopen review as a pinned card.
 
 **Scheduled task `close_unconfirmed_complaints`** (Beat; suggested hourly). It finds `resolution_confirmation` requests that are still `open` and past their due date, and calls `CompleteComplaintByTimeout` for each one in its own transaction (Doc 02 §2.30). A request that was already answered or expired is skipped, so reruns are safe. A race with a customer's answer is settled by the row lock and the status check (Doc 03 §9). The task works in bounded batches, and failures go to `task_failures`.
+
+Until Celery arrives (Phase 4.5), the command `close-unconfirmed` does this job. It goes through all organizations as a system actor with only `complaint:auto_close`. A complaint that fails does not stop the others, and the command then ends with exit code 1.
 
 **Reminder.** `send_information_request_reminders` sends one reminder for a `resolution_confirmation` request at `confirmation_reminder_days` (default 3) after it was created. The reminder text states the date the complaint will close automatically. Other request kinds keep the reminder rules in §14.1.
 

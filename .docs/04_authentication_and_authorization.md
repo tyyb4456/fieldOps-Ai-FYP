@@ -338,6 +338,10 @@ Define permissions as explicit application capabilities, for example:
                                      assignment review, ask a technician
                                      for missing details, finish a work
                                      order (workflow actor)
+
+  `complaint:auto_close`             Close a complaint whose customer did
+                                     not say in time whether it is fixed
+                                     (system actor)
   ---------------------------------------------------------------------
 
 This is a starting vocabulary, not necessarily a requirement to build a
@@ -352,7 +356,8 @@ runtime administration.
 The backend holds this table in code (`app/application/permissions.py`), and a test compares the two.
 A person with several roles gets the permissions of each. `work_order:create` and
 `lifecycle:advance` belong to the workflow, not to a person. With `lifecycle:advance` it reaches
-every complaint and work order of its organization, and nothing else.
+every complaint and work order of its organization, and nothing else. `complaint:auto_close`
+belongs to the command that closes unconfirmed complaints; it reaches complaints, not work orders.
 
 | Permission | Customer | Technician | Admin |
 |---|---|---|---|
@@ -389,6 +394,7 @@ every complaint and work order of its organization, and nothing else.
 | `setup:manage` | | | yes |
 | `availability:update_own` | | yes | |
 | `lifecycle:advance` | | | |
+| `complaint:auto_close` | | | |
 
 ## 7. Resource-Level Authorization
 

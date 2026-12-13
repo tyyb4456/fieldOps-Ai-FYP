@@ -386,3 +386,18 @@ Details that were settled while Part C was built. No decision of ADR 0006 change
 | `POST /work-orders/{id}/start` and `/release`; completion sends `expected_version` | 09 §12 |
 | Error codes `TECHNICIAN_NOT_ELIGIBLE`, `REPORT_NOT_FIXED`, `WORK_ORDER_STATE_CONFLICT` | 09 §11.5, §12, §13.2 |
 | `AssignmentReviewRequested` is replaced by `ApprovalRequested` | 08 §14.1 |
+
+## Revision 2.7 -- Phase 3, closing the loop
+
+Details that were settled while Part D was built. No decision of ADR 0006 changed.
+
+| Decision | Where |
+|---|---|
+| New permission `complaint:auto_close`, only for the system actor that closes by time | 04 §6 |
+| `CancelComplaint` is for customers, `CancelComplaintByAdmin` for admins | 02 §2.30 |
+| An old version never cancels, but can ask to cancel; only one open request | 02 §2.30, 09 §27.5 |
+| Error code `CANCELLATION_ALREADY_REQUESTED` | 09 §27.1 |
+| The run number is `reopen_count + 1`; which events start and end a run | 03 §4.18, 08 §6.3 |
+| Complaint details show `notes` and `cancellation_request`; a reopen review shows `earlier_work` | 09 §10.2, §11.2 |
+| Command `close-unconfirmed` until Celery arrives; command `demo-lifecycle` | 08 §14.3, README |
+| The other endpoints of 09 §27 follow in Phase 4 | 09 §27 |

@@ -118,6 +118,17 @@ below names the part that builds it, unless it is about all of them.
 - **Only the first report may be incomplete.** After the technician was asked for the rest, an incomplete one is refused
   instead of saved, because the status does not change a second time.
 
+### Settled while Part D was built
+
+- **An old version never cancels, but it can ask.** If a technician started while the customer was writing, the customer
+  gets a request to an admin instead of an error.
+- **One open request to cancel at a time.** While a report is under review, an admin cannot decide on it: a "fixed"
+  report has already closed it, and a "not fixed" report must first be returned or the technician released.
+- **The run number is `reopen_count + 1`.** It needs no counter of its own, and an event that comes late starts no run.
+- **The automatic close needs no idempotency key.** The question is open only once.
+- **Two commands stand in until later phases:** `close-unconfirmed` for the scheduled task of Doc 08 §14.3, and
+  `demo-lifecycle`, which plays whole complaints in the demo organization only.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -145,5 +156,6 @@ below names the part that builds it, unless it is about all of them.
 - Doc 06 §5.2 — route after a release.
 - Doc 09 §11.1, §11.2, §12.5, §26.3 — review types, eligible technicians, outcome, time off.
 - Doc 12 Phases 3 and 7 — parts, completion submissions.
-- `00_changelog.md` — revision 2.4. `README.md` — demo data.
+- Doc 08 §6.3, §14.3 — stand-in steps, automatic close.
+- `00_changelog.md` — revisions 2.4 to 2.7. `README.md` — demo data, commands.
 - Doc 04 §6 changes together with the code that adds each permission.

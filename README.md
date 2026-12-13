@@ -86,6 +86,14 @@ uv run python -m app.commands seed-demo
 
 This creates an organization called "FieldOps AI Demo" with an admin, five technicians with different skills, regions, work hours, and time off, two customers, and four assets. You can run it again at any time: it adds what is missing and puts changed demo values back. It never touches other organizations, contacts Clerk, or sends email, and it refuses to run in production. Nobody can sign in as the demo people.
 
+**Watch complaints from start to end:**
+
+```bash
+uv run python -m app.commands demo-lifecycle --pause
+```
+
+This repairs the demo data first, and then plays three complaints as the demo people: one that is fixed, one that is not fixed and needs a second visit, and one that is cancelled while the work goes on. It prints the status after every step. With `--pause` it waits for Enter before each step, and `--story fixed` (or `not-fixed`, `cancelled`) plays only one. Every run adds new complaints to the demo organization. It also refuses to run in production.
+
 ## Background events
 
 ```bash
@@ -94,6 +102,12 @@ uv run python -m app.commands dispatch-outbox --watch
 ```
 
 Every business change saves an event with it. This command gives the events to the code that reacts to them. Until the AI workflow exists, that code is a simple stand-in: after an approval it creates the work order and asks an admin to choose a technician, it asks a technician for missing details of a report, and after an accepted report it finishes the work order and asks the customer whether the problem is fixed. Without this command running, a complaint stops at `approved`. Stop it with Ctrl+C. Without `--watch` it runs once. Several copies can run at the same time. Events that nothing reacts to yet stay saved.
+
+```bash
+uv run python -m app.commands close-unconfirmed
+```
+
+This closes complaints whose customer did not say within 7 days whether the problem is fixed. Each organization can have its own number of days. Run it as often as you like, for example once an hour. It works in all organizations.
 
 ## Running checks
 

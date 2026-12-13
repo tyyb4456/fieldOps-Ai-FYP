@@ -423,7 +423,9 @@ Do not return internal notes, hidden administrative content, or
 unrestricted evidence by default.
 
 The response also includes `allowed_actions`, the closing fields, and
-`related` complaints (§27.1).
+`related` complaints (§27.1), the customer's `notes`, and
+`cancellation_request`: the last request to cancel with its `status`,
+`reason` and the `answer` to it. Technicians do not get the last one.
 
 ### 10.3 Complaint timeline
 
@@ -559,7 +561,8 @@ technicians, each with the reasons and facts, and `warnings` such as
 `no_required_skills`. The admin sees this before choosing. If nobody is
 eligible, `not_eligible` shows why. These are in `technicians`, and only
 while the review is pending. A report review returns the technician's
-`report` and the `work_updates`.
+`report` and the `work_updates`. A reopen review returns `earlier_work`
+(§27.7).
 
 ### 11.3 Approve complaint
 
@@ -1363,6 +1366,8 @@ Both need `user:manage`.
 
 Data model: Doc 03 §4.18. Use cases: Doc 02 §2.30. Screens: Doc 10 §6.5.
 
+Built in Phase 3: all use cases, the decision on a cancellation request (§11.3), the answer to "Is it fixed?" (§10.5), and the new fields of the details. The endpoints of §27.2, §27.4 to §27.6 and the admin cancel of §27.7 follow in Phase 4 with their screens (ADR 0006, decision 29).
+
 ### 27.1 Conventions
 
 - Customer endpoints are under `/api/v1/complaints/{complaint_id}/...`. The account scope comes from verified membership, never from the request.
@@ -1373,6 +1378,7 @@ Data model: Doc 03 §4.18. Use cases: Doc 02 §2.30. Screens: Doc 10 §6.5.
 |---|---|---|
 | `POSSIBLE_DUPLICATE` | 409 | A similar complaint exists. Nothing was created. `details.candidates` lists them (§27.2). |
 | `REOPEN_WINDOW_CLOSED` | 409 | The reopen window has ended. `details` has `completed_at`, `window_days`, and `hint: "follow_up"`. |
+| `CANCELLATION_ALREADY_REQUESTED` | 409 | The customer has already asked to cancel, and an admin has not decided yet. |
 
 - Other state problems use the existing `COMPLAINT_STATE_CONFLICT`, with `details.allowed_actions`.
 - Complaint details (§10.2) gain these fields: `allowed_actions`, `completed_at`, `closed_by`, `confirmation_due_at`, `reopen_deadline`, `reopen_count`, and `related` (`follow_up_of`, `duplicate_of`, `follow_ups`). `allowed_actions` is a list drawn from `add_note`, `cancel`, `ask_to_cancel`, `confirm_resolution`, and `reopen`. The backend computes it from the status, the role, and the window. The app uses it and never guesses.
@@ -1426,7 +1432,7 @@ Needs `complaint:cancel_own`. Body: `{ "reason_text": "...", "expected_version":
 { "result": "cancellation_requested", "review_id": "rev_07", "status": "in_progress" }
 ```
 
-The status at commit time decides which one happens (Doc 03 §9). `ask_to_cancel` in `allowed_actions` means the second result is expected.
+The status at commit time decides which one happens (Doc 03 §9). `ask_to_cancel` in `allowed_actions` means the second result is expected. It is missing while a request is open. A stale `expected_version` returns `409` when the complaint would be cancelled at once. When work has started in the meantime, the request to cancel is created in spite of the old version.
 
 ### 27.6 Confirm or reopen
 
