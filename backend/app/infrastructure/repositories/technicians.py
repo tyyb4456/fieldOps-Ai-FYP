@@ -9,6 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.application.setup.ports import TimeOffEntry
+from app.common.exceptions import NotFoundError
 from app.domain.organizations.enums import MembershipStatus, StaffRole, UserStatus
 from app.domain.organizations.settings import OrganizationSettings
 from app.domain.technicians.availability import Period, WorkShift
@@ -112,6 +113,26 @@ class SqlTechnicianRepository:
             )
             for profile, user, member in found
         ]
+
+    def lock_for_assignment(self, technician_id: UUID) -> None:
+        # Other changes to a technician, and other assignments, lock the same row.
+        locked = self._session.execute(
+            select(TechnicianProfile.id)
+            .where(
+                TechnicianProfile.organization_id == self._organization_id,
+                TechnicianProfile.id == technician_id,
+            )
+            .with_for_update()
+        ).one_or_none()
+        if locked is None:
+            raise NotFoundError()
+        # Changes to memberships lock the organization (``SqlMemberRepository.lock``). Sharing
+        # that lock keeps them out, but not other assignments.
+        self._session.execute(
+            select(Organization.id)
+            .where(Organization.id == self._organization_id)
+            .with_for_update(read=True)
+        )
 
     def id_for_user(self, user_id: UUID) -> UUID | None:
         return self._session.scalars(

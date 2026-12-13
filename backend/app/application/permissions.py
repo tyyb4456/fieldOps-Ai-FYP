@@ -44,6 +44,7 @@ class Permission(StrEnum):
     SETUP_READ = "setup:read"
     SETUP_MANAGE = "setup:manage"
     AVAILABILITY_UPDATE_OWN = "availability:update_own"
+    LIFECYCLE_ADVANCE = "lifecycle:advance"
 
 
 ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
@@ -112,8 +113,12 @@ READ_COMPLAINTS = frozenset(
     }
 )
 
+# Reaches every complaint and work order of the organization, not only some of them.
+ALL_COMPLAINTS = frozenset({Permission.COMPLAINT_READ_ALL, Permission.LIFECYCLE_ADVANCE})
+
 # Granted to narrowly scoped system and workflow actors, never to a person (Doc 04 §10).
-SYSTEM_ONLY_PERMISSIONS = frozenset({Permission.WORK_ORDER_CREATE})
+WORKFLOW_PERMISSIONS = frozenset({Permission.WORK_ORDER_CREATE, Permission.LIFECYCLE_ADVANCE})
+SYSTEM_ONLY_PERMISSIONS = WORKFLOW_PERMISSIONS
 
 
 def permissions_for(roles: Iterable[Role]) -> frozenset[Permission]:

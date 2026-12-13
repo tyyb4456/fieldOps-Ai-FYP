@@ -2,18 +2,22 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import ClassVar
 from uuid import UUID
 
+from app.application.assignments.eligibility import find_eligible_technicians, job_requirements
 from app.application.complaints.ports import ComplaintView
 from app.application.context import ActorContext
 from app.application.information_requests.ports import AnsweredQuestion
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWorkFactory
 from app.application.reviews.ports import DecisionRecord, PendingReview, ReviewRecord
+from app.application.work_orders.ports import SubmissionRecord, WorkOrderRecord, WorkUpdateRecord
 from app.common.exceptions import NotFoundError
-from app.domain.approvals.enums import ApprovalType
+from app.domain.approvals.enums import ApprovalStatus, ApprovalType
 from app.domain.information_requests.enums import InformationRequestKind
+from app.domain.technicians.eligibility import EligibilityResult
 
 # Who decides a review may also see it.
 REVIEW_PERMISSIONS = {
@@ -54,6 +58,20 @@ class ListPendingReviews:
             return uow.reviews.pending(types, after_id=after_id, limit=limit)
 
 
+class GetReviewType:
+    """Which answers a review allows."""
+
+    required_permission: ClassVar[Permission] = Permission.COMPLAINT_READ_ALL
+
+    def __init__(self, open_unit_of_work: UnitOfWorkFactory) -> None:
+        self._open_unit_of_work = open_unit_of_work
+
+    def execute(self, actor: ActorContext, review_id: UUID) -> ApprovalType:
+        actor.require(self.required_permission)
+        with self._open_unit_of_work(actor) as uow:
+            return uow.reviews.get(review_id).approval_type
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ReviewDetails:
     review: ReviewRecord
@@ -61,6 +79,12 @@ class ReviewDetails:
     decision: DecisionRecord | None
     # What the customer answered to earlier questions, oldest first.
     answers: Sequence[AnsweredQuestion]
+    work_order: WorkOrderRecord | None = None
+    # Only while an assignment review is pending: who can do the job now, and who cannot.
+    technicians: EligibilityResult | None = None
+    # Only for a report review.
+    report: SubmissionRecord | None = None
+    work_updates: Sequence[WorkUpdateRecord] = ()
 
 
 class GetReview:
@@ -75,6 +99,20 @@ class GetReview:
             review = uow.reviews.get(review_id)
             if review.approval_type not in _visible_types(actor):
                 raise NotFoundError()
+            work_order = (
+                None if review.work_order_id is None else uow.work.get(review.work_order_id)
+            )
+            technicians = None
+            if (
+                review.approval_type is ApprovalType.ASSIGNMENT_REVIEW
+                and review.status is ApprovalStatus.PENDING
+                and work_order is not None
+            ):
+                technicians = find_eligible_technicians(
+                    uow,
+                    job_requirements(uow, uow.lifecycle.get(review.complaint_id), work_order),
+                    now=datetime.now(UTC),
+                )
             return ReviewDetails(
                 review=review,
                 complaint=uow.lifecycle.view(review.complaint_id),
@@ -82,4 +120,12 @@ class GetReview:
                 answers=uow.information_requests.answered(
                     review.complaint_id, InformationRequestKind.COMPLAINT_CLARIFICATION
                 ),
+                work_order=work_order,
+                technicians=technicians,
+                report=None
+                if review.completion_submission_id is None
+                else uow.work.submission(review.completion_submission_id),
+                work_updates=()
+                if review.approval_type is not ApprovalType.REPORT_REVIEW or work_order is None
+                else uow.work.updates(work_order.id),
             )

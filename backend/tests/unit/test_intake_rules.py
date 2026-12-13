@@ -125,7 +125,7 @@ def test_the_reopen_window_comes_from_the_organization() -> None:
     assert OrganizationSettings.read({"reopen_window_days": 0}).reopen_window_days == 14
 
 
-def test_only_the_lifecycle_module_changes_a_complaint_or_review_status() -> None:
+def test_only_the_lifecycle_module_changes_a_status() -> None:
     """Everything else must go through it, and so through the transition policy."""
     root = Path(app.__file__).parent
     callers = set()
@@ -133,9 +133,9 @@ def test_only_the_lifecycle_module_changes_a_complaint_or_review_status() -> Non
         for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
             if (
                 isinstance(node, ast.Attribute)
-                and node.attr == "change_status"
+                and node.attr in ("change_status", "change_assignment_status")
                 and isinstance(node.value, ast.Attribute)
-                and node.value.attr in ("lifecycle", "reviews")
+                and node.value.attr in ("lifecycle", "reviews", "work")
             ):
                 callers.add(file.relative_to(root).as_posix())
 

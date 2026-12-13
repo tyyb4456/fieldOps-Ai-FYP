@@ -26,6 +26,22 @@ class FieldSpec:
 # What an admin's question asks for. The comment of the admin is the prompt.
 CLARIFICATION_FIELDS = (FieldSpec(key="details", label="Your answer"),)
 
+# "Is it fixed?" The comment is needed when it is not (Doc 03 §4.18).
+RESOLUTION_FIELDS = (
+    FieldSpec(
+        key="outcome",
+        label="Is the problem fixed?",
+        type=FieldType.CHOICE,
+        options=("fixed", "not_fixed"),
+    ),
+    FieldSpec(
+        key="comment",
+        label="What is still wrong?",
+        required=False,
+        hint="Needed when the problem is not fixed.",
+    ),
+)
+
 
 def check_answers(specs: Sequence[FieldSpec], answers: Mapping[str, object]) -> dict[str, Answer]:
     """The answers to keep. Blank text counts as no answer."""

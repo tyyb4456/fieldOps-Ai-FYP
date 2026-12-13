@@ -108,6 +108,21 @@ class ComplaintStateError(InvalidTransitionError):
     default_message = "The complaint's current status does not allow this."
 
 
+class WorkOrderStateError(InvalidTransitionError):
+    """``details.current_status`` is the status that does not allow it."""
+
+    default_code = "WORK_ORDER_STATE_CONFLICT"
+    default_message = "The work order's current status does not allow this."
+
+
+class ReportNotFixedError(InvalidTransitionError):
+    default_code = "REPORT_NOT_FIXED"
+    default_message = (
+        "The technician reports that the problem is not fixed. Request changes or release"
+        " the technician."
+    )
+
+
 class ReviewNotPendingError(InvalidTransitionError):
     default_code = "REVIEW_NOT_PENDING"
     default_message = "This review was already decided or closed."
@@ -150,6 +165,13 @@ class LastActiveAdminError(ConflictError):
 class TechnicianHasOpenAssignmentsError(ConflictError):
     default_code = "TECHNICIAN_HAS_OPEN_ASSIGNMENTS"
     default_message = "Reassign this technician's open work orders first."
+
+
+class TechnicianNotEligibleError(ConflictError):
+    """``details.reasons`` says why, as in the list of the assignment review."""
+
+    default_code = "TECHNICIAN_NOT_ELIGIBLE"
+    default_message = "This technician cannot take the job."
 
 
 class InvitationNotOpenError(ConflictError):

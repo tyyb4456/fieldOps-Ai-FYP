@@ -1,4 +1,4 @@
-"""The only code that changes the status of a complaint or a review.
+"""The only code that changes the status of a complaint, a work order, an assignment, or a review.
 
 Each function asks the transition policy first (``app.domain.lifecycle``) and writes what
 always belongs to the change. Use cases call them after they locked the complaint row.
@@ -11,17 +11,25 @@ from uuid import UUID
 from app.application.complaints.ports import ComplaintRecord
 from app.application.ports import UnitOfWork
 from app.application.reviews.ports import ReviewRecord
-from app.common.exceptions import ComplaintStateError, ReviewNotPendingError
+from app.application.work_orders.ports import AssignmentRecord, WorkOrderRecord
+from app.common.exceptions import (
+    ComplaintStateError,
+    ReviewNotPendingError,
+    WorkOrderStateError,
+)
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, ReviewKind
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.lifecycle import (
+    ASSIGNMENT_RULES,
     COMPLAINT_RULES,
     REVIEW_RULES,
+    WORK_ORDER_RULES,
     Condition,
     Operation,
     Party,
     check_transition,
 )
+from app.domain.work_orders.enums import AssignmentStatus, WorkOrderStatus
 
 
 def create_complaint(
@@ -60,6 +68,57 @@ def move_complaint(
     return moved
 
 
+def create_work_order(
+    uow: UnitOfWork, values: Mapping[str, object], *, operation: Operation, party: Party
+) -> WorkOrderRecord:
+    target = WorkOrderStatus.CREATED
+    check_transition(WORK_ORDER_RULES, None, target, operation=operation, party=party)
+    return uow.work.insert({**values, "status": target})
+
+
+def move_work_order(
+    uow: UnitOfWork,
+    work_order: WorkOrderRecord,
+    target: WorkOrderStatus,
+    *,
+    operation: Operation,
+    party: Party,
+    conditions: Collection[Condition] = (),
+    values: Mapping[str, object] | None = None,
+) -> WorkOrderRecord:
+    check_transition(
+        WORK_ORDER_RULES,
+        work_order.status,
+        target,
+        operation=operation,
+        party=party,
+        conditions=conditions,
+        error=WorkOrderStateError,
+    )
+    return uow.work.change_status(work_order.id, target, values or {})
+
+
+def create_assignment(
+    uow: UnitOfWork, values: Mapping[str, object], *, operation: Operation, party: Party
+) -> AssignmentRecord:
+    target = AssignmentStatus.APPROVED
+    check_transition(ASSIGNMENT_RULES, None, target, operation=operation, party=party)
+    return uow.work.insert_assignment({**values, "status": target})
+
+
+def move_assignment(
+    uow: UnitOfWork,
+    assignment: AssignmentRecord,
+    target: AssignmentStatus,
+    *,
+    operation: Operation,
+    party: Party,
+    values: Mapping[str, object] | None = None,
+) -> AssignmentRecord:
+    check_transition(ASSIGNMENT_RULES, assignment.status, target, operation=operation, party=party)
+    return uow.work.change_assignment_status(assignment.id, target, values or {})
+
+
 def open_review(
     uow: UnitOfWork,
     complaint_id: UUID,
@@ -69,6 +128,8 @@ def open_review(
     party: Party,
     kind: ReviewKind | None = None,
     reason: str | None = None,
+    work_order_id: UUID | None = None,
+    completion_submission_id: UUID | None = None,
 ) -> ReviewRecord:
     target = ApprovalStatus.PENDING
     check_transition(REVIEW_RULES[approval_type], None, target, operation=operation, party=party)
@@ -77,6 +138,8 @@ def open_review(
             "approval_type": approval_type,
             "kind": kind,
             "complaint_id": complaint_id,
+            "work_order_id": work_order_id,
+            "completion_submission_id": completion_submission_id,
             "version": uow.reviews.next_version(complaint_id, approval_type),
             "status": target,
             "reason": reason,
@@ -91,6 +154,7 @@ def open_review(
             "review_type": approval_type,
             "review_kind": kind,
             "complaint_id": str(complaint_id),
+            "work_order_id": None if work_order_id is None else str(work_order_id),
         },
     )
     return review

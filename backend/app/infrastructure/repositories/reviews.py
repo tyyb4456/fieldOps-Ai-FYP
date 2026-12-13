@@ -66,6 +66,29 @@ class SqlReviewRepository:
         self._session.flush()
         return _record(row)
 
+    def link_assignment(self, review_id: UUID, assignment_id: UUID) -> None:
+        self._reviews.get(review_id).technician_assignment_id = assignment_id
+        self._session.flush()
+
+    def open_one(self, complaint_id: UUID, approval_type: ApprovalType) -> ReviewRecord | None:
+        row = self._session.scalars(
+            self._reviews.query()
+            .where(
+                ApprovalRequest.complaint_id == complaint_id,
+                ApprovalRequest.approval_type == approval_type,
+                ApprovalRequest.status == ApprovalStatus.PENDING,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).one_or_none()
+        return None if row is None else _record(row)
+
+    def for_submission(self, submission_id: UUID) -> ReviewRecord | None:
+        row = self._session.scalars(
+            self._reviews.query().where(ApprovalRequest.completion_submission_id == submission_id)
+        ).one_or_none()
+        return None if row is None else _record(row)
+
     def add_decision(
         self, review_id: UUID, outcome: DecisionOutcome, *, reason: str | None
     ) -> DecisionRecord:
