@@ -202,7 +202,10 @@ unnecessary personal data
 
 **complaints** - ID (PK), organization ID (FK), human-readable reference (unique per organization) - customer account ID, initiating user ID, conversation ID - asset ID (nullable if
 permitted) - complaint description/validated summary -
-category/severity/priority if defined - status (canonical enum, §4.6), created/updated timestamps
+severity (`safety_risk`, `not_working`, `partly_working`, `minor`; reported by the customer, optional, an admin can correct it) - priority (`low`, `normal`, `high`, `urgent`; set by an admin, default `normal`; never derived from the severity) - status (canonical enum, §4.6), created/updated timestamps
+
+**reference_counters** - ID, organization ID, `prefix` (`FO` for complaints, `WO` for work orders), last number used.
+Unique on (organization, prefix). The row is locked while a number is taken, so no number is used twice.
 
 Customer intake is conversational first (a thin fallback endpoint calls the same use case; Doc 09 §10.4). The
 agent calls `create_complaint()`, which delegates to an application use
@@ -263,14 +266,89 @@ terminal, except that a `completed` complaint can be reopened within the
 reopen window (§4.18). Transition guards live in the domain layer (Doc 02
 §2.5, §2.30).
 
+#### Transition policy
+
+Every status change goes through one policy in the domain layer (ADR 0006).
+Anything that is not in these tables is refused. "Workflow" is the system
+actor that runs the lifecycle: a plain stand-in until Phase 7, then the graph.
+
+**Complaint**
+
+| From | To | Who | Use case |
+|---|---|---|---|
+| (new) | `pending_admin_review` | Customer | `CreateComplaint` |
+| `pending_admin_review` | `approved` | Admin | `ApproveComplaint` |
+| `pending_admin_review` (initial review) | `rejected` | Admin | `RejectComplaint` |
+| `pending_admin_review` (reopen review) | `completed` | Admin | `RejectComplaint` |
+| `pending_admin_review` | `awaiting_customer_info` | Admin | `RequestComplaintChanges` |
+| `awaiting_customer_info` | `pending_admin_review` | Customer | `SubmitInformationResponse` |
+| `awaiting_customer_info` | `pending_admin_review` | Admin | `CancelInformationRequest` |
+| `approved` | `investigation_in_progress` | Workflow | `CreateWorkOrder` |
+| `investigation_in_progress` | `pending_assignment_approval` | Workflow | `PrepareAssignmentReview` |
+| `pending_assignment_approval` | `assigned` | Admin | `ApproveAssignment` |
+| `pending_assignment_approval` | `investigation_in_progress` | Admin | `RejectAssignment` |
+| `assigned` | `in_progress` | Technician | `StartWork` |
+| `in_progress` | `awaiting_completion_details` | Technician | `SubmitCompletion` (incomplete) |
+| `in_progress`, `awaiting_completion_details` | `pending_report_review` | Technician | `SubmitCompletion` (complete) |
+| `assigned`, `in_progress`, `awaiting_completion_details` | `investigation_in_progress` | Admin | `ReleaseAssignment` |
+| `pending_report_review` (outcome `not_fixed` only) | `investigation_in_progress` | Admin | `ReleaseAssignment` |
+| `pending_report_review` | `in_progress` | Admin | `RequestReportChanges` |
+| `pending_report_review` (outcome `fixed` only) | `awaiting_customer_confirmation` | Workflow, after `AcceptReport` | `FinalizeWorkOrder` |
+| `awaiting_customer_confirmation` | `completed` | Customer | `ConfirmResolution` |
+| `awaiting_customer_confirmation` | `completed` | System | `CompleteComplaintByTimeout` |
+| `awaiting_customer_confirmation` | `pending_admin_review` | Customer | `ReopenComplaint` |
+| `completed` | `pending_admin_review` | Customer, inside the window | `ReopenComplaint` |
+| `pending_admin_review`, `awaiting_customer_info`, `approved`, `investigation_in_progress`, `pending_assignment_approval`, `assigned` | `cancelled` | Customer (only before any work has started) or admin | `CancelComplaint`, `MarkComplaintDuplicate` (admin), `DecideCancellation` |
+| `in_progress`, `awaiting_completion_details` | `cancelled` | Admin | `CancelComplaint`, `MarkComplaintDuplicate`, `DecideCancellation` |
+
+**Work order**
+
+| From | To | Who | Use case |
+|---|---|---|---|
+| (new) | `created` | Workflow | `CreateWorkOrder` |
+| `created` | `assigned` | Admin | `ApproveAssignment` |
+| `assigned` | `in_progress` | Technician | `StartWork` |
+| `in_progress` | `awaiting_completion_details` | Technician | `SubmitCompletion` (incomplete) |
+| `in_progress`, `awaiting_completion_details` | `pending_report_review` | Technician | `SubmitCompletion` (complete) |
+| `assigned`, `in_progress`, `awaiting_completion_details`, `pending_report_review` (`not_fixed` only) | `created` | Admin | `ReleaseAssignment` |
+| `pending_report_review` | `in_progress` | Admin | `RequestReportChanges` |
+| `pending_report_review` (`fixed` only) | `completed` | Workflow | `FinalizeWorkOrder` |
+| `created`, `assigned`, `in_progress`, `awaiting_completion_details` | `cancelled` | As for the complaint | As for the complaint |
+
+**Assignment**
+
+| From | To | Who | Use case |
+|---|---|---|---|
+| (new) | `approved` | Admin | `ApproveAssignment` |
+| `approved` | `active` | Technician | `StartWork` |
+| `active` | `completed` | Workflow | `FinalizeWorkOrder` |
+| `approved`, `active` | `cancelled` | Admin | `ReleaseAssignment` |
+| `approved`, `active` | `cancelled` | As for the complaint | Cancel use cases |
+| (new) | `proposed` | Workflow | Phase 7 |
+| `proposed` | `pending_approval`, `cancelled` | Workflow, or as for the complaint | Phase 7 |
+| `pending_approval` | `approved`, `rejected`, `cancelled` | Admin, or as for the complaint | Phase 7 |
+
+**Review (approval request)**
+
+| From | To | Who | Use case |
+|---|---|---|---|
+| (new) | `pending` | Whoever caused it | Create, answer, reopen, prepare assignment, submit completion, ask to cancel |
+| `pending` | `approved` | Admin | The approve and accept use cases |
+| `pending` | `rejected` | Admin | The reject use cases. Not for reports |
+| `pending` | `changes_requested` | Admin | Complaint and report reviews only |
+| `pending` | `cancelled` | Customer or admin | Cancel use cases |
+| `pending` (report review) | `cancelled` | Admin | `ReleaseAssignment` |
+| `pending` (cancellation request) | `cancelled` | Technician | `SubmitCompletion` with outcome `fixed`. The reason is kept for the customer |
+| `pending` | `expired` | – | Not used in Phase 3 |
+
 ### 4.7 Approval Requests and Decisions
 
 **approval_requests** - ID, organization ID, `approval_type`
 (`complaint_review`, `assignment_review`, `report_review`,
 `cancellation_request`), complaint ID (always set), work-order ID and
-technician-assignment ID (nullable; an assignment review needs its
-assignment), `version`, status (§4.6), requester, assigned approver
-(nullable), timestamps. Complaint reviews have a `kind` (`initial`,
+technician-assignment ID (nullable; an assignment review needs its work
+order, and has no technician when nobody is eligible), `version`, status (§4.6), requester, assigned approver
+(nullable), `reason` (why the requester asks), `closed_reason` (why it was closed without a decision), timestamps. Complaint reviews have a `kind` (`initial`,
 `reopen`; §4.18). The completion report becomes a subject column in Doc 12
 Phase 7.
 
@@ -373,9 +451,14 @@ from earlier rejections, timestamps. A `proposed` technician assignment
 references the recommendation it came from.
 
 **completion_submissions** - ID, organization ID, work-order ID, version,
-submitted by, structured content (work performed, parts, observations),
+submitted by, `outcome` (`fixed`, or `not_fixed` with a required
+explanation), structured content (work performed, parts, observations),
 evidence item IDs, validation result (`incomplete`/`complete`), missing
 fields, timestamps. Completion reports reference a submission.
+Complete means at least one "work performed" entry, at least one
+observation, and an outcome; parts are optional. An admin reviews every
+complete submission. One with `not_fixed` cannot be accepted: the admin
+requests changes or releases the technician (ADR 0006).
 
 ### 4.13 Notifications
 
@@ -427,11 +510,12 @@ ID (nullable), `kind` (`complaint_clarification`, `completion_details`,
 `report_correction`, `resolution_confirmation`), addressee (user ID and role: customer or
 technician), requested by (admin user ID or system/workflow run), source
 (`review_changes_requested`, `completion_validation`,
-`report_review_changes_requested`, `report_accepted`), source reference (approval request ID
-or completion submission ID), prompt text, field specs (JSON list of key,
+`report_review_changes_requested`, `report_accepted`), source reference (a real foreign key: approval request ID,
+or completion submission ID from Phase 3 Part C), prompt text, field specs (JSON list of key,
 label, type, required, hint), status (§4.6), version, optional due date,
-reminder count and last reminder time, idempotency key, timestamps.
-Unique on (source, source reference, version).
+reminder count and last reminder time, timestamps.
+Unique on (source reference, version), and at most one open request per
+complaint and kind. Repeated calls are recognized by `idempotency_records`.
 
 **information_responses** - ID, request ID, request version, submitted
 by, submitted via (`chat_tool` or `form`), answers (JSON validated against
@@ -466,15 +550,15 @@ Setup data is what must exist before technician ranking can work: skills, techni
 - **technician_profiles** (extends §4.2) - adds `employee_ref` (unique per organization), `time_zone` (default: the organization's), `max_active_jobs` (null = use the organization default in `organizations.settings`; no value anywhere = no cap), `status` (`active`, `inactive`). Login state lives on `users`.
 - **technician_skills** - technician ID, skill ID, `proficiency` (`basic`, `qualified`, `expert`), `valid_until` (nullable; an expired skill does not count), timestamps. Unique on (technician, skill).
 - **technician_regions** - technician ID, region ID.
-- **technician_work_hours** - technician ID, `weekday` (1 = Monday to 7 = Sunday), `start_time`, `end_time` (local time in the technician's time zone). A day may have several rows (split shifts); rows must not overlap.
-- **technician_time_off** - ID, technician ID, `starts_at`, `ends_at`, `kind` (`leave`, `sick`, `training`, `other`), note (never shown to customers), `source` (`admin` or `technician`), created by, timestamps.
+- **technician_work_hours** - technician ID, `weekday` (1 = Monday to 7 = Sunday), `start_time`, `end_time` (local time in the technician's time zone). A day may have several rows (split shifts); rows must not overlap. An `end_time` of `00:00` is midnight at the end of the day, so a night shift is two rows. The eligibility rules join rows that touch.
+- **technician_time_off** - ID, technician ID, `starts_at`, `ends_at`, `kind` (`leave`, `sick`, `training`, `other`), note (never shown to customers), `source` (`admin` or `technician`), created by (null for a command), `cancelled_at`, timestamps. Entries are cancelled, never deleted.
 - Workload is derived, not stored: the technician's assignments in `approved` or `active` status (§4.6). `pending_approval` does not reserve anyone.
 
 **Assets and customers.**
 
-- **assets** (extends §4.3) - adds `asset_type_id` (required) and `service_region_id` (nullable), both created in Doc 12 Phase 3 together with the tables they point to, `external_ref` (the customer's or ERP tag; unique per organization when present; required for CSV rows), `status` (`active`, `retired`), site address and notes. A retired asset cannot be chosen for a new complaint. A duplicate manufacturer plus serial number within an organization is a warning, not an error. An asset belongs to exactly one customer account.
+- **assets** (extends §4.3) - adds `asset_type_id` (required) and `service_region_id` (nullable), both created in Doc 12 Phase 3 together with the tables they point to, `external_ref` (the customer's or ERP tag; unique per organization when present; required for CSV rows), `status` (`active`, `retired`), site address and notes. Assets from before the rule have the type `UNSPECIFIED`. A retired asset cannot be chosen for a new complaint. A duplicate manufacturer plus serial number within an organization is a warning, not an error. An asset belongs to exactly one customer account.
 - **customer_accounts** (extends §4.1) - adds `account_ref` (unique per organization), `name`, contact email and phone, address, `status` (`active`, `inactive`). An inactive account cannot create complaints.
-- **customer_account_members** - unchanged. The people are `users` rows created through invitations.
+- **customer_account_members** - adds `version`. The people are `users` rows created through invitations.
 
 **Users and invitations.**
 
@@ -499,7 +583,7 @@ A complaint is finished when the customer says it is fixed, or after a quiet per
 
 **New complaint fields** (extends §4.5):
 
-- `completed_at`, `closed_by` (`customer`, `system_timeout`).
+- `completed_at`, `closed_by` (`customer`, `system_timeout`, `admin`). `admin` means that an admin rejected a "not fixed" of a complaint that was never completed before. It cannot be reopened, only followed up.
 - `reopen_count`, `last_reopened_at`.
 - `cancelled_at`, `cancelled_by_user_id`, `cancel_reason_code` (`customer_request`, `duplicate`, `admin_decision`), `cancel_reason_text`.
 - `related_complaint_id` (nullable) and `relation_kind` (`follow_up` or `duplicate_of`). A follow-up is a new complaint linked to an earlier completed one. `duplicate_of` is set when a complaint is cancelled as a duplicate of another.
@@ -533,9 +617,9 @@ An admin approving a reopen review creates a new work order and starts a new wor
 
 | Complaint status | Customer | Admin |
 |---|---|---|
-| `pending_admin_review`, `awaiting_customer_info`, `approved`, `investigation_in_progress`, `pending_assignment_approval`, `assigned` | Cancel | Cancel, mark as duplicate |
+| `pending_admin_review`, `awaiting_customer_info`, `approved`, `investigation_in_progress`, `pending_assignment_approval`, `assigned` | Cancel. Ask to cancel if a technician has already started on the open work order (after a release) | Cancel, mark as duplicate |
 | `in_progress`, `awaiting_completion_details` | Ask to cancel (an admin decides) | Cancel, mark as duplicate |
-| `pending_report_review`, `awaiting_customer_confirmation` | Confirm or say not fixed (at `awaiting_customer_confirmation`) | None |
+| `pending_report_review`, `awaiting_customer_confirmation` | Confirm or say not fixed (at `awaiting_customer_confirmation`) | None here. Releasing the technician after a `not_fixed` report is in §4.6 |
 | `completed` | Reopen within the window | None |
 | `rejected`, `cancelled` | None | None |
 
@@ -810,12 +894,12 @@ immediately.
 -   Complaint, approval, assignment, work-order, and report statuses and transitions are fixed in §4.6.
 -   All approval types share `approval_requests`, and each request has at most one `approval_decisions` row (§4.7, ADR 0004).
 -   Technician availability comes from admin-entered weekly work hours and time off, plus derived workload, with a per-technician active-job cap. There is no external calendar sync in the MVP (§4.17).
+-   Severity and priority have fixed values (§4.5). There is no complaint category, because the asset type says what kind of equipment it is (ADR 0006).
 
 **Still open** (business or domain decisions, not details to guess in migrations)
 
 1.  Audit data requirements and retention periods.
 2.  Attachment storage provider and its retention and security controls.
-3.  Complaint category, severity, and priority values.
 
 ## 16. Summary
 

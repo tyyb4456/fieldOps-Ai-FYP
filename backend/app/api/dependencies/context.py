@@ -78,5 +78,14 @@ def get_unit_of_work_factory(request: Request) -> UnitOfWorkFactory:
 
 
 CurrentActor = Annotated[ActorContext, Depends(get_actor_context)]
+IdempotencyKey = Annotated[
+    str,
+    Header(
+        alias="Idempotency-Key",
+        min_length=8,
+        max_length=200,
+        description="Send the same key again to repeat a request safely.",
+    ),
+]
 PersonAtSignIn = Annotated[Person, Depends(get_person_at_sign_in)]
 UnitOfWorkFactoryDep = Annotated[UnitOfWorkFactory, Depends(get_unit_of_work_factory)]

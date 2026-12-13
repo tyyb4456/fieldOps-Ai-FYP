@@ -405,7 +405,8 @@ GET /api/v1/complaints?status=pending_admin_review&cursor=...&limit=...
 
 Filters are restricted by the caller's authorization scope. Admins may
 have broader filters according to permission; customers see only their
-own eligible records.
+own eligible records. The newest come first. `priority` is `null` for
+customers: it is for the people who plan the work.
 
 ### 10.2 Complaint details
 
@@ -431,7 +432,9 @@ GET /api/v1/complaints/{complaint_id}/timeline?cursor=...&limit=...
 ```
 
 The timeline is assembled from persisted business events and records. It
-is not generated from chat history or raw graph checkpoints.
+is not generated from chat history or raw graph checkpoints. Each entry
+says who acted: `customer`, `staff`, or `system`. Only admins see the
+names of staff.
 
 ### 10.4 Fallback complaint creation (degraded mode)
 
@@ -448,12 +451,16 @@ Idempotency-Key: <required>
 {
   "asset_id": "asset_01...",
   "description": "Pump stops after ten minutes of operation.",
-  "symptoms": { "error_code": "E42" }
+  "symptoms": { "error_code": "E42" },
+  "severity": "not_working"
 }
 ```
 
-Organization, customer account, and actor are derived from the
-authenticated context, never from the body. The response matches the tool
+Organization and actor are derived from the authenticated context, never
+from the body. The customer account is the asset's. Without an asset, a
+person with several accounts must choose one with `customer_account_id`,
+and the backend checks their membership. `severity` is optional; a sent
+`priority` is refused. The response matches the tool
 result (`complaint_id`, `display_reference`, `status`). Validation, asset
 ownership, idempotency, audit, the review request, and the outbox event
 are identical to the tool path. It also runs the
@@ -474,7 +481,11 @@ as a form fallback.
   requires `Idempotency-Key` and `information_request:respond`; same use
   case as the `submit_requested_information` tool.
 - `POST /api/v1/information-requests/{id}/cancel` -- admin only
-  (`information_request:create`).
+  (`information_request:create`). Body: `{ "reason": "..." }`, saved in
+  the audit log; requires `Idempotency-Key`. The complaint returns to
+  `pending_admin_review` without the answer.
+
+An answered or closed request returns `409 INFORMATION_REQUEST_NOT_OPEN`.
 
 Example request (field specs) and response:
 
@@ -501,6 +512,17 @@ A valid submission returns 201 with `status: "answered"`; an incomplete one
 returns 422 with `missing_fields`. Complaint details (§10.2) and work-order
 details (§12) include the actor's open requests.
 
+### 10.6 Correct a complaint
+
+``` http
+PATCH /api/v1/admin/complaints/{complaint_id}
+```
+
+Needs `complaint:update`. Body: `expected_version` (the complaint's) and at
+least one of `priority`, `severity`, and `asset_id`. Not for a `rejected`,
+`completed`, or `cancelled` complaint. The asset can change only before a
+work order exists, and only to an active asset of the same account.
+
 ## 11. Admin review API
 
 Admin decisions are explicit business operations. The Admin Agent may
@@ -514,8 +536,9 @@ GET /api/v1/reviews/pending?type=complaint&cursor=...&limit=...
 ```
 
 Returns reviews the authenticated admin is authorized to see. `type`
-accepts `complaint`, `assignment`, and
-`cancellation_request` (§27.7).
+accepts `complaint`, `assignment`, `report`, and
+`cancellation_request` (§27.7). Complaint reviews with severity
+`safety_risk` come first, then the oldest.
 
 ### 11.2 Review details
 
@@ -524,7 +547,15 @@ GET /api/v1/reviews/{review_id}
 ```
 
 Returns the review request, related complaint, relevant
-evidence/context, current decision status, and version.
+evidence/context, the customer's answers to earlier questions, current
+decision status, and the review's `version`. The decision sends this
+`version` back as `expected_version`.
+
+An assignment review also returns who can do the job, calculated at the
+moment of the request (Doc 02 §2.29): `eligible` and `not_eligible`
+technicians, each with the reasons and facts, and `warnings` such as
+`no_required_skills`. The admin sees this before choosing. If nobody is
+eligible, `not_eligible` shows why.
 
 ### 11.3 Approve complaint
 
@@ -571,6 +602,7 @@ Same decision endpoint, with an explicit decision value (these are API command v
   "decision": "approve",
   "status": "recorded",
   "complaint_id": "cmp_01",
+  "complaint_status": "approved",
   "workflow_resume": "scheduled",
   "recorded_at": "2026-11-29T08:45:00Z"
 }
@@ -579,6 +611,8 @@ Same decision endpoint, with an explicit decision value (these are API command v
 `workflow_resume: scheduled` means a durable event was recorded for
 asynchronous execution. It does not mean the next workflow stage has
 already completed.
+
+A review that was already decided returns `409 REVIEW_NOT_PENDING`.
 
 Backend checks: - authenticated actor and permission - review/complaint
 scope - current review status - expected version / optimistic
@@ -681,10 +715,15 @@ Request:
   ],
   "parts_used": [],
   "observations": ["Drain flow restored"],
+  "outcome": "fixed",
+  "outcome_explanation": null,
   "evidence_ids": ["evidence_01"],
   "technician_notes": "Unit operated normally after cleaning."
 }
 ```
+
+`outcome` is `fixed` or `not_fixed`. `not_fixed` needs an
+`outcome_explanation`, and an admin cannot accept such a report (Doc 03 §4.12).
 
 This records submitted completion information. The backend validates
 completeness and persists it. A workflow event may trigger completion
@@ -1174,7 +1213,7 @@ These endpoints let admins put the data that technician ranking depends on into 
 - `PUT /admin/technicians/{technician_id}/skills`: `[{ "skill_id", "proficiency", "valid_until" }]`.
 - `PUT /admin/technicians/{technician_id}/regions`: `[{ "region_id" }]`.
 - `PUT /admin/technicians/{technician_id}/work-hours`: `[{ "weekday", "start_time", "end_time" }]`.
-- `GET`, `POST` `/admin/technicians/{technician_id}/time-off` and `DELETE /admin/technicians/{technician_id}/time-off/{time_off_id}`.
+- `GET`, `POST` `/admin/technicians/{technician_id}/time-off` and `DELETE /admin/technicians/{technician_id}/time-off/{time_off_id}`. `DELETE` cancels the entry and keeps the row.
 - `GET /admin/technicians/availability` is derived from work hours, time off, and workload. Each item has `on_shift_now`, `time_off_now`, `next_available_start`, `open_jobs`, and `max_active_jobs`.
 - Self-service for technicians (`availability:update_own`): `GET`, `POST /technician/time-off` and `DELETE /technician/time-off/{time_off_id}`. The backend checks that the profile is the caller's own.
 

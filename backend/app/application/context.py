@@ -35,3 +35,8 @@ class ActorContext:
         """First step of every protected use case. It does not replace checks on the resource."""
         if permission not in self.permissions:
             raise PermissionDeniedError()
+
+    def require_any(self, permissions: frozenset[Permission]) -> None:
+        """For reads that several roles share. The query decides which records each one sees."""
+        if self.permissions.isdisjoint(permissions):
+            raise PermissionDeniedError()

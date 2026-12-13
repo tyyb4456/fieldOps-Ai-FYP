@@ -1,4 +1,4 @@
-"""Complaint values. The list is fixed in Doc 03 §4.6."""
+"""Complaint values (Doc 03 §4.5, §4.6, §4.18)."""
 
 from enum import StrEnum
 
@@ -17,3 +17,39 @@ class ComplaintStatus(StrEnum):
     AWAITING_CUSTOMER_CONFIRMATION = "awaiting_customer_confirmation"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
+
+
+class Severity(StrEnum):
+    """What the customer reports. It never sets the priority (ADR 0006)."""
+
+    SAFETY_RISK = "safety_risk"
+    NOT_WORKING = "not_working"
+    PARTLY_WORKING = "partly_working"
+    MINOR = "minor"
+
+
+class Priority(StrEnum):
+    """What an admin decides."""
+
+    LOW = "low"
+    NORMAL = "normal"
+    HIGH = "high"
+    URGENT = "urgent"
+
+
+class ClosedBy(StrEnum):
+    CUSTOMER = "customer"
+    SYSTEM_TIMEOUT = "system_timeout"
+    # An admin rejected the "not fixed" of a complaint that was never completed before.
+    ADMIN = "admin"
+
+
+class CancelReason(StrEnum):
+    CUSTOMER_REQUEST = "customer_request"
+    DUPLICATE = "duplicate"
+    ADMIN_DECISION = "admin_decision"
+
+
+class RelationKind(StrEnum):
+    FOLLOW_UP = "follow_up"
+    DUPLICATE_OF = "duplicate_of"

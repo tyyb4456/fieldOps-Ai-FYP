@@ -61,6 +61,10 @@ class ApprovalRequest(TimestampMixin, TenantBase):
     requested_by_type: Mapped[ActorType] = mapped_column(enum_type(ActorType, "requested_by_type"))
     requested_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     assigned_approver_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    # Why the requester asks, for example why the customer wants to cancel.
+    reason: Mapped[str | None]
+    # Why it was closed without a decision. The customer can read it.
+    closed_reason: Mapped[str | None]
 
 
 class ApprovalDecision(CreatedAtMixin, TenantBase):

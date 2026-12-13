@@ -159,8 +159,11 @@ Alternative outcomes include:
   (request changes; reopened as a new review version)
 - `pending_assignment_approval → investigation_in_progress` (assignment
   rejected; recommendation re-run, capped by policy)
-- `in_progress → awaiting_completion_details → in_progress` (completion
-  details incomplete)
+- `in_progress → awaiting_completion_details → pending_report_review`
+  (completion details incomplete, then complete)
+- `assigned`, `in_progress`, or `awaiting_completion_details` →
+  `investigation_in_progress` (an admin releases the technician; also from
+  `pending_report_review` when the report says `not_fixed`)
 - `pending_report_review → in_progress` (report changes requested)
 - `awaiting_customer_confirmation → completed` (customer says fixed, or no
   reply within the confirmation period)
@@ -172,7 +175,8 @@ Alternative outcomes include:
 - `→ cancelled` from the statuses listed in Doc 03 §4.18, by a customer or
   an admin
 
-The domain defines allowed transitions.
+The domain defines allowed transitions. The complete list is the transition
+policy in Doc 03 §4.6.
 
 ``` python
 def approve_complaint(complaint):
@@ -1174,19 +1178,22 @@ answer and submits it through a tool; the outbox wakes the workflow
 **Use cases.** These are the only writers of setup data (Doc 03 §4.17). The admin screens (REST) and CSV import call the same use cases, so one set of rules applies to both. Each one checks the permission (`setup:manage`, or `availability:update_own` for a technician's own time off), takes the organization from the trusted context, writes an audit event, and is idempotent where it creates records. No agent tool calls them (Doc 04 §9).
 
 - **Catalogs:** `UpsertSkill`, `UpsertRegion`, `UpsertAssetType`, `SetAssetTypeSkills`. Deactivating an entry is an upsert with `active = false`.
-- **Technicians:** `UpsertTechnician`, `SetTechnicianSkills`, `SetTechnicianRegions`, `SetTechnicianWorkHours`, `AddTechnicianTimeOff`, `CancelTechnicianTimeOff`, `DeactivateTechnician` (refused while the technician has open assignments), `ReactivateTechnician`.
-- **Customers and assets:** `UpsertCustomerAccount`, `UpsertContact` (creates an `invited` user and the membership), `UpsertAsset`, `RetireAsset`, `DeactivateCustomerAccount`.
+- **Technicians:** `UpsertTechnician`, `SetTechnicianSkills`, `SetTechnicianRegions`, `SetTechnicianWorkHours`, `AddTechnicianTimeOff`, `CancelTechnicianTimeOff`, `DeactivateTechnician` (refused while the technician has open assignments; changes the profile, not the sign-in), `ReactivateTechnician`. `AddOwnTimeOff` and `CancelOwnTimeOff` are the technician's own versions.
+- **Customers and assets:** `UpsertCustomerAccount`, `UpsertContact` (creates an `invited` user and the membership), `ChangeContactStatus`, `UpsertAsset`, `RetireAsset`, `DeactivateCustomerAccount`, `ReactivateCustomerAccount`.
+- **How an upsert works** (ADR 0006). A record is found by its ID or by its natural key (Doc 03 §4.17). `create_only` refuses an existing one with `CODE_IN_USE`, and `expected_version` refuses a stale one. Saving the same values again writes nothing. The result says `created`, `updated`, or `unchanged`, plus warnings. Codes never change. The email of an existing person never changes, and their name and phone change only before the first sign-in and while no other organization knows them.
 - **Invitations:** `InviteUsers` (one or many; saves the invitations and an outbox event in one transaction), `ResendInvitation`, `RevokeInvitation`, `ClaimInvitation` (first sign-in; Doc 04 §5).
 - **Imports:** `CreateImportJob`, `ValidateImport` (background; changes no business data), `CommitImport` (background; calls the upsert use cases row by row), `CancelImport`. See Doc 08 §13.1 and Doc 09 §26.6.
 - **Work orders:** `SetWorkOrderRequiredSkills` (admin, `assignment:propose`; allowed until the assignment is approved).
 
-**Eligibility.** `TechnicianService.find_eligible_technicians(requirements)` is deterministic domain code in `domain/technicians/`. It uses no LLM. The requirements are the organization, the work order (its required skills and its asset's region), an optional time window (the work order's scheduled window, if set), and optional excluded technician IDs. A technician is eligible when all of these hold:
+**Eligibility.** `find_eligible_technicians(requirements)` in `application/assignments/` loads the facts and applies the deterministic rules in `domain/technicians/eligibility.py`. It uses no LLM. The requirements are the organization, the work order (its required skills and its asset's region), an optional time window (the work order's scheduled window, if set), and optional excluded technician IDs. A technician is eligible when all of these hold:
 
 1. The technician profile, the user, and the organization membership are all active.
-2. The technician holds every `required` skill, and none of those skills has expired (`valid_until`).
+2. The technician holds every `required` skill, and none of those skills has expired. `valid_until` is the last day that counts, on the technician's own calendar, and it must reach the last day of the window if one is set.
 3. If the asset has a service region, the technician covers it. If the asset has no region, region is not checked.
-4. The technician has working hours defined and is not on time off now. If a window is set, the window falls inside their working hours and does not overlap time off.
+4. The technician has working hours defined. Without a window, they are not on time off now. With a window, only the window is checked: it falls inside one unbroken working period in their time zone and does not overlap time off.
 5. The technician's open assignments (`approved` or `active`) are below their cap (`max_active_jobs`, else the organization default, else no cap).
+
+Technicians who are not eligible are returned too, each with every reason against them, so an admin can see why. The result has the warning `no_required_skills` when the job needs no skill, because almost everyone then looks suitable.
 
 `preferred` skills never remove anyone. They only help ranking and appear in the reasons. Each candidate comes back with facts the AI and the admin can read: matched required skills, preferred skills held with proficiency, region match, open jobs against the cap, the next time they are on shift, and warnings such as `no_work_hours` or `no_regions`.
 
@@ -1199,13 +1206,13 @@ These use cases handle the end of a complaint's life: confirmation, reopen, canc
 - **`CheckSimilarComplaints`** (query). Applies the possible-duplicate rule in Doc 03 §4.18 and returns candidates with the actions allowed on each (`add_note`, `reopen`).
 - **`CreateComplaint`**. Unless `confirm_not_duplicate` is true, it runs the possible-duplicate rule first. If it finds candidates, it creates nothing and returns `possible_duplicate` with the candidates. The server enforces this, so it holds even if an agent skips the check. It also accepts `follow_up_of_complaint_id`, which must be a completed complaint of the same account.
 - **`AddComplaintNote`**. Adds a note to an open complaint of the caller's account.
-- **`CancelComplaint`**. A customer or an admin cancels, following the status table in Doc 03 §4.18. If a customer cancels after work has started (`in_progress` or `awaiting_completion_details`), the use case creates a `cancellation_request` approval request and a pinned admin card instead, and returns `cancellation_requested`. Otherwise it applies the cancel effects in one transaction (Doc 03 §4.18) and writes `ComplaintCancelled`. If the status changed between the tap and the transaction, the status at commit decides (Doc 03 §9).
+- **`CancelComplaint`**. A customer or an admin cancels, following the status table in Doc 03 §4.18. If a customer cancels after work has started (`in_progress` or `awaiting_completion_details`, or an earlier status after a release; ADR 0006), the use case creates a `cancellation_request` approval request and a pinned admin card instead, and returns `cancellation_requested`. Otherwise it applies the cancel effects in one transaction (Doc 03 §4.18) and writes `ComplaintCancelled`. If the status changed between the tap and the transaction, the status at commit decides (Doc 03 §9).
 - **Cancellation request decision.** The review-decision use case handles it. `approve` applies the same cancel effects. `reject` keeps the work going and tells the customer why.
 - **`MarkComplaintDuplicate`**. Admin only. It is `CancelComplaint` with reason `duplicate` and a required `duplicate_of` complaint in the same customer account.
 - **`ConfirmResolution`**. A member of the customer account says fixed or not fixed, from the chat card, the complaint screen, or the tool. `fixed` completes the complaint (`closed_by = customer`) and writes `ComplaintCompleted`. `not_fixed` calls `ReopenComplaint`.
 - **`ReopenComplaint`**. Allowed from `awaiting_customer_confirmation`, or from `completed` within `reopen_window_days` when the complaint was closed by the customer or by timeout. A reason is required. After the window it fails with `ReopenWindowClosed`. It applies the reopen effects in one transaction and writes `ComplaintReopened`.
 - **`CompleteComplaintByTimeout`**. System actor, run by the scheduled task in Doc 08 §14.3. It expires the open confirmation request, completes the complaint (`closed_by = system_timeout`), and writes `ComplaintCompleted`.
-- **Workflow and review use cases.** `FinalizeWorkOrder` (called by the workflow) sets the work order to `completed` and the complaint to `awaiting_customer_confirmation`. The review-decision use case, when it rejects a `reopen` review, returns the complaint to `completed`.
+- **Workflow and review use cases.** `FinalizeWorkOrder` (called by the workflow) sets the work order to `completed` and the complaint to `awaiting_customer_confirmation`, and creates the `resolution_confirmation` request in the same transaction. `RejectAssignment` and `ReleaseAssignment` write an outbox event, so that the workflow prepares a new assignment review (ADR 0006). The review-decision use case, when it rejects a `reopen` review, returns the complaint to `completed`.
 
 **Domain transitions** added to §2.5 are listed there. Anything else raises the usual invalid-transition error.
 

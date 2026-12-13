@@ -1,8 +1,12 @@
 """Importing this package registers every table on ``Base.metadata``."""
 
 from app.infrastructure.database.models.approvals import ApprovalDecision, ApprovalRequest
-from app.infrastructure.database.models.assets import Asset
-from app.infrastructure.database.models.complaints import Complaint, ComplaintStatusHistory
+from app.infrastructure.database.models.assets import Asset, AssetType, AssetTypeSkill
+from app.infrastructure.database.models.complaints import (
+    Complaint,
+    ComplaintStatusHistory,
+    ReferenceCounter,
+)
 from app.infrastructure.database.models.conversations import Conversation, Message
 from app.infrastructure.database.models.identity import (
     CustomerAccount,
@@ -13,11 +17,23 @@ from app.infrastructure.database.models.identity import (
     User,
     UserInvitation,
 )
+from app.infrastructure.database.models.information_requests import (
+    InformationRequest,
+    InformationResponse,
+)
 from app.infrastructure.database.models.reliability import (
     AuditEvent,
     IdempotencyRecord,
     OutboxEvent,
     WorkflowRun,
+)
+from app.infrastructure.database.models.technicians import (
+    ServiceRegion,
+    Skill,
+    TechnicianRegion,
+    TechnicianSkill,
+    TechnicianTimeOff,
+    TechnicianWorkHours,
 )
 from app.infrastructure.database.models.work_orders import (
     EvidenceItem,
@@ -29,6 +45,8 @@ __all__ = [
     "ApprovalDecision",
     "ApprovalRequest",
     "Asset",
+    "AssetType",
+    "AssetTypeSkill",
     "AuditEvent",
     "Complaint",
     "ComplaintStatusHistory",
@@ -37,12 +55,21 @@ __all__ = [
     "CustomerAccountMember",
     "EvidenceItem",
     "IdempotencyRecord",
+    "InformationRequest",
+    "InformationResponse",
     "Message",
     "Organization",
     "OrganizationMember",
     "OutboxEvent",
+    "ReferenceCounter",
+    "ServiceRegion",
+    "Skill",
     "TechnicianAssignment",
     "TechnicianProfile",
+    "TechnicianRegion",
+    "TechnicianSkill",
+    "TechnicianTimeOff",
+    "TechnicianWorkHours",
     "User",
     "UserInvitation",
     "WorkOrder",

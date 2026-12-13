@@ -1,18 +1,25 @@
 """One organization with a row in every tenant table, written through the persistence layer."""
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.context import ActorContext
-from app.application.permissions import Permission
+from app.application.permissions import Permission, permissions_for
 from app.common.types import ActionSource, ActorType
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome, ReviewKind
+from app.domain.assets.enums import SkillRequirement
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.conversations.enums import ConversationPurpose, ConversationScope, MessageType
 from app.domain.evidence.enums import EvidenceType
+from app.domain.information_requests.enums import (
+    InformationRequestKind,
+    InformationRequestSource,
+    InformationRequestStatus,
+    SubmittedVia,
+)
 from app.domain.organizations.enums import (
     InvitationStatus,
     MembershipStatus,
@@ -20,12 +27,15 @@ from app.domain.organizations.enums import (
     StaffRole,
     UserStatus,
 )
+from app.domain.technicians.enums import Proficiency, TimeOffKind, TimeOffSource
 from app.domain.workflows.enums import WorkflowRunKind
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.models import (
     ApprovalDecision,
     ApprovalRequest,
     Asset,
+    AssetType,
+    AssetTypeSkill,
     AuditEvent,
     Complaint,
     ComplaintStatusHistory,
@@ -34,12 +44,21 @@ from app.infrastructure.database.models import (
     CustomerAccountMember,
     EvidenceItem,
     IdempotencyRecord,
+    InformationRequest,
+    InformationResponse,
     Message,
     Organization,
     OrganizationMember,
     OutboxEvent,
+    ReferenceCounter,
+    ServiceRegion,
+    Skill,
     TechnicianAssignment,
     TechnicianProfile,
+    TechnicianRegion,
+    TechnicianSkill,
+    TechnicianTimeOff,
+    TechnicianWorkHours,
     User,
     UserInvitation,
     WorkflowRun,
@@ -67,6 +86,27 @@ class World:
             source=ActionSource.API,
             roles=frozenset({Role.ADMIN}),
             permissions=frozenset(permissions),
+            request_id="req_test",
+        )
+
+    def person(
+        self, role: Role, *, user_id: UUID | None = None, accounts: set[UUID] | None = None
+    ) -> ActorContext:
+        """One of the three people, as the application sees them after they signed in."""
+        users = {
+            Role.ADMIN: self.admin_id,
+            Role.CUSTOMER: self.customer_id,
+            Role.TECHNICIAN: self.technician_user_id,
+        }
+        own_accounts = {self.ids[CustomerAccount]} if role is Role.CUSTOMER else set[UUID]()
+        return ActorContext(
+            actor_type=ActorType.USER,
+            user_id=user_id or users[role],
+            organization_id=self.organization_id,
+            source=ActionSource.API,
+            roles=frozenset({role}),
+            permissions=permissions_for([role]),
+            account_ids=frozenset(own_accounts if accounts is None else accounts),
             request_id="req_test",
         )
 
@@ -119,7 +159,53 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
             )
         )
         profile = add(TechnicianProfile(user_id=technician.id, employee_ref="T-1"))
-        asset = add(Asset(customer_account_id=account.id, external_ref="PUMP-1", model="X1"))
+        skill = add(Skill(code="PUMPS", name="Pumps"))
+        region = add(ServiceRegion(code="NORTH", name="North"))
+        asset_type = add(AssetType(code="PUMP", name="Pump"))
+        add(
+            AssetTypeSkill(
+                asset_type_id=asset_type.id,
+                skill_id=skill.id,
+                requirement=SkillRequirement.REQUIRED,
+            )
+        )
+        add(
+            TechnicianSkill(
+                technician_profile_id=profile.id,
+                skill_id=skill.id,
+                proficiency=Proficiency.QUALIFIED,
+            )
+        )
+        add(TechnicianRegion(technician_profile_id=profile.id, service_region_id=region.id))
+        # At work at every hour, so a test does not depend on when it runs.
+        for weekday in range(1, 8):
+            add(
+                TechnicianWorkHours(
+                    technician_profile_id=profile.id,
+                    weekday=weekday,
+                    start_time=time(0),
+                    end_time=time(0),
+                )
+            )
+        add(
+            TechnicianTimeOff(
+                technician_profile_id=profile.id,
+                starts_at=datetime.now(UTC) - timedelta(days=30),
+                ends_at=datetime.now(UTC) - timedelta(days=20),
+                kind=TimeOffKind.LEAVE,
+                source=TimeOffSource.ADMIN,
+                created_by_user_id=admin.id,
+            )
+        )
+        asset = add(
+            Asset(
+                customer_account_id=account.id,
+                asset_type_id=asset_type.id,
+                service_region_id=region.id,
+                external_ref="PUMP-1",
+                model="X1",
+            )
+        )
         add(
             UserInvitation(
                 email=technician.email,
@@ -188,6 +274,33 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 decided_by_user_id=admin.id,
             )
         )
+        question = add(
+            InformationRequest(
+                complaint_id=complaint.id,
+                kind=InformationRequestKind.COMPLAINT_CLARIFICATION,
+                addressee_user_id=customer.id,
+                addressee_role=Role.CUSTOMER,
+                requested_by_type=ActorType.USER,
+                requested_by_user_id=admin.id,
+                source=InformationRequestSource.REVIEW_CHANGES_REQUESTED,
+                approval_request_id=review.id,
+                prompt="Which pump is it?",
+                fields=[{"key": "details", "label": "Your answer"}],
+                status=InformationRequestStatus.ANSWERED,
+            )
+        )
+        add(
+            InformationResponse(
+                information_request_id=question.id,
+                request_version=1,
+                submitted_by_user_id=customer.id,
+                submitted_via=SubmittedVia.FORM,
+                answers={"details": "The one in the cellar."},
+                evidence_item_ids=[],
+            )
+        )
+        add(ReferenceCounter(prefix="WO", last_number=1))
+        add(ReferenceCounter(prefix="FO", last_number=1))
         work_order = add(WorkOrder(complaint_id=complaint.id, reference="WO-1"))
         add(
             TechnicianAssignment(

@@ -1,0 +1,118 @@
+"""The only code that changes the status of a complaint or a review.
+
+Each function asks the transition policy first (``app.domain.lifecycle``) and writes what
+always belongs to the change. Use cases call them after they locked the complaint row.
+A test checks that nothing else calls the repositories' ``change_status``.
+"""
+
+from collections.abc import Collection, Mapping
+from uuid import UUID
+
+from app.application.complaints.ports import ComplaintRecord
+from app.application.ports import UnitOfWork
+from app.application.reviews.ports import ReviewRecord
+from app.common.exceptions import ComplaintStateError, ReviewNotPendingError
+from app.domain.approvals.enums import ApprovalStatus, ApprovalType, ReviewKind
+from app.domain.complaints.enums import ComplaintStatus
+from app.domain.lifecycle import (
+    COMPLAINT_RULES,
+    REVIEW_RULES,
+    Condition,
+    Operation,
+    Party,
+    check_transition,
+)
+
+
+def create_complaint(
+    uow: UnitOfWork, values: Mapping[str, object], *, operation: Operation, party: Party
+) -> ComplaintRecord:
+    target = ComplaintStatus.PENDING_ADMIN_REVIEW
+    check_transition(COMPLAINT_RULES, None, target, operation=operation, party=party)
+    complaint = uow.lifecycle.insert({**values, "status": target})
+    uow.lifecycle.add_history(complaint.id, previous=None, new=target, reason=None)
+    return complaint
+
+
+def move_complaint(
+    uow: UnitOfWork,
+    complaint: ComplaintRecord,
+    target: ComplaintStatus,
+    *,
+    operation: Operation,
+    party: Party,
+    conditions: Collection[Condition] = (),
+    reason: str | None = None,
+    values: Mapping[str, object] | None = None,
+) -> ComplaintRecord:
+    """``reason`` goes into the history, which the customer can read."""
+    check_transition(
+        COMPLAINT_RULES,
+        complaint.status,
+        target,
+        operation=operation,
+        party=party,
+        conditions=conditions,
+        error=ComplaintStateError,
+    )
+    moved = uow.lifecycle.change_status(complaint.id, target, values or {})
+    uow.lifecycle.add_history(complaint.id, previous=complaint.status, new=target, reason=reason)
+    return moved
+
+
+def open_review(
+    uow: UnitOfWork,
+    complaint_id: UUID,
+    approval_type: ApprovalType,
+    *,
+    operation: Operation,
+    party: Party,
+    kind: ReviewKind | None = None,
+    reason: str | None = None,
+) -> ReviewRecord:
+    target = ApprovalStatus.PENDING
+    check_transition(REVIEW_RULES[approval_type], None, target, operation=operation, party=party)
+    review = uow.reviews.insert(
+        {
+            "approval_type": approval_type,
+            "kind": kind,
+            "complaint_id": complaint_id,
+            "version": uow.reviews.next_version(complaint_id, approval_type),
+            "status": target,
+            "reason": reason,
+        }
+    )
+    uow.outbox.add(
+        event_type="ApprovalRequested",
+        aggregate_type="approval_request",
+        aggregate_id=review.id,
+        payload={
+            "review_id": str(review.id),
+            "review_type": approval_type,
+            "review_kind": kind,
+            "complaint_id": str(complaint_id),
+        },
+    )
+    return review
+
+
+def move_review(
+    uow: UnitOfWork,
+    review: ReviewRecord,
+    target: ApprovalStatus,
+    *,
+    operation: Operation,
+    party: Party,
+    conditions: Collection[Condition] = (),
+    closed_reason: str | None = None,
+) -> ReviewRecord:
+    check_transition(
+        REVIEW_RULES[review.approval_type],
+        review.status,
+        target,
+        operation=operation,
+        party=party,
+        conditions=conditions,
+        error=ReviewNotPendingError,
+    )
+    return uow.reviews.change_status(review.id, target, closed_reason=closed_reason)

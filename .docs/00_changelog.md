@@ -335,3 +335,37 @@ Settles the open points of authentication and authorization.
 | React Router and TanStack Query start in Phase 2 | 12 Phases 2 and 4 |
 
 **New open item:** no operation sets a person to `disabled` yet.
+
+## Revision 2.4 -- Phase 3 decisions (ADR 0006)
+
+Settles the open points of the complaint and work-order lifecycle before it is built.
+
+| Decision | Where |
+|---|---|
+| One transition policy with every status change | 02 §2.5, 03 §4.6 |
+| Severity and priority values; no category | 03 §4.5, §15 |
+| An admin can release a technician before and after work starts | 02 §2.5, 03 §4.6, §4.18, 06 §5.2 |
+| Once work has started, a customer always asks to cancel; only a `fixed` report closes that request | 02 §2.30, 03 §4.6, §4.18 |
+| Completion needs an outcome (`fixed`, `not_fixed`); an admin reviews every report | 03 §4.12, 09 §12.5 |
+| `completion_submissions` in Phase 3, generated reports in Phase 7 | 12 Phase 3 |
+| Assignment reviews need a work order, not a technician, and show who is eligible and why others are not | 02 §2.29, 03 §4.7, 09 §11.2 |
+| Details of setup upserts and eligibility: windows, last valid day, night shifts, warnings | 02 §2.29, 03 §4.17 |
+| Time off is cancelled, never deleted; old assets get the type `UNSPECIFIED`; version on account members | 03 §4.17, 09 §26.3 |
+| `closed_by = admin` | 03 §4.18 |
+| `FinalizeWorkOrder` also creates the "Is it fixed?" request | 02 §2.30 |
+| Phase 3 is built in four parts | 12 Phase 3 |
+
+**Closed:** complaint severity and priority values.
+
+## Revision 2.5 -- Phase 3, intake and review
+
+Details that were settled while Part B was built. No decision of ADR 0006 changed.
+
+| Decision | Where |
+|---|---|
+| New permission `complaint:update`, and `PATCH /admin/complaints/{id}` | 04 §6, 09 §10.6 |
+| Customers do not see the priority or the names of staff | 09 §10.1, §10.3 |
+| A decision sends the review's `version`, not the complaint's | 09 §11.2 |
+| Error codes `REVIEW_NOT_PENDING`, `INFORMATION_REQUEST_NOT_OPEN`, `MISSING_FIELDS` | 09 §10.5, §11.5 |
+| `reference_counters`; `reason` and `closed_reason` on approval requests | 03 §4.5, §4.7 |
+| An event without a handler stays pending; only the database clock is used | 08 §6.3 |
