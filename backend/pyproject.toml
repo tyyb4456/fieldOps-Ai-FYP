@@ -6,16 +6,17 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
     "fastapi[standard]>=0.165.0",
+    "httpx>=0.29.0",
     "langchain-google-genai>=4.6.0",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
+    "pyjwt[crypto]>=2.15.1",
     "redis>=8.2.0",
     "sqlalchemy>=2.1.10",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
