@@ -356,3 +356,16 @@ Settles the open points of the complaint and work-order lifecycle before it is b
 | Phase 3 is built in four parts | 12 Phase 3 |
 
 **Closed:** complaint severity and priority values.
+
+## Revision 2.5 -- Phase 3, intake and review
+
+Details that were settled while Part B was built. No decision of ADR 0006 changed.
+
+| Decision | Where |
+|---|---|
+| New permission `complaint:update`, and `PATCH /admin/complaints/{id}` | 04 §6, 09 §10.6 |
+| Customers do not see the priority or the names of staff | 09 §10.1, §10.3 |
+| A decision sends the review's `version`, not the complaint's | 09 §11.2 |
+| Error codes `REVIEW_NOT_PENDING`, `INFORMATION_REQUEST_NOT_OPEN`, `MISSING_FIELDS` | 09 §10.5, §11.5 |
+| `reference_counters`; `reason` and `closed_reason` on approval requests | 03 §4.5, §4.7 |
+| An event without a handler stays pending; only the database clock is used | 08 §6.3 |

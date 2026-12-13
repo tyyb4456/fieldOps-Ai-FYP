@@ -236,6 +236,13 @@ broker-confirmation strategy. - Release or expire claims after
 crashes. - Retry dispatch failures with bounded backoff. - Avoid
 blocking a transaction on broker availability.
 
+Built in Phase 3 (ADR 0006) as the command `dispatch-outbox`, which calls
+handlers directly until Celery arrives: - An event without a handler is
+never claimed and stays `pending`, so it is not lost before its handler
+exists. - Only the database clock decides what is due and when a claim
+ends. - After eight attempts an event is `failed`. - `last_error` holds
+the kind of error, never its text.
+
 Confirmed in Spike A (ADR 0002):
 
 -   Claim with `SELECT ... FOR UPDATE SKIP LOCKED`, set `claimed_by` and
