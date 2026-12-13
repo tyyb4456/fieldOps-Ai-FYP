@@ -104,6 +104,13 @@ class DuplicateResourceError(ConflictError):
     default_message = "This item already exists."
 
 
+class CodeInUseError(DuplicateResourceError):
+    """A code, or an employee, account, or asset reference. ``details.field`` says which."""
+
+    default_code = "CODE_IN_USE"
+    default_message = "This reference is already in use."
+
+
 class LastActiveAdminError(ConflictError):
     default_code = "LAST_ACTIVE_ADMIN"
     default_message = "The organization needs at least one active admin."

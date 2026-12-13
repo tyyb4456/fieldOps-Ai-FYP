@@ -1,7 +1,7 @@
 """What use cases need from the infrastructure (Doc 02 §2.8).
 
-The application layer defines these interfaces and never imports SQLAlchemy.
-Phase 3 adds repository ports next to the use cases that need them.
+The application layer defines these interfaces and never imports SQLAlchemy. Repository ports
+are next to the use cases that need them.
 """
 
 from collections.abc import Callable, Mapping
@@ -15,6 +15,11 @@ from app.application.organizations.ports import (
     InvitationRepository,
     MemberRepository,
     OrganizationSetup,
+)
+from app.application.setup.ports import (
+    PeopleRepository,
+    SetupRepository,
+    TechnicianRepository,
 )
 from app.common.types import AuditOutcome
 
@@ -92,6 +97,12 @@ class UnitOfWork(Protocol):
     def invitations(self) -> InvitationRepository: ...
     @property
     def organization_setup(self) -> OrganizationSetup: ...
+    @property
+    def setup(self) -> SetupRepository: ...
+    @property
+    def people(self) -> PeopleRepository: ...
+    @property
+    def technicians(self) -> TechnicianRepository: ...
 
     def commit(self) -> None: ...
 

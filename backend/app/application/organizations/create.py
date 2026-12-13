@@ -2,11 +2,11 @@
 
 from dataclasses import dataclass
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 from app.application.context import ActorContext
 from app.application.ports import UnitOfWorkFactory
 from app.common.exceptions import DuplicateResourceError, InvalidInputError
+from app.common.time_zones import check_time_zone
 from app.common.types import ActionSource, ActorType
 from app.domain.organizations.enums import Role
 from app.domain.organizations.rules import looks_like_email, normalize_email
@@ -38,10 +38,7 @@ class CreateOrganization:
             raise InvalidInputError("The organization and the admin both need a name.")
         if not looks_like_email(email):
             raise InvalidInputError("The admin email is not valid.")
-        try:
-            ZoneInfo(time_zone)
-        except (ValueError, OSError, KeyError):
-            raise InvalidInputError("The time zone is not known. Example: Asia/Karachi.") from None
+        check_time_zone(time_zone)
 
         organization_id = uuid4()
         operator = ActorContext(
