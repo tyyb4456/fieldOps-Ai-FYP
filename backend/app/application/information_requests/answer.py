@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 from uuid import UUID
 
+from app.application.complaints.closing import complete_complaint, reopen_complaint
 from app.application.complaints.ports import ComplaintRecord
 from app.application.context import ActorContext
 from app.application.information_requests.ports import InformationRequestRecord
@@ -21,7 +22,7 @@ from app.common.exceptions import (
     PermissionDeniedError,
 )
 from app.domain.approvals.enums import ApprovalType
-from app.domain.complaints.enums import ComplaintStatus
+from app.domain.complaints.enums import ClosedBy, ComplaintStatus
 from app.domain.information_requests.enums import (
     InformationRequestKind,
     InformationRequestStatus,
@@ -31,6 +32,7 @@ from app.domain.information_requests.fields import Answers, check_answers
 from app.domain.lifecycle import Operation, Party
 from app.domain.organizations.enums import Role
 from app.domain.work_orders.completion import missing_fields, with_answers
+from app.domain.work_orders.enums import CompletionOutcome
 
 
 class ListInformationRequests:
@@ -106,6 +108,8 @@ def _back_to_review(
         party=party,
         kind=earlier.kind,
         reason=earlier.reason,
+        work_order_id=earlier.work_order_id,
+        completion_submission_id=earlier.completion_submission_id,
     )
     return moved, review
 
@@ -134,6 +138,91 @@ def _save_correction(
         raise MissingFieldsError(details={"missing_fields": list(missing)})
     _, complaint, _ = save_report(uow, work, content)
     return complaint
+
+
+def _resolve(
+    uow: UnitOfWork,
+    complaint: ComplaintRecord,
+    request: InformationRequestRecord,
+    answers: Answers,
+) -> tuple[ComplaintRecord, UUID | None]:
+    """The answer to "Is it fixed?"."""
+    if answers["outcome"] == CompletionOutcome.FIXED:
+        completed = complete_complaint(
+            uow,
+            complaint,
+            closed_by=ClosedBy.CUSTOMER,
+            operation=Operation.CONFIRM_RESOLUTION,
+            party=Party.CUSTOMER,
+            information_request_id=request.id,
+        )
+        return completed, None
+    if "comment" not in answers:
+        raise MissingFieldsError(details={"missing_fields": ["comment"]})
+    moved, review = reopen_complaint(uow, complaint, reason=str(answers["comment"]))
+    return moved, review.id
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SavedAnswer:
+    response_id: UUID
+    complaint: ComplaintRecord
+    # The review that follows from the answer.
+    review_id: UUID | None
+
+
+def save_answer(
+    uow: UnitOfWork,
+    actor: ActorContext,
+    complaint: ComplaintRecord,
+    request: InformationRequestRecord,
+    answers: Mapping[str, object],
+    *,
+    submitted_via: SubmittedVia,
+) -> SavedAnswer:
+    """The answer and everything that follows from it. The caller has locked both rows, has
+    checked that this person may answer, and commits."""
+    accepted = check_answers(request.fields, answers)
+    response_id = uow.information_requests.add_response(
+        request, answers=accepted, submitted_via=submitted_via
+    )
+    uow.information_requests.change_status(request.id, InformationRequestStatus.ANSWERED)
+    review_id: UUID | None = None
+    if request.kind is InformationRequestKind.COMPLAINT_CLARIFICATION:
+        moved, review = _back_to_review(
+            uow,
+            complaint,
+            request,
+            operation=Operation.SUBMIT_INFORMATION_RESPONSE,
+            party=Party.CUSTOMER,
+        )
+        review_id = review.id
+    elif request.kind is InformationRequestKind.RESOLUTION_CONFIRMATION:
+        moved, review_id = _resolve(uow, complaint, request, accepted)
+    else:
+        moved = _save_correction(uow, actor, request, accepted)
+    uow.audit.record(
+        action="information_request.answered",
+        resource_type="information_request",
+        resource_id=request.id,
+        changes={
+            "response_id": response_id,
+            "complaint_id": complaint.id,
+            "status": {"old": complaint.status, "new": moved.status},
+        },
+    )
+    uow.outbox.add(
+        event_type="InformationRequestAnswered",
+        aggregate_type="information_request",
+        aggregate_id=request.id,
+        payload={
+            "information_request_id": str(request.id),
+            "kind": request.kind,
+            "complaint_id": str(complaint.id),
+            "review_id": None if review_id is None else str(review_id),
+        },
+    )
+    return SavedAnswer(response_id=response_id, complaint=moved, review_id=review_id)
 
 
 class SubmitInformationResponse:
@@ -181,60 +270,26 @@ class SubmitInformationResponse:
             elif request.addressee_user_id != actor.user_id:
                 raise PermissionDeniedError()
             if request.kind is InformationRequestKind.RESOLUTION_CONFIRMATION:
-                raise NotImplementedError(request.kind)  # Part D of Phase 3.
-            accepted = check_answers(request.fields, answers)
-            response_id = uow.information_requests.add_response(
-                request, answers=accepted, submitted_via=submitted_via
-            )
-            answered = uow.information_requests.change_status(
-                request.id, InformationRequestStatus.ANSWERED
-            )
-            review_id: UUID | None = None
-            if request.kind is InformationRequestKind.COMPLAINT_CLARIFICATION:
-                moved, review = _back_to_review(
-                    uow,
-                    complaint,
-                    request,
-                    operation=Operation.SUBMIT_INFORMATION_RESPONSE,
-                    party=Party.CUSTOMER,
-                )
-                review_id = review.id
-            else:
-                moved = _save_correction(uow, actor, request, accepted)
-            uow.audit.record(
-                action="information_request.answered",
-                resource_type="information_request",
-                resource_id=request.id,
-                changes={
-                    "response_id": response_id,
-                    "complaint_id": complaint.id,
-                    "status": {"old": complaint.status, "new": moved.status},
-                },
-            )
-            uow.outbox.add(
-                event_type="InformationRequestAnswered",
-                aggregate_type="information_request",
-                aggregate_id=request.id,
-                payload={
-                    "information_request_id": str(request.id),
-                    "kind": request.kind,
-                    "complaint_id": str(complaint.id),
-                    "review_id": None if review_id is None else str(review_id),
-                },
+                actor.require(Permission.COMPLAINT_RESOLVE_OWN)
+            saved = save_answer(
+                uow, actor, complaint, request, answers, submitted_via=submitted_via
             )
             uow.idempotency.complete(
                 operation=self._operation,
                 key=idempotency_key,
-                resource_id=response_id,
-                result={"complaint_id": complaint.id, "complaint_status": moved.status},
+                resource_id=saved.response_id,
+                result={
+                    "complaint_id": complaint.id,
+                    "complaint_status": saved.complaint.status,
+                },
             )
             uow.commit()
             return AnswerResult(
                 request_id=request.id,
-                response_id=response_id,
-                status=answered.status,
+                response_id=saved.response_id,
+                status=InformationRequestStatus.ANSWERED,
                 complaint_id=complaint.id,
-                complaint_status=moved.status,
+                complaint_status=saved.complaint.status,
             )
 
 

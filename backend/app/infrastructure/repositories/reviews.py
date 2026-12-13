@@ -83,9 +83,24 @@ class SqlReviewRepository:
         ).one_or_none()
         return None if row is None else _record(row)
 
+    def latest(self, complaint_id: UUID, approval_type: ApprovalType) -> ReviewRecord | None:
+        row = self._session.scalars(
+            self._reviews.query()
+            .where(
+                ApprovalRequest.complaint_id == complaint_id,
+                ApprovalRequest.approval_type == approval_type,
+            )
+            .order_by(ApprovalRequest.version.desc())
+            .limit(1)
+        ).one_or_none()
+        return None if row is None else _record(row)
+
     def for_submission(self, submission_id: UUID) -> ReviewRecord | None:
         row = self._session.scalars(
-            self._reviews.query().where(ApprovalRequest.completion_submission_id == submission_id)
+            self._reviews.query().where(
+                ApprovalRequest.completion_submission_id == submission_id,
+                ApprovalRequest.approval_type == ApprovalType.REPORT_REVIEW,
+            )
         ).one_or_none()
         return None if row is None else _record(row)
 

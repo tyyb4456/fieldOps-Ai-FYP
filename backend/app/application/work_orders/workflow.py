@@ -19,7 +19,8 @@ from app.application.lifecycle import (
     open_review,
 )
 from app.application.permissions import Permission
-from app.application.ports import UnitOfWork, UnitOfWorkFactory
+from app.application.ports import EventPayload, UnitOfWork, UnitOfWorkFactory
+from app.application.workflow_runs.runs import current_run_number
 from app.common.exceptions import WorkOrderStateError
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType
 from app.domain.complaints.enums import ComplaintStatus
@@ -312,10 +313,11 @@ class FinalizeWorkOrder(_WorkflowStep):
                     "complaint_status": {"old": complaint.status, "new": moved.status},
                 },
             )
-            payload = {
+            payload: EventPayload = {
                 "complaint_id": str(complaint_id),
                 "work_order_id": str(work_order_id),
                 "information_request_id": str(question.id),
+                "run_number": current_run_number(complaint),
             }
             uow.outbox.add(
                 event_type="WorkOrderCompleted",

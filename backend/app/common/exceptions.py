@@ -123,6 +123,20 @@ class ReportNotFixedError(InvalidTransitionError):
     )
 
 
+class ReopenWindowClosedError(InvalidTransitionError):
+    """``details.hint`` says what still works: a new complaint that follows up this one."""
+
+    default_code = "REOPEN_WINDOW_CLOSED"
+    default_message = "The time to reopen this complaint has ended. Report a new one instead."
+
+
+class CancellationAlreadyRequestedError(InvalidTransitionError):
+    """``details.review_id`` is the request that still waits for an admin."""
+
+    default_code = "CANCELLATION_ALREADY_REQUESTED"
+    default_message = "You already asked to cancel this complaint. An admin will decide."
+
+
 class ReviewNotPendingError(InvalidTransitionError):
     default_code = "REVIEW_NOT_PENDING"
     default_message = "This review was already decided or closed."

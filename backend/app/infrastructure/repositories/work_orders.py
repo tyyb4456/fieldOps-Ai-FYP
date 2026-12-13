@@ -73,6 +73,18 @@ class SqlWorkRepository:
         ).one_or_none()
         return None if row is None else _record(row)
 
+    def completed_for(self, complaint_id: UUID) -> Sequence[WorkOrderRecord]:
+        rows = self._session.scalars(
+            self._rows(WorkOrder)
+            .query()
+            .where(
+                WorkOrder.complaint_id == complaint_id,
+                WorkOrder.status == WorkOrderStatus.COMPLETED,
+            )
+            .order_by(WorkOrder.created_at, WorkOrder.id)
+        )
+        return [_record(row) for row in rows]
+
     def assigned_page(
         self,
         *,
