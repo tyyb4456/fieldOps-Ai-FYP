@@ -1,4 +1,4 @@
-"""``seed-demo``: repeatable, only in its own organization, and quiet (Doc 12, Phase 3)."""
+"""``seed-demo`` and ``demo-lifecycle``: repeatable, only in the demo organization, and quiet."""
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -15,16 +15,19 @@ from app.application.context import ActorContext
 from app.application.setup.common import Change
 from app.commands.__main__ import run
 from app.commands.demo import DEMO_EMAILS, DEMO_ORGANIZATION, seed_demo
+from app.commands.demo_lifecycle import STORIES, play_stories
 from app.common.exceptions import ConflictError
 from app.common.types import ActionSource, ActorType
 from app.config import AppEnv, Settings
 from app.domain.assets.enums import SkillRequirement
+from app.domain.complaints.enums import ClosedBy, ComplaintStatus
 from app.domain.organizations.enums import InvitationStatus, MembershipStatus, UserStatus
 from app.domain.technicians.eligibility import Ineligibility, JobRequirements, JobSkill
 from app.infrastructure.database.base import Base
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.models import (
     Asset,
+    Complaint,
     CustomerAccountMember,
     Organization,
     OrganizationMember,
@@ -184,9 +187,55 @@ def test_production_is_refused_before_the_database_is_opened(
         _env_file=None,
     )
 
-    assert run(["seed-demo"], settings=production) == 1
+    for command_name in ("seed-demo", "demo-lifecycle"):
+        assert run([command_name], settings=production) == 1
+        assert "not for production" in capsys.readouterr().err
 
-    assert "not for production" in capsys.readouterr().err
+
+def test_the_stories_play_from_start_to_end(
+    own_settings: Settings, factory: Factory, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(["demo-lifecycle"], settings=own_settings) == 0
+    assert run(["demo-lifecycle", "--story", "fixed"], settings=own_settings) == 0
+
+    complaints = sorted(_demo_rows(factory, Complaint), key=lambda row: row.created_at)
+    assert [(row.status, row.closed_by, row.reopen_count) for row in complaints] == [
+        (ComplaintStatus.COMPLETED, ClosedBy.CUSTOMER, 0),
+        (ComplaintStatus.COMPLETED, ClosedBy.SYSTEM_TIMEOUT, 1),
+        (ComplaintStatus.CANCELLED, None, 0),
+        (ComplaintStatus.COMPLETED, ClosedBy.CUSTOMER, 0),
+    ]
+    shown = capsys.readouterr().out
+    for status in ("pending_assignment_approval", "awaiting_customer_confirmation", "cancelled"):
+        assert status in shown
+
+
+def test_the_stories_touch_only_the_demo(factory: Factory) -> None:
+    """The other organization has an event that waits. It is not ours to handle."""
+    world = build_world(factory)
+    before = _contents(factory)
+
+    play_stories(factory, list(STORIES))
+
+    after = _contents(factory)
+    for table in Base.metadata.sorted_tables:
+        assert set(before[table.name]) <= set(after[table.name]), table.name
+        if "organization_id" in table.c:
+            with factory() as session:
+                found = session.scalar(
+                    select(func.count())
+                    .select_from(table)
+                    .where(table.c.organization_id == world.organization_id)
+                )
+            assert found == len(before[table.name]), table.name
+
+
+def test_a_story_can_wait_before_each_step(factory: Factory) -> None:
+    steps: list[None] = []
+
+    play_stories(factory, ["cancelled"], before_step=lambda: steps.append(None))
+
+    assert len(steps) == 6
 
 
 def _who_can_do(factory: Factory, skill_code: str, region_code: str) -> dict[str, tuple[str, ...]]:

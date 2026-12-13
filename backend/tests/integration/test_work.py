@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.application.complaints.cancel import CancelComplaint
 from app.application.complaints.read import GetComplaint, GetComplaintTimeline
 from app.application.context import ActorContext
 from app.application.information_requests.answer import (
@@ -22,7 +23,6 @@ from app.application.information_requests.answer import (
     GetInformationRequest,
     ListInformationRequests,
 )
-from app.application.lifecycle import open_review
 from app.application.organizations.members import ChangeMember, MemberChange
 from app.application.reviews.assignment_decisions import ApproveAssignment, RejectAssignment
 from app.application.reviews.complaint_decisions import ApproveComplaint
@@ -76,7 +76,6 @@ from app.domain.information_requests.enums import (
     InformationRequestKind,
     InformationRequestStatus,
 )
-from app.domain.lifecycle import Operation, Party
 from app.domain.organizations.enums import MembershipStatus, Role, StaffRole, UserStatus
 from app.domain.technicians.eligibility import Ineligibility, RequirementWarning
 from app.domain.technicians.enums import Proficiency, TechnicianStatus, TimeOffKind, TimeOffSource
@@ -130,6 +129,16 @@ NOT_FIXED = replace(
 INCOMPLETE = CompletionContent(work_performed=("Cleaned the line.",))
 
 
+# They start or end a workflow run, and change nothing else.
+RUN_EVENTS = {
+    "ComplaintCreated",
+    "ComplaintReopened",
+    "ComplaintCancelled",
+    "ComplaintRejected",
+    "WorkOrderCompleted",
+}
+
+
 class Work:
     """Plays a complaint to the point that a test needs."""
 
@@ -145,15 +154,18 @@ class Work:
 
     # --- The stand-in workflow ------------------------------------------------------------
 
-    def events(self) -> list[SavedEvent]:
-        """What waits for the workflow in this organization, oldest first."""
+    def events(self, *, runs: bool = False) -> list[SavedEvent]:
+        """What waits for the workflow in this organization, oldest first. Events that only
+        start or end a workflow run are left out, unless asked for."""
         with self.session_factory() as session:
             rows = session.scalars(
                 select(OutboxEvent)
                 .where(
                     OutboxEvent.organization_id == self.world.organization_id,
                     OutboxEvent.status == OutboxStatus.PENDING,
-                    OutboxEvent.event_type.in_(list(event_handlers(self.session_factory))),
+                    OutboxEvent.event_type.in_(
+                        set(event_handlers(self.session_factory)) - (set() if runs else RUN_EVENTS)
+                    ),
                 )
                 .order_by(OutboxEvent.created_at)
             )
@@ -174,7 +186,7 @@ class Work:
 
     def play(self) -> None:
         """Every event comes twice, in every test."""
-        while events := self.events():
+        while events := self.events(runs=True):
             for event in events:
                 self.handle(event)
                 before = self.intake.counts()
@@ -314,19 +326,15 @@ class Work:
         )
 
     def ask_to_cancel(self, complaint_id: UUID) -> UUID:
-        """What Part D's use case will save."""
-        with self.uow(self.customer) as uow:
-            uow.lifecycle.get(complaint_id, lock=True)
-            review = open_review(
-                uow,
-                complaint_id,
-                ApprovalType.CANCELLATION_REQUEST,
-                operation=Operation.CANCEL_COMPLAINT,
-                party=Party.CUSTOMER,
-                reason="We bought a new one.",
-            )
-            uow.commit()
-            return review.id
+        result = CancelComplaint(self.uow).execute(
+            self.customer,
+            complaint_id,
+            reason="We bought a new one.",
+            expected_version=self.intake.row(complaint_id).version,
+            idempotency_key=key(),
+        )
+        assert result.review_id is not None
+        return result.review_id
 
     # --- Looking --------------------------------------------------------------------------
 

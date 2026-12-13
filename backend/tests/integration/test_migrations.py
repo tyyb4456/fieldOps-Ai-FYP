@@ -284,4 +284,9 @@ def test_work_migration_keeps_existing_assignment_reviews(
     command.downgrade(config, "0008")
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT count(*) FROM approval_requests")) == 1
-    command.upgrade(config, "0009")
+    # The later ones work on these rows too.
+    command.upgrade(config, "head")
+    command.downgrade(config, "0009")
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM complaints")) == 1
+    command.upgrade(config, "head")

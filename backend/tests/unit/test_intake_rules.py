@@ -9,7 +9,13 @@ import pytest
 import app
 from app.common.exceptions import InvalidInputError, MissingFieldsError
 from app.domain.complaints.enums import ClosedBy, ComplaintStatus
-from app.domain.complaints.rules import ComplaintAction, allowed_actions, reopen_deadline
+from app.domain.complaints.rules import (
+    MAX_NOTE,
+    ComplaintAction,
+    allowed_actions,
+    check_note,
+    reopen_deadline,
+)
 from app.domain.information_requests.enums import FieldType
 from app.domain.information_requests.fields import FieldSpec, check_answers
 from app.domain.lifecycle import Party
@@ -117,6 +123,13 @@ def test_wrong_answers_are_refused(wrong: dict[str, object]) -> None:
     with pytest.raises(InvalidInputError) as error:
         check_answers(FIELDS, {"text": "yes", **wrong})
     assert error.value.details == {"fields": list(wrong)}
+
+
+def test_a_note_needs_some_text() -> None:
+    assert check_note("  It hums. ") == "It hums."
+    for wrong in ("", "   ", "x" * (MAX_NOTE + 1)):
+        with pytest.raises(InvalidInputError):
+            check_note(wrong)
 
 
 def test_the_reopen_window_comes_from_the_organization() -> None:
