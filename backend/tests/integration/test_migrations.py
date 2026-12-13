@@ -228,3 +228,60 @@ def test_intake_migration_keeps_existing_rows(database_url: str, engine: Engine)
     command.downgrade(config, "0007")
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT count(*) FROM complaints")) == 3
+
+
+def test_work_migration_keeps_existing_assignment_reviews(
+    database_url: str, engine: Engine
+) -> None:
+    """Before 0009 an assignment review had to name a technician, but not the work order."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0008")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                INSERT INTO organizations (id, name, status, settings)
+                VALUES (gen_random_uuid(), 'A', 'active', '{}');
+                INSERT INTO customer_accounts
+                    (id, organization_id, account_ref, name, status, version)
+                SELECT gen_random_uuid(), id, 'ACC', 'Acme', 'active', 1 FROM organizations;
+                INSERT INTO users (id, email, display_name, status)
+                VALUES (gen_random_uuid(), 't@example.test', 'T', 'active');
+                INSERT INTO technician_profiles (id, organization_id, user_id, status, version)
+                SELECT gen_random_uuid(), o.id, u.id, 'active', 1 FROM organizations o, users u;
+                INSERT INTO complaints (id, organization_id, reference, customer_account_id,
+                    created_by_user_id, description, status, priority, reopen_count, symptoms,
+                    version)
+                SELECT gen_random_uuid(), c.organization_id, 'FO-1', c.id, u.id, 'Broken',
+                       'pending_assignment_approval', 'normal', 0, '{}', 1
+                FROM customer_accounts c, users u;
+                INSERT INTO work_orders
+                    (id, organization_id, complaint_id, reference, status, version)
+                SELECT gen_random_uuid(), organization_id, id, 'WO-1', 'created', 1 FROM complaints;
+                INSERT INTO technician_assignments (id, organization_id, work_order_id,
+                    technician_profile_id, status, proposed_by_type, version)
+                SELECT gen_random_uuid(), w.organization_id, w.id, t.id, 'proposed', 'workflow', 1
+                FROM work_orders w, technician_profiles t;
+                INSERT INTO approval_requests (id, organization_id, approval_type, complaint_id,
+                    technician_assignment_id, version, status, requested_by_type)
+                SELECT gen_random_uuid(), w.organization_id, 'assignment_review', w.complaint_id,
+                       a.id, 1, 'pending', 'workflow'
+                FROM work_orders w, technician_assignments a;
+                """
+            )
+        )
+
+    command.upgrade(config, "0009")
+
+    with engine.begin() as connection:
+        linked = connection.scalar(
+            text("SELECT r.work_order_id = w.id FROM approval_requests r, work_orders w")
+        )
+        assert linked is True
+        # What was refused before: a review when nobody is eligible.
+        connection.execute(text("UPDATE approval_requests SET technician_assignment_id = NULL"))
+
+    command.downgrade(config, "0008")
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM approval_requests")) == 1
+    command.upgrade(config, "0009")

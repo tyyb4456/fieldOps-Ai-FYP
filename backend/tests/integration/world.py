@@ -28,6 +28,7 @@ from app.domain.organizations.enums import (
     UserStatus,
 )
 from app.domain.technicians.enums import Proficiency, TimeOffKind, TimeOffSource
+from app.domain.work_orders.enums import ValidationResult, WorkUpdateType
 from app.domain.workflows.enums import WorkflowRunKind
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.models import (
@@ -39,6 +40,7 @@ from app.infrastructure.database.models import (
     AuditEvent,
     Complaint,
     ComplaintStatusHistory,
+    CompletionSubmission,
     Conversation,
     CustomerAccount,
     CustomerAccountMember,
@@ -63,6 +65,8 @@ from app.infrastructure.database.models import (
     UserInvitation,
     WorkflowRun,
     WorkOrder,
+    WorkOrderRequiredSkill,
+    WorkOrderUpdate,
 )
 from app.infrastructure.database.unit_of_work import SqlUnitOfWork
 
@@ -302,6 +306,34 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
         add(ReferenceCounter(prefix="WO", last_number=1))
         add(ReferenceCounter(prefix="FO", last_number=1))
         work_order = add(WorkOrder(complaint_id=complaint.id, reference="WO-1"))
+        add(
+            WorkOrderRequiredSkill(
+                work_order_id=work_order.id,
+                skill_id=skill.id,
+                requirement=SkillRequirement.REQUIRED,
+            )
+        )
+        add(
+            WorkOrderUpdate(
+                work_order_id=work_order.id,
+                author_user_id=technician.id,
+                update_type=WorkUpdateType.OBSERVATION,
+                description="The filter is blocked.",
+            )
+        )
+        add(
+            CompletionSubmission(
+                work_order_id=work_order.id,
+                version=1,
+                submitted_by_user_id=technician.id,
+                work_performed=["Cleaned the filter."],
+                observations=[],
+                parts_used=[],
+                evidence_item_ids=[],
+                validation_result=ValidationResult.INCOMPLETE,
+                missing_fields=["observations", "outcome"],
+            )
+        )
         add(
             TechnicianAssignment(
                 work_order_id=work_order.id,
