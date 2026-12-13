@@ -1,7 +1,7 @@
 """Importing this package registers every table on ``Base.metadata``."""
 
 from app.infrastructure.database.models.approvals import ApprovalDecision, ApprovalRequest
-from app.infrastructure.database.models.assets import Asset
+from app.infrastructure.database.models.assets import Asset, AssetType, AssetTypeSkill
 from app.infrastructure.database.models.complaints import Complaint, ComplaintStatusHistory
 from app.infrastructure.database.models.conversations import Conversation, Message
 from app.infrastructure.database.models.identity import (
@@ -19,6 +19,14 @@ from app.infrastructure.database.models.reliability import (
     OutboxEvent,
     WorkflowRun,
 )
+from app.infrastructure.database.models.technicians import (
+    ServiceRegion,
+    Skill,
+    TechnicianRegion,
+    TechnicianSkill,
+    TechnicianTimeOff,
+    TechnicianWorkHours,
+)
 from app.infrastructure.database.models.work_orders import (
     EvidenceItem,
     TechnicianAssignment,
@@ -29,6 +37,8 @@ __all__ = [
     "ApprovalDecision",
     "ApprovalRequest",
     "Asset",
+    "AssetType",
+    "AssetTypeSkill",
     "AuditEvent",
     "Complaint",
     "ComplaintStatusHistory",
@@ -41,8 +51,14 @@ __all__ = [
     "Organization",
     "OrganizationMember",
     "OutboxEvent",
+    "ServiceRegion",
+    "Skill",
     "TechnicianAssignment",
     "TechnicianProfile",
+    "TechnicianRegion",
+    "TechnicianSkill",
+    "TechnicianTimeOff",
+    "TechnicianWorkHours",
     "User",
     "UserInvitation",
     "WorkOrder",

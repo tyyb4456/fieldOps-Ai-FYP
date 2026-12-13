@@ -11,6 +11,7 @@ from app.common.exceptions import InvalidReferenceError, NotFoundError, TenantSc
 from app.infrastructure.database.base import Base, TenantMixin
 from app.infrastructure.database.models import (
     Asset,
+    AssetType,
     Complaint,
     CustomerAccount,
     EvidenceItem,
@@ -125,7 +126,11 @@ def test_the_database_refuses_links_between_organizations(
         pytest.raises(InvalidReferenceError),
         SqlUnitOfWork(session_factory, org_a.actor()) as uow,
     ):
-        uow.repository(Asset).add(Asset(customer_account_id=org_b.ids[CustomerAccount]))
+        uow.repository(Asset).add(
+            Asset(
+                customer_account_id=org_b.ids[CustomerAccount], asset_type_id=org_a.ids[AssetType]
+            )
+        )
 
     with (
         pytest.raises(InvalidReferenceError),

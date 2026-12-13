@@ -88,7 +88,7 @@ class CustomerAccount(VersionMixin, TimestampMixin, TenantBase):
     )
 
 
-class CustomerAccountMember(TimestampMixin, TenantBase):
+class CustomerAccountMember(VersionMixin, TimestampMixin, TenantBase):
     __tablename__ = "customer_account_members"
     __table_args__ = (
         UniqueConstraint("customer_account_id", "user_id"),

@@ -1,7 +1,7 @@
 """One organization with a row in every tenant table, written through the persistence layer."""
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -10,6 +10,7 @@ from app.application.context import ActorContext
 from app.application.permissions import Permission
 from app.common.types import ActionSource, ActorType
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome, ReviewKind
+from app.domain.assets.enums import SkillRequirement
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.conversations.enums import ConversationPurpose, ConversationScope, MessageType
 from app.domain.evidence.enums import EvidenceType
@@ -20,12 +21,15 @@ from app.domain.organizations.enums import (
     StaffRole,
     UserStatus,
 )
+from app.domain.technicians.enums import Proficiency, TimeOffKind, TimeOffSource
 from app.domain.workflows.enums import WorkflowRunKind
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.models import (
     ApprovalDecision,
     ApprovalRequest,
     Asset,
+    AssetType,
+    AssetTypeSkill,
     AuditEvent,
     Complaint,
     ComplaintStatusHistory,
@@ -38,8 +42,14 @@ from app.infrastructure.database.models import (
     Organization,
     OrganizationMember,
     OutboxEvent,
+    ServiceRegion,
+    Skill,
     TechnicianAssignment,
     TechnicianProfile,
+    TechnicianRegion,
+    TechnicianSkill,
+    TechnicianTimeOff,
+    TechnicianWorkHours,
     User,
     UserInvitation,
     WorkflowRun,
@@ -119,7 +129,53 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
             )
         )
         profile = add(TechnicianProfile(user_id=technician.id, employee_ref="T-1"))
-        asset = add(Asset(customer_account_id=account.id, external_ref="PUMP-1", model="X1"))
+        skill = add(Skill(code="PUMPS", name="Pumps"))
+        region = add(ServiceRegion(code="NORTH", name="North"))
+        asset_type = add(AssetType(code="PUMP", name="Pump"))
+        add(
+            AssetTypeSkill(
+                asset_type_id=asset_type.id,
+                skill_id=skill.id,
+                requirement=SkillRequirement.REQUIRED,
+            )
+        )
+        add(
+            TechnicianSkill(
+                technician_profile_id=profile.id,
+                skill_id=skill.id,
+                proficiency=Proficiency.QUALIFIED,
+            )
+        )
+        add(TechnicianRegion(technician_profile_id=profile.id, service_region_id=region.id))
+        # At work at every hour, so a test does not depend on when it runs.
+        for weekday in range(1, 8):
+            add(
+                TechnicianWorkHours(
+                    technician_profile_id=profile.id,
+                    weekday=weekday,
+                    start_time=time(0),
+                    end_time=time(0),
+                )
+            )
+        add(
+            TechnicianTimeOff(
+                technician_profile_id=profile.id,
+                starts_at=datetime.now(UTC) - timedelta(days=30),
+                ends_at=datetime.now(UTC) - timedelta(days=20),
+                kind=TimeOffKind.LEAVE,
+                source=TimeOffSource.ADMIN,
+                created_by_user_id=admin.id,
+            )
+        )
+        asset = add(
+            Asset(
+                customer_account_id=account.id,
+                asset_type_id=asset_type.id,
+                service_region_id=region.id,
+                external_ref="PUMP-1",
+                model="X1",
+            )
+        )
         add(
             UserInvitation(
                 email=technician.email,

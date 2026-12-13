@@ -133,3 +133,54 @@ def test_links_between_tenant_tables_include_the_organization(
         target = definition.split("REFERENCES ")[1].split("(")[0]
         if target not in NOT_TENANT_SCOPED:
             assert definition.startswith("FOREIGN KEY (organization_id, "), (table, name)
+
+
+def test_setup_data_migration_keeps_existing_rows(database_url: str, engine: Engine) -> None:
+    """0007 makes the asset type required. Assets from before get one in their organization."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0006")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                INSERT INTO organizations (id, name, status)
+                SELECT gen_random_uuid(), name, 'active' FROM unnest(ARRAY['A','B','C']) AS name;
+                INSERT INTO customer_accounts
+                    (id, organization_id, account_ref, name, status, version)
+                SELECT gen_random_uuid(), id, 'ACC', 'Acme', 'active', 1 FROM organizations;
+                INSERT INTO users (id, email, display_name, status)
+                VALUES (gen_random_uuid(), 'c@example.test', 'C', 'active');
+                INSERT INTO customer_account_members
+                    (id, organization_id, customer_account_id, user_id, status)
+                SELECT gen_random_uuid(), c.organization_id, c.id, u.id, 'active'
+                FROM customer_accounts c, users u;
+                INSERT INTO assets
+                    (id, organization_id, customer_account_id, external_ref, status, version)
+                SELECT gen_random_uuid(), c.organization_id, c.id, 'REF-' || n, 'active', 1
+                FROM customer_accounts c JOIN organizations o ON o.id = c.organization_id,
+                     generate_series(1, 2) AS n
+                WHERE o.name <> 'C';
+                """
+            )
+        )
+
+    command.upgrade(config, "0007")
+
+    with engine.connect() as connection:
+        types = connection.execute(
+            text(
+                "SELECT o.name, t.code, count(*) FROM assets a"
+                " JOIN asset_types t ON t.id = a.asset_type_id"
+                " AND t.organization_id = a.organization_id"
+                " JOIN organizations o ON o.id = a.organization_id"
+                " GROUP BY o.name, t.code ORDER BY o.name"
+            )
+        ).all()
+        versions = set(connection.scalars(text("SELECT version FROM customer_account_members")))
+        type_count = connection.scalar(text("SELECT count(*) FROM asset_types"))
+    assert [tuple(row) for row in types] == [("A", "UNSPECIFIED", 2), ("B", "UNSPECIFIED", 2)]
+    assert (versions, type_count) == ({1}, 2)
+
+    command.downgrade(config, "0006")
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM assets")) == 4
