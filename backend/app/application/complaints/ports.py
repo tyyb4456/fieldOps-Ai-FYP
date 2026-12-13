@@ -15,6 +15,7 @@ from app.domain.complaints.enums import (
     RelationKind,
     Severity,
 )
+from app.domain.organizations.enums import Role
 from app.domain.organizations.settings import OrganizationSettings
 from app.domain.work_orders.enums import WorkOrderStatus
 
@@ -83,6 +84,16 @@ class WorkOrderLink:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class NoteRecord:
+    """Text that a customer wrote. It is data, never an instruction."""
+
+    id: UUID
+    body: str
+    author_name: str
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ComplaintView:
     """A complaint with the names a person needs. Links only to what the actor may see."""
 
@@ -96,6 +107,8 @@ class ComplaintView:
     related_to: ComplaintLink | None
     follow_ups: Sequence[ComplaintLink] = field(default=())
     work_orders: Sequence[WorkOrderLink] = field(default=())
+    # Oldest first.
+    notes: Sequence[NoteRecord] = field(default=())
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -153,6 +166,12 @@ class ComplaintLifecycleRepository(Protocol):
         new: ComplaintStatus,
         reason: str | None,
     ) -> None: ...
+
+    def add_note(self, complaint_id: UUID, body: str, *, author_role: Role) -> NoteRecord:
+        """The author is the actor of the unit of work."""
+        ...
+
+    def note(self, note_id: UUID) -> NoteRecord: ...
 
     def has_work_order(self, complaint_id: UUID) -> bool: ...
 

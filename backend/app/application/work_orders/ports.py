@@ -83,8 +83,8 @@ class SubmissionRecord:
 
 class WorkRepository(Protocol):
     """``get`` and ``assigned_page`` return only what the actor may see (Doc 04 §7). The rest
-    takes the ID of a work order that the caller has read with one of them or with
-    ``open_for``."""
+    takes the ID of a work order that the caller has read with one of them, with
+    ``open_for``, or with ``completed_for``."""
 
     def get(self, work_order_id: UUID, *, lock: bool = False) -> WorkOrderRecord:
         """Raises ``NotFoundError`` for a missing one and for one the actor may not see."""
@@ -92,6 +92,10 @@ class WorkRepository(Protocol):
 
     def open_for(self, complaint_id: UUID) -> WorkOrderRecord | None:
         """The work order that is not finished, locked. A complaint has at most one."""
+        ...
+
+    def completed_for(self, complaint_id: UUID) -> Sequence[WorkOrderRecord]:
+        """The finished work of this complaint, oldest first. One for each pass."""
         ...
 
     def assigned_page(

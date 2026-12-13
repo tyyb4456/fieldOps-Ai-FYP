@@ -597,11 +597,11 @@ A complaint is finished when the customer says it is fixed, or after a quiet per
 - `completed_at`, `closed_by` (`customer`, `system_timeout`, `admin`). `admin` means that an admin rejected a "not fixed" of a complaint that was never completed before. It cannot be reopened, only followed up.
 - `reopen_count`, `last_reopened_at`.
 - `cancelled_at`, `cancelled_by_user_id`, `cancel_reason_code` (`customer_request`, `duplicate`, `admin_decision`), `cancel_reason_text`.
-- `related_complaint_id` (nullable) and `relation_kind` (`follow_up` or `duplicate_of`). A follow-up is a new complaint linked to an earlier completed one. `duplicate_of` is set when a complaint is cancelled as a duplicate of another.
+- `related_complaint_id` (nullable) and `relation_kind` (`follow_up` or `duplicate_of`). A follow-up is a new complaint linked to an earlier completed one. `duplicate_of` is set when a complaint is cancelled as a duplicate of another. A complaint has one link: if it was a follow-up, the audit event keeps the earlier link.
 
 **complaint_notes** - ID, organization ID, complaint ID, author user ID and role, body, evidence item IDs, created at. Notes are never edited. Customers add them to give more details to a complaint that is already open. Admins and the assigned technician can read them. Notes are untrusted text (Doc 11 §10.5).
 
-**Workflow runs** (§8): `workflow_runs` carries `run_number` and `run_kind` (`initial`, `reopen`). A complaint has one run for its first pass and a new run for each reopen. Unique on (complaint, run number).
+**Workflow runs** (§8): `workflow_runs` carries `run_number` and `run_kind` (`initial`, `reopen`). A complaint has one run for its first pass and a new run for each reopen. Unique on (complaint, run number). The number is `reopen_count + 1`. A run ends when the work order is finished or the complaint is rejected (`completed`), or when the complaint is cancelled (`cancelled`).
 
 **Information request kind** (§4.16): `resolution_confirmation`, source `report_accepted`, addressed to the customer who reported the complaint. Field specs: `outcome` (`fixed` or `not_fixed`, required), `comment` (required when `not_fixed`), optional evidence. Its due date is the creation time plus `confirmation_days`. This is the only kind that expires (status `expired`). Other kinds never expire in the MVP.
 

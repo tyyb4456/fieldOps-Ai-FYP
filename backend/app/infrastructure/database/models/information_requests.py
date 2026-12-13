@@ -55,6 +55,13 @@ class InformationRequest(TimestampMixin, TenantBase):
         ),
         Index(None, "organization_id", "status", "created_at"),
         Index(None, "addressee_user_id", "status"),
+        # What ``close-unconfirmed`` looks for.
+        Index(
+            "ix_information_requests_open_due",
+            "due_at",
+            "id",
+            postgresql_where=text("status = 'open' AND due_at IS NOT NULL"),
+        ),
     )
 
     complaint_id: Mapped[UUID]

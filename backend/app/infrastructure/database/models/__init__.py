@@ -4,6 +4,7 @@ from app.infrastructure.database.models.approvals import ApprovalDecision, Appro
 from app.infrastructure.database.models.assets import Asset, AssetType, AssetTypeSkill
 from app.infrastructure.database.models.complaints import (
     Complaint,
+    ComplaintNote,
     ComplaintStatusHistory,
     ReferenceCounter,
 )
@@ -52,6 +53,7 @@ __all__ = [
     "AssetTypeSkill",
     "AuditEvent",
     "Complaint",
+    "ComplaintNote",
     "ComplaintStatusHistory",
     "CompletionSubmission",
     "Conversation",

@@ -10,7 +10,8 @@ from app.application.complaints.ports import ComplaintRecord, ComplaintView, Tim
 from app.application.context import ActorContext
 from app.application.information_requests.ports import InformationRequestRecord
 from app.application.permissions import READ_COMPLAINTS, Permission
-from app.application.ports import UnitOfWorkFactory
+from app.application.ports import UnitOfWork, UnitOfWorkFactory
+from app.domain.approvals.enums import ApprovalStatus, ApprovalType
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.complaints.rules import ComplaintAction, allowed_actions, reopen_deadline
 from app.domain.information_requests.enums import InformationRequestStatus
@@ -46,11 +47,24 @@ class ListComplaints:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class CancellationRequest:
+    """What became of the customer's last request to cancel."""
+
+    requested_at: datetime
+    reason: str | None
+    status: ApprovalStatus
+    # The admin's comment, or why nobody had to decide any more.
+    answer: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ComplaintDetails:
     view: ComplaintView
     allowed_actions: Sequence[ComplaintAction]
     reopen_deadline: datetime | None
     open_requests: Sequence[InformationRequestRecord]
+    # For the customer and for admins, not for technicians.
+    cancellation_request: CancellationRequest | None
 
 
 class GetComplaint:
@@ -91,6 +105,9 @@ class GetComplaint:
                     now=now,
                 )
             }
+            cancellation = self._cancellation_request(uow, complaint.id) if parties else None
+            if cancellation is not None and cancellation.status is ApprovalStatus.PENDING:
+                actions.discard(ComplaintAction.ASK_TO_CANCEL)
             return ComplaintDetails(
                 view=replace(view, complaint=_for_reader(actor, complaint)),
                 allowed_actions=[action for action in ComplaintAction if action in actions],
@@ -102,7 +119,22 @@ class GetComplaint:
                 )
                 if Permission.INFORMATION_REQUEST_READ in actor.permissions
                 else (),
+                cancellation_request=cancellation,
             )
+
+    def _cancellation_request(
+        self, uow: UnitOfWork, complaint_id: UUID
+    ) -> CancellationRequest | None:
+        review = uow.reviews.latest(complaint_id, ApprovalType.CANCELLATION_REQUEST)
+        if review is None:
+            return None
+        decision = uow.reviews.decision(review.id)
+        return CancellationRequest(
+            requested_at=review.created_at,
+            reason=review.reason,
+            status=review.status,
+            answer=review.closed_reason if decision is None else decision.reason,
+        )
 
 
 class GetComplaintTimeline:

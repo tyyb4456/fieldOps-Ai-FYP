@@ -22,9 +22,11 @@ from app.application.work_orders.workflow import (
     PrepareAssignmentReview,
     RequestCompletionDetails,
 )
+from app.application.workflow_runs.runs import EndWorkflowRun, StartWorkflowRun
 from app.common.exceptions import InvalidTransitionError
 from app.common.types import ActionSource, ActorType
 from app.domain.work_orders.enums import ValidationResult
+from app.domain.workflows.enums import WorkflowExecutionStatus
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
 
@@ -72,7 +74,28 @@ def _finalize(uow: UnitOfWorkFactory, actor: ActorContext, event: SavedEvent) ->
     )
 
 
+def _start_run(uow: UnitOfWorkFactory, actor: ActorContext, event: SavedEvent) -> None:
+    # The first pass has no number in its event.
+    number = int(event.payload.get("run_number", 1))
+    StartWorkflowRun(uow).execute(actor, _id(event, "complaint_id"), number)
+
+
+def _end_run(
+    status: WorkflowExecutionStatus,
+    uow: UnitOfWorkFactory,
+    actor: ActorContext,
+    event: SavedEvent,
+) -> None:
+    if (number := event.payload.get("run_number")) is not None:
+        EndWorkflowRun(uow).execute(actor, _id(event, "complaint_id"), int(number), status)
+
+
 _STEPS: Mapping[str, _Step] = {
+    "ComplaintCreated": _start_run,
+    "ComplaintReopened": _start_run,
+    "ComplaintCancelled": partial(_end_run, WorkflowExecutionStatus.CANCELLED),
+    "ComplaintRejected": partial(_end_run, WorkflowExecutionStatus.COMPLETED),
+    "WorkOrderCompleted": partial(_end_run, WorkflowExecutionStatus.COMPLETED),
     "ComplaintApproved": _create_work_order,
     "WorkOrderCreated": _prepare_assignment,
     "AssignmentRejected": _prepare_assignment,

@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.common.exceptions import AppError
@@ -65,6 +65,8 @@ class _Claim:
 class OutboxDispatcher:
     session_factory: sessionmaker[Session]
     handlers: Mapping[str, EventHandler]
+    # Only the events of this organization. None: all of them.
+    organization_id: UUID | None = None
     # Who holds a claim. A copy that lost its claim must not mark the event.
     name: str = field(default_factory=lambda: f"dispatcher-{uuid4().hex[:12]}")
 
@@ -77,6 +79,27 @@ class OutboxDispatcher:
                 break
             self._handle(claim, counts)
         return counts
+
+    def waiting(self) -> int:
+        """Events with a handler that are not done, also the ones another copy has claimed."""
+        with self.session_factory() as session:
+            return (
+                session.scalar(
+                    select(func.count())
+                    .select_from(OutboxEvent)
+                    .where(
+                        OutboxEvent.status == OutboxStatus.PENDING,
+                        OutboxEvent.event_type.in_(list(self.handlers)),
+                        *self._scope(),
+                    )
+                )
+                or 0
+            )
+
+    def _scope(self) -> tuple[ColumnElement[bool], ...]:
+        if self.organization_id is None:
+            return ()
+        return (OutboxEvent.organization_id == self.organization_id,)
 
     def waiting_without_handler(self) -> int:
         with self.session_factory() as session:
@@ -103,6 +126,7 @@ class OutboxDispatcher:
                     OutboxEvent.event_type.in_(list(self.handlers)),
                     OutboxEvent.available_at <= now,
                     or_(OutboxEvent.claimed_until.is_(None), OutboxEvent.claimed_until < now),
+                    *self._scope(),
                 )
                 .order_by(OutboxEvent.available_at, OutboxEvent.created_at)
                 .limit(1)

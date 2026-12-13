@@ -16,6 +16,7 @@ from app.application.lifecycle import move_review
 from app.application.permissions import Permission
 from app.application.ports import EventPayload, StoredResult, UnitOfWork, UnitOfWorkFactory
 from app.application.reviews.ports import DecisionRecord, ReviewRecord
+from app.application.workflow_runs.runs import current_run_number
 from app.common.exceptions import InvalidInputError, NotFoundError, StaleVersionError
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome
 from app.domain.complaints.enums import ComplaintStatus
@@ -158,6 +159,7 @@ class ReviewDecision:
                 "work_order_id": None
                 if open_.review.work_order_id is None
                 else str(open_.review.work_order_id),
+                "run_number": current_run_number(moved),
                 **(payload or {}),
             },
         )

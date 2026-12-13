@@ -8,6 +8,7 @@ from app.api.v1.information_requests.schemas import InformationRequestDetails
 from app.application.complaints.ports import ComplaintRecord, ComplaintView, TimelineEntry
 from app.application.complaints.read import ComplaintDetails
 from app.common.types import ActorType
+from app.domain.approvals.enums import ApprovalStatus
 from app.domain.complaints.enums import (
     CancelReason,
     ClosedBy,
@@ -117,6 +118,13 @@ class LinkedWorkOrder(BaseModel):
     status: WorkOrderStatus
 
 
+class NoteOut(BaseModel):
+    note_id: UUID
+    body: str
+    author_name: str
+    created_at: datetime
+
+
 class ComplaintInfo(ComplaintItem):
     """The complaint with the names a person needs."""
 
@@ -134,6 +142,7 @@ class ComplaintInfo(ComplaintItem):
     cancel_reason_text: str | None
     related: Related
     work_orders: list[LinkedWorkOrder]
+    notes: list[NoteOut] = Field(description="What the customer added later, oldest first.")
 
     @classmethod
     def of_view(cls, view: ComplaintView) -> Self:
@@ -181,7 +190,27 @@ def _info(view: ComplaintView) -> dict[str, object]:
             )
             for row in view.work_orders
         ],
+        "notes": [
+            NoteOut(
+                note_id=note.id,
+                body=note.body,
+                author_name=note.author_name,
+                created_at=note.created_at,
+            )
+            for note in view.notes
+        ],
     }
+
+
+class CancellationRequestOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    requested_at: datetime
+    reason: str | None
+    status: ApprovalStatus
+    answer: str | None = Field(
+        description="The admin's comment, or why nobody had to decide any more."
+    )
 
 
 class ComplaintDetailsOut(ComplaintInfo):
@@ -189,6 +218,9 @@ class ComplaintDetailsOut(ComplaintInfo):
     reopen_deadline: datetime | None
     information_requests: list[InformationRequestDetails] = Field(
         description="Open questions that the reader may see."
+    )
+    cancellation_request: CancellationRequestOut | None = Field(
+        description="The customer's last request to cancel. Not shown to technicians."
     )
 
     @classmethod
@@ -200,6 +232,9 @@ class ComplaintDetailsOut(ComplaintInfo):
             information_requests=[
                 InformationRequestDetails.of(request) for request in details.open_requests
             ],
+            cancellation_request=None
+            if details.cancellation_request is None
+            else CancellationRequestOut.model_validate(details.cancellation_request),
         )
 
 

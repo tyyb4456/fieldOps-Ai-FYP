@@ -47,7 +47,8 @@ class PendingReview:
 
 
 class ReviewRepository(Protocol):
-    """Reviews of the whole organization. Only admins' use cases read them."""
+    """Reviews of the whole organization. Admins' use cases read them. For a customer, only the
+    answer to their own request to cancel is read, after the complaint was found for them."""
 
     def get(self, review_id: UUID, *, lock: bool = False) -> ReviewRecord: ...
 
@@ -69,7 +70,13 @@ class ReviewRepository(Protocol):
         """The pending review of this type, locked. There is at most one."""
         ...
 
-    def for_submission(self, submission_id: UUID) -> ReviewRecord | None: ...
+    def latest(self, complaint_id: UUID, approval_type: ApprovalType) -> ReviewRecord | None:
+        """The newest one, whatever its status."""
+        ...
+
+    def for_submission(self, submission_id: UUID) -> ReviewRecord | None:
+        """The review of this report. Not a later reopen review that points to it."""
+        ...
 
     def add_decision(
         self, review_id: UUID, outcome: DecisionOutcome, *, reason: str | None

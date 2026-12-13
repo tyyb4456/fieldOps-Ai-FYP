@@ -39,6 +39,7 @@ from app.infrastructure.database.models import (
     AssetTypeSkill,
     AuditEvent,
     Complaint,
+    ComplaintNote,
     ComplaintStatusHistory,
     CompletionSubmission,
     Conversation,
@@ -258,6 +259,15 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 new_status=ComplaintStatus.PENDING_ADMIN_REVIEW,
                 actor_type=ActorType.USER,
                 actor_id=customer.id,
+            )
+        )
+        add(
+            ComplaintNote(
+                complaint_id=complaint.id,
+                author_user_id=customer.id,
+                author_role=Role.CUSTOMER,
+                body="It is louder than last week.",
+                evidence_item_ids=[],
             )
         )
         review = add(

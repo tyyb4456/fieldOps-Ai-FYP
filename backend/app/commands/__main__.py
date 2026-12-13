@@ -5,6 +5,8 @@
     uv run python -m app.commands send-invitation <invitation id>
     uv run python -m app.commands seed-demo
     uv run python -m app.commands dispatch-outbox --watch
+    uv run python -m app.commands close-unconfirmed
+    uv run python -m app.commands demo-lifecycle --pause
 """
 
 import argparse
@@ -18,7 +20,9 @@ from app.application.identity.ports import IdentityProvider
 from app.application.invitations.send import SendInvitation
 from app.application.organizations.create import CreateOrganization
 from app.application.setup.common import Change
+from app.commands.closing import close_unconfirmed
 from app.commands.demo import DEMO_ORGANIZATION, seed_demo
+from app.commands.demo_lifecycle import STORIES, play_stories
 from app.commands.workflow import event_handlers
 from app.common.exceptions import AppError, IdentityProviderRejectedError
 from app.common.types import ActionSource
@@ -62,6 +66,20 @@ def _parser() -> argparse.ArgumentParser:
     dispatch.add_argument(
         "--watch", action="store_true", help="keep running until Ctrl+C instead of once"
     )
+
+    commands.add_parser(
+        "close-unconfirmed",
+        help="close complaints whose customer did not say in time whether it is fixed",
+    )
+
+    demo = commands.add_parser(
+        "demo-lifecycle",
+        help="play complaints from start to end in the demo organization (not in production)",
+    )
+    demo.add_argument("--story", choices=list(STORIES), help="only this one; default: all")
+    demo.add_argument(
+        "--pause", action="store_true", help="wait for Enter before every step, to look around"
+    )
     return parser
 
 
@@ -83,6 +101,10 @@ def run(
         return _seed_demo(settings)
     if options.command == "dispatch-outbox":
         return _dispatch_outbox(settings, watch=options.watch)
+    if options.command == "close-unconfirmed":
+        return _close_unconfirmed(settings)
+    if options.command == "demo-lifecycle":
+        return _demo_lifecycle(settings, options.story, pause=options.pause)
     if provider is None:
         if settings.clerk_secret_key is None:
             print("CLERK_SECRET_KEY is not set. Nothing was changed.", file=sys.stderr)
@@ -153,6 +175,38 @@ def _seed_demo(settings: Settings) -> int:
         engine.dispose()
     counts = ", ".join(f"{seeded.changes[change]} {change}" for change in Change)
     print(f"{DEMO_ORGANIZATION}: {seeded.organization_id}\n{counts}")
+    return 0
+
+
+def _close_unconfirmed(settings: Settings) -> int:
+    engine = build_engine(settings)
+    try:
+        counts = close_unconfirmed(build_session_factory(engine))
+    finally:
+        engine.dispose()
+    print(f"{counts.closed} closed, {counts.skipped} skipped, {counts.failed} failed")
+    return 1 if counts.failed else 0
+
+
+def _demo_lifecycle(settings: Settings, story: str | None, *, pause: bool) -> int:
+    if settings.is_production:
+        print("The demo is not for production. Nothing was changed.", file=sys.stderr)
+        return 1
+    engine = build_engine(settings)
+    try:
+        play_stories(
+            build_session_factory(engine),
+            list(STORIES) if story is None else [story],
+            before_step=(lambda: input("   Enter for the next step... ")) if pause else None,
+        )
+    except AppError as error:
+        print(f"The demo stopped. {error.message}", file=sys.stderr)
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        print("\nStopped. The complaint stays as it is.", file=sys.stderr)
+        return 1
+    finally:
+        engine.dispose()
     return 0
 
 

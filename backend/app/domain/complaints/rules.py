@@ -10,6 +10,7 @@ from app.domain.lifecycle import BEFORE_WORK, DURING_WORK, FINISHED, Party
 
 MAX_DESCRIPTION = 4000
 MAX_SYMPTOMS = 20
+MAX_NOTE = 4000
 MAX_SYMPTOM_NAME = 64
 MAX_SYMPTOM_VALUE = 500
 
@@ -52,6 +53,23 @@ def check_symptoms(symptoms: Mapping[str, object]) -> dict[str, object]:
     return dict(symptoms)
 
 
+def check_note(body: str) -> str:
+    cleaned = body.strip()
+    if not cleaned:
+        raise InvalidInputError("Write something first.", details={"field": "body"})
+    if len(cleaned) > MAX_NOTE:
+        raise InvalidInputError("The note is too long.", details={"field": "body"})
+    return cleaned
+
+
+def customer_cancellation(status: ComplaintStatus, *, work_started: bool) -> ComplaintAction | None:
+    """Cancel at once, or ask an admin. Once work has started, always ask, also after a release
+    (ADR 0006, decision 31). None: it is too late for both."""
+    if status in DURING_WORK or (status in BEFORE_WORK and work_started):
+        return ComplaintAction.ASK_TO_CANCEL
+    return ComplaintAction.CANCEL if status in BEFORE_WORK else None
+
+
 def reopen_deadline(
     status: ComplaintStatus,
     completed_at: datetime | None,
@@ -85,10 +103,9 @@ def allowed_actions(
     actions = []
     if status not in FINISHED:
         actions.append(ComplaintAction.ADD_NOTE)
-    if status in DURING_WORK or (status in BEFORE_WORK and work_started):
-        actions.append(ComplaintAction.ASK_TO_CANCEL)
-    elif status in BEFORE_WORK:
-        actions.append(ComplaintAction.CANCEL)
+    cancellation = customer_cancellation(status, work_started=work_started)
+    if cancellation is not None:
+        actions.append(cancellation)
     if status is ComplaintStatus.AWAITING_CUSTOMER_CONFIRMATION:
         actions.append(ComplaintAction.CONFIRM_RESOLUTION)
     if reopen_until is not None and now <= reopen_until:

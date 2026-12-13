@@ -15,6 +15,7 @@ from app.application.complaints.ports import (
     ComplaintLink,
     ComplaintRecord,
     ComplaintView,
+    NoteRecord,
     TimelineEntry,
     WorkOrderLink,
 )
@@ -25,7 +26,7 @@ from app.domain.information_requests.enums import (
     InformationRequestKind,
     InformationRequestStatus,
 )
-from app.domain.organizations.enums import CustomerAccountStatus
+from app.domain.organizations.enums import CustomerAccountStatus, Role
 from app.domain.organizations.settings import OrganizationSettings
 from app.domain.work_orders.rules import CLOSED_WORK
 from app.infrastructure.database.base import TenantBase
@@ -33,6 +34,7 @@ from app.infrastructure.database.models import (
     Asset,
     AssetType,
     Complaint,
+    ComplaintNote,
     ComplaintStatusHistory,
     CustomerAccount,
     CustomerAccountMember,
@@ -147,6 +149,38 @@ class SqlComplaintLifecycleRepository:
             )
         )
 
+    def add_note(self, complaint_id: UUID, body: str, *, author_role: Role) -> NoteRecord:
+        if self._actor.user_id is None:
+            raise RuntimeError("only a person writes a note")
+        row = self._rows(ComplaintNote).add(
+            ComplaintNote(
+                complaint_id=complaint_id,
+                author_user_id=self._actor.user_id,
+                author_role=author_role,
+                body=body,
+                evidence_item_ids=[],
+            )
+        )
+        return self.note(row.id)
+
+    def note(self, note_id: UUID) -> NoteRecord:
+        row = self._rows(ComplaintNote).get(note_id)
+        return self._notes(ComplaintNote.id == row.id)[0]
+
+    def _notes(self, *filters: Any) -> Sequence[NoteRecord]:
+        rows = self._session.execute(
+            self._rows(ComplaintNote)
+            .query()
+            .with_only_columns(ComplaintNote, User.display_name)
+            .join(User, User.id == ComplaintNote.author_user_id)
+            .where(*filters)
+            .order_by(ComplaintNote.created_at, ComplaintNote.id)
+        )
+        return [
+            NoteRecord(id=row.id, body=row.body, author_name=name, created_at=row.created_at)
+            for row, name in rows
+        ]
+
     def has_work_order(self, complaint_id: UUID) -> bool:
         return self._exists(WorkOrder.complaint_id == complaint_id)
 
@@ -208,6 +242,7 @@ class SqlComplaintLifecycleRepository:
                 WorkOrderLink(id=row.id, reference=row.reference, status=row.status)
                 for row in work_orders
             ],
+            notes=self._notes(ComplaintNote.complaint_id == complaint_id),
         )
 
     def _asset_summary(self, asset_id: UUID | None) -> AssetSummary | None:
