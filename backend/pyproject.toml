@@ -45,7 +45,7 @@ select = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "tests"]
+known-first-party = ["app", "devtools", "tests"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]   # assert and made-up secrets are fine in tests
@@ -56,7 +56,7 @@ known-first-party = ["app", "tests"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app", "migrations", "tests"]
+files = ["app", "devtools", "migrations", "tests"]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

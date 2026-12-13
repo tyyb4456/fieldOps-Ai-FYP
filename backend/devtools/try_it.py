@@ -1,0 +1,260 @@
+"""The whole backend with demo people to choose from, instead of Clerk (ADR 0007, decision 13).
+
+    uv run python -m devtools.try_it
+
+It uses the database ``fieldops_demo`` on this computer, never the development database, and
+creates and migrates it if necessary. The application is the real one and checks real signed
+tokens. Only the key is made here, at every start. The stand-in workflow runs too, so a
+complaint moves on by itself. Nothing contacts Clerk.
+
+``--fresh`` is for the end-to-end tests: an empty database ``fieldops_e2e`` at every start.
+"""
+
+import argparse
+import threading
+from dataclasses import dataclass
+
+import uvicorn
+from alembic import command
+from alembic.config import Config
+from fastapi import APIRouter, FastAPI, HTTPException
+from pydantic import BaseModel, SecretStr
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.api.auth import MissingIdentityProvider, build_auth
+from app.application.identity.sign_in import roles_in
+from app.application.organizations.create import CreateOrganization
+from app.commands.demo import DEMO_EMAILS, seed_demo
+from app.commands.workflow import event_handlers, workflow_actor
+from app.config import AppEnv, Settings, get_settings
+from app.domain.organizations.enums import InvitationStatus, MembershipStatus, StaffRole, UserStatus
+from app.infrastructure.database.models import (
+    CustomerAccount,
+    CustomerAccountMember,
+    Organization,
+    OrganizationMember,
+    User,
+    UserInvitation,
+)
+from app.infrastructure.database.unit_of_work import SqlUnitOfWork, unit_of_work_factory
+from app.infrastructure.outbox.dispatcher import OutboxDispatcher
+from app.infrastructure.repositories.identity import SqlIdentityDirectory
+from app.main import create_app
+from tests.clerk import FakeKeyServer, SigningKey, build_verifier, claims, key_server, sign
+
+DEMO_DATABASE = "fieldops_demo"
+# Dropped and created again by --fresh. No other database is ever dropped.
+E2E_DATABASE = "fieldops_e2e"
+SECOND_ORGANIZATION = "FieldOps AI Demo Two"
+# An admin and a customer in the demo organization, and an admin in the second one.
+SEVERAL_ROLES = ("demo.maya@example.com", "Maya Lind")
+NO_ROLE = ("demo.noah@example.com", "Noah Berg")
+PEOPLE = DEMO_EMAILS | {SEVERAL_ROLES[0], NO_ROLE[0]}
+
+
+class LocalPerson(BaseModel):
+    id: str
+    name: str
+    email: str
+    about: str
+
+
+class LocalToken(BaseModel):
+    token: str
+
+
+class TokenRequest(BaseModel):
+    person_id: str
+
+
+def demo_database_url(configured: str, *, fresh: bool = False) -> URL:
+    """The server of the settings, but never their database, and only on this computer."""
+    server = make_url(configured)
+    if server.host not in ("localhost", "127.0.0.1", "::1"):
+        raise SystemExit("This is only for a database on this computer. Nothing was changed.")
+    return server.set(database=E2E_DATABASE if fresh else DEMO_DATABASE)
+
+
+def prepare_database(url: URL) -> str:
+    admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        if url.database == E2E_DATABASE:
+            connection.execute(text(f'DROP DATABASE IF EXISTS "{E2E_DATABASE}" WITH (FORCE)'))
+        exists = connection.scalar(
+            text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": url.database}
+        )
+        if not exists:
+            connection.execute(text(f'CREATE DATABASE "{url.database}" TEMPLATE template0'))
+    admin.dispose()
+
+    database_url = url.render_as_string(hide_password=False)
+    config = Config("alembic.ini")
+    config.attributes["database_url"] = database_url
+    command.upgrade(config, "head")
+    return database_url
+
+
+def prepare_people(session_factory: sessionmaker[Session]) -> None:
+    """The demo people, one with several roles and organizations, and one with none."""
+    organization_id = seed_demo(session_factory).organization_id
+    with session_factory() as session:
+        second = session.scalar(
+            select(Organization.id).where(Organization.name == SECOND_ORGANIZATION)
+        )
+    if second is None:
+        second = (
+            CreateOrganization(unit_of_work_factory(session_factory))
+            .execute(
+                name=SECOND_ORGANIZATION, admin_email=SEVERAL_ROLES[0], admin_name=SEVERAL_ROLES[1]
+            )
+            .organization_id
+        )
+
+    with SqlUnitOfWork(session_factory, workflow_actor(second)) as uow:
+        for member in uow.session.scalars(
+            select(OrganizationMember).where(OrganizationMember.organization_id == second)
+        ):
+            member.status = MembershipStatus.ACTIVE
+        for invitation in uow.session.scalars(
+            select(UserInvitation).where(
+                UserInvitation.organization_id == second,
+                UserInvitation.status == InvitationStatus.PENDING_SEND,
+            )
+        ):
+            invitation.status = InvitationStatus.REVOKED
+        if not uow.session.scalar(select(User.id).where(User.email == NO_ROLE[0])):
+            uow.session.add(User(email=NO_ROLE[0], display_name=NO_ROLE[1]))
+            uow.session.flush()
+        for person in uow.session.scalars(select(User).where(User.email.in_(PEOPLE))):
+            person.status = UserStatus.ACTIVE
+            person.clerk_user_id = _local_id(person.email)
+        uow.commit()
+
+    with SqlUnitOfWork(session_factory, workflow_actor(organization_id)) as uow:
+        maya = uow.session.scalars(select(User.id).where(User.email == SEVERAL_ROLES[0])).one()
+        account = uow.session.scalars(
+            select(CustomerAccount.id).where(
+                CustomerAccount.organization_id == organization_id,
+                CustomerAccount.account_ref == "DEMO-C1",
+            )
+        ).one()
+        if not uow.session.scalar(
+            select(OrganizationMember.id).where(
+                OrganizationMember.organization_id == organization_id,
+                OrganizationMember.user_id == maya,
+            )
+        ):
+            active = MembershipStatus.ACTIVE
+            uow.session.add(
+                OrganizationMember(
+                    organization_id=organization_id,
+                    user_id=maya,
+                    role=StaffRole.ADMIN,
+                    status=active,
+                )
+            )
+            uow.session.add(
+                CustomerAccountMember(
+                    organization_id=organization_id,
+                    customer_account_id=account,
+                    user_id=maya,
+                    status=active,
+                )
+            )
+        uow.commit()
+
+
+def _local_id(email: str) -> str:
+    return f"local_{email.split('@')[0]}"
+
+
+@dataclass
+class LocalSignIn:
+    """Stands where Clerk's forms would be."""
+
+    session_factory: sessionmaker[Session]
+    key: SigningKey
+
+    def people(self) -> list[LocalPerson]:
+        directory = SqlIdentityDirectory(self.session_factory)
+        found = [directory.find_person(_local_id(email)) for email in PEOPLE]
+        shown = [
+            LocalPerson(
+                id=person.clerk_user_id,
+                name=person.display_name,
+                email=person.email,
+                about="; ".join(
+                    f"{', '.join(sorted(roles_in(membership)))} in {membership.organization_name}"
+                    for membership in person.memberships
+                )
+                or "no role",
+            )
+            for person in found
+            if person is not None
+        ]
+        return sorted(shown, key=lambda person: (person.about, person.name))
+
+    def token(self, request: TokenRequest) -> LocalToken:
+        if request.person_id not in {_local_id(email) for email in PEOPLE}:
+            raise HTTPException(404)
+        return LocalToken(token=sign(self.key, claims(request.person_id)))
+
+    def router(self) -> APIRouter:
+        router = APIRouter(prefix="/local-sign-in", include_in_schema=False)
+        router.get("/people")(self.people)
+        router.post("/token")(self.token)
+        return router
+
+
+def build_local_app(database_url: str, key: SigningKey, server: FakeKeyServer) -> FastAPI:
+    app = create_app(
+        Settings(
+            app_env=AppEnv.DEVELOPMENT,
+            database_url=SecretStr(database_url),
+            cors_allowed_origins=[],
+            _env_file=None,
+        )
+    )
+    factory = app.state.session_factory
+    app.state.auth = build_auth(build_verifier(server), MissingIdentityProvider(), factory)
+    app.include_router(LocalSignIn(factory, key).router())
+    return app
+
+
+def _run_workflow(session_factory: sessionmaker[Session], stop: threading.Event) -> None:
+    dispatcher = OutboxDispatcher(session_factory, event_handlers(session_factory))
+    while not stop.wait(0.5):
+        dispatcher.run_once()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="python -m devtools.try_it")
+    parser.add_argument("--fresh", action="store_true", help="for the end-to-end tests")
+    parser.add_argument("--port", type=int, default=8010)
+    options = parser.parse_args()
+    settings = get_settings()
+    if settings.is_deployed:
+        raise SystemExit("This is not for staging or production. Nothing was changed.")
+
+    url = demo_database_url(settings.database_url.get_secret_value(), fresh=options.fresh)
+    database_url = prepare_database(url)
+    key = SigningKey.new()
+    with key_server(key) as server:
+        app = build_local_app(database_url, key, server)
+        prepare_people(app.state.session_factory)
+        stop = threading.Event()
+        worker = threading.Thread(target=_run_workflow, args=(app.state.session_factory, stop))
+        worker.start()
+        print(f"Database: {url.database}. Now start the web app: npm run dev:local")
+        try:
+            # Only this computer can reach it.
+            uvicorn.run(app, host="127.0.0.1", port=options.port, log_level="warning")
+        finally:
+            stop.set()
+            worker.join()
+
+
+if __name__ == "__main__":
+    main()
