@@ -87,7 +87,7 @@ The following is a logical model, not a finalized migration/schema.
 **organizations** - ID (PK), name, status (`active`, `inactive`), `time_zone` (default `UTC`), settings, timestamps. Settings include `llm_tracing` (`on` by default, or `off` for a customer that requires zero retention; Doc 11 §16.6).
 
 **organization_members** - ID (PK), organization ID (FK), user ID (FK),
-role (`admin`, `technician`), status (`invited`, `active`, `inactive`), timestamps. Unique on
+role (`admin`, `technician`), status (`invited`, `active`, `inactive`), version, timestamps. Unique on
 (organization ID, user ID). A user may hold memberships in several
 organizations; the active organization is selected per session and
 validated server-side (Docs 04 §6, 10 §6).
@@ -479,7 +479,7 @@ Setup data is what must exist before technician ranking can work: skills, techni
 **Users and invitations.**
 
 - **users** (extends §4.1) - `clerk_user_id` is nullable until the person's first sign-in. Adds normalized `email` (unique) and `status` (`invited`, `active`, `disabled`). An invited person exists as a `users` row, with a technician profile or account membership, before they ever sign in.
-- **user_invitations** - ID, organization ID, normalized email, `role` (`admin`, `technician`, `customer`), target (technician profile ID, or customer account ID for `customer`), user ID, `clerk_invitation_id`, `status` (`pending_send`, `sent`, `accepted`, `expired`, `revoked`, `failed`), invited by, sent, expires, and accepted timestamps, last error class, resend count, idempotency key. Only one open invitation (`pending_send` or `sent`) per organization, email, role, and target. How an invitation is claimed is in Doc 04 §5.
+- **user_invitations** - ID, organization ID, normalized email, `role` (`admin`, `technician`, `customer`), target (technician profile ID, or customer account ID for `customer`), user ID, `clerk_invitation_id`, `status` (`pending_send`, `sent`, `accepted`, `expired`, `revoked`, `failed`), invited by, sent, expires, and accepted timestamps, last error class, resend count. Only one open invitation (`pending_send` or `sent`) per organization, email, role, and target. This rule replaces an idempotency key (ADR 0005). How an invitation is claimed is in Doc 04 §5.
 
 **CSV imports.**
 

@@ -325,6 +325,7 @@ Secure the application before exposing operational records.
 12. Write negative authorization tests.
 13. Implement invitation-only sign-up: configure Clerk sign-up as invitation-only, add the invitation table and `ClaimInvitation` on first sign-in, and return `ACCOUNT_NOT_PROVISIONED` when no invitation matches (Doc 04 §5).
 14. Add the `create-organization` bootstrap command that creates the first admin (Doc 04 §12).
+15. Add React Router and TanStack Query with the sign-in, invitation, and profile pages (ADR 0005). Phase 4 builds the full shells on them.
 
 ### Initial permissions
 
@@ -433,10 +434,10 @@ Make backend functionality usable through a typed, maintainable mobile-first cli
 3. Implement Clerk session handling.
 4. Implement authenticated API requests.
 5. Implement error and loading states.
-6. Set up React Router (layouts, lazy route modules, guards).
+6. Extend React Router from Phase 2 (layouts, lazy route modules, guards).
 7. Create role-aware application shells.
 8. Create design tokens and reusable UI primitives.
-9. Implement server-state caching with TanStack Query.
+9. Extend server-state caching with TanStack Query from Phase 2.
 10. Implement form validation with Zod.
 11. Add navigation and route guards for UX.
 12. Ensure backend remains the authorization authority.

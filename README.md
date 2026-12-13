@@ -43,19 +43,39 @@ docker compose up -d
 cd backend
 cp .env.example .env          # edit if your ports differ
 uv sync                       # creates .venv and installs everything
+# fill in the Clerk values in .env (see "Sign-in with Clerk" below)
 uv run alembic upgrade head   # creates the tables
 uv run fastapi dev app/main.py   # http://localhost:8000  (docs at /docs)
 
 # 3. Frontend (new terminal)
 cd frontend
-cp .env.example .env.local
+cp .env.example .env.local    # fill in VITE_CLERK_PUBLISHABLE_KEY
 npm install
 npm run dev                   # http://localhost:5173  (proxies /api and /health to :8000)
 ```
 
 **Redis on Windows:** use `localhost`, not `127.0.0.1`, in `REDIS_URL`. An older Redis installed as a Windows service can own `127.0.0.1:6379` while Docker's Redis answers on `localhost`. Docker's Redis reports version 7.4.
 
-Open http://localhost:5173 and click **Check API health**. You should see `{"status":"ok","env":"development"}`. `http://localhost:8000/health/ready` also checks PostgreSQL and Redis.
+`http://localhost:8000/health/live` should answer `{"status":"ok","env":"development"}`. `/health/ready` also checks PostgreSQL and Redis. http://localhost:5173 shows the sign-in page.
+
+## Sign-in with Clerk
+
+Clerk confirms who someone is. Our database decides what they may do (Doc 04, ADR 0005). Tests and CI need no Clerk keys.
+
+**Clerk dashboard settings** (once per Clerk application):
+
+- Sign-up is invitation-only (restricted). This closes public sign-up.
+- Email address with verification code is on.
+- Organizations are off. Do not add custom session claims or token templates.
+
+**Create an organization and its first admin.** This sends a real invitation email to the address:
+
+```bash
+cd backend
+uv run python -m app.commands create-organization --name "Acme Service" --admin-name "Sara Khan" --admin-email sara@example.com --time-zone Asia/Karachi
+```
+
+If the email could not be sent, the command prints how to try again. The person opens the link in the email, signs up, and sees their profile. Nobody can get in without an invitation.
 
 ## Running checks
 
@@ -84,7 +104,7 @@ Run these in `backend/`. The database URL comes from `DATABASE_URL`.
 
 ```bash
 uv run alembic upgrade head                                          # apply all migrations
-uv run alembic revision --autogenerate --rev-id 0006 -m "short name" # draft a new one from the models
+uv run alembic revision --autogenerate --rev-id 0007 -m "short name" # draft a new one from the models
 uv run alembic check                                                 # do models and migrations agree?
 ```
 

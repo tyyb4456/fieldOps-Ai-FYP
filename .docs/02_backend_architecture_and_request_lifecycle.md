@@ -271,6 +271,7 @@ backend/
 │   ├── config.py
 │   ├── api/
 │   │   ├── router.py
+│   │   ├── auth.py            # connects Clerk and the sign-in use cases (ADR 0005)
 │   │   ├── dependencies/
 │   │   ├── middleware/
 │   │   └── v1/                # route groups mirror Doc 09 §23
@@ -293,6 +294,8 @@ backend/
 │   │   ├── information_requests/
 │   │   ├── setup/             # catalogs, technicians, customers, assets (§2.29)
 │   │   ├── imports/           # CSV import validate/commit (Doc 08 §13.1)
+│   │   ├── identity/          # sign-in: from a verified token to the actor (Doc 04 §3)
+│   │   ├── organizations/     # create an organization, staff members and roles (Doc 04 §12)
 │   │   ├── invitations/       # invite, resend, revoke, claim (Doc 04 §5)
 │   │   ├── queries/           # read/query services used by routers and tools
 │   │   └── reports/
@@ -331,6 +334,7 @@ backend/
 │   │   ├── storage/
 │   │   ├── notifications/
 │   │   └── external_services/
+│   ├── commands/              # operator commands run on the server (Doc 04 §12)
 │   ├── workers/               # Celery app, tasks, dispatcher, beat (Doc 08)
 │   │   ├── celery_app.py
 │   │   └── tasks/
