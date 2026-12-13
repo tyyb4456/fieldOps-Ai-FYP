@@ -48,6 +48,7 @@ def test_only_admins_decide_and_manage(role: Role) -> None:
         Permission.COMPLAINT_READ_ALL,
         Permission.WORK_ORDER_READ_ALL,
         Permission.COMPLAINT_APPROVE,
+        Permission.COMPLAINT_UPDATE,
         Permission.ASSIGNMENT_APPROVE,
         Permission.REPORT_REVIEW,
         Permission.KNOWLEDGE_MANAGE,

@@ -1,0 +1,297 @@
+"""Complaints with their history, references, and links."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import fields
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import Select, and_, exists, func, select, tuple_
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.application.complaints.ports import (
+    AssetFacts,
+    AssetSummary,
+    ComplaintLink,
+    ComplaintRecord,
+    ComplaintView,
+    TimelineEntry,
+    WorkOrderLink,
+)
+from app.application.context import ActorContext
+from app.domain.assets.enums import AssetStatus
+from app.domain.complaints.enums import ComplaintStatus
+from app.domain.information_requests.enums import (
+    InformationRequestKind,
+    InformationRequestStatus,
+)
+from app.domain.organizations.enums import CustomerAccountStatus
+from app.domain.organizations.settings import OrganizationSettings
+from app.domain.work_orders.enums import WorkOrderStatus
+from app.infrastructure.database.base import TenantBase
+from app.infrastructure.database.models import (
+    Asset,
+    AssetType,
+    Complaint,
+    ComplaintStatusHistory,
+    CustomerAccount,
+    CustomerAccountMember,
+    InformationRequest,
+    Organization,
+    ReferenceCounter,
+    User,
+    WorkOrder,
+)
+from app.infrastructure.repositories.base import TenantRepository
+from app.infrastructure.repositories.operations import ComplaintRepository, WorkOrderRepository
+
+_CLOSED_WORK = (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED)
+
+
+def complaint_record(row: Complaint) -> ComplaintRecord:
+    return ComplaintRecord(**{f.name: getattr(row, f.name) for f in fields(ComplaintRecord)})
+
+
+def _link(row: Complaint) -> ComplaintLink:
+    return ComplaintLink(id=row.id, reference=row.reference, status=row.status)
+
+
+class SqlComplaintLifecycleRepository:
+    """Implements ``app.application.complaints.ports.ComplaintLifecycleRepository``."""
+
+    def __init__(self, session: Session, actor: ActorContext) -> None:
+        self._session = session
+        self._actor = actor
+        self._organization_id = actor.organization_id
+        # Both return only what this actor may see.
+        self._complaints = ComplaintRepository(session, actor)
+        self._work_orders = WorkOrderRepository(session, actor)
+
+    def _rows[RowT: TenantBase](self, model: type[RowT]) -> TenantRepository[RowT]:
+        return TenantRepository(model, self._session, self._organization_id)
+
+    def settings(self) -> OrganizationSettings:
+        organization = self._session.get_one(Organization, self._organization_id)
+        return OrganizationSettings.read(organization.settings)
+
+    def next_reference(self, prefix: str) -> str:
+        # The row stays locked until the transaction ends, so numbers are never used twice.
+        number = self._session.scalar(
+            insert(ReferenceCounter)
+            .values(id=uuid4(), organization_id=self._organization_id, prefix=prefix, last_number=1)
+            .on_conflict_do_update(
+                index_elements=["organization_id", "prefix"],
+                set_={
+                    "last_number": ReferenceCounter.last_number + 1,
+                    "updated_at": func.now(),
+                },
+            )
+            .returning(ReferenceCounter.last_number)
+        )
+        return f"{prefix}-{number}"
+
+    def find_asset(self, asset_id: UUID, *, lock: bool = False) -> AssetFacts | None:
+        row = self._rows(Asset).find(asset_id, for_update=lock)
+        if row is None:
+            return None
+        return AssetFacts(
+            id=row.id,
+            customer_account_id=row.customer_account_id,
+            active=row.status is AssetStatus.ACTIVE,
+        )
+
+    def lock_account(self, account_id: UUID) -> bool:
+        row = self._rows(CustomerAccount).get(account_id, for_update=True)
+        return row.status is CustomerAccountStatus.ACTIVE
+
+    def get(self, complaint_id: UUID, *, lock: bool = False) -> ComplaintRecord:
+        return complaint_record(self._complaints.get(complaint_id, for_update=lock))
+
+    def insert(self, values: Mapping[str, object]) -> ComplaintRecord:
+        return complaint_record(self._rows(Complaint).add(Complaint(**values)))
+
+    def update(self, complaint_id: UUID, values: Mapping[str, object]) -> ComplaintRecord:
+        if "status" in values:
+            raise ValueError("a status is changed with change_status")
+        return self._save(complaint_id, values)
+
+    def change_status(
+        self, complaint_id: UUID, status: ComplaintStatus, values: Mapping[str, object]
+    ) -> ComplaintRecord:
+        return self._save(complaint_id, {**values, "status": status})
+
+    def _save(self, complaint_id: UUID, values: Mapping[str, object]) -> ComplaintRecord:
+        row = self._complaints.get(complaint_id)
+        for field, value in values.items():
+            setattr(row, field, value)
+        self._session.flush()
+        return complaint_record(row)
+
+    def add_history(
+        self,
+        complaint_id: UUID,
+        *,
+        previous: ComplaintStatus | None,
+        new: ComplaintStatus,
+        reason: str | None,
+    ) -> None:
+        self._rows(ComplaintStatusHistory).add(
+            ComplaintStatusHistory(
+                complaint_id=complaint_id,
+                previous_status=previous,
+                new_status=new,
+                actor_type=self._actor.actor_type,
+                actor_id=self._actor.user_id,
+                reason=reason,
+                correlation_id=self._actor.request_id,
+            )
+        )
+
+    def has_work_order(self, complaint_id: UUID) -> bool:
+        return self._exists(WorkOrder.complaint_id == complaint_id)
+
+    def _exists(self, *filters: Any) -> bool:
+        return bool(
+            self._session.scalar(
+                select(exists(self._rows(WorkOrder).query().where(*filters).subquery()))
+            )
+        )
+
+    def same_asset(self, account_id: UUID, asset_id: UUID) -> Sequence[ComplaintRecord]:
+        rows = self._session.scalars(
+            self._complaints.query()
+            .where(Complaint.customer_account_id == account_id, Complaint.asset_id == asset_id)
+            .order_by(Complaint.created_at.desc(), Complaint.id.desc())
+        )
+        return [complaint_record(row) for row in rows]
+
+    def view(self, complaint_id: UUID) -> ComplaintView:
+        complaint = self._complaints.get(complaint_id)
+        account = self._rows(CustomerAccount).get(complaint.customer_account_id)
+        reporter = self._session.get_one(User, complaint.created_by_user_id)
+        related = (
+            None
+            if complaint.related_complaint_id is None
+            else self._complaints.find(complaint.related_complaint_id)
+        )
+        follow_ups = self._session.scalars(
+            self._complaints.query()
+            .where(Complaint.related_complaint_id == complaint_id)
+            .order_by(Complaint.created_at, Complaint.id)
+        )
+        work_orders = self._session.scalars(
+            self._work_orders.query()
+            .where(WorkOrder.complaint_id == complaint_id)
+            .order_by(WorkOrder.created_at, WorkOrder.id)
+        )
+        return ComplaintView(
+            complaint=complaint_record(complaint),
+            account_name=account.name,
+            reported_by=reporter.display_name,
+            asset=self._asset_summary(complaint.asset_id),
+            work_started=self._exists(
+                WorkOrder.complaint_id == complaint_id,
+                WorkOrder.status.not_in(_CLOSED_WORK),
+                WorkOrder.started_at.is_not(None),
+            ),
+            confirmation_due_at=self._session.scalar(
+                select(InformationRequest.due_at).where(
+                    InformationRequest.organization_id == self._organization_id,
+                    InformationRequest.complaint_id == complaint_id,
+                    InformationRequest.kind == InformationRequestKind.RESOLUTION_CONFIRMATION,
+                    InformationRequest.status == InformationRequestStatus.OPEN,
+                )
+            ),
+            related_to=None if related is None else _link(related),
+            follow_ups=[_link(row) for row in follow_ups],
+            work_orders=[
+                WorkOrderLink(id=row.id, reference=row.reference, status=row.status)
+                for row in work_orders
+            ],
+        )
+
+    def _asset_summary(self, asset_id: UUID | None) -> AssetSummary | None:
+        if asset_id is None:
+            return None
+        asset = self._rows(Asset).get(asset_id)
+        return AssetSummary(
+            id=asset.id,
+            reference=asset.external_ref,
+            type_name=self._rows(AssetType).get(asset.asset_type_id).name,
+            manufacturer=asset.manufacturer,
+            model=asset.model,
+            serial_number=asset.serial_number,
+            site_address=asset.site_address,
+            location=asset.location,
+        )
+
+    def page(
+        self, *, status: ComplaintStatus | None, after_id: UUID | None, limit: int
+    ) -> Sequence[ComplaintRecord]:
+        statement = self._complaints.query()
+        if status is not None:
+            statement = statement.where(Complaint.status == status)
+        if after_id is not None:
+            # Through the same visibility rule: a foreign ID in the cursor finds nothing.
+            statement = statement.where(
+                tuple_(Complaint.created_at, Complaint.id)
+                < _position(self._complaints.query(), after_id)
+            )
+        rows = self._session.scalars(
+            statement.order_by(Complaint.created_at.desc(), Complaint.id.desc()).limit(limit)
+        )
+        return [complaint_record(row) for row in rows]
+
+    def timeline(
+        self, complaint_id: UUID, *, after_id: UUID | None, limit: int
+    ) -> Sequence[TimelineEntry]:
+        visible = self._complaints.get(complaint_id)
+        entries = self._rows(ComplaintStatusHistory).query()
+        statement = (
+            entries.with_only_columns(
+                ComplaintStatusHistory, User.display_name, CustomerAccountMember.id
+            )
+            .outerjoin(User, User.id == ComplaintStatusHistory.actor_id)
+            .outerjoin(
+                CustomerAccountMember,
+                and_(
+                    CustomerAccountMember.user_id == ComplaintStatusHistory.actor_id,
+                    CustomerAccountMember.customer_account_id == visible.customer_account_id,
+                ),
+            )
+            .where(ComplaintStatusHistory.complaint_id == complaint_id)
+            .order_by(ComplaintStatusHistory.created_at, ComplaintStatusHistory.id)
+            .limit(limit)
+        )
+        if after_id is not None:
+            position = select(ComplaintStatusHistory.created_at, ComplaintStatusHistory.id).where(
+                ComplaintStatusHistory.organization_id == self._organization_id,
+                ComplaintStatusHistory.complaint_id == complaint_id,
+                ComplaintStatusHistory.id == after_id,
+            )
+            statement = statement.where(
+                tuple_(ComplaintStatusHistory.created_at, ComplaintStatusHistory.id)
+                > position.scalar_subquery()
+            )
+        return [
+            TimelineEntry(
+                id=entry.id,
+                at=entry.created_at,
+                previous_status=entry.previous_status,
+                status=entry.new_status,
+                reason=entry.reason,
+                actor_type=entry.actor_type,
+                actor_name=name,
+                by_customer=member_id is not None,
+            )
+            for entry, name, member_id in self._session.execute(statement)
+        ]
+
+
+def _position(query: Select[Complaint], complaint_id: UUID) -> Any:
+    return (
+        query.where(Complaint.id == complaint_id)
+        .with_only_columns(Complaint.created_at, Complaint.id)
+        .correlate(None)
+        .scalar_subquery()
+    )

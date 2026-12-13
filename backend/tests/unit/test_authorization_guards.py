@@ -57,9 +57,12 @@ def test_the_exceptions_are_still_needed() -> None:
 @pytest.mark.parametrize("name", PROTECTED)
 def test_every_use_case_checks_permission_before_it_opens_a_transaction(name: str) -> None:
     use_case = USE_CASES[name]
-    assert isinstance(use_case.required_permission, Permission)
+    # Several permissions mean that any one of them is enough.
+    required = use_case.required_permission
+    needed = {required} if isinstance(required, Permission) else set(required)
+    assert needed
     open_unit_of_work = MagicMock()
-    others = frozenset(Permission) - {use_case.required_permission}
+    others = frozenset(Permission) - needed
     actor = ActorContext(
         actor_type=ActorType.USER,
         user_id=uuid4(),

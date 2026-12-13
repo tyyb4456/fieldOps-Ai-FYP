@@ -1,0 +1,173 @@
+"""Persistence that the complaint use cases need."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from app.common.types import ActorType
+from app.domain.complaints.enums import (
+    CancelReason,
+    ClosedBy,
+    ComplaintStatus,
+    Priority,
+    RelationKind,
+    Severity,
+)
+from app.domain.organizations.settings import OrganizationSettings
+from app.domain.work_orders.enums import WorkOrderStatus
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ComplaintRecord:
+    id: UUID
+    reference: str
+    customer_account_id: UUID
+    created_by_user_id: UUID
+    asset_id: UUID | None
+    description: str
+    summary: str | None
+    symptoms: Mapping[str, object] | None
+    status: ComplaintStatus
+    severity: Severity | None
+    # None when the reader may not know it.
+    priority: Priority | None
+    completed_at: datetime | None
+    closed_by: ClosedBy | None
+    reopen_count: int
+    last_reopened_at: datetime | None
+    cancelled_at: datetime | None
+    cancel_reason_code: CancelReason | None
+    cancel_reason_text: str | None
+    related_complaint_id: UUID | None
+    relation_kind: RelationKind | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AssetFacts:
+    id: UUID
+    customer_account_id: UUID
+    active: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AssetSummary:
+    id: UUID
+    reference: str | None
+    type_name: str
+    manufacturer: str | None
+    model: str | None
+    serial_number: str | None
+    site_address: str | None
+    location: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ComplaintLink:
+    id: UUID
+    reference: str
+    status: ComplaintStatus
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkOrderLink:
+    id: UUID
+    reference: str
+    status: WorkOrderStatus
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ComplaintView:
+    """A complaint with the names a person needs. Links only to what the actor may see."""
+
+    complaint: ComplaintRecord
+    account_name: str
+    reported_by: str
+    asset: AssetSummary | None
+    # An open work order on which a technician has started at least once.
+    work_started: bool
+    confirmation_due_at: datetime | None
+    related_to: ComplaintLink | None
+    follow_ups: Sequence[ComplaintLink] = field(default=())
+    work_orders: Sequence[WorkOrderLink] = field(default=())
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TimelineEntry:
+    id: UUID
+    at: datetime
+    previous_status: ComplaintStatus | None
+    status: ComplaintStatus
+    reason: str | None
+    actor_type: ActorType
+    # None when the system did it, or when the reader may not know it.
+    actor_name: str | None
+    # A member of the complaint's customer account.
+    by_customer: bool
+
+
+class ComplaintLifecycleRepository(Protocol):
+    """Every read of a complaint returns only what the actor may see (Doc 04 §7)."""
+
+    def settings(self) -> OrganizationSettings: ...
+
+    def next_reference(self, prefix: str) -> str:
+        """``FO-12``. Two callers never get the same number."""
+        ...
+
+    def find_asset(self, asset_id: UUID, *, lock: bool = False) -> AssetFacts | None:
+        """Any asset of the organization. The caller checks whose it is."""
+        ...
+
+    def lock_account(self, account_id: UUID) -> bool:
+        """Whether it is active. Complaints of one account are created one after another."""
+        ...
+
+    def get(self, complaint_id: UUID, *, lock: bool = False) -> ComplaintRecord:
+        """Raises ``NotFoundError`` for a missing complaint and for one the actor may not see."""
+        ...
+
+    def insert(self, values: Mapping[str, object]) -> ComplaintRecord: ...
+
+    def update(self, complaint_id: UUID, values: Mapping[str, object]) -> ComplaintRecord:
+        """Never for the status: that is ``change_status``."""
+        ...
+
+    def change_status(
+        self, complaint_id: UUID, status: ComplaintStatus, values: Mapping[str, object]
+    ) -> ComplaintRecord:
+        """Only ``app.application.lifecycle`` calls this, after the transition policy."""
+        ...
+
+    def add_history(
+        self,
+        complaint_id: UUID,
+        *,
+        previous: ComplaintStatus | None,
+        new: ComplaintStatus,
+        reason: str | None,
+    ) -> None: ...
+
+    def has_work_order(self, complaint_id: UUID) -> bool: ...
+
+    def same_asset(self, account_id: UUID, asset_id: UUID) -> Sequence[ComplaintRecord]:
+        """Newest first. All statuses."""
+        ...
+
+    def view(self, complaint_id: UUID) -> ComplaintView: ...
+
+    def page(
+        self, *, status: ComplaintStatus | None, after_id: UUID | None, limit: int
+    ) -> Sequence[ComplaintRecord]:
+        """Newest first."""
+        ...
+
+    def timeline(
+        self, complaint_id: UUID, *, after_id: UUID | None, limit: int
+    ) -> Sequence[TimelineEntry]:
+        """Oldest first."""
+        ...

@@ -10,12 +10,15 @@ from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
 
+from app.application.complaints.ports import ComplaintLifecycleRepository
 from app.application.context import ActorContext
+from app.application.information_requests.ports import InformationRequestRepository
 from app.application.organizations.ports import (
     InvitationRepository,
     MemberRepository,
     OrganizationSetup,
 )
+from app.application.reviews.ports import ReviewRepository
 from app.application.setup.ports import (
     PeopleRepository,
     SetupRepository,
@@ -103,6 +106,12 @@ class UnitOfWork(Protocol):
     def people(self) -> PeopleRepository: ...
     @property
     def technicians(self) -> TechnicianRepository: ...
+    @property
+    def lifecycle(self) -> ComplaintLifecycleRepository: ...
+    @property
+    def reviews(self) -> ReviewRepository: ...
+    @property
+    def information_requests(self) -> InformationRequestRepository: ...
 
     def commit(self) -> None: ...
 

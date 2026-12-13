@@ -12,13 +12,16 @@ from app.infrastructure.database.errors import translate_database_error
 from app.infrastructure.database.tenancy import scope_session
 from app.infrastructure.outbox.writer import SqlOutbox
 from app.infrastructure.repositories.base import TenantRepository
+from app.infrastructure.repositories.complaints import SqlComplaintLifecycleRepository
 from app.infrastructure.repositories.identity import (
     SqlInvitationRepository,
     SqlMemberRepository,
     SqlOrganizationSetup,
 )
+from app.infrastructure.repositories.information_requests import SqlInformationRequestRepository
 from app.infrastructure.repositories.operations import ComplaintRepository, WorkOrderRepository
 from app.infrastructure.repositories.reliability import SqlAuditLog, SqlIdempotencyStore
+from app.infrastructure.repositories.reviews import SqlReviewRepository
 from app.infrastructure.repositories.setup import SqlPeopleRepository, SqlSetupRepository
 from app.infrastructure.repositories.technicians import SqlTechnicianRepository
 
@@ -51,9 +54,12 @@ class SqlUnitOfWork:
         self.setup = SqlSetupRepository(self._session, self._actor.organization_id)
         self.people = SqlPeopleRepository(self._session, self._actor.organization_id)
         self.technicians = SqlTechnicianRepository(self._session, self._actor.organization_id)
-        # These two return only what this actor may see, not the whole organization.
+        self.reviews = SqlReviewRepository(self._session, self._actor)
+        # The rest return only what this actor may see, not the whole organization.
         self.complaints = ComplaintRepository(self._session, self._actor)
         self.work_orders = WorkOrderRepository(self._session, self._actor)
+        self.lifecycle = SqlComplaintLifecycleRepository(self._session, self._actor)
+        self.information_requests = SqlInformationRequestRepository(self._session, self._actor)
         return self
 
     def __exit__(

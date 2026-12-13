@@ -23,6 +23,7 @@ class Permission(StrEnum):
     COMPLAINT_CANCEL_OWN = "complaint:cancel_own"
     COMPLAINT_RESOLVE_OWN = "complaint:resolve_own"
     COMPLAINT_CANCEL = "complaint:cancel"
+    COMPLAINT_UPDATE = "complaint:update"
     ASSIGNMENT_PROPOSE = "assignment:propose"
     ASSIGNMENT_APPROVE = "assignment:approve"
     ASSIGNMENT_REJECT = "assignment:reject"
@@ -82,6 +83,7 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
                 Permission.COMPLAINT_REJECT,
                 Permission.COMPLAINT_REQUEST_CHANGES,
                 Permission.COMPLAINT_CANCEL,
+                Permission.COMPLAINT_UPDATE,
                 Permission.ASSIGNMENT_PROPOSE,
                 Permission.ASSIGNMENT_APPROVE,
                 Permission.ASSIGNMENT_REJECT,
@@ -98,6 +100,15 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
                 Permission.INFORMATION_REQUEST_CREATE,
             }
         ),
+    }
+)
+
+# Each of these lets a person read complaints. Which ones is checked against the database.
+READ_COMPLAINTS = frozenset(
+    {
+        Permission.COMPLAINT_READ_OWN,
+        Permission.COMPLAINT_READ_ASSIGNED,
+        Permission.COMPLAINT_READ_ALL,
     }
 )
 

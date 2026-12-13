@@ -1,0 +1,97 @@
+"""Persistence of questions and answers (Doc 03 §4.16)."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+from uuid import UUID
+
+from app.domain.information_requests.enums import (
+    InformationRequestKind,
+    InformationRequestSource,
+    InformationRequestStatus,
+    SubmittedVia,
+)
+from app.domain.information_requests.fields import Answers, FieldSpec
+from app.domain.organizations.enums import Role
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class InformationRequestRecord:
+    id: UUID
+    complaint_id: UUID
+    complaint_reference: str
+    work_order_id: UUID | None
+    kind: InformationRequestKind
+    addressee_user_id: UUID
+    addressee_role: Role
+    approval_request_id: UUID | None
+    prompt: str
+    fields: Sequence[FieldSpec]
+    status: InformationRequestStatus
+    version: int
+    due_at: datetime | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class NewInformationRequest:
+    complaint_id: UUID
+    kind: InformationRequestKind
+    source: InformationRequestSource
+    addressee_user_id: UUID
+    addressee_role: Role
+    prompt: str
+    fields: Sequence[FieldSpec]
+    work_order_id: UUID | None = None
+    approval_request_id: UUID | None = None
+    due_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AnsweredQuestion:
+    request_id: UUID
+    prompt: str
+    fields: Sequence[FieldSpec]
+    answers: Answers
+    answered_by: str
+    answered_at: datetime
+
+
+class InformationRequestRepository(Protocol):
+    """Returns only requests the actor may see: their own accounts' or their own (Doc 04 §7)."""
+
+    def get(self, request_id: UUID, *, lock: bool = False) -> InformationRequestRecord: ...
+
+    def insert(self, request: NewInformationRequest) -> InformationRequestRecord: ...
+
+    def change_status(
+        self, request_id: UUID, status: InformationRequestStatus
+    ) -> InformationRequestRecord: ...
+
+    def add_response(
+        self,
+        request: InformationRequestRecord,
+        *,
+        answers: Mapping[str, object],
+        submitted_via: SubmittedVia,
+    ) -> UUID:
+        """The person who answers is the actor of the unit of work."""
+        ...
+
+    def page(
+        self,
+        *,
+        status: InformationRequestStatus | None,
+        complaint_id: UUID | None = None,
+        after_id: UUID | None = None,
+        limit: int,
+    ) -> Sequence[InformationRequestRecord]:
+        """Oldest first."""
+        ...
+
+    def answered(
+        self, complaint_id: UUID, kind: InformationRequestKind
+    ) -> Sequence[AnsweredQuestion]:
+        """Oldest first."""
+        ...

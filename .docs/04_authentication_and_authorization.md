@@ -328,6 +328,10 @@ Define permissions as explicit application capabilities, for example:
   `complaint:cancel`                 Admin: cancel a complaint in scope,
                                      mark it as a duplicate, and decide
                                      cancellation requests
+
+  `complaint:update`                 Admin: set the priority and correct
+                                     the severity or the asset of an open
+                                     complaint
   ---------------------------------------------------------------------
 
 This is a starting vocabulary, not necessarily a requirement to build a
@@ -356,6 +360,7 @@ workflow, not to a person.
 | `complaint:cancel_own` | yes | | |
 | `complaint:resolve_own` | yes | | |
 | `complaint:cancel` | | | yes |
+| `complaint:update` | | | yes |
 | `assignment:propose` | | | yes |
 | `assignment:approve` | | | yes |
 | `assignment:reject` | | | yes |
