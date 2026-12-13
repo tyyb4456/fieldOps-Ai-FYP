@@ -176,6 +176,9 @@ class ReviewDetailsOut(BaseModel):
     reason: str | None
     closed_reason: str | None
     decision: DecisionDetails | None
+    allowed_actions: list[Decision] = Field(
+        description="The decisions that are possible now. The app offers nothing else."
+    )
     complaint: ComplaintInfo
     customer_answers: list[CustomerAnswer]
     work_order_id: UUID | None
@@ -209,6 +212,7 @@ class ReviewDetailsOut(BaseModel):
                 decided_by=decision.decided_by,
                 recorded_at=decision.decided_at,
             ),
+            allowed_actions=[DECISIONS[outcome] for outcome in details.allowed_decisions],
             complaint=ComplaintInfo.of_view(details.complaint),
             customer_answers=[
                 CustomerAnswer(

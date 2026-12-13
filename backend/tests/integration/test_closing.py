@@ -619,7 +619,7 @@ def test_an_admin_who_rejects_not_fixed_has_the_last_word(closing: Closing) -> N
 
     complaint = closing.intake.row(complaint_id)
     assert (complaint.status, complaint.closed_by) == (C.COMPLETED, ClosedBy.ADMIN)
-    assert closing.details(complaint_id).allowed_actions == []
+    assert closing.details(complaint_id).allowed_actions == [ComplaintAction.REPORT_AGAIN]
     with pytest.raises(ComplaintStateError) as error:
         closing.reopen(complaint_id)
     assert error.value.details["hint"] == "follow_up"

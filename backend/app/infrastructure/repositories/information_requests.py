@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, and_, false, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.application.context import ActorContext
@@ -77,26 +77,29 @@ class SqlInformationRequestRepository:
         statement = self._requests.query().where(InformationRequest.complaint_id.in_(visible))
         if ALL_COMPLAINTS & self._actor.permissions:
             return statement
-        own_accounts = select(Complaint.id).where(
-            Complaint.organization_id == self._actor.organization_id,
-            Complaint.customer_account_id.in_(self._actor.account_ids),
-        )
-        return statement.where(
-            or_(
-                and_(
-                    InformationRequest.addressee_role == Role.CUSTOMER,
-                    InformationRequest.complaint_id.in_(own_accounts),
-                ),
-                and_(
-                    InformationRequest.addressee_role == Role.TECHNICIAN,
-                    InformationRequest.addressee_user_id == self._actor.user_id,
-                    # They may still see the complaint because of an earlier job.
-                    InformationRequest.work_order_id.in_(
-                        self._work_orders.query().with_only_columns(WorkOrder.id)
-                    ),
+        return statement.where(or_(self._for(Role.CUSTOMER), self._for(Role.TECHNICIAN)))
+
+    def _for(self, role: Role) -> ColumnElement[bool]:
+        """What the actor must answer in this role."""
+        if role is Role.CUSTOMER:
+            own_accounts = select(Complaint.id).where(
+                Complaint.organization_id == self._actor.organization_id,
+                Complaint.customer_account_id.in_(self._actor.account_ids),
+            )
+            return and_(
+                InformationRequest.addressee_role == Role.CUSTOMER,
+                InformationRequest.complaint_id.in_(own_accounts),
+            )
+        if role is Role.TECHNICIAN:
+            return and_(
+                InformationRequest.addressee_role == Role.TECHNICIAN,
+                InformationRequest.addressee_user_id == self._actor.user_id,
+                # They may still see the complaint because of an earlier job.
+                InformationRequest.work_order_id.in_(
+                    self._work_orders.query().with_only_columns(WorkOrder.id)
                 ),
             )
-        )
+        return false()  # Nobody asks an admin.
 
     def _find(self, request_id: UUID, *, lock: bool = False) -> InformationRequest:
         statement = self._visible().where(InformationRequest.id == request_id)
@@ -165,6 +168,7 @@ class SqlInformationRequestRepository:
         status: InformationRequestStatus | None,
         complaint_id: UUID | None = None,
         work_order_id: UUID | None = None,
+        addressee: Role | None = None,
         after_id: UUID | None = None,
         limit: int,
     ) -> Sequence[InformationRequestRecord]:
@@ -175,6 +179,8 @@ class SqlInformationRequestRepository:
             statement = statement.where(InformationRequest.complaint_id == complaint_id)
         if work_order_id is not None:
             statement = statement.where(InformationRequest.work_order_id == work_order_id)
+        if addressee is not None:
+            statement = statement.where(self._for(addressee))
         if after_id is not None:
             position = (
                 select(InformationRequest.created_at, InformationRequest.id)
@@ -221,8 +227,8 @@ class SqlInformationRequestRepository:
         ]
 
     def _record(self, row: InformationRequest) -> InformationRequestRecord:
-        reference = self._session.scalars(
-            select(Complaint.reference).where(
+        reference, account_id = self._session.execute(
+            select(Complaint.reference, Complaint.customer_account_id).where(
                 Complaint.organization_id == self._actor.organization_id,
                 Complaint.id == row.complaint_id,
             )
@@ -231,6 +237,7 @@ class SqlInformationRequestRepository:
             id=row.id,
             complaint_id=row.complaint_id,
             complaint_reference=reference,
+            customer_account_id=account_id,
             work_order_id=row.work_order_id,
             kind=row.kind,
             addressee_user_id=row.addressee_user_id,

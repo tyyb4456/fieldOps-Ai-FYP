@@ -2,8 +2,10 @@
 
 from datetime import datetime, timedelta
 from decimal import Decimal
+from enum import StrEnum
 
 from app.common.exceptions import InvalidInputError
+from app.domain.lifecycle import WORK_ORDER_RULES, Condition, Operation, Party, is_allowed
 from app.domain.work_orders.enums import WorkOrderStatus, WorkUpdateType
 
 MAX_DESCRIPTION = 4000
@@ -17,6 +19,57 @@ CLOSED_WORK = frozenset({WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED})
 WORK_UNDER_WAY = frozenset(
     {WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.AWAITING_COMPLETION_DETAILS}
 )
+
+
+class WorkOrderAction(StrEnum):
+    # For the technician who is responsible now.
+    START = "start"
+    ADD_UPDATE = "add_update"
+    SUBMIT_COMPLETION = "submit_completion"
+    # For admins.
+    RELEASE = "release"
+
+
+def technician_actions(status: WorkOrderStatus) -> list[WorkOrderAction]:
+    """Only for the technician who is responsible now. The use cases check again."""
+
+    def allowed(
+        target: WorkOrderStatus, operation: Operation, conditions: tuple[Condition, ...] = ()
+    ) -> bool:
+        return is_allowed(
+            WORK_ORDER_RULES,
+            status,
+            target,
+            operation=operation,
+            party=Party.TECHNICIAN,
+            conditions=conditions,
+        )
+
+    actions = []
+    if allowed(WorkOrderStatus.IN_PROGRESS, Operation.START_WORK):
+        actions.append(WorkOrderAction.START)
+    if status in WORK_UNDER_WAY:
+        actions.append(WorkOrderAction.ADD_UPDATE)
+    if allowed(
+        WorkOrderStatus.PENDING_REPORT_REVIEW,
+        Operation.SUBMIT_COMPLETION,
+        (Condition.COMPLETION_COMPLETE,),
+    ):
+        actions.append(WorkOrderAction.SUBMIT_COMPLETION)
+    return actions
+
+
+def admin_actions(status: WorkOrderStatus, *, not_fixed: bool) -> list[WorkOrderAction]:
+    """``not_fixed``: the outcome of the report that waits for review."""
+    can_release = is_allowed(
+        WORK_ORDER_RULES,
+        status,
+        WorkOrderStatus.CREATED,
+        operation=Operation.RELEASE_ASSIGNMENT,
+        party=Party.ADMIN,
+        conditions=(Condition.OUTCOME_NOT_FIXED,) if not_fixed else (),
+    )
+    return [WorkOrderAction.RELEASE] if can_release else []
 
 
 def check_update(

@@ -16,11 +16,19 @@ MAX_SYMPTOM_VALUE = 500
 
 
 class ComplaintAction(StrEnum):
+    """Customers and admins have different names, because one person can be both."""
+
     ADD_NOTE = "add_note"
     CANCEL = "cancel"
     ASK_TO_CANCEL = "ask_to_cancel"
     CONFIRM_RESOLUTION = "confirm_resolution"
     REOPEN = "reopen"
+    # It is too late to reopen it. A new complaint can follow it up.
+    REPORT_AGAIN = "report_again"
+    # For admins.
+    UPDATE = "update"
+    CANCEL_AS_ADMIN = "cancel_as_admin"
+    MARK_DUPLICATE = "mark_duplicate"
 
 
 class MatchReason(StrEnum):
@@ -97,7 +105,7 @@ def allowed_actions(
 ) -> list[ComplaintAction]:
     """What the app may offer. The use cases check again."""
     if party is Party.ADMIN:
-        return [ComplaintAction.CANCEL] if status in BEFORE_WORK | DURING_WORK else []
+        return _for_admin(status)
     if party is not Party.CUSTOMER:
         return []
     actions = []
@@ -110,6 +118,17 @@ def allowed_actions(
         actions.append(ComplaintAction.CONFIRM_RESOLUTION)
     if reopen_until is not None and now <= reopen_until:
         actions.append(ComplaintAction.REOPEN)
+    elif status is ComplaintStatus.COMPLETED:
+        actions.append(ComplaintAction.REPORT_AGAIN)
+    return actions
+
+
+def _for_admin(status: ComplaintStatus) -> list[ComplaintAction]:
+    actions = []
+    if status not in FINISHED:
+        actions.append(ComplaintAction.UPDATE)
+    if status in BEFORE_WORK | DURING_WORK:
+        actions += [ComplaintAction.CANCEL_AS_ADMIN, ComplaintAction.MARK_DUPLICATE]
     return actions
 
 

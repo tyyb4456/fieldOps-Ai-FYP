@@ -20,6 +20,7 @@ from app.domain.information_requests.enums import (
     InformationRequestKind,
     InformationRequestStatus,
 )
+from app.domain.information_requests.rules import QuestionAction
 
 AnswerValue = StrictBool | StrictInt | StrictFloat | StrictStr
 
@@ -46,6 +47,9 @@ class InformationRequestDetails(BaseModel):
     status: InformationRequestStatus
     due_at: datetime | None
     created_at: datetime
+    allowed_actions: list[QuestionAction] = Field(
+        description="What this person can do now. The app offers nothing else."
+    )
 
     @classmethod
     def of(cls, request: InformationRequestRecord) -> Self:
@@ -60,6 +64,7 @@ class InformationRequestDetails(BaseModel):
             status=request.status,
             due_at=request.due_at,
             created_at=request.created_at,
+            allowed_actions=list(request.allowed_actions),
         )
 
 

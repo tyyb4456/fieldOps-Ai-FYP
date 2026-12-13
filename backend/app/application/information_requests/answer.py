@@ -8,6 +8,7 @@ from uuid import UUID
 from app.application.complaints.closing import complete_complaint, reopen_complaint
 from app.application.complaints.ports import ComplaintRecord
 from app.application.context import ActorContext
+from app.application.information_requests.actions import for_reader, is_addressee
 from app.application.information_requests.ports import InformationRequestRecord
 from app.application.lifecycle import move_complaint, open_review
 from app.application.permissions import Permission
@@ -29,6 +30,7 @@ from app.domain.information_requests.enums import (
     SubmittedVia,
 )
 from app.domain.information_requests.fields import Answers, check_answers
+from app.domain.information_requests.rules import can_be_cancelled
 from app.domain.lifecycle import Operation, Party
 from app.domain.organizations.enums import Role
 from app.domain.work_orders.completion import missing_fields, with_answers
@@ -46,12 +48,16 @@ class ListInformationRequests:
         actor: ActorContext,
         *,
         status: InformationRequestStatus | None = None,
+        addressee: Role | None = None,
         after_id: UUID | None = None,
         limit: int,
     ) -> Sequence[InformationRequestRecord]:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.information_requests.page(status=status, after_id=after_id, limit=limit)
+            page = uow.information_requests.page(
+                status=status, addressee=addressee, after_id=after_id, limit=limit
+            )
+            return [for_reader(actor, request) for request in page]
 
 
 class GetInformationRequest:
@@ -63,7 +69,7 @@ class GetInformationRequest:
     def execute(self, actor: ActorContext, request_id: UUID) -> InformationRequestRecord:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.information_requests.get(request_id)
+            return for_reader(actor, uow.information_requests.get(request_id))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -264,10 +270,7 @@ class SubmitInformationResponse:
 
             complaint, request = _lock(uow, request_id)
             # An admin sees every request, but cannot answer for someone else.
-            if request.addressee_role is Role.CUSTOMER:
-                if complaint.customer_account_id not in actor.account_ids:
-                    raise PermissionDeniedError()
-            elif request.addressee_user_id != actor.user_id:
+            if not is_addressee(actor, request):
                 raise PermissionDeniedError()
             if request.kind is InformationRequestKind.RESOLUTION_CONFIRMATION:
                 actor.require(Permission.COMPLAINT_RESOLVE_OWN)
@@ -321,7 +324,7 @@ class CancelInformationRequest:
                 return uow.information_requests.get(request_id)
 
             complaint, request = _lock(uow, request_id)
-            if request.kind is InformationRequestKind.RESOLUTION_CONFIRMATION:
+            if not can_be_cancelled(request.kind):
                 raise InvalidTransitionError("This question cannot be cancelled.")
             cancelled = uow.information_requests.change_status(
                 request.id, InformationRequestStatus.CANCELLED

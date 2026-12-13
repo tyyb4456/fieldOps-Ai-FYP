@@ -467,7 +467,7 @@ def test_a_follow_up_needs_a_completed_complaint_of_the_same_account(intake: Int
     assert intake.row(second.complaint_id).relation_kind is RelationKind.FOLLOW_UP
     details = GetComplaint(intake.uow).execute(intake.customer, first.complaint_id)
     assert [link.reference for link in details.view.follow_ups] == [second.reference]
-    assert details.allowed_actions == []  # The time to reopen is over.
+    assert details.allowed_actions == [ComplaintAction.REPORT_AGAIN]  # Too late to reopen.
 
 
 # --- Decisions ----------------------------------------------------------------------------
@@ -600,7 +600,7 @@ def test_a_rejected_reopen_goes_back_to_completed(intake: Intake, completed_befo
     else:
         assert complaint.completed_at is not None
         assert complaint.closed_by is ClosedBy.ADMIN
-        assert actions == []
+        assert actions == [ComplaintAction.REPORT_AGAIN]
 
 
 # --- Questions and answers ----------------------------------------------------------------

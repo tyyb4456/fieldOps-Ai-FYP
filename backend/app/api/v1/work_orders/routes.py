@@ -54,8 +54,8 @@ def list_assigned_work_orders(
     )
     page = rows[:limit]
     return AssignedWorkOrderPage(
-        items=[AssignedWorkOrder.of_assigned(*row) for row in page],
-        next_cursor=encode_cursor(page[-1][0].id) if len(rows) > limit else None,
+        items=[AssignedWorkOrder.of_job(row) for row in page],
+        next_cursor=encode_cursor(page[-1].work_order.id) if len(rows) > limit else None,
     )
 
 
