@@ -84,7 +84,7 @@ def cancel_information_request(
     uow: UnitOfWorkFactoryDep,
     idempotency_key: IdempotencyKey,
 ) -> InformationRequestDetails:
-    """The complaint comes back for review without the answer."""
+    """After a question to the customer, the complaint comes back for review."""
     return InformationRequestDetails.of(
         CancelInformationRequest(uow).execute(
             actor, request_id, reason=body.reason, idempotency_key=idempotency_key

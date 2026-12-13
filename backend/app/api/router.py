@@ -8,6 +8,7 @@ from app.api.v1.complaints import routes as complaints
 from app.api.v1.information_requests import routes as information_requests
 from app.api.v1.me import routes as me
 from app.api.v1.reviews import routes as reviews
+from app.api.v1.work_orders import routes as work_orders
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(me.router)
@@ -15,4 +16,5 @@ api_router.include_router(members.router)
 api_router.include_router(admin_complaints.router)
 api_router.include_router(complaints.router)
 api_router.include_router(reviews.router)
+api_router.include_router(work_orders.router)
 api_router.include_router(information_requests.router)
