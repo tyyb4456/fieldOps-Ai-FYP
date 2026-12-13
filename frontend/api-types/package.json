@@ -1,0 +1,15 @@
+{
+  "name": "fieldops-api-types",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Makes the types of the API from openapi.json. A package of its own, because the generator needs TypeScript 5.",
+  "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript openapi.json -o ../src/lib/api/schema.ts",
+    "check": "openapi-typescript openapi.json -o ../src/lib/api/schema.ts --check"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3"
+  }
+}

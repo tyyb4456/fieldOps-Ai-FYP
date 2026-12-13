@@ -2,12 +2,12 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Me } from '@/features/identity/use-me'
 import { setSession } from '@/test/clerk'
+import { answerGet, refusal } from '@/test/server'
 import { App } from './App'
 
 vi.mock('@clerk/react', () => import('@/test/clerk'))
 
 const ACME = { id: 'org-acme', name: 'Acme Service', roles: ['admin' as const] }
-const GLOBEX = { id: 'org-globex', name: 'Globex', roles: ['customer' as const] }
 
 const SARA: Me = {
   user: { id: 'u1', display_name: 'Sara Khan', email: 'sara@example.test' },
@@ -19,17 +19,10 @@ const SARA: Me = {
   technician_profile_id: null,
 }
 
-const fetchMock = vi.fn<typeof fetch>()
+let requests: Request[] = []
 
-function answer(body: unknown, status = 200) {
-  fetchMock.mockImplementation(async () => Response.json(body, { status }))
-}
-
-const refuse = (code: string, status = 403) =>
-  answer({ error: { code, message: 'From the server', request_id: 'req-1' } }, status)
-
-function headersOfCall(index: number) {
-  return fetchMock.mock.calls[index]?.[1]?.headers as Headers
+function answer(body: Me) {
+  requests = answerGet('/me', () => Response.json(body))
 }
 
 function open(path: string) {
@@ -38,13 +31,8 @@ function open(path: string) {
 }
 
 beforeEach(() => {
-  fetchMock.mockReset()
-  vi.stubGlobal('fetch', fetchMock)
+  requests = []
   setSession({})
-})
-
-afterEach(() => {
-  vi.unstubAllGlobals()
 })
 
 describe('configuration', () => {
@@ -62,7 +50,7 @@ describe('signed out', () => {
     expect(await screen.findByText('Clerk sign-in form')).toBeInTheDocument()
     expect(window.location.pathname).toBe('/sign-in')
     expect(screen.queryByText(/sign up|create/i)).not.toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(requests).toHaveLength(0)
   })
 
   it('waits for Clerk before it decides', () => {
@@ -115,31 +103,16 @@ describe('invitation link', () => {
 })
 
 describe('signed in', () => {
-  it('shows the profile and role, and sends the session token', async () => {
+  it('opens the area of the role, and sends the session token', async () => {
     answer(SARA)
     setSession({ userId: 'user_1' })
     open('/')
 
-    expect(await screen.findByRole('heading', { name: 'Sara Khan' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/admin')
     expect(screen.getByText('Acme Service')).toBeInTheDocument()
-    expect(screen.getByText('Admin')).toBeInTheDocument()
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/me')
-    expect(headersOfCall(0).get('Authorization')).toBe('Bearer token-of-user_1')
-    expect(headersOfCall(0).has('X-Organization-Id')).toBe(false)
-  })
-
-  it('lets a person with two organizations choose', async () => {
-    const both = { ...SARA, organizations: [ACME, GLOBEX] }
-    answer({ ...both, active_organization_id: null, roles: [], permissions: [] })
-    setSession({ userId: 'user_1' })
-    open('/')
-    const globex = await screen.findByRole('button', { name: /Globex/ })
-
-    answer({ ...both, active_organization_id: GLOBEX.id, roles: ['customer'] })
-    await userEvent.click(globex)
-
-    expect(await screen.findByText('Role')).toBeInTheDocument()
-    expect(headersOfCall(1).get('X-Organization-Id')).toBe(GLOBEX.id)
+    expect(requests[0]?.headers.get('Authorization')).toBe('Bearer token-of-user_1')
+    expect(requests[0]?.headers.has('X-Organization-Id')).toBe(false)
   })
 
   it.each([
@@ -148,38 +121,40 @@ describe('signed in', () => {
     ['ORGANIZATION_ACCESS_DENIED', 403, 'You have no access to an organization'],
     ['AUTHENTICATION_REQUIRED', 401, 'Your session could not be confirmed'],
   ])('%s is explained, not retried, and can be left', async (code, status, title) => {
-    refuse(code, status)
+    const asked = answerGet('/me', () => refusal(status, code))
     setSession({ userId: 'user_1' })
     open('/')
 
     expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
     expect(screen.getByText('Reference: req-1')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(asked).toHaveLength(1)
 
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByText('Clerk sign-in form')).toBeInTheDocument()
   })
 
   it('tries a server problem again', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('offline'))
-    fetchMock.mockImplementationOnce(async () => Response.json(SARA))
+    let calls = 0
+    answerGet('/me', () => (calls++ === 0 ? Response.error() : Response.json(SARA)))
     setSession({ userId: 'user_1' })
     open('/')
 
     const options = { timeout: 3000 }
-    expect(await screen.findByRole('heading', { name: 'Sara Khan' }, options)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Overview' }, options)).toBeInTheDocument()
   })
 
   it('never shows the last person to the next one', async () => {
     answer(SARA)
     setSession({ userId: 'user_1' })
-    open('/')
-    await screen.findByRole('heading', { name: 'Sara Khan' })
+    open('/admin/profile')
+    await screen.findByText('sara@example.test')
 
-    fetchMock.mockImplementation(() => new Promise(() => {}))
+    const next = answerGet('/me', () => new Promise(() => {}))
     act(() => setSession({ userId: 'user_2' }))
 
-    await waitFor(() => expect(screen.queryByText('Sara Khan')).not.toBeInTheDocument())
-    expect(headersOfCall(1).get('Authorization')).toBe('Bearer token-of-user_2')
+    await waitFor(() => expect(screen.queryByText('sara@example.test')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(next[0]?.headers.get('Authorization')).toBe('Bearer token-of-user_2'),
+    )
   })
 })

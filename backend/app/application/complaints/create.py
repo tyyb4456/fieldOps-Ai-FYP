@@ -32,6 +32,11 @@ from app.domain.lifecycle import Operation, Party
 
 MAX_CANDIDATES = 5
 SHORT_DESCRIPTION = 200
+_INSTEAD_OF_A_NEW_ONE = (
+    ComplaintAction.ADD_NOTE,
+    ComplaintAction.REOPEN,
+    ComplaintAction.REPORT_AGAIN,
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -48,7 +53,8 @@ class SimilarComplaint:
 def find_similar(
     uow: UnitOfWork, account_id: UUID, asset_id: UUID, *, now: datetime
 ) -> list[SimilarComplaint]:
-    """Newest first. Offers only what helps here: add a note to it, or reopen it."""
+    """Newest first. Offers only what helps here: add a note to it, reopen it, or follow it
+    up with the new complaint."""
     window_days = uow.lifecycle.settings().reopen_window_days
     similar = []
     for complaint in uow.lifecycle.same_asset(account_id, asset_id):
@@ -77,11 +83,7 @@ def find_similar(
                 created_at=complaint.created_at,
                 description=complaint.description[:SHORT_DESCRIPTION],
                 match_reason=reason,
-                allowed_actions=[
-                    action
-                    for action in actions
-                    if action in (ComplaintAction.ADD_NOTE, ComplaintAction.REOPEN)
-                ],
+                allowed_actions=[action for action in actions if action in _INSTEAD_OF_A_NEW_ONE],
             )
         )
     return similar[:MAX_CANDIDATES]

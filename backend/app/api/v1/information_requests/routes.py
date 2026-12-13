@@ -1,6 +1,6 @@
 """Questions to a person, and their answers (Doc 09 §10.5)."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, status
@@ -21,6 +21,7 @@ from app.application.information_requests.answer import (
     SubmitInformationResponse,
 )
 from app.domain.information_requests.enums import InformationRequestStatus
+from app.domain.organizations.enums import Role
 
 router = APIRouter(prefix="/information-requests", tags=["information requests"])
 
@@ -30,12 +31,18 @@ def list_information_requests(
     actor: CurrentActor,
     uow: UnitOfWorkFactoryDep,
     status: InformationRequestStatus | None = None,
+    addressee: Literal[Role.CUSTOMER, Role.TECHNICIAN] | None = None,
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> InformationRequestPage:
-    """Oldest first. Admins see all of the organization, others only what is for them."""
+    """Oldest first. Admins see all of the organization, others only what is for them.
+    `addressee` limits the list to what the person must answer in this role."""
     rows = ListInformationRequests(uow).execute(
-        actor, status=status, after_id=decode_cursor(cursor), limit=limit + 1
+        actor,
+        status=status,
+        addressee=addressee,
+        after_id=decode_cursor(cursor),
+        limit=limit + 1,
     )
     page = rows[:limit]
     return InformationRequestPage(

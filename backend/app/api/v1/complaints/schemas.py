@@ -1,14 +1,34 @@
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    StringConstraints,
+)
 
 from app.api.v1.information_requests.schemas import InformationRequestDetails
-from app.application.complaints.ports import ComplaintRecord, ComplaintView, TimelineEntry
+from app.application.complaints.cancel import CancelOutcome, CancelResult
+from app.application.complaints.create import SimilarComplaint
+from app.application.complaints.ports import (
+    ComplaintRecord,
+    ComplaintView,
+    ListedComplaint,
+    NoteRecord,
+    TimelineEntry,
+)
 from app.application.complaints.read import ComplaintDetails
+from app.application.complaints.resolution import ResolutionResult
+from app.application.reviews.decisions import MAX_COMMENT
 from app.common.types import ActorType
-from app.domain.approvals.enums import ApprovalStatus
+from app.domain.approvals.enums import ApprovalStatus, ApprovalType
 from app.domain.complaints.enums import (
     CancelReason,
     ClosedBy,
@@ -17,10 +37,29 @@ from app.domain.complaints.enums import (
     RelationKind,
     Severity,
 )
-from app.domain.complaints.rules import MAX_DESCRIPTION, MAX_SYMPTOMS, ComplaintAction
-from app.domain.work_orders.enums import WorkOrderStatus
+from app.domain.complaints.rules import (
+    MAX_DESCRIPTION,
+    MAX_NOTE,
+    MAX_SYMPTOMS,
+    ComplaintAction,
+    MatchReason,
+)
+from app.domain.work_orders.enums import CompletionOutcome, WorkOrderStatus
 
 SymptomValue = StrictBool | StrictInt | StrictFloat | StrictStr
+Comment = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_COMMENT)
+]
+ComplaintVersion = Annotated[int, Field(ge=1, description="The complaint's `version`.")]
+NoEvidence = Annotated[
+    list[UUID],
+    Field(default_factory=list, description="Must be empty until files can be uploaded."),
+]
+
+
+class ComplaintState(StrEnum):
+    OPEN = "open"
+    FINISHED = "finished"
 
 
 class ComplaintCreate(BaseModel):
@@ -80,8 +119,23 @@ def _item(complaint: ComplaintRecord) -> dict[str, object]:
     }
 
 
+class ListedComplaintOut(ComplaintItem):
+    account_name: str
+    asset_type: str | None
+    asset_reference: str | None
+
+    @classmethod
+    def of_listed(cls, complaint: ListedComplaint) -> Self:
+        return cls(
+            **_item(complaint),
+            account_name=complaint.account_name,
+            asset_type=complaint.asset_type,
+            asset_reference=complaint.asset_reference,
+        )
+
+
 class ComplaintPage(BaseModel):
-    items: list[ComplaintItem]
+    items: list[ListedComplaintOut]
     next_cursor: str | None
 
 
@@ -123,6 +177,15 @@ class NoteOut(BaseModel):
     body: str
     author_name: str
     created_at: datetime
+
+    @classmethod
+    def of(cls, note: NoteRecord) -> Self:
+        return cls(
+            note_id=note.id,
+            body=note.body,
+            author_name=note.author_name,
+            created_at=note.created_at,
+        )
 
 
 class ComplaintInfo(ComplaintItem):
@@ -190,15 +253,7 @@ def _info(view: ComplaintView) -> dict[str, object]:
             )
             for row in view.work_orders
         ],
-        "notes": [
-            NoteOut(
-                note_id=note.id,
-                body=note.body,
-                author_name=note.author_name,
-                created_at=note.created_at,
-            )
-            for note in view.notes
-        ],
+        "notes": [NoteOut.of(note) for note in view.notes],
     }
 
 
@@ -213,14 +268,24 @@ class CancellationRequestOut(BaseModel):
     )
 
 
+class PendingReviewLink(BaseModel):
+    review_id: UUID
+    type: ApprovalType
+
+
 class ComplaintDetailsOut(ComplaintInfo):
-    allowed_actions: list[ComplaintAction]
+    allowed_actions: list[ComplaintAction] = Field(
+        description="What this person can do now. The app offers nothing else."
+    )
     reopen_deadline: datetime | None
     information_requests: list[InformationRequestDetails] = Field(
         description="Open questions that the reader may see."
     )
     cancellation_request: CancellationRequestOut | None = Field(
         description="The customer's last request to cancel. Not shown to technicians."
+    )
+    pending_reviews: list[PendingReviewLink] = Field(
+        description="What an admin must decide about it. Empty for others."
     )
 
     @classmethod
@@ -235,7 +300,91 @@ class ComplaintDetailsOut(ComplaintInfo):
             cancellation_request=None
             if details.cancellation_request is None
             else CancellationRequestOut.model_validate(details.cancellation_request),
+            pending_reviews=[
+                PendingReviewLink(review_id=review.id, type=review.approval_type)
+                for review in details.pending_reviews
+            ],
         )
+
+
+class SimilarComplaintOut(BaseModel):
+    complaint_id: UUID
+    display_reference: str
+    status: ComplaintStatus
+    created_at: datetime
+    description: str = Field(description="The first part of it.")
+    match_reason: MatchReason
+    allowed_actions: list[ComplaintAction] = Field(
+        description="`add_note`, `reopen`, or `report_again`: instead of a new complaint."
+    )
+
+    @classmethod
+    def of(cls, similar: SimilarComplaint) -> Self:
+        return cls(
+            complaint_id=similar.complaint_id,
+            display_reference=similar.reference,
+            status=similar.status,
+            created_at=similar.created_at,
+            description=similar.description,
+            match_reason=similar.match_reason,
+            allowed_actions=list(similar.allowed_actions),
+        )
+
+
+class SimilarComplaints(BaseModel):
+    items: list[SimilarComplaintOut]
+
+
+class _Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class NoteCreate(_Body):
+    body: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NOTE)
+    ]
+    evidence_ids: NoEvidence
+
+
+class CancelBody(_Body):
+    reason_text: Comment
+    expected_version: ComplaintVersion
+
+
+class CancelOut(BaseModel):
+    result: CancelOutcome = Field(
+        description="`cancellation_requested`: work has started, so an admin decides."
+    )
+    status: ComplaintStatus
+    review_id: UUID | None = Field(description="The request that an admin decides.")
+
+    @classmethod
+    def of(cls, result: CancelResult) -> Self:
+        return cls(result=result.result, status=result.status, review_id=result.review_id)
+
+
+class ResolutionBody(_Body):
+    outcome: CompletionOutcome
+    comment: Annotated[str, Field(max_length=MAX_COMMENT)] | None = Field(
+        default=None, description="Required for `not_fixed`."
+    )
+    evidence_ids: NoEvidence
+    expected_version: ComplaintVersion
+
+
+class ReopenBody(_Body):
+    reason: Comment
+    evidence_ids: NoEvidence
+    expected_version: ComplaintVersion
+
+
+class ResolutionOut(BaseModel):
+    status: ComplaintStatus
+    review_id: UUID | None = Field(description="The new review, when the problem is not fixed.")
+
+    @classmethod
+    def of(cls, result: ResolutionResult) -> Self:
+        return cls(status=result.status, review_id=result.review_id)
 
 
 class TimelineItem(BaseModel):

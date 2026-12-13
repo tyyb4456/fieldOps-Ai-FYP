@@ -86,6 +86,14 @@ class ReviewRepository(Protocol):
 
     def decision(self, review_id: UUID) -> DecisionRecord | None: ...
 
+    def pending_for(self, complaint_id: UUID) -> Sequence[ReviewRecord]:
+        """The pending reviews of one complaint, oldest first. Not locked."""
+        ...
+
+    def count_pending(self) -> Mapping[ApprovalType, int]:
+        """Types without a pending review are left out."""
+        ...
+
     def pending(
         self, types: Collection[ApprovalType], *, after_id: UUID | None, limit: int
     ) -> Sequence[PendingReview]:

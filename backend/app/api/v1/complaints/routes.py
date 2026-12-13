@@ -1,4 +1,4 @@
-"""Complaints: create, list, details, timeline (Doc 09 §10)."""
+"""Complaints, and what a customer does with them (Doc 09 §10, §27)."""
 
 from typing import Annotated
 from uuid import UUID
@@ -8,21 +8,39 @@ from fastapi import APIRouter, Query, status
 from app.api.dependencies.context import CurrentActor, IdempotencyKey, UnitOfWorkFactoryDep
 from app.api.pagination import decode_cursor, encode_cursor
 from app.api.v1.complaints.schemas import (
+    CancelBody,
+    CancelOut,
     ComplaintCreate,
     ComplaintCreated,
     ComplaintDetailsOut,
-    ComplaintItem,
     ComplaintPage,
+    ComplaintState,
+    ListedComplaintOut,
+    NoteCreate,
+    NoteOut,
+    ReopenBody,
+    ResolutionBody,
+    ResolutionOut,
+    SimilarComplaintOut,
+    SimilarComplaints,
     TimelineItem,
     TimelinePage,
 )
-from app.application.complaints.create import CreateComplaint, NewComplaint
+from app.application.complaints.cancel import CancelComplaint
+from app.application.complaints.create import (
+    CheckSimilarComplaints,
+    CreateComplaint,
+    NewComplaint,
+)
+from app.application.complaints.notes import AddComplaintNote
 from app.application.complaints.read import GetComplaint, GetComplaintTimeline, ListComplaints
-from app.domain.complaints.enums import ComplaintStatus
+from app.application.complaints.resolution import ConfirmResolution, ReopenComplaint
+from app.domain.complaints.enums import ComplaintStatus, Priority
 
 router = APIRouter(prefix="/complaints", tags=["complaints"])
 
 Limit = Annotated[int, Query(ge=1, le=100)]
+SearchText = Annotated[str | None, Query(max_length=100)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -59,18 +77,41 @@ def list_complaints(
     actor: CurrentActor,
     uow: UnitOfWorkFactoryDep,
     status: ComplaintStatus | None = None,
+    state: ComplaintState | None = None,
+    priority: Priority | None = None,
+    q: SearchText = None,
+    mine: bool = False,
     cursor: str | None = None,
     limit: Limit = 25,
 ) -> ComplaintPage:
-    """Newest first. Everyone gets only the complaints they may see."""
+    """Newest first. Everyone gets only the complaints they may see. `mine` limits the list to
+    the person's own customer accounts. `q` searches the reference, the description, and the
+    customer. Customers cannot filter by `priority`."""
     rows = ListComplaints(uow).execute(
-        actor, status=status, after_id=decode_cursor(cursor), limit=limit + 1
+        actor,
+        status=status,
+        finished=None if state is None else state is ComplaintState.FINISHED,
+        priority=priority,
+        text=q,
+        mine=mine,
+        after_id=decode_cursor(cursor),
+        limit=limit + 1,
     )
     page = rows[:limit]
     return ComplaintPage(
-        items=[ComplaintItem.of(row) for row in page],
+        items=[ListedComplaintOut.of_listed(row) for row in page],
         next_cursor=encode_cursor(page[-1].id) if len(rows) > limit else None,
     )
+
+
+# Before "/{complaint_id}", which would take "similar" for an ID.
+@router.get("/similar")
+def list_similar_complaints(
+    actor: CurrentActor, uow: UnitOfWorkFactoryDep, asset_id: UUID | None = None
+) -> SimilarComplaints:
+    """Complaints about the same equipment that may be the same problem."""
+    similar = CheckSimilarComplaints(uow).execute(actor, asset_id)
+    return SimilarComplaints(items=[SimilarComplaintOut.of(row) for row in similar])
 
 
 @router.get("/{complaint_id}")
@@ -97,3 +138,82 @@ def get_timeline(
         items=[TimelineItem.of(row) for row in page],
         next_cursor=encode_cursor(page[-1].id) if len(rows) > limit else None,
     )
+
+
+@router.post("/{complaint_id}/notes", status_code=status.HTTP_201_CREATED)
+def add_note(
+    complaint_id: UUID,
+    body: NoteCreate,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> NoteOut:
+    """Until the complaint is finished. Nothing is changed or deleted later."""
+    note = AddComplaintNote(uow).execute(
+        actor,
+        complaint_id,
+        body.body,
+        evidence_ids=body.evidence_ids,
+        idempotency_key=idempotency_key,
+    )
+    return NoteOut.of(note)
+
+
+@router.post("/{complaint_id}/cancel")
+def cancel_complaint(
+    complaint_id: UUID,
+    body: CancelBody,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> CancelOut:
+    """Cancels at once, or asks an admin when work has started. `result` says which."""
+    result = CancelComplaint(uow).execute(
+        actor,
+        complaint_id,
+        reason=body.reason_text,
+        expected_version=body.expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return CancelOut.of(result)
+
+
+@router.post("/{complaint_id}/resolution")
+def confirm_resolution(
+    complaint_id: UUID,
+    body: ResolutionBody,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> ResolutionOut:
+    """The customer's answer to "Is it fixed?"."""
+    result = ConfirmResolution(uow).execute(
+        actor,
+        complaint_id,
+        body.outcome,
+        comment=body.comment,
+        evidence_ids=body.evidence_ids,
+        expected_version=body.expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return ResolutionOut.of(result)
+
+
+@router.post("/{complaint_id}/reopen")
+def reopen_complaint(
+    complaint_id: UUID,
+    body: ReopenBody,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> ResolutionOut:
+    """Returns `409 REOPEN_WINDOW_CLOSED` when it is too late."""
+    result = ReopenComplaint(uow).execute(
+        actor,
+        complaint_id,
+        reason=body.reason,
+        evidence_ids=body.evidence_ids,
+        expected_version=body.expected_version,
+        idempotency_key=idempotency_key,
+    )
+    return ResolutionOut.of(result)

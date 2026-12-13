@@ -1,59 +1,81 @@
-/** A small typed wrapper around fetch. Phase 4 adds types generated from OpenAPI (Doc 10 §3). */
+/** The typed client. Its types come from the OpenAPI document: see `api-types/` (ADR 0007). */
 
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+import createClient, { type Middleware } from 'openapi-fetch'
+import { ApiError, type ErrorDetails } from './errors'
+import type { components, paths } from './schema'
 
-interface ErrorEnvelope {
-  error?: { code?: string; message?: string; request_id?: string | null }
-}
+export type Schemas = components['schemas']
 
-/** Every failed request, with the stable code of Doc 09 §6. */
-export class ApiError extends Error {
-  readonly status: number
-  readonly code: string
-  readonly requestId: string | null
-
-  constructor(status: number, code: string, message: string, requestId: string | null) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-    this.code = code
-    this.requestId = requestId
-  }
-}
-
-export interface ApiRequest {
+interface Connection {
   /** Clerk's `getToken`. The token is asked for on every request and never stored. */
   getToken: () => Promise<string | null>
-  organizationId?: string | null
-  signal?: AbortSignal
+  organizationId: string | null
 }
 
-export async function apiGet<T>(
-  path: string,
-  { getToken, organizationId, signal }: ApiRequest,
-): Promise<T> {
-  const headers = new Headers({ Accept: 'application/json' })
-  const token = await getToken()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-  if (organizationId) headers.set('X-Organization-Id', organizationId)
+function baseUrl() {
+  // The paths in the document start with /api already.
+  const base = (import.meta.env.VITE_API_BASE_URL || '/api')
+    .replace(/\/$/, '')
+    .replace(/\/api$/, '')
+  return new URL(base || '/', window.location.origin).href
+}
 
-  let response: Response
+export function createApi({ getToken, organizationId }: Connection) {
+  const identify: Middleware = {
+    async onRequest({ request }) {
+      const token = await getToken()
+      if (token) request.headers.set('Authorization', `Bearer ${token}`)
+      if (organizationId) request.headers.set('X-Organization-Id', organizationId)
+      return request
+    },
+  }
+  const api = createClient<paths>({
+    baseUrl: baseUrl(),
+    // Looked up at every call, so tests can replace it.
+    fetch: (request) => globalThis.fetch(request),
+  })
+  api.use(identify)
+  return api
+}
+
+export type Api = ReturnType<typeof createApi>
+
+interface Answer<T> {
+  data?: T
+  error?: unknown
+  response: Response
+}
+
+interface Envelope {
+  error?: {
+    code?: string
+    message?: string
+    request_id?: string | null
+    details?: ErrorDetails
+  }
+}
+
+/** Waits for the answer. Everything that went wrong becomes an `ApiError`. */
+export async function send<T>(request: Promise<Answer<T>>): Promise<T> {
+  let answer: Answer<T>
   try {
-    response = await fetch(`${BASE_URL}${path}`, { headers, signal })
+    answer = await request
   } catch (error) {
-    if (signal?.aborted) throw error
-    throw new ApiError(0, 'NETWORK_ERROR', 'The server could not be reached.', null)
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    if (error instanceof TypeError) {
+      throw new ApiError(0, 'NETWORK_ERROR', 'The server could not be reached.')
+    }
+    throw new ApiError(0, 'UNKNOWN_ERROR', 'Something went wrong.')
   }
 
-  const body: unknown = await response.json().catch(() => null)
-  if (!response.ok || body === null) {
-    const error = (body as ErrorEnvelope | null)?.error
-    throw new ApiError(
-      response.status,
-      error?.code ?? 'UNKNOWN_ERROR',
-      error?.message ?? 'Something went wrong.',
-      error?.request_id ?? response.headers.get('X-Request-ID'),
-    )
-  }
-  return body as T
+  const { data, response } = answer
+  if (response.ok && data !== undefined) return data
+  const error = (answer.error as Envelope | undefined)?.error
+  throw new ApiError(
+    response.ok ? 0 : response.status,
+    error?.code ?? 'UNKNOWN_ERROR',
+    error?.message ?? 'Something went wrong.',
+    error?.request_id ?? response.headers.get('X-Request-ID'),
+    error?.details,
+  )
 }

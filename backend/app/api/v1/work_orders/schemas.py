@@ -8,7 +8,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.v1.complaints.schemas import ComplaintInfo
 from app.api.v1.information_requests.schemas import InformationRequestDetails
-from app.application.complaints.ports import ComplaintView
 from app.application.reviews.decisions import MAX_COMMENT
 from app.application.work_orders.ports import (
     AssignmentRecord,
@@ -16,7 +15,7 @@ from app.application.work_orders.ports import (
     WorkOrderRecord,
     WorkUpdateRecord,
 )
-from app.application.work_orders.read import WorkOrderDetails
+from app.application.work_orders.read import AssignedJob, WorkOrderDetails
 from app.application.work_orders.skills import RequiredSkills
 from app.application.work_orders.technician import CompletionResult
 from app.domain.assets.enums import SkillRequirement
@@ -29,7 +28,13 @@ from app.domain.work_orders.enums import (
     WorkOrderStatus,
     WorkUpdateType,
 )
-from app.domain.work_orders.rules import CLOSED_WORK, MAX_DESCRIPTION, MAX_DIGITS, MAX_UNIT
+from app.domain.work_orders.rules import (
+    CLOSED_WORK,
+    MAX_DESCRIPTION,
+    MAX_DIGITS,
+    MAX_UNIT,
+    WorkOrderAction,
+)
 
 
 class AssignedFilter(StrEnum):
@@ -77,10 +82,17 @@ def _summary(work_order: WorkOrderRecord) -> dict[str, object]:
 
 class AssignedWorkOrder(WorkOrderSummary):
     complaint: ComplaintInfo
+    allowed_actions: list[WorkOrderAction] = Field(
+        description="What this person can do now. The app offers nothing else."
+    )
 
     @classmethod
-    def of_assigned(cls, work_order: WorkOrderRecord, complaint: ComplaintView) -> Self:
-        return cls(**_summary(work_order), complaint=ComplaintInfo.of_view(complaint))
+    def of_job(cls, job: AssignedJob) -> Self:
+        return cls(
+            **_summary(job.work_order),
+            complaint=ComplaintInfo.of_view(job.complaint),
+            allowed_actions=list(job.allowed_actions),
+        )
 
 
 class AssignedWorkOrderPage(BaseModel):
@@ -181,6 +193,9 @@ class ReportOut(BaseModel):
 
 class WorkOrderOut(WorkOrderSummary):
     complaint: ComplaintInfo
+    allowed_actions: list[WorkOrderAction] = Field(
+        description="What this person can do now. The app offers nothing else."
+    )
     required_skills: list[RequiredSkillOut]
     assignment: AssignmentOut | None = Field(description="Who is responsible now.")
     assignment_history: list[AssignmentOut] = Field(description="For admins, oldest first.")
@@ -195,6 +210,7 @@ class WorkOrderOut(WorkOrderSummary):
         return cls(
             **_summary(details.work_order),
             complaint=ComplaintInfo.of_view(details.complaint),
+            allowed_actions=list(details.allowed_actions),
             required_skills=[RequiredSkillOut.of(skill) for skill in details.required_skills],
             assignment=None if details.assignment is None else AssignmentOut.of(details.assignment),
             assignment_history=[AssignmentOut.of(row) for row in details.history],

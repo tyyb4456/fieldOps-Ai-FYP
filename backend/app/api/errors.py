@@ -1,7 +1,7 @@
 """Maps errors to the response contract in Doc 09 §7. Nothing internal reaches the client."""
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -77,6 +77,17 @@ def unexpected_error_response() -> JSONResponse:
     return error_response(500, "INTERNAL_ERROR", "Something went wrong.")
 
 
+def _details(error: AppError) -> dict[str, object]:
+    """Adds ``fields`` in the one shape that forms read, whatever the use case named."""
+    details = dict(error.details)
+    missing = details.get("missing_fields")
+    named = missing or details.pop("fields", None) or [details.pop("field", None)]
+    problem = "This is required." if missing else error.message
+    if isinstance(named, list | tuple) and all(isinstance(name, str) for name in named):
+        details["fields"] = [{"field": name, "problem": problem} for name in named]
+    return details
+
+
 async def _handle_app_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)  # noqa: S101 - registered for AppError only
     status = status_for(exc)
@@ -86,7 +97,13 @@ async def _handle_app_error(_: Request, exc: Exception) -> JSONResponse:
         logger.info("request refused", extra={"error_code": exc.code, "status": status})
     if status == 500:
         return unexpected_error_response()
-    return error_response(status, exc.code, exc.message, exc.details)
+    return error_response(status, exc.code, exc.message, _details(exc))
+
+
+def _field_name(location: Sequence[object]) -> str:
+    """A field of the body is named as it was sent. Others start with ``query`` or ``header``."""
+    parts = [str(part) for part in location]
+    return ".".join(parts[1:] if parts[0] == "body" and len(parts) > 1 else parts)
 
 
 async def _handle_validation_error(_: Request, exc: Exception) -> JSONResponse:
@@ -96,10 +113,7 @@ async def _handle_validation_error(_: Request, exc: Exception) -> JSONResponse:
         code, message = _HTTP_ERRORS[400]
         return error_response(400, code, message)
     # Pydantic's "input" and "ctx" are left out: they repeat what the client sent.
-    fields = [
-        {"field": ".".join(str(part) for part in error["loc"]), "problem": error["msg"]}
-        for error in errors
-    ]
+    fields = [{"field": _field_name(error["loc"]), "problem": error["msg"]} for error in errors]
     if any(error["type"] == "extra_forbidden" for error in errors):
         # For example an organization_id, which never comes from the client (Doc 09 §26.1).
         code, message = _HTTP_ERRORS[400]

@@ -401,3 +401,40 @@ Details that were settled while Part D was built. No decision of ADR 0006 change
 | Complaint details show `notes` and `cancellation_request`; a reopen review shows `earlier_work` | 09 §10.2, §11.2 |
 | Command `close-unconfirmed` until Celery arrives; command `demo-lifecycle` | 08 §14.3, README |
 | The other endpoints of 09 §27 follow in Phase 4 | 09 §27 |
+
+## Revision 2.8 -- Phase 4, the API contract
+
+Decisions for Phase 4 (ADR 0007), and what was settled while Part A was built.
+
+| Decision | Where |
+|---|---|
+| Phase 4 is built in six parts; evidence upload moves to Phase 4.5; no notifications page before Phase 11 | 12 Phases 4 and 4.5, ADR 0007 |
+| `allowed_actions` also on work orders, reviews, and information requests | 09 §10.5, §11.2, §12.2 |
+| New actions `report_again`, `update`, `cancel_as_admin`, `mark_duplicate`; an admin no longer gets `cancel` | 09 §27.1 |
+| One shape for errors about an input; state errors have `current_status`, not `allowed_actions` | 09 §7, §27.1 |
+| Filters `state`, `priority`, `q`, and `mine`; customers cannot filter by priority | 09 §10.1 |
+| `addressee` for information requests; `pending_reviews` on a complaint | 09 §10.2, §10.5 |
+| `GET /me/assets` and `GET /admin/operations/summary` are built now | 09 §25.1, §26.8 |
+| `GET /admin/complaints/{id}/possible-originals` for "Mark as duplicate of..." | 09 §27.7 |
+| The OpenAPI document shows the real errors and short operation names | 09 §7, ADR 0007 |
+
+No new permission and no new migration.
+
+## Revision 2.9 -- Phase 4, the typed client
+
+| Decision | Where |
+|---|---|
+| The contract is `frontend/api-types/openapi.json`; the types are made from it, and CI checks both | 10 §9, README |
+| A change keeps its idempotency key until an answer comes; other input or a new action gets a new key | 10 §9 |
+| After a change or a conflict, everything on the screen is loaded again | 10 §8.4 |
+| A change is never queued while offline. It fails at once, and the person can send it again. | 10 §13 (unchanged) |
+| Local sign-in with demo people for trying and for end-to-end tests | 10 §18, README |
+
+## Revision 2.10 -- Phase 4, the shells
+
+| Decision | Where |
+|---|---|
+| One area for each role, with a switch for people with several and a clear page for people with none | 10 §6 |
+| The chosen organization is kept for the tab, and the cache belongs to one person in one organization | 10 §6 |
+| `QueryState` gives every screen its loading, empty, error, and out-of-date states | 10 §6 |
+| Color tokens: petrol for navigation and main actions, amber only for what waits for the person | 10 §15 |

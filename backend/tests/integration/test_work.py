@@ -796,7 +796,7 @@ def test_only_the_assigned_technician_does_the_work(work: Work, org_b: World) ->
             with pytest.raises(NotFoundError):
                 step(complaint_id, actor=actor)
         listed = ListAssignedWorkOrders(work.uow).execute(actor, limit=10)
-        assert work.order(complaint_id).id not in {row.id for row, _ in listed}
+        assert work.order(complaint_id).id not in {job.work_order.id for job in listed}
     for actor in (work.admin, work.customer):
         for step in (work.start, work.note, work.submit):
             with pytest.raises(PermissionDeniedError):
@@ -1159,7 +1159,7 @@ def test_a_released_technician_keeps_the_earlier_job_they_finished(work: Work) -
     mine = ListInformationRequests(work.uow).execute(work.technician, limit=100)
     assert question_id not in {row.id for row in mine}
     listed = ListAssignedWorkOrders(work.uow).execute(work.technician, limit=10)
-    assert [row.id for row, _ in listed] == [first_order]
+    assert [job.work_order.id for job in listed] == [first_order]
 
 
 # --- A customer who asked to cancel -------------------------------------------------------

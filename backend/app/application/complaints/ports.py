@@ -1,6 +1,6 @@
 """Persistence that the complaint use cases need."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
@@ -49,6 +49,27 @@ class ComplaintRecord:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ListedComplaint(ComplaintRecord):
+    """With the names that a list shows."""
+
+    account_name: str
+    asset_type: str | None
+    asset_reference: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ComplaintFilter:
+    """Narrows what the actor may see anyway. None: no limit."""
+
+    statuses: Collection[ComplaintStatus] | None = None
+    priority: Priority | None = None
+    # In the reference, the description, or the name of the customer account.
+    text: str | None = None
+    account_ids: Collection[UUID] | None = None
+    exclude_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AssetFacts:
     id: UUID
     customer_account_id: UUID
@@ -67,6 +88,14 @@ class AssetSummary:
     serial_number: str | None
     site_address: str | None
     location: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OwnAsset(AssetSummary):
+    """Something that a customer can report a problem with."""
+
+    customer_account_id: UUID
+    account_name: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -138,6 +167,12 @@ class ComplaintLifecycleRepository(Protocol):
         """Any asset of the organization. The caller checks whose it is."""
         ...
 
+    def own_assets(
+        self, *, text: str | None, after_id: UUID | None, limit: int
+    ) -> Sequence[OwnAsset]:
+        """Active assets of the actor's active customer accounts, ordered by their type."""
+        ...
+
     def lock_account(self, account_id: UUID) -> bool:
         """Whether it is active. Complaints of one account are created one after another."""
         ...
@@ -182,9 +217,13 @@ class ComplaintLifecycleRepository(Protocol):
     def view(self, complaint_id: UUID) -> ComplaintView: ...
 
     def page(
-        self, *, status: ComplaintStatus | None, after_id: UUID | None, limit: int
-    ) -> Sequence[ComplaintRecord]:
+        self, wanted: ComplaintFilter, *, after_id: UUID | None, limit: int
+    ) -> Sequence[ListedComplaint]:
         """Newest first."""
+        ...
+
+    def count_by_status(self, *, severity: Severity | None = None) -> Mapping[ComplaintStatus, int]:
+        """Statuses without a complaint are left out."""
         ...
 
     def timeline(

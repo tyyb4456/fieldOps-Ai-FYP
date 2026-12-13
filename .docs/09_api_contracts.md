@@ -197,6 +197,18 @@ Recommended status mapping:
 Error messages must not expose secrets, stack traces, internal prompts,
 provider credentials, or inaccessible entity details.
 
+Every error about an input names the inputs in one shape, so a form can show the
+message beside the right field:
+
+``` json
+{ "fields": [{ "field": "reason_text", "problem": "..." }] }
+```
+
+A field of the body is named as it was sent. Others start with `query.` or
+`header.`. `MISSING_FIELDS` also has `missing_fields`. State errors have
+`current_status`, and `STALE_VERSION` has `current_version`. The OpenAPI document
+shows this envelope (`ErrorResponse`) for every operation.
+
 ## 8. Conversation API
 
 Conversations are separate records with a `scope` (`general`,
@@ -408,6 +420,16 @@ have broader filters according to permission; customers see only their
 own eligible records. The newest come first. `priority` is `null` for
 customers: it is for the people who plan the work.
 
+| Filter | Meaning |
+|---|---|
+| `status` | One status |
+| `state` | `open` or `finished` (`rejected`, `completed`, `cancelled`) |
+| `priority` | Staff only. A customer gets `403`, because the filter would show what the list hides. |
+| `q` | Part of the reference, the description, or the customer's name |
+| `mine` | Only the person's own customer accounts. For a person who is also an admin. |
+
+Each item also has `account_name`, `asset_type`, and `asset_reference`.
+
 ### 10.2 Complaint details
 
 ``` http
@@ -426,6 +448,8 @@ The response also includes `allowed_actions`, the closing fields, and
 `related` complaints (§27.1), the customer's `notes`, and
 `cancellation_request`: the last request to cancel with its `status`,
 `reason` and the `answer` to it. Technicians do not get the last one.
+Admins also get `pending_reviews`: the ID and type of every review of this
+complaint that waits for a decision.
 
 ### 10.3 Complaint timeline
 
@@ -477,7 +501,8 @@ as a form fallback.
 
 - `GET /api/v1/information-requests?status=open` -- requests addressed to
   the actor (admins: the organization's). Permission
-  `information_request:read`.
+  `information_request:read`. `addressee=customer` or `technician` limits
+  the list to what the person must answer in this role.
 - `GET /api/v1/information-requests/{id}` -- details with field specs.
 - `POST /api/v1/information-requests/{id}/responses` -- submit answers;
   requires `Idempotency-Key` and `information_request:respond`; same use
@@ -488,6 +513,9 @@ as a form fallback.
   customer, the complaint returns to `pending_admin_review` without the
   answer. A question to the technician changes nothing else. A
   `resolution_confirmation` cannot be cancelled (`409`).
+
+Each request has `allowed_actions`: `answer` for the person who can answer it,
+and `cancel_question` for an admin.
 
 An answered or closed request returns `409 INFORMATION_REQUEST_NOT_OPEN`.
 
@@ -554,6 +582,10 @@ Returns the review request, related complaint, relevant
 evidence/context, the customer's answers to earlier questions, current
 decision status, and the review's `version`. The decision sends this
 `version` back as `expected_version`.
+
+`allowed_actions` lists the decisions that are possible now: for example no
+`approve` for a `not_fixed` report or when no technician is eligible, and nothing
+for a request to cancel while a report waits for its own review.
 
 An assignment review also returns who can do the job, calculated at the
 moment of the request (Doc 02 §2.29): `eligible` and `not_eligible`
@@ -667,6 +699,10 @@ From Phase 3: the complaint, `required_skills`, the current `assignment`,
 `information_requests`, and the work order's `version`, which every
 endpoint below sends back as `expected_version`. Admins also get
 `assignment_history`. A released technician gets `404`.
+
+`allowed_actions` has `start`, `add_update`, and `submit_completion` for the
+technician who is responsible now, and `release` for an admin. The assigned list
+(§12.1) has it too.
 
 ### 12.2a Start work
 
@@ -1199,7 +1235,7 @@ These are the read endpoints behind the general Admin and Technician conversatio
 -   `GET /api/v1/admin/complaints/unassigned`
 -   `GET /api/v1/admin/work-orders?status=...`
 -   Technicians and their availability: §26.3.
--   `GET /api/v1/admin/operations/summary`
+-   `GET /api/v1/admin/operations/summary` (from Phase 4): `pending_reviews` by type, `complaints` by status (also with 0), `open_complaints`, and `open_safety_risks`.
 
 All of them require admin authorization and organization scoping. Filters are validated, pagination is bounded, and DTOs are minimized. Counts and summaries are computed from authoritative persisted records, never from agent memory or conversation history.
 
@@ -1344,7 +1380,7 @@ Needs `setup:read`. Returns counts for each area, `ready_for_assignments` (true 
 GET /api/v1/me/assets
 ```
 
-Customers only. Returns the active assets of the caller's customer accounts (ID, type, manufacturer, model, `external_ref`, site address), with an optional `q` filter. The `get_customer_assets` tool (§15) and the structured complaint form's asset picker use the same query service.
+Customers only. Returns the active assets of the caller's customer accounts (ID, type, manufacturer, model, serial number, reference, site address, location, and the customer account), ordered by type, with an optional `q` filter and the usual `cursor` and `limit`. Needs `complaint:create`. The `get_customer_assets` tool (§15) and the structured complaint form's asset picker use the same query service.
 
 ### 26.9 Work-order required skills
 
@@ -1366,7 +1402,7 @@ Both need `user:manage`.
 
 Data model: Doc 03 §4.18. Use cases: Doc 02 §2.30. Screens: Doc 10 §6.5.
 
-Built in Phase 3: all use cases, the decision on a cancellation request (§11.3), the answer to "Is it fixed?" (§10.5), and the new fields of the details. The endpoints of §27.2, §27.4 to §27.6 and the admin cancel of §27.7 follow in Phase 4 with their screens (ADR 0006, decision 29).
+Built in Phase 3: all use cases, the decision on a cancellation request (§11.3), the answer to "Is it fixed?" (§10.5), and the new fields of the details. Built in Phase 4: the endpoints of §27.2, §27.4 to §27.6 and the admin cancel of §27.7 (ADR 0006, decision 29; ADR 0007).
 
 ### 27.1 Conventions
 
@@ -1380,8 +1416,8 @@ Built in Phase 3: all use cases, the decision on a cancellation request (§11.3)
 | `REOPEN_WINDOW_CLOSED` | 409 | The reopen window has ended. `details` has `completed_at`, `window_days`, and `hint: "follow_up"`. |
 | `CANCELLATION_ALREADY_REQUESTED` | 409 | The customer has already asked to cancel, and an admin has not decided yet. |
 
-- Other state problems use the existing `COMPLAINT_STATE_CONFLICT`, with `details.allowed_actions`.
-- Complaint details (§10.2) gain these fields: `allowed_actions`, `completed_at`, `closed_by`, `confirmation_due_at`, `reopen_deadline`, `reopen_count`, and `related` (`follow_up_of`, `duplicate_of`, `follow_ups`). `allowed_actions` is a list drawn from `add_note`, `cancel`, `ask_to_cancel`, `confirm_resolution`, and `reopen`. The backend computes it from the status, the role, and the window. The app uses it and never guesses.
+- Other state problems use the existing `COMPLAINT_STATE_CONFLICT`, with `details.current_status`. The app loads the complaint again to get the new `allowed_actions`.
+- Complaint details (§10.2) gain these fields: `allowed_actions`, `completed_at`, `closed_by`, `confirmation_due_at`, `reopen_deadline`, `reopen_count`, and `related` (`follow_up_of`, `duplicate_of`, `follow_ups`). `allowed_actions` is a list drawn from `add_note`, `cancel`, `ask_to_cancel`, `confirm_resolution`, `reopen`, and `report_again` for customers, and `update`, `cancel_as_admin`, and `mark_duplicate` for admins. A person who is both gets both sets. `report_again` means that a completed complaint cannot be reopened any more, but a new one can follow it up. The backend computes it from the status, the role, and the window. The app uses it and never guesses.
 
 ### 27.2 Similar complaints
 
@@ -1389,7 +1425,7 @@ Built in Phase 3: all use cases, the decision on a cancellation request (§11.3)
 GET /api/v1/complaints/similar?asset_id=asset_01
 ```
 
-Needs `complaint:create`. Returns the possible duplicates by the rule in Doc 03 §4.18: for each, the ID, display reference, status, created time, a short description, the match reason (`open_same_asset`, `awaiting_confirmation_same_asset`, or `recently_completed_same_asset`), and the allowed actions (`add_note` or `reopen`). Without an `asset_id` the list is empty. The `check_similar_complaints` tool uses the same query service.
+Needs `complaint:create`. Returns the possible duplicates by the rule in Doc 03 §4.18: for each, the ID, display reference, status, created time, a short description, the match reason (`open_same_asset`, `awaiting_confirmation_same_asset`, or `recently_completed_same_asset`), and the allowed actions (`add_note`, `reopen`, or `report_again`). Without an `asset_id` the list is empty. The `check_similar_complaints` tool uses the same query service.
 
 ### 27.3 Creating a complaint (changes to §10.4 and §16)
 
@@ -1414,7 +1450,7 @@ The fallback endpoint and the `create_complaint` tool accept two more fields:
 POST /api/v1/complaints/{complaint_id}/notes
 ```
 
-Needs `complaint:update_own`. Body: `{ "body": "...", "evidence_ids": [] }`. Returns `201` with `note_id`. Allowed from `pending_admin_review` to `awaiting_customer_confirmation`; otherwise `COMPLAINT_STATE_CONFLICT`.
+Needs `complaint:update_own`. Body: `{ "body": "...", "evidence_ids": [] }`. Returns `201` with the note. `evidence_ids` must be empty until files can be uploaded; the same holds in §27.6. Allowed from `pending_admin_review` to `awaiting_customer_confirmation`; otherwise `COMPLAINT_STATE_CONFLICT`.
 
 ### 27.5 Cancel
 
@@ -1442,7 +1478,8 @@ The status at commit time decides which one happens (Doc 03 §9). `ask_to_cancel
 
 ### 27.7 Admin actions and reviews
 
-- `POST /api/v1/admin/complaints/{complaint_id}/cancel` (`complaint:cancel`). Body: `{ "reason_code": "admin_decision" | "duplicate", "reason_text": "...", "duplicate_of_complaint_id": null, "expected_version": 5 }`. For `duplicate`, the original is required, must be in the same customer account, and must not be cancelled. Allowed up to `awaiting_completion_details` (Doc 03 §4.18).
+- `POST /api/v1/admin/complaints/{complaint_id}/cancel` (`complaint:cancel`). Body: `{ "reason_code": "admin_decision" | "duplicate", "reason_text": "...", "duplicate_of_complaint_id": null, "expected_version": 5 }`. For `duplicate`, the original is required, must be in the same customer account, and must not be cancelled. Allowed up to `awaiting_completion_details` (Doc 03 §4.18). `reason_text` is required for `admin_decision` and optional for `duplicate`. The answer is the same as in §27.5.
+- `GET /api/v1/admin/complaints/{complaint_id}/possible-originals?q=...` (`complaint:cancel`). The complaints that this one can be a duplicate of, in the form of §10.1.
 - `GET /api/v1/reviews/pending?type=...` (§11.1) accepts `complaint`, `assignment`, and `cancellation_request`. A reopen review is a `complaint` review with `kind: "reopen"`.
 - The decision endpoint (§11.3) works for both new cases:
   - **Reopen review:** `approve` creates the work order and a new workflow run. `reject` needs a comment and returns the complaint to `completed`. `request_changes` asks the customer for more information (the complaint goes to `awaiting_customer_info`).

@@ -60,15 +60,22 @@ def test_what_a_customer_may_do(status: ComplaintStatus) -> None:
         assert _actions(status) == [A.ADD_NOTE]
     elif status is S.AWAITING_CUSTOMER_CONFIRMATION:
         assert _actions(status) == [A.ADD_NOTE, A.CONFIRM_RESOLUTION]
+    elif status is S.COMPLETED:
+        assert _actions(status) == [A.REPORT_AGAIN]
     else:
         assert _actions(status) == []
 
 
 @pytest.mark.parametrize("status", S)
 def test_what_an_admin_may_do(status: ComplaintStatus) -> None:
-    can_cancel = status in BEFORE_WORK | {S.IN_PROGRESS, S.AWAITING_COMPLETION_DETAILS}
+    """Never ``cancel``: a person who is also the customer must see which one is which."""
+    if status in BEFORE_WORK | {S.IN_PROGRESS, S.AWAITING_COMPLETION_DETAILS}:
+        expected = [A.UPDATE, A.CANCEL_AS_ADMIN, A.MARK_DUPLICATE]
+    else:
+        waiting = {S.PENDING_REPORT_REVIEW, S.AWAITING_CUSTOMER_CONFIRMATION}
+        expected = [A.UPDATE] if status in waiting else []
 
-    assert _actions(status, Party.ADMIN) == ([A.CANCEL] if can_cancel else [])
+    assert _actions(status, Party.ADMIN) == expected
     assert _actions(status, Party.TECHNICIAN) == []
 
 
@@ -79,7 +86,7 @@ def test_a_completed_complaint_can_be_reopened_until_the_window_ends() -> None:
         )
 
     assert _actions(S.COMPLETED, reopen_until=until(14)) == [A.REOPEN]
-    assert _actions(S.COMPLETED, reopen_until=until(15)) == []
+    assert _actions(S.COMPLETED, reopen_until=until(15)) == [A.REPORT_AGAIN]
     # An admin has decided that it is fixed.
     assert until(1, ClosedBy.ADMIN) is None
     assert reopen_deadline(S.CANCELLED, NOW, ClosedBy.CUSTOMER, window_days=14) is None

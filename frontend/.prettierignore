@@ -3,3 +3,7 @@ coverage
 node_modules
 package-lock.json
 src/components/ui
+src/lib/api/schema.ts
+api-types
+playwright-report
+test-results

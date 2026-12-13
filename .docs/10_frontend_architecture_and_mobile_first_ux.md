@@ -196,6 +196,16 @@ The app shell must:
 
 Never trust role claims from local UI state alone to authorize backend actions. UI gating is only for usability.
 
+**How it is built (Phase 4, ADR 0007)**
+
+- Each role has an area: `/customer`, `/admin`, `/technician`. `/` opens the area used last in this tab, or the first of admin, technician, customer. Someone who opens the area of a role they do not have sees a page that says so.
+- A person with several roles switches with a control in the header and works in one area at a time. A person without a role, or without access to an organization, sees what to do next.
+- A person with several organizations chooses one first, and switches on the profile page. The choice (only the ID) is kept in `sessionStorage` for the tab, belongs to one person, and is deleted on sign-out.
+- The data cache belongs to one person in one organization. A change of either starts with an empty one.
+- Phones have the navigation at the bottom, and screens from 768px a sidebar.
+- Until their phases, there are no entries for conversations, assistant, schedule, or knowledge.
+- Every screen that loads something uses `QueryState`, which has the loading, empty, error, and "may be out of date" states.
+
 ### 6.1 Customer navigation
 
 A compact mobile structure:
@@ -439,7 +449,7 @@ Do not mirror complaint status, work-order assignment, approvals, or conversatio
 
 ### 8.4 Cache invalidation
 
-After successful mutations, invalidate the relevant query keys and refetch authoritative state. For streaming tool mutations, invalidate when a confirmed mutation event arrives or when the response returns an authoritative result.
+After successful mutations, and after a conflict, refetch authoritative state. `useAction` marks all cached data as old. Only what is on the screen is loaded again at once, so this is simple and cannot miss a list. For streaming tool mutations, invalidate when a confirmed mutation event arrives or when the response returns an authoritative result.
 
 Examples:
 - Complaint decision → approval queue, complaint detail, complaint timeline, operational summary.
@@ -458,6 +468,14 @@ The API client:
 - Keeps endpoint paths in a centralized API layer, not scattered through components.
 
 Use OpenAPI as the source for generated types and, where beneficial, generated endpoint clients. Generated artifacts should be checked into or generated in a reproducible build step. Keep handwritten code limited to domain-friendly wrappers and transport concerns.
+
+How it is built (ADR 0007): `openapi.json` and the generated `schema.ts` are committed, and CI fails when one is out of date. `openapi-fetch` uses these types, so a wrong path, field, or a missing `Idempotency-Key` does not compile.
+
+Every change goes through `useAction` (`src/lib/query/use-action.ts`):
+
+- The key belongs to one action with one input. While no answer has come (no connection, `5xx`, `OPERATION_IN_PROGRESS`), sending the same input again uses the same key. After an answer, or with other input, a new key is used.
+- It tries a temporary problem again twice by itself. It never repeats a refusal.
+- After a `409` or `404` the latest state is loaded and the message says so. What the person typed stays in the form.
 
 ## 10. Forms and structured operations
 
@@ -560,6 +578,8 @@ Establish a small design system:
 - Status mapping for complaint/work-order lifecycle.
 - Reusable components with documented variants.
 
+The main color is a deep petrol, used for navigation and main actions. Amber (`attention`) is only for what waits for the person, so that it keeps its meaning. Buttons are at least 44px high on a phone.
+
 Do not hardcode arbitrary colors and spacing in every feature. Tokens are CSS variables in `src/index.css` exposed to Tailwind through `@theme` (the shadcn/ui convention), and utility classes reference them (`bg-primary`, `text-muted-foreground`). Component styling must remain consistent across role-specific shells.
 
 ## 16. Security and privacy on the frontend
@@ -606,7 +626,7 @@ Do not hardcode arbitrary colors and spacing in every feature. Tokens are CSS va
 - Loading, empty, error, and retry states.
 
 ### End-to-end tests (Playwright, phone and desktop viewports)
-- Clerk login and role bootstrap (use test environment).
+- Login and role bootstrap, with the local sign-in (ADR 0007). Tests never contact the real Clerk.
 - Customer starts conversation and creates complaint through AI.
 - Admin general conversation queries pending approvals.
 - Admin approves a complaint from structured UI.

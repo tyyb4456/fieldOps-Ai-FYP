@@ -13,6 +13,7 @@ from app.domain.information_requests.enums import (
     SubmittedVia,
 )
 from app.domain.information_requests.fields import Answers, FieldSpec
+from app.domain.information_requests.rules import QuestionAction
 from app.domain.organizations.enums import Role
 
 
@@ -21,6 +22,7 @@ class InformationRequestRecord:
     id: UUID
     complaint_id: UUID
     complaint_reference: str
+    customer_account_id: UUID
     work_order_id: UUID | None
     kind: InformationRequestKind
     addressee_user_id: UUID
@@ -33,6 +35,8 @@ class InformationRequestRecord:
     version: int
     due_at: datetime | None
     created_at: datetime
+    # Filled in for the person who reads it, by ``for_reader``.
+    allowed_actions: Sequence[QuestionAction] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -88,10 +92,11 @@ class InformationRequestRepository(Protocol):
         status: InformationRequestStatus | None,
         complaint_id: UUID | None = None,
         work_order_id: UUID | None = None,
+        addressee: Role | None = None,
         after_id: UUID | None = None,
         limit: int,
     ) -> Sequence[InformationRequestRecord]:
-        """Oldest first."""
+        """Oldest first. ``addressee``: only what the actor must answer in this role."""
         ...
 
     def answered(

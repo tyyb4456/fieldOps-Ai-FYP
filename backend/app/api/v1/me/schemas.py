@@ -2,6 +2,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.api.v1.complaints.schemas import AssetDetails
 from app.application.permissions import Permission
 from app.domain.organizations.enums import Role
 
@@ -35,3 +36,13 @@ class Me(BaseModel):
     permissions: list[Permission]
     customer_accounts: list[CustomerAccountSummary]
     technician_profile_id: UUID | None
+
+
+class OwnAssetOut(AssetDetails):
+    customer_account_id: UUID
+    account_name: str
+
+
+class OwnAssetPage(BaseModel):
+    items: list[OwnAssetOut]
+    next_cursor: str | None

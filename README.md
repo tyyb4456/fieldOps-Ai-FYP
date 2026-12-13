@@ -94,6 +94,35 @@ uv run python -m app.commands demo-lifecycle --pause
 
 This repairs the demo data first, and then plays three complaints as the demo people: one that is fixed, one that is not fixed and needs a second visit, and one that is cancelled while the work goes on. It prints the status after every step. With `--pause` it waits for Enter before each step, and `--story fixed` (or `not-fixed`, `cancelled`) plays only one. Every run adds new complaints to the demo organization. It also refuses to run in production.
 
+## Try the app without Clerk
+
+This starts the real app and backend with demo people to choose from. It needs no Clerk keys and contacts nobody.
+
+```bash
+# Terminal 1
+cd backend
+uv run python -m devtools.try_it   # http://127.0.0.1:8010
+
+# Terminal 2
+cd frontend
+npm run dev:local                  # http://localhost:5183
+```
+
+Open http://localhost:5183 and choose a person. Their roles are shown. "Maya Lind" has several roles and organizations, and "Noah Berg" has none. The stand-in workflow runs too, so a complaint moves on by itself after an approval.
+
+It uses its own local database, `fieldops_demo`, and never the one in `DATABASE_URL`. It creates and migrates that database if necessary. Only this computer can reach it. The code is in `backend/devtools/` and `frontend/local-sign-in/`, and is not part of the app or its build.
+
+## The API contract
+
+`frontend/api-types/openapi.json` describes the API, and `frontend/src/lib/api/schema.ts` has the TypeScript types made from it. Never edit either by hand. After a change to the API:
+
+```bash
+cd backend && uv run python -m devtools.openapi
+cd ../frontend && npm ci --prefix api-types && npm run api-types && npm run typecheck
+```
+
+CI fails when one of them is out of date. The generator needs TypeScript 5, so `api-types/` is a small package of its own.
+
 ## Background events
 
 ```bash
@@ -119,6 +148,7 @@ This closes complaints whose customer did not say within 7 days whether the prob
 | Unit tests | `uv run pytest` | `npm test` |
 | Integration tests | `uv run pytest -m integration` (needs Docker services) | — |
 | Build | — | `npm run build` |
+| End-to-end tests | — | `npm run test:e2e` (needs Docker services; once: `npx playwright install chromium`) |
 
 Pre-commit hooks (optional but recommended):
 
@@ -126,7 +156,7 @@ Pre-commit hooks (optional but recommended):
 cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
 ```
 
-Integration tests create their own temporary databases and drop them. They never touch your development data.
+Integration tests create their own temporary databases and drop them. They never touch your development data. The end-to-end tests start the app and the backend themselves, with an empty database `fieldops_e2e`.
 
 CI (`.github/workflows/ci.yml`) runs all of the above on every pull request.
 
