@@ -1,0 +1,140 @@
+import { expect, type APIRequestContext } from '@playwright/test'
+import type { components, paths } from '../src/lib/api/schema'
+
+/**
+ * What other people do in the meantime, through the same API. So a test follows one person on
+ * the screen. Every test makes its own complaint and ends it: a technician can only have a few
+ * open jobs, and all tests share one database.
+ */
+
+type Schemas = components['schemas']
+type Complaint = Schemas['ComplaintDetailsOut']
+type Reviews = paths['/api/v1/reviews/pending']['get']['parameters']['query']
+
+const CUSTOMER = 'Farah Malik'
+const ADMIN = 'Demo Admin'
+const TECHNICIAN = 'Amir Raza'
+
+export class Others {
+  private tokens = new Map<string, string>()
+  private keys = 0
+
+  private request: APIRequestContext
+
+  constructor(request: APIRequestContext) {
+    this.request = request
+  }
+
+  private async token(name: string) {
+    const known = this.tokens.get(name)
+    if (known) return known
+    const people = (await (await this.request.get('/local-sign-in/people')).json()) as {
+      id: string
+      name: string
+    }[]
+    const id = people.find((person) => person.name === name)?.id
+    const answer = await this.request.post('/local-sign-in/token', { data: { person_id: id } })
+    const { token } = (await answer.json()) as { token: string }
+    this.tokens.set(name, token)
+    return token
+  }
+
+  private async call<T>(name: string, path: string, data?: object): Promise<T> {
+    const headers: Record<string, string> = { Authorization: `Bearer ${await this.token(name)}` }
+    if (data) headers['Idempotency-Key'] = `e2e-${Date.now()}-${this.keys++}`
+    const answer = data
+      ? await this.request.post(`/api/v1${path}`, { headers, data })
+      : await this.request.get(`/api/v1${path}`, { headers })
+    expect(answer.ok(), `${name} ${path}: ${await answer.text()}`).toBe(true)
+    return (await answer.json()) as T
+  }
+
+  complaint(id: string) {
+    return this.call<Complaint>(ADMIN, `/complaints/${id}`)
+  }
+
+  /** The workflow takes its steps in the background. */
+  async waitFor(id: string, status: Schemas['ComplaintStatus']) {
+    await expect.poll(async () => (await this.complaint(id)).status).toBe(status)
+  }
+
+  /** A complaint about the first air conditioner of the hotel. */
+  async report(description: string) {
+    const assets = await this.call<Schemas['OwnAssetPage']>(CUSTOMER, '/me/assets?q=DEMO-AC-1')
+    return this.call<Schemas['ComplaintCreated']>(CUSTOMER, '/complaints', {
+      description,
+      asset_id: assets.items[0]!.id,
+      confirm_not_duplicate: true,
+    })
+  }
+
+  private async review(id: string, type: NonNullable<NonNullable<Reviews>['type']>) {
+    let found: Schemas['PendingReviewItem'] | undefined
+    await expect
+      .poll(async () => {
+        const path = `/reviews/pending?limit=100&type=${type}`
+        const { items } = await this.call<Schemas['PendingReviewPage']>(ADMIN, path)
+        found = items.find(({ complaint_id }) => complaint_id === id)
+        return found !== undefined
+      })
+      .toBe(true)
+    return found!
+  }
+
+  async decide(
+    id: string,
+    type: 'complaint' | 'report' | 'cancellation_request',
+    decision: Schemas['Decision'],
+    comment?: string,
+  ) {
+    const { review_id, version } = await this.review(id, type)
+    await this.call(ADMIN, `/reviews/${review_id}/decision`, {
+      decision,
+      comment,
+      expected_version: version,
+    })
+  }
+
+  async assign(id: string) {
+    const { review_id, version } = await this.review(id, 'assignment')
+    const review = await this.call<Schemas['ReviewDetailsOut']>(ADMIN, `/reviews/${review_id}`)
+    const technician = review.technicians?.eligible.find(({ name }) => name === TECHNICIAN)
+    expect(technician, `${TECHNICIAN} can take the job`).toBeDefined()
+    await this.call(ADMIN, `/reviews/${review_id}/assignment-decision`, {
+      decision: 'approve',
+      technician_id: technician!.technician_id,
+      expected_version: version,
+    })
+  }
+
+  private async job(id: string) {
+    const { work_orders } = await this.complaint(id)
+    const path = `/work-orders/${work_orders.at(-1)!.work_order_id}`
+    return { path, order: await this.call<Schemas['WorkOrderOut']>(TECHNICIAN, path) }
+  }
+
+  async start(id: string) {
+    const { path, order } = await this.job(id)
+    await this.call(TECHNICIAN, `${path}/start`, { expected_version: order.version })
+  }
+
+  /** From the approval until the technician works on it. */
+  async startWork(id: string) {
+    await this.decide(id, 'complaint', 'approve')
+    await this.assign(id)
+    await this.start(id)
+  }
+
+  /** From the report of the technician until the customer is asked. */
+  async finishWork(id: string) {
+    const { path, order } = await this.job(id)
+    await this.call(TECHNICIAN, `${path}/completion`, {
+      work_performed: ['Cleaned the drain line.'],
+      observations: ['The water runs off again.'],
+      outcome: 'fixed',
+      expected_version: order.version,
+    })
+    await this.decide(id, 'report', 'approve')
+    await this.waitFor(id, 'awaiting_customer_confirmation')
+  }
+}
