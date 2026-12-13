@@ -1,14 +1,24 @@
-"""``GET /me``: the first call after sign-in (Doc 09 §4.1)."""
+"""What belongs to the caller (Doc 09 §4.1, §26.8). ``GET /me`` is the first call after sign-in."""
 
 from fastapi import APIRouter
 
-from app.api.dependencies.context import OrganizationHeader, PersonAtSignIn
+from app.api.dependencies.context import (
+    CurrentActor,
+    OrganizationHeader,
+    PersonAtSignIn,
+    UnitOfWorkFactoryDep,
+)
+from app.api.pagination import decode_cursor, encode_cursor
+from app.api.v1.complaints.routes import Limit, SearchText
 from app.api.v1.me.schemas import (
     CustomerAccountSummary,
     Me,
     OrganizationSummary,
+    OwnAssetOut,
+    OwnAssetPage,
     UserProfile,
 )
+from app.application.complaints.read import ListOwnAssets
 from app.application.identity.sign_in import choose_membership, roles_in
 from app.application.permissions import permissions_for
 from app.domain.organizations.enums import Role
@@ -39,4 +49,23 @@ def read_me(person: PersonAtSignIn, organization_id: OrganizationHeader = None) 
             for account in (active.customer_accounts if active else ())
         ],
         technician_profile_id=active.technician_profile_id if active else None,
+    )
+
+
+@router.get("/assets")
+def list_my_assets(
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    q: SearchText = None,
+    cursor: str | None = None,
+    limit: Limit = 25,
+) -> OwnAssetPage:
+    """The equipment a customer can report a problem with, ordered by type."""
+    rows = ListOwnAssets(uow).execute(
+        actor, text=q, after_id=decode_cursor(cursor), limit=limit + 1
+    )
+    page = rows[:limit]
+    return OwnAssetPage(
+        items=[OwnAssetOut.model_validate(row) for row in page],
+        next_cursor=encode_cursor(page[-1].id) if len(rows) > limit else None,
     )

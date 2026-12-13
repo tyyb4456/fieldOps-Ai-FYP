@@ -1,5 +1,6 @@
 """Is it fixed? The customer's answer, no answer in time, and reopening (Doc 02 §2.30)."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import ClassVar, Self
@@ -19,7 +20,11 @@ from app.application.information_requests.ports import InformationRequestRecord
 from app.application.permissions import Permission
 from app.application.ports import StoredResult, UnitOfWork, UnitOfWorkFactory
 from app.application.reviews.decisions import clean_comment
-from app.common.exceptions import ComplaintStateError, ReopenWindowClosedError
+from app.common.exceptions import (
+    ComplaintStateError,
+    InvalidInputError,
+    ReopenWindowClosedError,
+)
 from app.domain.complaints.enums import ClosedBy, ComplaintStatus
 from app.domain.complaints.rules import reopen_deadline
 from app.domain.information_requests.enums import (
@@ -111,10 +116,13 @@ class ConfirmResolution(_CustomerAnswer):
         outcome: CompletionOutcome,
         *,
         comment: str | None = None,
+        evidence_ids: Sequence[UUID] = (),
         expected_version: int,
         idempotency_key: str,
     ) -> ResolutionResult:
         actor.require(self.required_permission)
+        if evidence_ids:
+            raise InvalidInputError("Files cannot be added yet.", details={"field": "evidence_ids"})
         with self._open_unit_of_work(actor) as uow:
             stored = uow.idempotency.begin(
                 operation=self._operation,
@@ -146,10 +154,13 @@ class ReopenComplaint(_CustomerAnswer):
         complaint_id: UUID,
         *,
         reason: str,
+        evidence_ids: Sequence[UUID] = (),
         expected_version: int,
         idempotency_key: str,
     ) -> ResolutionResult:
         actor.require(self.required_permission)
+        if evidence_ids:
+            raise InvalidInputError("Files cannot be added yet.", details={"field": "evidence_ids"})
         reason = clean_comment(reason, required=True) or ""
         with self._open_unit_of_work(actor) as uow:
             stored = uow.idempotency.begin(

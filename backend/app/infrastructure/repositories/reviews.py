@@ -134,6 +134,26 @@ class SqlReviewRepository:
             decided_at=row.created_at,
         )
 
+    def pending_for(self, complaint_id: UUID) -> Sequence[ReviewRecord]:
+        rows = self._session.scalars(
+            self._reviews.query()
+            .where(
+                ApprovalRequest.complaint_id == complaint_id,
+                ApprovalRequest.status == ApprovalStatus.PENDING,
+            )
+            .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
+        )
+        return [_record(row) for row in rows]
+
+    def count_pending(self) -> Mapping[ApprovalType, int]:
+        rows = self._session.execute(
+            self._reviews.query()
+            .with_only_columns(ApprovalRequest.approval_type, func.count())
+            .where(ApprovalRequest.status == ApprovalStatus.PENDING)
+            .group_by(ApprovalRequest.approval_type)
+        )
+        return {approval_type: number for approval_type, number in rows}
+
     def pending(
         self, types: Collection[ApprovalType], *, after_id: UUID | None, limit: int
     ) -> Sequence[PendingReview]:

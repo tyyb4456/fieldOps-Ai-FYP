@@ -1,27 +1,30 @@
 """Complaints with their history, references, and links."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import fields
+from dataclasses import asdict, fields
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Select, and_, exists, func, select, tuple_
+from sqlalchemy import Select, and_, exists, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.application.complaints.ports import (
     AssetFacts,
     AssetSummary,
+    ComplaintFilter,
     ComplaintLink,
     ComplaintRecord,
     ComplaintView,
+    ListedComplaint,
     NoteRecord,
+    OwnAsset,
     TimelineEntry,
     WorkOrderLink,
 )
 from app.application.context import ActorContext
 from app.domain.assets.enums import AssetStatus
-from app.domain.complaints.enums import ComplaintStatus
+from app.domain.complaints.enums import ComplaintStatus, Severity
 from app.domain.information_requests.enums import (
     InformationRequestKind,
     InformationRequestStatus,
@@ -54,6 +57,19 @@ def complaint_record(row: Complaint) -> ComplaintRecord:
 
 def _link(row: Complaint) -> ComplaintLink:
     return ComplaintLink(id=row.id, reference=row.reference, status=row.status)
+
+
+def _asset_summary(asset: Asset, type_name: str) -> AssetSummary:
+    return AssetSummary(
+        id=asset.id,
+        reference=asset.external_ref,
+        type_name=type_name,
+        manufacturer=asset.manufacturer,
+        model=asset.model,
+        serial_number=asset.serial_number,
+        site_address=asset.site_address,
+        location=asset.location,
+    )
 
 
 class SqlComplaintLifecycleRepository:
@@ -101,6 +117,58 @@ class SqlComplaintLifecycleRepository:
             service_region_id=row.service_region_id,
             active=row.status is AssetStatus.ACTIVE,
         )
+
+    def own_assets(
+        self, *, text: str | None, after_id: UUID | None, limit: int
+    ) -> Sequence[OwnAsset]:
+        statement = (
+            self._rows(Asset)
+            .query()
+            .with_only_columns(Asset, AssetType.name, CustomerAccount.name)
+            .join(AssetType, AssetType.id == Asset.asset_type_id)
+            .join(CustomerAccount, CustomerAccount.id == Asset.customer_account_id)
+            .where(
+                Asset.customer_account_id.in_(self._actor.account_ids),
+                Asset.status == AssetStatus.ACTIVE,
+                CustomerAccount.status == CustomerAccountStatus.ACTIVE,
+            )
+        )
+        if text is not None:
+            searched = (
+                AssetType.name,
+                Asset.manufacturer,
+                Asset.model,
+                Asset.external_ref,
+                Asset.serial_number,
+                Asset.site_address,
+                Asset.location,
+            )
+            statement = statement.where(
+                or_(*(column.icontains(text, autoescape=True) for column in searched))
+            )
+        if after_id is not None:
+            # Also finds the place of an asset that was switched off since the last page.
+            place, its_type = aliased(Asset), aliased(AssetType)
+            position = (
+                select(its_type.name, place.id)
+                .join(its_type, its_type.id == place.asset_type_id)
+                .where(
+                    place.organization_id == self._organization_id,
+                    place.customer_account_id.in_(self._actor.account_ids),
+                    place.id == after_id,
+                )
+                .scalar_subquery()
+            )
+            statement = statement.where(tuple_(AssetType.name, Asset.id) > position)
+        rows = self._session.execute(statement.order_by(AssetType.name, Asset.id).limit(limit))
+        return [
+            OwnAsset(
+                **asdict(_asset_summary(asset, type_name)),
+                customer_account_id=asset.customer_account_id,
+                account_name=account_name,
+            )
+            for asset, type_name, account_name in rows
+        ]
 
     def lock_account(self, account_id: UUID) -> bool:
         row = self._rows(CustomerAccount).get(account_id, for_update=True)
@@ -222,7 +290,7 @@ class SqlComplaintLifecycleRepository:
             complaint=complaint_record(complaint),
             account_name=account.name,
             reported_by=reporter.display_name,
-            asset=self._asset_summary(complaint.asset_id),
+            asset=self._asset(complaint.asset_id),
             work_started=self._exists(
                 WorkOrder.complaint_id == complaint_id,
                 WorkOrder.status.not_in(CLOSED_WORK),
@@ -245,37 +313,63 @@ class SqlComplaintLifecycleRepository:
             notes=self._notes(ComplaintNote.complaint_id == complaint_id),
         )
 
-    def _asset_summary(self, asset_id: UUID | None) -> AssetSummary | None:
+    def _asset(self, asset_id: UUID | None) -> AssetSummary | None:
         if asset_id is None:
             return None
         asset = self._rows(Asset).get(asset_id)
-        return AssetSummary(
-            id=asset.id,
-            reference=asset.external_ref,
-            type_name=self._rows(AssetType).get(asset.asset_type_id).name,
-            manufacturer=asset.manufacturer,
-            model=asset.model,
-            serial_number=asset.serial_number,
-            site_address=asset.site_address,
-            location=asset.location,
-        )
+        return _asset_summary(asset, self._rows(AssetType).get(asset.asset_type_id).name)
 
     def page(
-        self, *, status: ComplaintStatus | None, after_id: UUID | None, limit: int
-    ) -> Sequence[ComplaintRecord]:
-        statement = self._complaints.query()
-        if status is not None:
-            statement = statement.where(Complaint.status == status)
+        self, wanted: ComplaintFilter, *, after_id: UUID | None, limit: int
+    ) -> Sequence[ListedComplaint]:
+        statement = (
+            self._complaints.query()
+            .with_only_columns(Complaint, CustomerAccount.name, AssetType.name, Asset.external_ref)
+            .join(CustomerAccount, CustomerAccount.id == Complaint.customer_account_id)
+            .outerjoin(Asset, Asset.id == Complaint.asset_id)
+            .outerjoin(AssetType, AssetType.id == Asset.asset_type_id)
+        )
+        if wanted.statuses is not None:
+            statement = statement.where(Complaint.status.in_(wanted.statuses))
+        if wanted.priority is not None:
+            statement = statement.where(Complaint.priority == wanted.priority)
+        if wanted.account_ids is not None:
+            statement = statement.where(Complaint.customer_account_id.in_(wanted.account_ids))
+        if wanted.exclude_id is not None:
+            statement = statement.where(Complaint.id != wanted.exclude_id)
+        if wanted.text is not None:
+            searched = (Complaint.reference, Complaint.description, CustomerAccount.name)
+            statement = statement.where(
+                or_(*(column.icontains(wanted.text, autoescape=True) for column in searched))
+            )
         if after_id is not None:
             # Through the same visibility rule: a foreign ID in the cursor finds nothing.
             statement = statement.where(
                 tuple_(Complaint.created_at, Complaint.id)
                 < _position(self._complaints.query(), after_id)
             )
-        rows = self._session.scalars(
+        rows = self._session.execute(
             statement.order_by(Complaint.created_at.desc(), Complaint.id.desc()).limit(limit)
         )
-        return [complaint_record(row) for row in rows]
+        return [
+            ListedComplaint(
+                **asdict(complaint_record(row)),
+                account_name=account_name,
+                asset_type=asset_type,
+                asset_reference=asset_reference,
+            )
+            for row, account_name, asset_type, asset_reference in rows
+        ]
+
+    def count_by_status(self, *, severity: Severity | None = None) -> Mapping[ComplaintStatus, int]:
+        statement = (
+            self._complaints.query()
+            .with_only_columns(Complaint.status, func.count())
+            .group_by(Complaint.status)
+        )
+        if severity is not None:
+            statement = statement.where(Complaint.severity == severity)
+        return {status: number for status, number in self._session.execute(statement)}
 
     def timeline(
         self, complaint_id: UUID, *, after_id: UUID | None, limit: int

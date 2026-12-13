@@ -257,7 +257,8 @@ class MarkComplaintDuplicate(_Cancellation):
         reason = clean_comment(reason, required=False)
         if duplicate_of == complaint_id:
             raise InvalidInputError(
-                "A complaint is not a duplicate of itself.", details={"field": "duplicate_of"}
+                "A complaint is not a duplicate of itself.",
+                details={"field": "duplicate_of_complaint_id"},
             )
         with self._open_unit_of_work(actor) as uow:
             stored = uow.idempotency.begin(
@@ -283,11 +284,12 @@ class MarkComplaintDuplicate(_Cancellation):
             if original.customer_account_id != complaint.customer_account_id:
                 raise InvalidInputError(
                     "Choose a complaint of the same customer account.",
-                    details={"field": "duplicate_of"},
+                    details={"field": "duplicate_of_complaint_id"},
                 )
             if original.status is ComplaintStatus.CANCELLED:
                 raise InvalidInputError(
-                    "The other complaint is cancelled.", details={"field": "duplicate_of"}
+                    "The other complaint is cancelled.",
+                    details={"field": "duplicate_of_complaint_id"},
                 )
             text = reason or f"Already reported as {original.reference}."
             effects = cancel_complaint(
