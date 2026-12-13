@@ -8,7 +8,6 @@ import { App } from './App'
 vi.mock('@clerk/react', () => import('@/test/clerk'))
 
 const ACME = { id: 'org-acme', name: 'Acme Service', roles: ['admin' as const] }
-const GLOBEX = { id: 'org-globex', name: 'Globex', roles: ['customer' as const] }
 
 const SARA: Me = {
   user: { id: 'u1', display_name: 'Sara Khan', email: 'sara@example.test' },
@@ -104,30 +103,16 @@ describe('invitation link', () => {
 })
 
 describe('signed in', () => {
-  it('shows the profile and role, and sends the session token', async () => {
+  it('opens the area of the role, and sends the session token', async () => {
     answer(SARA)
     setSession({ userId: 'user_1' })
     open('/')
 
-    expect(await screen.findByRole('heading', { name: 'Sara Khan' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/admin')
     expect(screen.getByText('Acme Service')).toBeInTheDocument()
-    expect(screen.getByText('Admin')).toBeInTheDocument()
     expect(requests[0]?.headers.get('Authorization')).toBe('Bearer token-of-user_1')
     expect(requests[0]?.headers.has('X-Organization-Id')).toBe(false)
-  })
-
-  it('lets a person with two organizations choose', async () => {
-    const both = { ...SARA, organizations: [ACME, GLOBEX] }
-    answer({ ...both, active_organization_id: null, roles: [], permissions: [] })
-    setSession({ userId: 'user_1' })
-    open('/')
-    const globex = await screen.findByRole('button', { name: /Globex/ })
-
-    answer({ ...both, active_organization_id: GLOBEX.id, roles: ['customer'] })
-    await userEvent.click(globex)
-
-    expect(await screen.findByText('Role')).toBeInTheDocument()
-    expect(requests[0]?.headers.get('X-Organization-Id')).toBe(GLOBEX.id)
   })
 
   it.each([
@@ -155,19 +140,19 @@ describe('signed in', () => {
     open('/')
 
     const options = { timeout: 3000 }
-    expect(await screen.findByRole('heading', { name: 'Sara Khan' }, options)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Overview' }, options)).toBeInTheDocument()
   })
 
   it('never shows the last person to the next one', async () => {
     answer(SARA)
     setSession({ userId: 'user_1' })
-    open('/')
-    await screen.findByRole('heading', { name: 'Sara Khan' })
+    open('/admin/profile')
+    await screen.findByText('sara@example.test')
 
     const next = answerGet('/me', () => new Promise(() => {}))
     act(() => setSession({ userId: 'user_2' }))
 
-    await waitFor(() => expect(screen.queryByText('Sara Khan')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('sara@example.test')).not.toBeInTheDocument())
     await waitFor(() =>
       expect(next[0]?.headers.get('Authorization')).toBe('Bearer token-of-user_2'),
     )
