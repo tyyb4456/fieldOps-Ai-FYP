@@ -11,13 +11,14 @@ from app.application.complaints.ports import ComplaintView
 from app.application.context import ActorContext
 from app.application.information_requests.ports import AnsweredQuestion
 from app.application.permissions import Permission
-from app.application.ports import UnitOfWorkFactory
+from app.application.ports import UnitOfWork, UnitOfWorkFactory
 from app.application.reviews.ports import DecisionRecord, PendingReview, ReviewRecord
 from app.application.work_orders.ports import SubmissionRecord, WorkOrderRecord, WorkUpdateRecord
 from app.common.exceptions import NotFoundError
-from app.domain.approvals.enums import ApprovalStatus, ApprovalType
+from app.domain.approvals.enums import ApprovalStatus, ApprovalType, ReviewKind
 from app.domain.information_requests.enums import InformationRequestKind
 from app.domain.technicians.eligibility import EligibilityResult
+from app.domain.work_orders.enums import AssignmentStatus
 
 # Who decides a review may also see it.
 REVIEW_PERMISSIONS = {
@@ -73,6 +74,15 @@ class GetReviewType:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class EarlierWork:
+    """Finished work that did not last."""
+
+    work_order: WorkOrderRecord
+    technician_name: str | None
+    report: SubmissionRecord | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ReviewDetails:
     review: ReviewRecord
     complaint: ComplaintView
@@ -82,9 +92,11 @@ class ReviewDetails:
     work_order: WorkOrderRecord | None = None
     # Only while an assignment review is pending: who can do the job now, and who cannot.
     technicians: EligibilityResult | None = None
-    # Only for a report review.
+    # The report under review. For a reopen review, the last report before it.
     report: SubmissionRecord | None = None
     work_updates: Sequence[WorkUpdateRecord] = ()
+    # Only for a reopen review, oldest first.
+    earlier_work: Sequence[EarlierWork] = ()
 
 
 class GetReview:
@@ -128,4 +140,27 @@ class GetReview:
                 work_updates=()
                 if review.approval_type is not ApprovalType.REPORT_REVIEW or work_order is None
                 else uow.work.updates(work_order.id),
+                earlier_work=self._earlier_work(uow, review.complaint_id)
+                if review.kind is ReviewKind.REOPEN
+                else (),
             )
+
+    def _earlier_work(self, uow: UnitOfWork, complaint_id: UUID) -> list[EarlierWork]:
+        earlier = []
+        for work_order in uow.work.completed_for(complaint_id):
+            technician = next(
+                (
+                    assignment.technician_name
+                    for assignment in uow.work.assignments(work_order.id)
+                    if assignment.status is AssignmentStatus.COMPLETED
+                ),
+                None,
+            )
+            earlier.append(
+                EarlierWork(
+                    work_order=work_order,
+                    technician_name=technician,
+                    report=uow.work.latest_submission(work_order.id),
+                )
+            )
+        return earlier

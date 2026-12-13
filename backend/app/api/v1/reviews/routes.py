@@ -19,6 +19,10 @@ from app.api.v1.reviews.schemas import (
     ReviewTypeFilter,
 )
 from app.application.reviews.assignment_decisions import ApproveAssignment, RejectAssignment
+from app.application.reviews.cancellation_decisions import (
+    ApproveCancellation,
+    RejectCancellation,
+)
 from app.application.reviews.complaint_decisions import (
     ApproveComplaint,
     RejectComplaint,
@@ -38,6 +42,8 @@ _DecisionUseCase = (
     | type[RequestComplaintChanges]
     | type[AcceptReport]
     | type[RequestReportChanges]
+    | type[ApproveCancellation]
+    | type[RejectCancellation]
 )
 _USE_CASES: dict[tuple[ApprovalType, Decision], _DecisionUseCase] = {
     (ApprovalType.COMPLAINT_REVIEW, Decision.APPROVE): ApproveComplaint,
@@ -45,6 +51,8 @@ _USE_CASES: dict[tuple[ApprovalType, Decision], _DecisionUseCase] = {
     (ApprovalType.COMPLAINT_REVIEW, Decision.REQUEST_CHANGES): RequestComplaintChanges,
     (ApprovalType.REPORT_REVIEW, Decision.APPROVE): AcceptReport,
     (ApprovalType.REPORT_REVIEW, Decision.REQUEST_CHANGES): RequestReportChanges,
+    (ApprovalType.CANCELLATION_REQUEST, Decision.APPROVE): ApproveCancellation,
+    (ApprovalType.CANCELLATION_REQUEST, Decision.REJECT): RejectCancellation,
 }
 
 
@@ -83,7 +91,8 @@ def decide(
     uow: UnitOfWorkFactoryDep,
     idempotency_key: IdempotencyKey,
 ) -> DecisionRecorded:
-    """For complaint and report reviews. A report cannot be rejected, only sent back."""
+    """For all reviews except assignments. A report cannot be rejected, only sent back. A
+    request to cancel can only be approved or rejected."""
     approval_type = GetReviewType(uow).execute(actor, review_id)
     use_case = _USE_CASES.get((approval_type, body.decision))
     if use_case is None:

@@ -158,6 +158,14 @@ class AssignmentCandidates(BaseModel):
     warnings: list[RequirementWarning]
 
 
+class EarlierWorkOut(BaseModel):
+    work_order_id: UUID
+    display_reference: str
+    technician_name: str | None
+    completed_at: datetime | None
+    report: ReportOut | None
+
+
 class ReviewDetailsOut(BaseModel):
     review_id: UUID
     type: ApprovalType
@@ -174,8 +182,11 @@ class ReviewDetailsOut(BaseModel):
     technicians: AssignmentCandidates | None = Field(
         description="Only while an assignment review is pending."
     )
-    report: ReportOut | None = Field(description="Only for a report review.")
+    report: ReportOut | None = Field(
+        description="The report under review. For a reopen review, the last one before it."
+    )
     work_updates: list[WorkUpdateOut]
+    earlier_work: list[EarlierWorkOut] = Field(description="Only for a reopen review.")
 
     @classmethod
     def of(cls, details: ReviewDetails) -> Self:
@@ -218,6 +229,16 @@ class ReviewDetailsOut(BaseModel):
             ),
             report=None if details.report is None else ReportOut.of(details.report),
             work_updates=[WorkUpdateOut.of(update) for update in details.work_updates],
+            earlier_work=[
+                EarlierWorkOut(
+                    work_order_id=earlier.work_order.id,
+                    display_reference=earlier.work_order.reference,
+                    technician_name=earlier.technician_name,
+                    completed_at=earlier.work_order.completed_at,
+                    report=None if earlier.report is None else ReportOut.of(earlier.report),
+                )
+                for earlier in details.earlier_work
+            ],
         )
 
 
@@ -230,7 +251,8 @@ class DecisionBody(BaseModel):
         default=None,
         max_length=MAX_COMMENT,
         description="Required for `reject` and `request_changes`. For a complaint, the customer"
-        " can read it then. For a report, it is the question to the technician.",
+        " can read it then. For a report, it is the question to the technician. For a request to"
+        " cancel, the customer can always read it.",
     )
 
 
