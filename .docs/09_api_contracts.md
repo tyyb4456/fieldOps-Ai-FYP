@@ -482,8 +482,10 @@ as a form fallback.
   case as the `submit_requested_information` tool.
 - `POST /api/v1/information-requests/{id}/cancel` -- admin only
   (`information_request:create`). Body: `{ "reason": "..." }`, saved in
-  the audit log; requires `Idempotency-Key`. The complaint returns to
-  `pending_admin_review` without the answer.
+  the audit log; requires `Idempotency-Key`. After a question to the
+  customer, the complaint returns to `pending_admin_review` without the
+  answer. A question to the technician changes nothing else. A
+  `resolution_confirmation` cannot be cancelled (`409`).
 
 An answered or closed request returns `409 INFORMATION_REQUEST_NOT_OPEN`.
 
@@ -555,7 +557,9 @@ An assignment review also returns who can do the job, calculated at the
 moment of the request (Doc 02 §2.29): `eligible` and `not_eligible`
 technicians, each with the reasons and facts, and `warnings` such as
 `no_required_skills`. The admin sees this before choosing. If nobody is
-eligible, `not_eligible` shows why.
+eligible, `not_eligible` shows why. These are in `technicians`, and only
+while the review is pending. A report review returns the technician's
+`report` and the `work_updates`.
 
 ### 11.3 Approve complaint
 
@@ -614,6 +618,14 @@ already completed.
 
 A review that was already decided returns `409 REVIEW_NOT_PENDING`.
 
+**Report reviews** use the same endpoint with `approve` and
+`request_changes`. `approve` finishes the work order through the workflow.
+For a `not_fixed` report it returns `409 REPORT_NOT_FIXED`.
+`request_changes` needs a comment, which becomes the `report_correction`
+question to the technician; the customer does not see it. `reject` is not a
+decision for a report and returns `422`. Assignment reviews have their own
+endpoint (§13.2).
+
 Backend checks: - authenticated actor and permission - review/complaint
 scope - current review status - expected version / optimistic
 concurrency - allowed decision for current lifecycle state - idempotency
@@ -636,6 +648,7 @@ GET /api/v1/work-orders/assigned?status=active&cursor=...&limit=...
 ```
 
 Only work orders the technician is authorized to access are returned.
+`status` is `active` or `finished`.
 
 ### 12.2 Work order details
 
@@ -645,6 +658,36 @@ GET /api/v1/work-orders/{work_order_id}
 
 Returns technician-authorized job scope, complaint summary, equipment
 details, approved investigation, required tasks, and relevant status.
+
+From Phase 3: the complaint, `required_skills`, the current `assignment`,
+`updates`, `reports` (every version), the reader's open
+`information_requests`, and the work order's `version`, which every
+endpoint below sends back as `expected_version`. Admins also get
+`assignment_history`. A released technician gets `404`.
+
+### 12.2a Start work
+
+``` http
+POST /api/v1/work-orders/{work_order_id}/start
+Idempotency-Key: <unique-key>
+```
+
+Needs `work_order:update_assigned`. Body: `{ "expected_version": 2 }`. The
+work order and the complaint become `in_progress`. From then on the
+customer has to ask to cancel, also after a release.
+
+### 12.2b Release the technician
+
+``` http
+POST /api/v1/work-orders/{work_order_id}/release
+Idempotency-Key: <unique-key>
+```
+
+Admin (`assignment:reject`). Body: `{ "reason": "...", "expected_version": 3 }`.
+The reason is saved in the audit log only. Allowed from `assigned`,
+`in_progress`, and `awaiting_completion_details`, and from
+`pending_report_review` for a `not_fixed` report; otherwise
+`409 WORK_ORDER_STATE_CONFLICT`. A new assignment review follows.
 
 ### 12.3 Record observation
 
@@ -669,6 +712,11 @@ The system validates the assigned technician, allowed observation type,
 data schema, units where applicable, and work-order state. Measurements
 should preserve raw value/unit and avoid silently converting or changing
 them.
+
+`observation_type` is `observation`, `measurement`, `work_performed`, or
+`note`. Only a measurement has `value` and `unit`, and it needs both. `value`
+may be sent as text, which keeps `280.10` as it is, and is returned as text.
+Returns `201`.
 
 ### 12.4 Evidence upload
 
@@ -717,13 +765,21 @@ Request:
   "observations": ["Drain flow restored"],
   "outcome": "fixed",
   "outcome_explanation": null,
-  "evidence_ids": ["evidence_01"],
-  "technician_notes": "Unit operated normally after cleaning."
+  "evidence_ids": [],
+  "technician_notes": "Unit operated normally after cleaning.",
+  "expected_version": 3
 }
 ```
 
 `outcome` is `fixed` or `not_fixed`. `not_fixed` needs an
 `outcome_explanation`, and an admin cannot accept such a report (Doc 03 §4.12).
+
+The response has `submission_id`, `submission_version`, `validation_result`,
+`missing_fields`, and the new `status`. The first report may be incomplete:
+the work order becomes `awaiting_completion_details` and the technician gets
+a `completion_details` question. After that, an incomplete report returns
+`422 MISSING_FIELDS` and is not saved. `evidence_ids` must be empty until a
+storage provider is chosen.
 
 This records submitted completion information. The backend validates
 completeness and persists it. A workflow event may trigger completion
@@ -768,6 +824,12 @@ Request:
 Backend verifies admin permission, current recommendation/review state,
 technician eligibility/availability according to business rules, and
 concurrency. It persists the decision and outbox event.
+
+`decision` is `approve` with a `technician_id`, or `reject` with a
+`comment`. If the rules do not allow the technician at commit time, the
+answer is `409 TECHNICIAN_NOT_ELIGIBLE` with `details.reasons`,
+`missing_skills`, and `expired_skills`, and the review stays open. After
+`reject`, the workflow prepares a new review.
 
 The decision use case persists the decision and the committed assignment (eligibility re-checked at commit time) in one transaction with an outbox event. After the assignment-rejection retry cap (default 3), the admin selects a technician manually via `technician_id` on this endpoint. The workflow resumes asynchronously. Do not treat the LLM's
 suggestion as the assignment authority.
@@ -1284,9 +1346,9 @@ Customers only. Returns the active assets of the caller's customer accounts (ID,
 ### 26.9 Work-order required skills
 
 - `GET /api/v1/work-orders/{work_order_id}/required-skills` (admin).
-- `PUT /api/v1/work-orders/{work_order_id}/required-skills` (`assignment:propose`, `expected_version`) replaces the list of `{ "skill_id", "requirement" }`.
+- `PUT /api/v1/work-orders/{work_order_id}/required-skills` (`assignment:propose`, `expected_version`) replaces the list of `{ "skill_id", "requirement" }`. The version is the work order's.
 
-Allowed until the assignment is approved; after that it returns `409`. The change is audited. To get a fresh recommendation, the admin chooses "needs revision" in the assignment decision (§13.2; Doc 06 §5.3).
+Allowed until the assignment is approved; after that it returns `409`. The change is audited. The assignment review (§11.2) shows the new result the next time it is read. To get a fresh AI recommendation (Phase 7), the admin chooses "needs revision" in the assignment decision (§13.2; Doc 06 §5.3).
 
 ### 26.10 Staff members and roles
 

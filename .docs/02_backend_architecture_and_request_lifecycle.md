@@ -1185,6 +1185,13 @@ answer and submits it through a tool; the outbox wakes the workflow
 - **Imports:** `CreateImportJob`, `ValidateImport` (background; changes no business data), `CommitImport` (background; calls the upsert use cases row by row), `CancelImport`. See Doc 08 §13.1 and Doc 09 §26.6.
 - **Work orders:** `SetWorkOrderRequiredSkills` (admin, `assignment:propose`; allowed until the assignment is approved).
 
+**The work** (Phase 3, Part C; `application/work_orders/` and `application/reviews/`).
+
+- **Workflow steps:** `CreateWorkOrder` (`work_order:create`), and with `lifecycle:advance` `PrepareAssignmentReview`, `RequestCompletionDetails` (the form of `CreateInformationRequest` for an incomplete report), and `FinalizeWorkOrder`. Each one takes the ID of its event as the idempotency key and checks that the complaint is still where the step expects it.
+- **Admin:** `ApproveAssignment`, `RejectAssignment`, `ReleaseAssignment`, `AcceptReport`, `RequestReportChanges`.
+- **Technician** (`work_order:update_assigned`): `StartWork`, `AddWorkUpdate`, `SubmitCompletion`, and `SubmitInformationResponse` for their questions. All of them lock the complaint and then read the assignment again, because a technician who waited for the lock may have been released.
+- `ApproveAssignment` locks the technician's row, so two jobs at the same moment cannot pass the cap, and shares the lock that membership changes take, so nobody's access is switched off while they get a job.
+
 **Eligibility.** `find_eligible_technicians(requirements)` in `application/assignments/` loads the facts and applies the deterministic rules in `domain/technicians/eligibility.py`. It uses no LLM. The requirements are the organization, the work order (its required skills and its asset's region), an optional time window (the work order's scheduled window, if set), and optional excluded technician IDs. A technician is eligible when all of these hold:
 
 1. The technician profile, the user, and the organization membership are all active.

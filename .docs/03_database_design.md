@@ -349,8 +349,9 @@ actor that runs the lifecycle: a plain stand-in until Phase 7, then the graph.
 technician-assignment ID (nullable; an assignment review needs its work
 order, and has no technician when nobody is eligible), `version`, status (§4.6), requester, assigned approver
 (nullable), `reason` (why the requester asks), `closed_reason` (why it was closed without a decision), timestamps. Complaint reviews have a `kind` (`initial`,
-`reopen`; §4.18). The completion report becomes a subject column in Doc 12
-Phase 7.
+`reopen`; §4.18). A report review points to its completion submission (§4.12), and an
+approved assignment review to the assignment it created. The generated completion
+report becomes a subject column in Doc 12 Phase 7.
 
 **approval_decisions** - ID (the `decision_id` in Docs 06 and 09),
 organization ID, approval request ID (unique), outcome (`approved`,
@@ -392,7 +393,8 @@ created/started/completed timestamps
 **MVP rule:** at most one *open* work order per complaint, enforced by a
 partial unique index on `complaint_id` where status is not `completed` or
 `cancelled`. Return visits create a new work order after the previous one
-closes. Work orders are created by the `CreateWorkOrder` use case, invoked
+closes. `started_at` is the first start on the work order, and a release does not
+clear it (§4.18). Work orders are created by the `CreateWorkOrder` use case, invoked
 by the workflow's `create_work_order` node after complaint approval.
 
 ### 4.9 Technician Assignments
@@ -403,15 +405,19 @@ rationale/criteria snapshot if audit requires it -
 assigned/accepted/started/completed timestamps. The approver, decision time,
 and reason are in `approval_decisions` (§4.7).
 
-Keep assignment history. Reassignment should not erase the previous
+At most one assignment per work order is `approved` or `active`, enforced by a
+partial unique index. Keep assignment history. Reassignment should not erase the previous
 technician or decision trail. The AI may recommend; the application
 validates eligibility; a human decision is persisted. Rejection should
 retain reason and lead to a new proposal or explicit manual selection.
 
 ### 4.10 Job Updates and Evidence
 
-**work_order_updates** - ID, work-order ID, actor/technician ID - update
-type, text/structured details, timestamp
+**work_order_updates** - ID, organization ID, work-order ID, author user ID - type
+(`observation`, `measurement`, `work_performed`, `note`), description, value and unit
+(only for a measurement, and kept exactly as sent), observed time, created time. Rows are
+only added, while the work order is `in_progress` or `awaiting_completion_details`. They
+stay after a release, and the next technician sees them.
 
 **evidence_items** - ID, organization ID, complaint ID (required),
 work-order ID (nullable: customers attach evidence before any work order
@@ -458,7 +464,10 @@ fields, timestamps. Completion reports reference a submission.
 Complete means at least one "work performed" entry, at least one
 observation, and an outcome; parts are optional. An admin reviews every
 complete submission. One with `not_fixed` cannot be accepted: the admin
-requests changes or releases the technician (ADR 0006).
+requests changes or releases the technician (ADR 0006). Only the first
+submission after a start or a correction may be incomplete; the technician is then asked
+for the missing fields, and from then on an incomplete one is refused with
+`MISSING_FIELDS`. A submission is never edited: a correction is a new version.
 
 ### 4.13 Notifications
 
@@ -510,8 +519,8 @@ ID (nullable), `kind` (`complaint_clarification`, `completion_details`,
 `report_correction`, `resolution_confirmation`), addressee (user ID and role: customer or
 technician), requested by (admin user ID or system/workflow run), source
 (`review_changes_requested`, `completion_validation`,
-`report_review_changes_requested`, `report_accepted`), source reference (a real foreign key: approval request ID,
-or completion submission ID from Phase 3 Part C), prompt text, field specs (JSON list of key,
+`report_review_changes_requested`, `report_accepted`), source reference (a real foreign key: exactly one of approval request ID
+and completion submission ID), prompt text, field specs (JSON list of key,
 label, type, required, hint), status (§4.6), version, optional due date,
 reminder count and last reminder time, timestamps.
 Unique on (source reference, version), and at most one open request per
@@ -527,7 +536,9 @@ review-decision use case for `request_changes`, and
 `CreateInformationRequest` (invoked by workflow nodes, idempotent) for
 workflow-originated requests. Status changes only through use cases:
 `answered` when a valid response is accepted, `closed` when the workflow
-consumes it, `cancelled` by an admin. Answers to completion requests
+consumes it or when the technician sends a report without using the question, `cancelled`
+by an admin or by a release. Cancelling a question to the technician changes no other
+status, and a `resolution_confirmation` cannot be cancelled. Answers to completion requests
 produce a new `completion_submissions` version; answers to complaint
 clarifications attach to the complaint and open a new review version.
 `organization_id` is required. Creating a request also posts the matching

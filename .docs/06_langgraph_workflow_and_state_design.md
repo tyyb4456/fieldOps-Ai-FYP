@@ -173,8 +173,8 @@ application use cases.
 | `request_missing_completion_data` | Create the completion-details information request through `CreateInformationRequest` (idempotent), then wait; on `InformationRequestAnswered`, load the response and re-run validation | Idempotent use case, then interrupt |
 | `generate_completion_report` | Generate report draft from persisted facts/evidence | Draft artifact persistence |
 | `await_report_review` | Admin review if product policy requires it | Interrupt |
-| `finalize_work_order` | Apply final domain transition: work order `completed`, complaint `awaiting_customer_confirmation` | Yes, idempotent |
-| `request_customer_confirmation` | Create the `resolution_confirmation` information request through `CreateInformationRequest` (idempotent), then end the run. It does not wait (§5.4) | Yes, idempotent |
+| `finalize_work_order` | Apply final domain transition: work order `completed`, complaint `awaiting_customer_confirmation`, and the `resolution_confirmation` information request, all in one transaction (ADR 0006) | Yes, idempotent |
+| `request_customer_confirmation` | End the run. `finalize_work_order` has already created the request, and the run does not wait for the answer (§5.4) | No |
 | `handle_failure` | Route known terminal failures to safe handling/alerting | Controlled side effects |
 
 **Agent loops inside nodes.** `investigate_complaint` is the only node

@@ -243,6 +243,19 @@ exists. - Only the database clock decides what is due and when a claim
 ends. - After eight attempts an event is `failed`. - `last_error` holds
 the kind of error, never its text.
 
+Until Phase 7 its handlers are the stand-in workflow
+(`app/commands/workflow.py`). Each one calls one use case as a workflow actor:
+
+| Event | Step |
+|---|---|
+| `ComplaintApproved` | `CreateWorkOrder` |
+| `WorkOrderCreated`, `AssignmentRejected`, `AssignmentReleased` | `PrepareAssignmentReview` |
+| `CompletionSubmitted` (incomplete) | `RequestCompletionDetails` |
+| `ReportAccepted` | `FinalizeWorkOrder` |
+
+The event ID is the idempotency key. An event that no longer fits the
+complaint's status is done without an effect; trying it again would not help.
+
 Confirmed in Spike A (ADR 0002):
 
 -   Claim with `SELECT ... FOR UPDATE SKIP LOCKED`, set `claimed_by` and
@@ -558,8 +571,9 @@ support appropriate privacy controls.
 
 ### 14.1 Chat-linked notifications and information requests
 
-Outbox events that drive chat-visible work: `ApprovalRequested`,
-`AssignmentReviewRequested`, `AssignmentConfirmed`,
+Outbox events that drive chat-visible work: `ApprovalRequested` (also for
+an assignment review), `AssignmentConfirmed`, `WorkStarted`,
+`WorkOrderCompleted`,
 `InformationRequested`, `InformationRequestAnswered`, and
 `ComplaintCompleted`, `ComplaintCancelled`, `ComplaintReopened` (§14.3).
 
