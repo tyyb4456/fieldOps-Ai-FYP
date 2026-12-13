@@ -19,17 +19,16 @@ from app.application.invitations.send import SendInvitation
 from app.application.organizations.create import CreateOrganization
 from app.application.setup.common import Change
 from app.commands.demo import DEMO_ORGANIZATION, seed_demo
+from app.commands.workflow import event_handlers
 from app.common.exceptions import AppError, IdentityProviderRejectedError
 from app.common.types import ActionSource
 from app.config import Settings, get_settings
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.observability.logging import configure_logging
-from app.infrastructure.outbox.dispatcher import EventHandler, OutboxDispatcher
+from app.infrastructure.outbox.dispatcher import OutboxDispatcher
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
 
-# By event type. The steps of the stand-in workflow arrive with the work-order use cases.
-EVENT_HANDLERS: dict[str, EventHandler] = {}
 WATCH_SECONDS = 2
 
 
@@ -160,7 +159,8 @@ def _seed_demo(settings: Settings) -> int:
 def _dispatch_outbox(settings: Settings, *, watch: bool) -> int:
     engine = build_engine(settings)
     try:
-        dispatcher = OutboxDispatcher(build_session_factory(engine), EVENT_HANDLERS)
+        session_factory = build_session_factory(engine)
+        dispatcher = OutboxDispatcher(session_factory, event_handlers(session_factory))
         while True:
             counts = dispatcher.run_once()
             handled = counts.dispatched + counts.to_retry + counts.failed

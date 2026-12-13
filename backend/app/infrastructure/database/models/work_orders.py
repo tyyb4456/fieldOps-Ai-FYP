@@ -1,15 +1,25 @@
-"""Work orders, assignments, and evidence (Doc 03 §4.8 to §4.10)."""
+"""Work orders, assignments, updates, reports, and evidence (Doc 03 §4.8 to §4.12)."""
 
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.common.types import ActorType
+from app.domain.assets.enums import SkillRequirement
 from app.domain.evidence.enums import EvidenceStatus, EvidenceType
-from app.domain.work_orders.enums import AssignmentStatus, WorkOrderStatus
+from app.domain.work_orders.enums import (
+    AssignmentStatus,
+    CompletionOutcome,
+    ValidationResult,
+    WorkOrderStatus,
+    WorkUpdateType,
+)
 from app.infrastructure.database.base import (
+    CreatedAtMixin,
     JsonObject,
     TenantBase,
     TimestampMixin,
@@ -45,8 +55,27 @@ class WorkOrder(VersionMixin, TimestampMixin, TenantBase):
     instructions: Mapped[str | None]
     scheduled_start: Mapped[datetime | None]
     scheduled_end: Mapped[datetime | None]
+    # When a technician first started. It stays when they are released: from then on, a
+    # customer has to ask to cancel (ADR 0006, decision 31).
     started_at: Mapped[datetime | None]
     completed_at: Mapped[datetime | None]
+
+
+class WorkOrderRequiredSkill(CreatedAtMixin, TenantBase):
+    """A copy of what the asset type needed when the work order was created."""
+
+    __tablename__ = "work_order_required_skills"
+    __table_args__ = (
+        UniqueConstraint("work_order_id", "skill_id"),
+        tenant_fk("work_order_required_skills", "work_order_id", "work_orders"),
+        tenant_fk("work_order_required_skills", "skill_id", "skill_catalog"),
+    )
+
+    work_order_id: Mapped[UUID]
+    skill_id: Mapped[UUID]
+    requirement: Mapped[SkillRequirement] = mapped_column(
+        enum_type(SkillRequirement, "requirement")
+    )
 
 
 class TechnicianAssignment(VersionMixin, TimestampMixin, TenantBase):
@@ -60,6 +89,13 @@ class TechnicianAssignment(VersionMixin, TimestampMixin, TenantBase):
         CheckConstraint(
             "(proposed_by_type = 'user') = (proposed_by_user_id IS NOT NULL)",
             name="user_proposer_has_id",
+        ),
+        # One person is responsible at a time.
+        Index(
+            "uq_technician_assignments_open",
+            "work_order_id",
+            unique=True,
+            postgresql_where=text("status IN ('approved', 'active')"),
         ),
         Index(
             "ix_technician_assignments_workload",
@@ -83,6 +119,63 @@ class TechnicianAssignment(VersionMixin, TimestampMixin, TenantBase):
     accepted_at: Mapped[datetime | None]
     started_at: Mapped[datetime | None]
     completed_at: Mapped[datetime | None]
+
+
+class WorkOrderUpdate(CreatedAtMixin, TenantBase):
+    """What a technician saw or did. Rows are only ever added, and stay after a release."""
+
+    __tablename__ = "work_order_updates"
+    __table_args__ = (
+        tenant_fk("work_order_updates", "work_order_id", "work_orders"),
+        CheckConstraint(
+            "(update_type = 'measurement') = (value IS NOT NULL)", name="measurement_has_value"
+        ),
+        CheckConstraint("(value IS NULL) = (unit IS NULL)", name="value_has_unit"),
+        Index(None, "work_order_id", "created_at"),
+    )
+
+    work_order_id: Mapped[UUID]
+    author_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    update_type: Mapped[WorkUpdateType] = mapped_column(enum_type(WorkUpdateType, "update_type"))
+    description: Mapped[str]
+    # Exactly as it was sent: never rounded or converted.
+    value: Mapped[Decimal | None]
+    unit: Mapped[str | None]
+    observed_at: Mapped[datetime | None]
+
+
+class CompletionSubmission(CreatedAtMixin, TenantBase):
+    """One version of a technician's report. Never edited: a correction is a new version."""
+
+    __tablename__ = "completion_submissions"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
+        UniqueConstraint("work_order_id", "version"),
+        tenant_fk("completion_submissions", "work_order_id", "work_orders"),
+        CheckConstraint("version > 0", name="version_positive"),
+        CheckConstraint(
+            "validation_result <> 'complete' OR outcome = 'fixed'"
+            " OR (outcome = 'not_fixed' AND outcome_explanation IS NOT NULL)",
+            name="complete_has_outcome",
+        ),
+    )
+
+    work_order_id: Mapped[UUID]
+    version: Mapped[int]
+    submitted_by_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    work_performed: Mapped[list[str]] = mapped_column(JSONB)
+    observations: Mapped[list[str]] = mapped_column(JSONB)
+    parts_used: Mapped[list[str]] = mapped_column(JSONB)
+    outcome: Mapped[CompletionOutcome | None] = mapped_column(
+        enum_type(CompletionOutcome, "outcome")
+    )
+    outcome_explanation: Mapped[str | None]
+    technician_notes: Mapped[str | None]
+    evidence_item_ids: Mapped[list[str]] = mapped_column(JSONB)
+    validation_result: Mapped[ValidationResult] = mapped_column(
+        enum_type(ValidationResult, "validation_result")
+    )
+    missing_fields: Mapped[list[str]] = mapped_column(JSONB)
 
 
 class EvidenceItem(TimestampMixin, TenantBase):

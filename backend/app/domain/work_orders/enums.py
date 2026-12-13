@@ -21,3 +21,22 @@ class AssignmentStatus(StrEnum):
     CANCELLED = "cancelled"
     ACTIVE = "active"
     COMPLETED = "completed"
+
+
+class CompletionOutcome(StrEnum):
+    """What the technician reports. Only ``fixed`` can be accepted (ADR 0006)."""
+
+    FIXED = "fixed"
+    NOT_FIXED = "not_fixed"
+
+
+class ValidationResult(StrEnum):
+    INCOMPLETE = "incomplete"
+    COMPLETE = "complete"
+
+
+class WorkUpdateType(StrEnum):
+    OBSERVATION = "observation"
+    MEASUREMENT = "measurement"  # The only one with a value and a unit.
+    WORK_PERFORMED = "work_performed"
+    NOTE = "note"

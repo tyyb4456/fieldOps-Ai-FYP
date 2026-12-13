@@ -11,7 +11,7 @@ from sqlalchemy import ColumnElement, Select, false, or_, select
 from sqlalchemy.orm import Session
 
 from app.application.context import ActorContext
-from app.application.permissions import Permission
+from app.application.permissions import ALL_COMPLAINTS, Permission
 from app.domain.work_orders.enums import AssignmentStatus
 from app.infrastructure.database.models import (
     Complaint,
@@ -25,7 +25,7 @@ from app.infrastructure.repositories.base import TenantRepository
 _ASSIGNED = (AssignmentStatus.APPROVED, AssignmentStatus.ACTIVE, AssignmentStatus.COMPLETED)
 
 
-def _assigned_to(actor: ActorContext) -> ColumnElement[bool]:
+def assigned_to(actor: ActorContext) -> ColumnElement[bool]:
     """Work orders this person is, or was until completion, assigned to."""
     return WorkOrder.id.in_(
         select(TechnicianAssignment.work_order_id)
@@ -47,7 +47,7 @@ class ComplaintRepository(TenantRepository[Complaint]):
     @override
     def query(self) -> Select[Complaint]:
         allowed: list[ColumnElement[bool]] = [false()]
-        if Permission.COMPLAINT_READ_ALL in self._actor.permissions:
+        if ALL_COMPLAINTS & self._actor.permissions:
             return super().query()
         if Permission.COMPLAINT_READ_OWN in self._actor.permissions:
             allowed.append(Complaint.customer_account_id.in_(self._actor.account_ids))
@@ -56,7 +56,7 @@ class ComplaintRepository(TenantRepository[Complaint]):
                 Complaint.id.in_(
                     select(WorkOrder.complaint_id).where(
                         WorkOrder.organization_id == self._actor.organization_id,
-                        _assigned_to(self._actor),
+                        assigned_to(self._actor),
                     )
                 )
             )
@@ -70,8 +70,11 @@ class WorkOrderRepository(TenantRepository[WorkOrder]):
 
     @override
     def query(self) -> Select[WorkOrder]:
-        if Permission.WORK_ORDER_READ_ALL in self._actor.permissions:
+        if {
+            Permission.WORK_ORDER_READ_ALL,
+            Permission.LIFECYCLE_ADVANCE,
+        } & self._actor.permissions:
             return super().query()
         if Permission.WORK_ORDER_READ_ASSIGNED in self._actor.permissions:
-            return super().query().where(_assigned_to(self._actor))
+            return super().query().where(assigned_to(self._actor))
         return super().query().where(false())

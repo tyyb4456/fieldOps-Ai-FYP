@@ -27,7 +27,7 @@ from app.domain.information_requests.enums import (
 )
 from app.domain.organizations.enums import CustomerAccountStatus
 from app.domain.organizations.settings import OrganizationSettings
-from app.domain.work_orders.enums import WorkOrderStatus
+from app.domain.work_orders.rules import CLOSED_WORK
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.models import (
     Asset,
@@ -44,8 +44,6 @@ from app.infrastructure.database.models import (
 )
 from app.infrastructure.repositories.base import TenantRepository
 from app.infrastructure.repositories.operations import ComplaintRepository, WorkOrderRepository
-
-_CLOSED_WORK = (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED)
 
 
 def complaint_record(row: Complaint) -> ComplaintRecord:
@@ -97,6 +95,8 @@ class SqlComplaintLifecycleRepository:
         return AssetFacts(
             id=row.id,
             customer_account_id=row.customer_account_id,
+            asset_type_id=row.asset_type_id,
+            service_region_id=row.service_region_id,
             active=row.status is AssetStatus.ACTIVE,
         )
 
@@ -191,7 +191,7 @@ class SqlComplaintLifecycleRepository:
             asset=self._asset_summary(complaint.asset_id),
             work_started=self._exists(
                 WorkOrder.complaint_id == complaint_id,
-                WorkOrder.status.not_in(_CLOSED_WORK),
+                WorkOrder.status.not_in(CLOSED_WORK),
                 WorkOrder.started_at.is_not(None),
             ),
             confirmation_due_at=self._session.scalar(

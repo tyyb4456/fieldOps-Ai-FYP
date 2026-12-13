@@ -29,9 +29,15 @@ class ApprovalRequest(TimestampMixin, TenantBase):
             "(approval_type = 'complaint_review') = (kind IS NOT NULL)",
             name="complaint_review_has_kind",
         ),
+        tenant_fk("approval_requests", "completion_submission_id", "completion_submissions"),
+        # Not a technician: the review also exists when nobody is eligible (ADR 0006).
         CheckConstraint(
-            "approval_type <> 'assignment_review' OR technician_assignment_id IS NOT NULL",
-            name="assignment_review_has_assignment",
+            "approval_type <> 'assignment_review' OR work_order_id IS NOT NULL",
+            name="assignment_review_has_work_order",
+        ),
+        CheckConstraint(
+            "approval_type <> 'report_review' OR completion_submission_id IS NOT NULL",
+            name="report_review_has_submission",
         ),
         CheckConstraint(
             "(requested_by_type = 'user') = (requested_by_user_id IS NOT NULL)",
@@ -52,7 +58,10 @@ class ApprovalRequest(TimestampMixin, TenantBase):
     kind: Mapped[ReviewKind | None] = mapped_column(enum_type(ReviewKind, "kind"))
     complaint_id: Mapped[UUID]
     work_order_id: Mapped[UUID | None]
+    # The assignment that an approval created.
     technician_assignment_id: Mapped[UUID | None]
+    # The report that is reviewed.
+    completion_submission_id: Mapped[UUID | None]
     # The review version people decide on, not an optimistic-lock counter.
     version: Mapped[int]
     status: Mapped[ApprovalStatus] = mapped_column(

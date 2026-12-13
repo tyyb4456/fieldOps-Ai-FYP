@@ -32,9 +32,14 @@ class InformationRequest(TimestampMixin, TenantBase):
         UniqueConstraint("organization_id", "id"),
         # One question per cause, so a repeated event cannot ask twice.
         UniqueConstraint("approval_request_id", "version"),
+        UniqueConstraint("completion_submission_id", "version"),
         tenant_fk("information_requests", "complaint_id", "complaints"),
         tenant_fk("information_requests", "work_order_id", "work_orders"),
         tenant_fk("information_requests", "approval_request_id", "approval_requests"),
+        tenant_fk("information_requests", "completion_submission_id", "completion_submissions"),
+        CheckConstraint(
+            "num_nonnulls(approval_request_id, completion_submission_id) = 1", name="one_cause"
+        ),
         CheckConstraint("version > 0", name="version_positive"),
         CheckConstraint("addressee_role IN ('customer', 'technician')", name="addressee_can_act"),
         CheckConstraint(
@@ -63,8 +68,9 @@ class InformationRequest(TimestampMixin, TenantBase):
     source: Mapped[InformationRequestSource] = mapped_column(
         enum_type(InformationRequestSource, "source")
     )
-    # The review that caused it.
+    # The review or the report that caused it.
     approval_request_id: Mapped[UUID | None]
+    completion_submission_id: Mapped[UUID | None]
     prompt: Mapped[str]
     fields: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     status: Mapped[InformationRequestStatus] = mapped_column(

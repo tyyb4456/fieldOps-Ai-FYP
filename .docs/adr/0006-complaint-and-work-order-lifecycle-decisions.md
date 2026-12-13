@@ -108,6 +108,16 @@ below names the part that builds it, unless it is about all of them.
 33. **A released technician keeps access to an earlier job they finished,** but only to that job. They do not see the
     later work order or its updates.
 
+### Settled while Part C was built
+
+- **`ReleaseAssignment` uses the permission `assignment:reject`.** It is the same right: deciding that this person does
+  not do the job.
+- **The stand-in workflow has exactly two permissions,** `work_order:create` and `lifecycle:advance`.
+- **Reasons and comments about staff never reach the customer.** The reason of a release is in the audit log only, and
+  the comments of a rejected assignment and of a returned report are not in the status history.
+- **Only the first report may be incomplete.** After the technician was asked for the rest, an incomplete one is refused
+  instead of saved, because the status does not change a second time.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |

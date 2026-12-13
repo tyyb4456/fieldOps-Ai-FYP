@@ -26,6 +26,7 @@ class InformationRequestRecord:
     addressee_user_id: UUID
     addressee_role: Role
     approval_request_id: UUID | None
+    completion_submission_id: UUID | None
     prompt: str
     fields: Sequence[FieldSpec]
     status: InformationRequestStatus
@@ -44,7 +45,9 @@ class NewInformationRequest:
     prompt: str
     fields: Sequence[FieldSpec]
     work_order_id: UUID | None = None
+    # Exactly one of the two: what caused the question.
     approval_request_id: UUID | None = None
+    completion_submission_id: UUID | None = None
     due_at: datetime | None = None
 
 
@@ -84,6 +87,7 @@ class InformationRequestRepository(Protocol):
         *,
         status: InformationRequestStatus | None,
         complaint_id: UUID | None = None,
+        work_order_id: UUID | None = None,
         after_id: UUID | None = None,
         limit: int,
     ) -> Sequence[InformationRequestRecord]:

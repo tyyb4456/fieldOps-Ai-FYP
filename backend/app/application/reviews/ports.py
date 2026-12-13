@@ -17,6 +17,7 @@ class ReviewRecord:
     kind: ReviewKind | None
     complaint_id: UUID
     work_order_id: UUID | None
+    completion_submission_id: UUID | None
     version: int
     status: ApprovalStatus
     requested_by_user_id: UUID | None
@@ -59,6 +60,16 @@ class ReviewRepository(Protocol):
     ) -> ReviewRecord:
         """Only ``app.application.lifecycle`` calls this, after the transition policy."""
         ...
+
+    def link_assignment(self, review_id: UUID, assignment_id: UUID) -> None:
+        """The assignment that the approval created."""
+        ...
+
+    def open_one(self, complaint_id: UUID, approval_type: ApprovalType) -> ReviewRecord | None:
+        """The pending review of this type, locked. There is at most one."""
+        ...
+
+    def for_submission(self, submission_id: UUID) -> ReviewRecord | None: ...
 
     def add_decision(
         self, review_id: UUID, outcome: DecisionOutcome, *, reason: str | None

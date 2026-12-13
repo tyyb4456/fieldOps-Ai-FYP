@@ -1,16 +1,26 @@
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.api.v1.complaints.schemas import ComplaintInfo
-from app.application.reviews.complaint_decisions import MAX_COMMENT, DecisionResult
+from app.api.v1.work_orders.schemas import ReportOut, WorkUpdateOut
+from app.application.reviews.decisions import MAX_COMMENT, DecisionResult
 from app.application.reviews.ports import PendingReview
 from app.application.reviews.read import ReviewDetails
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome, ReviewKind
 from app.domain.complaints.enums import ComplaintStatus, Priority, Severity
+from app.domain.technicians.eligibility import (
+    Assessment,
+    HeldSkill,
+    Ineligibility,
+    RequirementWarning,
+    TechnicianWarning,
+)
+from app.domain.technicians.enums import Proficiency
 
 
 class ReviewTypeFilter(StrEnum):
@@ -95,6 +105,59 @@ class CustomerAnswer(BaseModel):
     answered_at: datetime
 
 
+class HeldSkillOut(BaseModel):
+    code: str
+    proficiency: Proficiency
+    valid_until: date | None
+
+
+class TechnicianAssessment(BaseModel):
+    technician_id: UUID
+    name: str
+    reasons: list[Ineligibility] = Field(description="Empty for an eligible technician.")
+    missing_skills: list[str]
+    expired_skills: list[str]
+    matched_skills: list[HeldSkillOut]
+    preferred_skills: list[HeldSkillOut]
+    region_matches: bool | None = Field(description="Null when the job has no region.")
+    open_jobs: int
+    max_active_jobs: int | None
+    next_available_start: datetime | None
+    warnings: list[TechnicianWarning]
+
+    @classmethod
+    def of(cls, assessment: Assessment) -> Self:
+        return cls(
+            technician_id=assessment.technician_id,
+            name=assessment.name,
+            reasons=list(assessment.reasons),
+            missing_skills=list(assessment.missing_skills),
+            expired_skills=list(assessment.expired_skills),
+            matched_skills=_held(assessment.matched_skills),
+            preferred_skills=_held(assessment.preferred_skills),
+            region_matches=assessment.region_matches,
+            open_jobs=assessment.open_jobs,
+            max_active_jobs=assessment.max_active_jobs,
+            next_available_start=assessment.next_available_start,
+            warnings=list(assessment.warnings),
+        )
+
+
+def _held(skills: Sequence[HeldSkill]) -> list[HeldSkillOut]:
+    return [
+        HeldSkillOut(code=s.code, proficiency=s.proficiency, valid_until=s.valid_until)
+        for s in skills
+    ]
+
+
+class AssignmentCandidates(BaseModel):
+    """Calculated for this request. The decision checks again."""
+
+    eligible: list[TechnicianAssessment]
+    not_eligible: list[TechnicianAssessment]
+    warnings: list[RequirementWarning]
+
+
 class ReviewDetailsOut(BaseModel):
     review_id: UUID
     type: ApprovalType
@@ -107,6 +170,12 @@ class ReviewDetailsOut(BaseModel):
     decision: DecisionDetails | None
     complaint: ComplaintInfo
     customer_answers: list[CustomerAnswer]
+    work_order_id: UUID | None
+    technicians: AssignmentCandidates | None = Field(
+        description="Only while an assignment review is pending."
+    )
+    report: ReportOut | None = Field(description="Only for a report review.")
+    work_updates: list[WorkUpdateOut]
 
     @classmethod
     def of(cls, details: ReviewDetails) -> Self:
@@ -139,6 +208,16 @@ class ReviewDetailsOut(BaseModel):
                 )
                 for answer in details.answers
             ],
+            work_order_id=review.work_order_id,
+            technicians=None
+            if details.technicians is None
+            else AssignmentCandidates(
+                eligible=[TechnicianAssessment.of(a) for a in details.technicians.eligible],
+                not_eligible=[TechnicianAssessment.of(a) for a in details.technicians.not_eligible],
+                warnings=list(details.technicians.warnings),
+            ),
+            report=None if details.report is None else ReportOut.of(details.report),
+            work_updates=[WorkUpdateOut.of(update) for update in details.work_updates],
         )
 
 
@@ -150,8 +229,33 @@ class DecisionBody(BaseModel):
     comment: str | None = Field(
         default=None,
         max_length=MAX_COMMENT,
-        description="Required for `reject` and `request_changes`. The customer can read it then.",
+        description="Required for `reject` and `request_changes`. For a complaint, the customer"
+        " can read it then. For a report, it is the question to the technician.",
     )
+
+
+class AssignmentChoice(StrEnum):
+    APPROVE = "approve"
+    REJECT = "reject"
+
+
+class AssignmentDecisionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: AssignmentChoice
+    technician_id: UUID | None = Field(
+        default=None, description="Required for `approve`, and not allowed for `reject`."
+    )
+    expected_version: int = Field(ge=1, description="The review's `version`.")
+    comment: str | None = Field(
+        default=None, max_length=MAX_COMMENT, description="Required for `reject`."
+    )
+
+    @model_validator(mode="after")
+    def _technician_fits(self) -> Self:
+        if (self.decision is AssignmentChoice.APPROVE) != (self.technician_id is not None):
+            raise ValueError("technician_id is required for approve, and only for approve")
+        return self
 
 
 class DecisionRecorded(BaseModel):

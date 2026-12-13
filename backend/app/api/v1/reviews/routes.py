@@ -9,6 +9,7 @@ from app.api.dependencies.context import CurrentActor, IdempotencyKey, UnitOfWor
 from app.api.pagination import decode_cursor, encode_cursor
 from app.api.v1.reviews.schemas import (
     APPROVAL_TYPES,
+    AssignmentDecisionBody,
     Decision,
     DecisionBody,
     DecisionRecorded,
@@ -17,22 +18,33 @@ from app.api.v1.reviews.schemas import (
     ReviewDetailsOut,
     ReviewTypeFilter,
 )
+from app.application.reviews.assignment_decisions import ApproveAssignment, RejectAssignment
 from app.application.reviews.complaint_decisions import (
     ApproveComplaint,
-    DecisionInput,
     RejectComplaint,
     RequestComplaintChanges,
 )
-from app.application.reviews.read import GetReview, ListPendingReviews
+from app.application.reviews.decisions import DecisionInput
+from app.application.reviews.read import GetReview, GetReviewType, ListPendingReviews
+from app.application.reviews.report_decisions import AcceptReport, RequestReportChanges
+from app.common.exceptions import InvalidInputError
+from app.domain.approvals.enums import ApprovalType
 
 router = APIRouter(prefix="/reviews", tags=["reviews"])
 
-_USE_CASES: dict[
-    Decision, type[ApproveComplaint] | type[RejectComplaint] | type[RequestComplaintChanges]
-] = {
-    Decision.APPROVE: ApproveComplaint,
-    Decision.REJECT: RejectComplaint,
-    Decision.REQUEST_CHANGES: RequestComplaintChanges,
+_DecisionUseCase = (
+    type[ApproveComplaint]
+    | type[RejectComplaint]
+    | type[RequestComplaintChanges]
+    | type[AcceptReport]
+    | type[RequestReportChanges]
+)
+_USE_CASES: dict[tuple[ApprovalType, Decision], _DecisionUseCase] = {
+    (ApprovalType.COMPLAINT_REVIEW, Decision.APPROVE): ApproveComplaint,
+    (ApprovalType.COMPLAINT_REVIEW, Decision.REJECT): RejectComplaint,
+    (ApprovalType.COMPLAINT_REVIEW, Decision.REQUEST_CHANGES): RequestComplaintChanges,
+    (ApprovalType.REPORT_REVIEW, Decision.APPROVE): AcceptReport,
+    (ApprovalType.REPORT_REVIEW, Decision.REQUEST_CHANGES): RequestReportChanges,
 }
 
 
@@ -71,10 +83,37 @@ def decide(
     uow: UnitOfWorkFactoryDep,
     idempotency_key: IdempotencyKey,
 ) -> DecisionRecorded:
+    """For complaint and report reviews. A report cannot be rejected, only sent back."""
+    approval_type = GetReviewType(uow).execute(actor, review_id)
+    use_case = _USE_CASES.get((approval_type, body.decision))
+    if use_case is None:
+        raise InvalidInputError(
+            "This review does not allow this decision.", details={"type": approval_type}
+        )
     decision = DecisionInput(
         review_id=review_id, expected_version=body.expected_version, comment=body.comment
     )
-    result = _USE_CASES[body.decision](uow).execute(
-        actor, decision, idempotency_key=idempotency_key
+    result = use_case(uow).execute(actor, decision, idempotency_key=idempotency_key)
+    return DecisionRecorded.of(result)
+
+
+@router.post("/{review_id}/assignment-decision")
+def decide_assignment(
+    review_id: UUID,
+    body: AssignmentDecisionBody,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> DecisionRecorded:
+    """Returns `409 TECHNICIAN_NOT_ELIGIBLE` with the reasons if the rules no longer allow the
+    chosen technician. After `reject`, a new review follows."""
+    decision = DecisionInput(
+        review_id=review_id, expected_version=body.expected_version, comment=body.comment
     )
+    if body.technician_id is not None:
+        result = ApproveAssignment(uow).execute(
+            actor, decision, technician_id=body.technician_id, idempotency_key=idempotency_key
+        )
+    else:
+        result = RejectAssignment(uow).execute(actor, decision, idempotency_key=idempotency_key)
     return DecisionRecorded.of(result)

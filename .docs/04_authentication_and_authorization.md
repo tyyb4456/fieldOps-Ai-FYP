@@ -257,7 +257,8 @@ Define permissions as explicit application capabilities, for example:
 
   `assignment:approve`               Approve a proposed assignment
 
-  `assignment:reject`                Reject assignment
+  `assignment:reject`                Reject an assignment review, or
+                                     release an assigned technician
 
   `work_order:read_all`              Read work orders within admin scope
 
@@ -332,6 +333,11 @@ Define permissions as explicit application capabilities, for example:
   `complaint:update`                 Admin: set the priority and correct
                                      the severity or the asset of an open
                                      complaint
+
+  `lifecycle:advance`                Take the workflow's steps: prepare an
+                                     assignment review, ask a technician
+                                     for missing details, finish a work
+                                     order (workflow actor)
   ---------------------------------------------------------------------
 
 This is a starting vocabulary, not necessarily a requirement to build a
@@ -344,8 +350,9 @@ runtime administration.
 ### Which role has which permission
 
 The backend holds this table in code (`app/application/permissions.py`), and a test compares the two.
-A person with several roles gets the permissions of each. `work_order:create` belongs to the
-workflow, not to a person.
+A person with several roles gets the permissions of each. `work_order:create` and
+`lifecycle:advance` belong to the workflow, not to a person. With `lifecycle:advance` it reaches
+every complaint and work order of its organization, and nothing else.
 
 | Permission | Customer | Technician | Admin |
 |---|---|---|---|
@@ -381,6 +388,7 @@ workflow, not to a person.
 | `setup:read` | | | yes |
 | `setup:manage` | | | yes |
 | `availability:update_own` | | yes | |
+| `lifecycle:advance` | | | |
 
 ## 7. Resource-Level Authorization
 

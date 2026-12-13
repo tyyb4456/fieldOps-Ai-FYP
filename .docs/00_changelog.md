@@ -369,3 +369,20 @@ Details that were settled while Part B was built. No decision of ADR 0006 change
 | Error codes `REVIEW_NOT_PENDING`, `INFORMATION_REQUEST_NOT_OPEN`, `MISSING_FIELDS` | 09 §10.5, §11.5 |
 | `reference_counters`; `reason` and `closed_reason` on approval requests | 03 §4.5, §4.7 |
 | An event without a handler stays pending; only the database clock is used | 08 §6.3 |
+
+## Revision 2.6 -- Phase 3, the work
+
+Details that were settled while Part C was built. No decision of ADR 0006 changed.
+
+| Decision | Where |
+|---|---|
+| New permission `lifecycle:advance` for the workflow; `assignment:reject` also allows a release | 04 §6, ADR 0006 |
+| The stand-in workflow: which event leads to which step | 02 §2.29, 08 §6.3 |
+| An assignment review needs a work order, not a technician; a report review points to the submission | 03 §4.7 |
+| Types of work updates; a measured value is kept as it was sent | 03 §4.10, 09 §12.3 |
+| Only the first report may be incomplete | 03 §4.12, 09 §12.5 |
+| Information requests have exactly one source; what `closed` and `cancelled` mean for a technician's question | 03 §4.16, 09 §10.5 |
+| `finalize_work_order` creates the "Is it fixed?" request; `request_customer_confirmation` only ends the run | 06 §5.1 |
+| `POST /work-orders/{id}/start` and `/release`; completion sends `expected_version` | 09 §12 |
+| Error codes `TECHNICIAN_NOT_ELIGIBLE`, `REPORT_NOT_FIXED`, `WORK_ORDER_STATE_CONFLICT` | 09 §11.5, §12, §13.2 |
+| `AssignmentReviewRequested` is replaced by `ApprovalRequested` | 08 §14.1 |

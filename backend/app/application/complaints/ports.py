@@ -51,6 +51,8 @@ class ComplaintRecord:
 class AssetFacts:
     id: UUID
     customer_account_id: UUID
+    asset_type_id: UUID
+    service_region_id: UUID | None
     active: bool
 
 

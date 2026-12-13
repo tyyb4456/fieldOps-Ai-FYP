@@ -12,9 +12,12 @@ from app.application.lifecycle import move_complaint, open_review
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
 from app.application.reviews.ports import ReviewRecord
+from app.application.work_orders.technician import lock_own_work, save_report
 from app.common.exceptions import (
     InformationRequestNotOpenError,
     InvalidInputError,
+    InvalidTransitionError,
+    MissingFieldsError,
     PermissionDeniedError,
 )
 from app.domain.approvals.enums import ApprovalType
@@ -24,9 +27,10 @@ from app.domain.information_requests.enums import (
     InformationRequestStatus,
     SubmittedVia,
 )
-from app.domain.information_requests.fields import check_answers
+from app.domain.information_requests.fields import Answers, check_answers
 from app.domain.lifecycle import Operation, Party
 from app.domain.organizations.enums import Role
+from app.domain.work_orders.completion import missing_fields, with_answers
 
 
 class ListInformationRequests:
@@ -76,8 +80,6 @@ def _lock(uow: UnitOfWork, request_id: UUID) -> tuple[ComplaintRecord, Informati
     request = uow.information_requests.get(request_id, lock=True)
     if request.status is not InformationRequestStatus.OPEN:
         raise InformationRequestNotOpenError(details={"current_status": request.status})
-    if request.kind is not InformationRequestKind.COMPLAINT_CLARIFICATION:
-        raise NotImplementedError(request.kind)  # Parts C and D of Phase 3.
     return complaint, request
 
 
@@ -106,6 +108,32 @@ def _back_to_review(
         reason=earlier.reason,
     )
     return moved, review
+
+
+def _save_correction(
+    uow: UnitOfWork,
+    actor: ActorContext,
+    request: InformationRequestRecord,
+    answers: Answers,
+) -> ComplaintRecord:
+    """The report that the question is about, with the answers in place, as a new version."""
+    if request.work_order_id is None:
+        raise RuntimeError("a question to a technician always has a work order")
+    work = lock_own_work(uow, actor, request.work_order_id)
+    submission_id = request.completion_submission_id
+    if submission_id is None and request.approval_request_id is not None:
+        submission_id = uow.reviews.get(request.approval_request_id).completion_submission_id
+    if submission_id is None:
+        raise RuntimeError("a question to a technician always has a report")
+    if not answers:
+        raise InvalidInputError("Answer at least one question.", details={"field": "answers"})
+    content = with_answers(uow.work.submission(submission_id).content, answers)
+    missing = missing_fields(content)
+    if missing:
+        # For example "not fixed" without the reason.
+        raise MissingFieldsError(details={"missing_fields": list(missing)})
+    _, complaint, _ = save_report(uow, work, content)
+    return complaint
 
 
 class SubmitInformationResponse:
@@ -146,12 +174,14 @@ class SubmitInformationResponse:
                 )
 
             complaint, request = _lock(uow, request_id)
-            if (
-                request.addressee_role is not Role.CUSTOMER
-                or complaint.customer_account_id not in actor.account_ids
-            ):
-                # An admin sees every request, but only the customer can answer this one.
+            # An admin sees every request, but cannot answer for someone else.
+            if request.addressee_role is Role.CUSTOMER:
+                if complaint.customer_account_id not in actor.account_ids:
+                    raise PermissionDeniedError()
+            elif request.addressee_user_id != actor.user_id:
                 raise PermissionDeniedError()
+            if request.kind is InformationRequestKind.RESOLUTION_CONFIRMATION:
+                raise NotImplementedError(request.kind)  # Part D of Phase 3.
             accepted = check_answers(request.fields, answers)
             response_id = uow.information_requests.add_response(
                 request, answers=accepted, submitted_via=submitted_via
@@ -159,13 +189,18 @@ class SubmitInformationResponse:
             answered = uow.information_requests.change_status(
                 request.id, InformationRequestStatus.ANSWERED
             )
-            moved, review = _back_to_review(
-                uow,
-                complaint,
-                request,
-                operation=Operation.SUBMIT_INFORMATION_RESPONSE,
-                party=Party.CUSTOMER,
-            )
+            review_id: UUID | None = None
+            if request.kind is InformationRequestKind.COMPLAINT_CLARIFICATION:
+                moved, review = _back_to_review(
+                    uow,
+                    complaint,
+                    request,
+                    operation=Operation.SUBMIT_INFORMATION_RESPONSE,
+                    party=Party.CUSTOMER,
+                )
+                review_id = review.id
+            else:
+                moved = _save_correction(uow, actor, request, accepted)
             uow.audit.record(
                 action="information_request.answered",
                 resource_type="information_request",
@@ -184,7 +219,7 @@ class SubmitInformationResponse:
                     "information_request_id": str(request.id),
                     "kind": request.kind,
                     "complaint_id": str(complaint.id),
-                    "review_id": str(review.id),
+                    "review_id": None if review_id is None else str(review_id),
                 },
             )
             uow.idempotency.complete(
@@ -204,7 +239,9 @@ class SubmitInformationResponse:
 
 
 class CancelInformationRequest:
-    """The admin no longer needs the answer. The complaint comes back for review."""
+    """The admin no longer needs the answer. A question to the customer gives the complaint
+    back for review. A question to the technician changes nothing else: they can still send
+    their report. The question "Is it fixed?" ends only with an answer or after its time."""
 
     required_permission: ClassVar[Permission] = Permission.INFORMATION_REQUEST_CREATE
     _operation = "information_request.cancel"
@@ -229,16 +266,20 @@ class CancelInformationRequest:
                 return uow.information_requests.get(request_id)
 
             complaint, request = _lock(uow, request_id)
+            if request.kind is InformationRequestKind.RESOLUTION_CONFIRMATION:
+                raise InvalidTransitionError("This question cannot be cancelled.")
             cancelled = uow.information_requests.change_status(
                 request.id, InformationRequestStatus.CANCELLED
             )
-            moved, _ = _back_to_review(
-                uow,
-                complaint,
-                request,
-                operation=Operation.CANCEL_INFORMATION_REQUEST,
-                party=Party.ADMIN,
-            )
+            moved = complaint
+            if request.kind is InformationRequestKind.COMPLAINT_CLARIFICATION:
+                moved, _ = _back_to_review(
+                    uow,
+                    complaint,
+                    request,
+                    operation=Operation.CANCEL_INFORMATION_REQUEST,
+                    party=Party.ADMIN,
+                )
             uow.audit.record(
                 action="information_request.cancelled",
                 resource_type="information_request",

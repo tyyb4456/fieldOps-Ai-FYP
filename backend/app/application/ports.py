@@ -24,6 +24,7 @@ from app.application.setup.ports import (
     SetupRepository,
     TechnicianRepository,
 )
+from app.application.work_orders.ports import WorkRepository
 from app.common.types import AuditOutcome
 
 # Event payloads hold references, not records (Doc 08 §7), so values are scalars.
@@ -108,6 +109,8 @@ class UnitOfWork(Protocol):
     def technicians(self) -> TechnicianRepository: ...
     @property
     def lifecycle(self) -> ComplaintLifecycleRepository: ...
+    @property
+    def work(self) -> WorkRepository: ...
     @property
     def reviews(self) -> ReviewRepository: ...
     @property

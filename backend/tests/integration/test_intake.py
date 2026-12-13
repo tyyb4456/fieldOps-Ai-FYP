@@ -30,11 +30,10 @@ from app.application.information_requests.answer import (
 )
 from app.application.reviews.complaint_decisions import (
     ApproveComplaint,
-    DecisionInput,
-    DecisionResult,
     RejectComplaint,
     RequestComplaintChanges,
 )
+from app.application.reviews.decisions import DecisionInput, DecisionResult
 from app.application.reviews.read import GetReview, ListPendingReviews
 from app.common.exceptions import (
     AppError,
@@ -248,7 +247,7 @@ def intake(session_factory: Factory, org_a: World) -> Intake:
     return make_intake(session_factory, org_a)
 
 
-def _together(*calls: Callable[[], Any]) -> list[Any]:
+def together(*calls: Callable[[], Any]) -> list[Any]:
     """Runs all at the same time. An ``AppError`` is a result like any other."""
 
     def run(one: Callable[[], Any]) -> Any:
@@ -301,14 +300,14 @@ def test_the_same_request_twice_creates_one_complaint(intake: Intake) -> None:
 def test_the_same_request_at_the_same_time_creates_one_complaint(intake: Intake) -> None:
     same, before = key(), intake.counts()
 
-    results = _together(*[lambda: intake.create(key=same)] * 4)
+    results = together(*[lambda: intake.create(key=same)] * 4)
 
     assert len(set(results)) == 1
     assert intake.counts()["Complaint"] == before["Complaint"] + 1
 
 
 def test_references_are_never_used_twice(intake: Intake) -> None:
-    results = _together(*[lambda: intake.create(confirm_not_duplicate=True)] * 6)
+    results = together(*[lambda: intake.create(confirm_not_duplicate=True)] * 6)
 
     assert sorted(result.reference for result in results) == [f"FO-{n}" for n in range(2, 8)]
 
@@ -441,7 +440,7 @@ def test_without_an_asset_nothing_is_compared(intake: Intake) -> None:
 
 
 def test_two_reports_at_the_same_time_create_one_complaint(intake: Intake) -> None:
-    results = _together(intake.create, intake.create)
+    results = together(intake.create, intake.create)
 
     assert sorted(type(result).__name__ for result in results) == [
         "CreatedComplaint",
@@ -543,7 +542,7 @@ def test_of_two_admins_exactly_one_decides(intake: Intake) -> None:
     for _ in range(5):
         complaint_id = intake.create(confirm_not_duplicate=True).complaint_id
 
-        results = _together(
+        results = together(
             partial(intake.decide, ApproveComplaint, complaint_id),
             partial(intake.decide, RejectComplaint, complaint_id),
         )
@@ -666,7 +665,7 @@ def test_a_question_is_answered_once(intake: Intake) -> None:
     complaint_id, request_id = intake.asked()
     same = key()
 
-    results = _together(*[lambda: intake.answer(request_id, key=same)] * 3)
+    results = together(*[lambda: intake.answer(request_id, key=same)] * 3)
 
     assert len(set(results)) == 1
     with pytest.raises(InformationRequestNotOpenError):
@@ -718,7 +717,7 @@ def test_answer_and_cancel_at_the_same_time_have_one_winner(intake: Intake) -> N
         intake.decide(RequestComplaintChanges, complaint_id)
         request_id = intake.question(complaint_id).id
 
-        results = _together(
+        results = together(
             partial(intake.answer, request_id),
             partial(
                 CancelInformationRequest(intake.uow).execute,

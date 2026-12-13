@@ -24,6 +24,7 @@ from app.infrastructure.repositories.reliability import SqlAuditLog, SqlIdempote
 from app.infrastructure.repositories.reviews import SqlReviewRepository
 from app.infrastructure.repositories.setup import SqlPeopleRepository, SqlSetupRepository
 from app.infrastructure.repositories.technicians import SqlTechnicianRepository
+from app.infrastructure.repositories.work_orders import SqlWorkRepository
 
 
 class SqlUnitOfWork:
@@ -59,6 +60,7 @@ class SqlUnitOfWork:
         self.complaints = ComplaintRepository(self._session, self._actor)
         self.work_orders = WorkOrderRepository(self._session, self._actor)
         self.lifecycle = SqlComplaintLifecycleRepository(self._session, self._actor)
+        self.work = SqlWorkRepository(self._session, self._actor)
         self.information_requests = SqlInformationRequestRepository(self._session, self._actor)
         return self
 

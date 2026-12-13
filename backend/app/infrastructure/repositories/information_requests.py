@@ -13,7 +13,7 @@ from app.application.information_requests.ports import (
     InformationRequestRecord,
     NewInformationRequest,
 )
-from app.application.permissions import Permission
+from app.application.permissions import ALL_COMPLAINTS
 from app.common.exceptions import NotFoundError
 from app.domain.information_requests.enums import (
     FieldType,
@@ -28,9 +28,10 @@ from app.infrastructure.database.models import (
     InformationRequest,
     InformationResponse,
     User,
+    WorkOrder,
 )
 from app.infrastructure.repositories.base import TenantRepository
-from app.infrastructure.repositories.operations import ComplaintRepository
+from app.infrastructure.repositories.operations import ComplaintRepository, WorkOrderRepository
 
 
 def _stored(spec: FieldSpec) -> dict[str, Any]:
@@ -67,13 +68,14 @@ class SqlInformationRequestRepository:
         self._requests = TenantRepository(InformationRequest, session, actor.organization_id)
         self._responses = TenantRepository(InformationResponse, session, actor.organization_id)
         self._complaints = ComplaintRepository(session, actor)
+        self._work_orders = WorkOrderRepository(session, actor)
 
     def _visible(self) -> Select[InformationRequest]:
         """Only for complaints the actor may see, and of those only the requests that are for
         them. A technician who was released no longer sees the complaint, nor its requests."""
         visible = self._complaints.query().with_only_columns(Complaint.id)
         statement = self._requests.query().where(InformationRequest.complaint_id.in_(visible))
-        if Permission.COMPLAINT_READ_ALL in self._actor.permissions:
+        if ALL_COMPLAINTS & self._actor.permissions:
             return statement
         own_accounts = select(Complaint.id).where(
             Complaint.organization_id == self._actor.organization_id,
@@ -88,6 +90,10 @@ class SqlInformationRequestRepository:
                 and_(
                     InformationRequest.addressee_role == Role.TECHNICIAN,
                     InformationRequest.addressee_user_id == self._actor.user_id,
+                    # They may still see the complaint because of an earlier job.
+                    InformationRequest.work_order_id.in_(
+                        self._work_orders.query().with_only_columns(WorkOrder.id)
+                    ),
                 ),
             )
         )
@@ -117,6 +123,7 @@ class SqlInformationRequestRepository:
                     requested_by_user_id=self._actor.user_id,
                     source=request.source,
                     approval_request_id=request.approval_request_id,
+                    completion_submission_id=request.completion_submission_id,
                     prompt=request.prompt,
                     fields=[_stored(spec) for spec in request.fields],
                     due_at=request.due_at,
@@ -157,6 +164,7 @@ class SqlInformationRequestRepository:
         *,
         status: InformationRequestStatus | None,
         complaint_id: UUID | None = None,
+        work_order_id: UUID | None = None,
         after_id: UUID | None = None,
         limit: int,
     ) -> Sequence[InformationRequestRecord]:
@@ -165,6 +173,8 @@ class SqlInformationRequestRepository:
             statement = statement.where(InformationRequest.status == status)
         if complaint_id is not None:
             statement = statement.where(InformationRequest.complaint_id == complaint_id)
+        if work_order_id is not None:
+            statement = statement.where(InformationRequest.work_order_id == work_order_id)
         if after_id is not None:
             position = (
                 select(InformationRequest.created_at, InformationRequest.id)
@@ -226,6 +236,7 @@ class SqlInformationRequestRepository:
             addressee_user_id=row.addressee_user_id,
             addressee_role=row.addressee_role,
             approval_request_id=row.approval_request_id,
+            completion_submission_id=row.completion_submission_id,
             prompt=row.prompt,
             fields=[_spec(stored) for stored in row.fields],
             status=row.status,

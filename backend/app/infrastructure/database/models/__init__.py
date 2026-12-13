@@ -36,9 +36,12 @@ from app.infrastructure.database.models.technicians import (
     TechnicianWorkHours,
 )
 from app.infrastructure.database.models.work_orders import (
+    CompletionSubmission,
     EvidenceItem,
     TechnicianAssignment,
     WorkOrder,
+    WorkOrderRequiredSkill,
+    WorkOrderUpdate,
 )
 
 __all__ = [
@@ -50,6 +53,7 @@ __all__ = [
     "AuditEvent",
     "Complaint",
     "ComplaintStatusHistory",
+    "CompletionSubmission",
     "Conversation",
     "CustomerAccount",
     "CustomerAccountMember",
@@ -73,5 +77,7 @@ __all__ = [
     "User",
     "UserInvitation",
     "WorkOrder",
+    "WorkOrderRequiredSkill",
+    "WorkOrderUpdate",
     "WorkflowRun",
 ]

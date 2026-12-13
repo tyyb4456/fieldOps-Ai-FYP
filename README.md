@@ -93,7 +93,7 @@ cd backend
 uv run python -m app.commands dispatch-outbox --watch
 ```
 
-Every business change saves an event with it. This command gives the events to the code that reacts to them. Stop it with Ctrl+C. Without `--watch` it runs once. Several copies can run at the same time. Events that nothing reacts to yet stay saved.
+Every business change saves an event with it. This command gives the events to the code that reacts to them. Until the AI workflow exists, that code is a simple stand-in: after an approval it creates the work order and asks an admin to choose a technician, it asks a technician for missing details of a report, and after an accepted report it finishes the work order and asks the customer whether the problem is fixed. Without this command running, a complaint stops at `approved`. Stop it with Ctrl+C. Without `--watch` it runs once. Several copies can run at the same time. Events that nothing reacts to yet stay saved.
 
 ## Running checks
 
