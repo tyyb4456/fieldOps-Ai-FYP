@@ -454,12 +454,23 @@ Make backend functionality usable through a typed, maintainable mobile-first cli
 12. Ensure backend remains the authorization authority.
 13. Implement accessible components and basic responsive behavior.
 
+### Parts
+
+ADR 0007 has the decisions. Each part has its own branch and pull request.
+
+- **A. API contract:** the endpoints of Doc 09 §27 that were left, the asset list, the overview numbers, filters, `allowed_actions` on every record a person acts on, and the real errors in the OpenAPI document.
+- **B. Typed client and test setup:** generated types with a CI check, idempotency keys and conflicts, local sign-in for trying and testing, Playwright.
+- **C. Shells:** areas, navigation and guards per role, switching role and organization, loading, empty, and error states.
+- **D. Customer screens.**
+- **E. Admin screens.**
+- **F. Technician screens** and the check of the exit criteria.
+
 ### Initial screens
 
 **Shared**
 - Sign-in.
 - Profile/account.
-- Notifications/status.
+- Status: "Needs your attention" on each home. Notifications follow in Phase 11.
 
 (Conversation list and detail screens arrive in Phase 5, with the conversation APIs.)
 
@@ -479,8 +490,9 @@ Make backend functionality usable through a typed, maintainable mobile-first cli
 - Assigned jobs.
 - Job detail.
 - Execution form.
-- Evidence capture/upload.
 - Completion submission.
+
+(Evidence capture and upload moved to Phase 4.5, ADR 0007.)
 
 ### Deliverables
 
@@ -512,8 +524,8 @@ Let admins put the data that ranking depends on into the system: skills, regions
 6. Build the setup screens: setup home, catalogs, technicians, customers, assets, and invitations (Doc 10 §6.4).
 7. Build the import wizard.
 8. Build technician "My time off".
-9. Add the assignment screen additions: required skills, candidate facts, and the "no eligible technician" state.
-10. Implement `GET /api/v1/me/assets` and the asset picker in the structured complaint form.
+9. Add editing of the required skills to the assignment screen. Candidate facts and the "no eligible technician" state were built in Phase 4.
+10. Implement evidence storage behind an interface, with a local folder first, and evidence capture and upload for customers and technicians (moved from Phase 4, ADR 0007). `GET /api/v1/me/assets` and the asset picker were built in Phase 4.
 11. Write the CSV templates and a short admin guide: "Set up your organization", with the load order.
 12. Write the tests: import and invitation cases (Doc 11 §19.1, §19.2), eligibility, tenant isolation, and an import of 5,000 rows.
 13. Check the import wizard and long lists at tablet and desktop widths (Doc 10 §23).
