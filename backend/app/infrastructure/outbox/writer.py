@@ -1,6 +1,6 @@
 """Writes outbox events in the caller's transaction (Doc 03 §7).
 
-Phase 1 only stores events. The dispatcher that publishes them arrives in Phase 3.
+``dispatcher.py`` gives them to their handlers afterwards.
 """
 
 from uuid import UUID, uuid4

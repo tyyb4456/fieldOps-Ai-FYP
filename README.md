@@ -86,6 +86,15 @@ uv run python -m app.commands seed-demo
 
 This creates an organization called "FieldOps AI Demo" with an admin, five technicians with different skills, regions, work hours, and time off, two customers, and four assets. You can run it again at any time: it adds what is missing and puts changed demo values back. It never touches other organizations, contacts Clerk, or sends email, and it refuses to run in production. Nobody can sign in as the demo people.
 
+## Background events
+
+```bash
+cd backend
+uv run python -m app.commands dispatch-outbox --watch
+```
+
+Every business change saves an event with it. This command gives the events to the code that reacts to them. Stop it with Ctrl+C. Without `--watch` it runs once. Several copies can run at the same time. Events that nothing reacts to yet stay saved.
+
 ## Running checks
 
 | | Backend (`backend/`) | Frontend (`frontend/`) |

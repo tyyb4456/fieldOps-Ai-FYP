@@ -4,10 +4,12 @@
         --admin-name "Sara Khan" --admin-email sara@example.com
     uv run python -m app.commands send-invitation <invitation id>
     uv run python -m app.commands seed-demo
+    uv run python -m app.commands dispatch-outbox --watch
 """
 
 import argparse
 import sys
+import time
 from collections.abc import Sequence
 from uuid import UUID
 
@@ -23,7 +25,12 @@ from app.config import Settings, get_settings
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.observability.logging import configure_logging
+from app.infrastructure.outbox.dispatcher import EventHandler, OutboxDispatcher
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
+
+# By event type. The steps of the stand-in workflow arrive with the work-order use cases.
+EVENT_HANDLERS: dict[str, EventHandler] = {}
+WATCH_SECONDS = 2
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -48,6 +55,14 @@ def _parser() -> argparse.ArgumentParser:
         "seed-demo",
         help="create or repair the demo organization (not in production; contacts nobody)",
     )
+
+    dispatch = commands.add_parser(
+        "dispatch-outbox",
+        help="give saved events to their handlers; several copies may run at the same time",
+    )
+    dispatch.add_argument(
+        "--watch", action="store_true", help="keep running until Ctrl+C instead of once"
+    )
     return parser
 
 
@@ -67,6 +82,8 @@ def run(
     )
     if options.command == "seed-demo":
         return _seed_demo(settings)
+    if options.command == "dispatch-outbox":
+        return _dispatch_outbox(settings, watch=options.watch)
     if provider is None:
         if settings.clerk_secret_key is None:
             print("CLERK_SECRET_KEY is not set. Nothing was changed.", file=sys.stderr)
@@ -138,6 +155,29 @@ def _seed_demo(settings: Settings) -> int:
     counts = ", ".join(f"{seeded.changes[change]} {change}" for change in Change)
     print(f"{DEMO_ORGANIZATION}: {seeded.organization_id}\n{counts}")
     return 0
+
+
+def _dispatch_outbox(settings: Settings, *, watch: bool) -> int:
+    engine = build_engine(settings)
+    try:
+        dispatcher = OutboxDispatcher(build_session_factory(engine), EVENT_HANDLERS)
+        while True:
+            counts = dispatcher.run_once()
+            handled = counts.dispatched + counts.to_retry + counts.failed
+            if handled or not watch:
+                print(
+                    f"{counts.dispatched} dispatched, {counts.to_retry} to retry,"
+                    f" {counts.failed} failed,"
+                    f" {dispatcher.waiting_without_handler()} waiting without a handler"
+                )
+            if not watch:
+                return 1 if counts.failed else 0
+            if not handled:
+                time.sleep(WATCH_SECONDS)
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        engine.dispose()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,171 @@
+"""Gives saved events to their handlers, at least once (Doc 08 §6, ADR 0006).
+
+Several copies may run. A copy claims one event for a short time, commits, runs the handler
+outside that transaction, and then marks the event. If it dies in between, the claim expires
+and another copy takes the event, so **a handler can see an event twice** and must not do its
+work a second time.
+
+Only the database's clock is used. The clocks of two machines never agree exactly.
+
+Events without a handler stay where they are. They are not lost when the part that needs them
+is built later.
+"""
+
+import logging
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.common.exceptions import AppError
+from app.common.types import OutboxStatus
+from app.infrastructure.database.base import JsonObject
+from app.infrastructure.database.models import OutboxEvent
+
+logger = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 8
+CLAIM_TIME = timedelta(minutes=1)
+FIRST_RETRY = timedelta(seconds=5)
+LONGEST_RETRY = timedelta(minutes=10)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SavedEvent:
+    """The payload holds IDs. A handler loads the records and checks that the event still fits."""
+
+    id: UUID
+    organization_id: UUID
+    event_type: str
+    aggregate_id: UUID
+    payload: JsonObject
+    correlation_id: str | None
+
+
+EventHandler = Callable[[SavedEvent], None]
+
+
+@dataclass(slots=True)
+class DispatchCounts:
+    dispatched: int = 0
+    to_retry: int = 0
+    failed: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class _Claim:
+    event: SavedEvent
+    attempt: int
+
+
+@dataclass(slots=True)
+class OutboxDispatcher:
+    session_factory: sessionmaker[Session]
+    handlers: Mapping[str, EventHandler]
+    # Who holds a claim. A copy that lost its claim must not mark the event.
+    name: str = field(default_factory=lambda: f"dispatcher-{uuid4().hex[:12]}")
+
+    def run_once(self, *, limit: int = 100) -> DispatchCounts:
+        """Handles what is due now, oldest first, up to ``limit`` events."""
+        counts = DispatchCounts()
+        for _ in range(limit):
+            claim = self._claim()
+            if claim is None:
+                break
+            self._handle(claim, counts)
+        return counts
+
+    def waiting_without_handler(self) -> int:
+        with self.session_factory() as session:
+            return (
+                session.scalar(
+                    select(func.count())
+                    .select_from(OutboxEvent)
+                    .where(
+                        OutboxEvent.status == OutboxStatus.PENDING,
+                        OutboxEvent.event_type.not_in(list(self.handlers)),
+                    )
+                )
+                or 0
+            )
+
+    def _claim(self) -> _Claim | None:
+        # The start of this transaction.
+        now = func.now()
+        with self.session_factory.begin() as session:
+            row = session.scalars(
+                select(OutboxEvent)
+                .where(
+                    OutboxEvent.status == OutboxStatus.PENDING,
+                    OutboxEvent.event_type.in_(list(self.handlers)),
+                    OutboxEvent.available_at <= now,
+                    or_(OutboxEvent.claimed_until.is_(None), OutboxEvent.claimed_until < now),
+                )
+                .order_by(OutboxEvent.available_at, OutboxEvent.created_at)
+                .limit(1)
+                # Another copy that is claiming at this moment is passed by, not waited for.
+                .with_for_update(skip_locked=True)
+            ).one_or_none()
+            if row is None:
+                return None
+            row.claimed_by = self.name
+            row.claimed_until = now + CLAIM_TIME
+            # Counted here, so an event that kills the process also ends as failed.
+            row.attempt_count += 1
+            return _Claim(
+                SavedEvent(
+                    id=row.id,
+                    organization_id=row.organization_id,
+                    event_type=row.event_type,
+                    aggregate_id=row.aggregate_id,
+                    payload=row.payload,
+                    correlation_id=row.correlation_id,
+                ),
+                row.attempt_count,
+            )
+
+    def _handle(self, claim: _Claim, counts: DispatchCounts) -> None:
+        event = claim.event
+        if claim.attempt > MAX_ATTEMPTS:
+            self._finish(event, status=OutboxStatus.FAILED)
+            counts.failed += 1
+            return
+        try:
+            self.handlers[event.event_type](event)
+        except Exception as error:  # One bad event must not stop the others.
+            # Only the kind of error: a message could contain customer data.
+            reason = error.code if isinstance(error, AppError) else type(error).__name__
+            logger.warning(
+                "outbox event was not handled",
+                extra={
+                    "event_id": str(event.id),
+                    "event_type": event.event_type,
+                    "attempt": claim.attempt,
+                    "error": reason,
+                },
+            )
+            if claim.attempt >= MAX_ATTEMPTS:
+                self._finish(event, status=OutboxStatus.FAILED, last_error=reason)
+                counts.failed += 1
+            else:
+                wait = min(FIRST_RETRY * 2 ** (claim.attempt - 1), LONGEST_RETRY)
+                self._finish(event, last_error=reason, available_at=func.now() + wait)
+                counts.to_retry += 1
+        else:
+            self._finish(event, status=OutboxStatus.DISPATCHED, dispatched_at=func.now())
+            counts.dispatched += 1
+
+    def _finish(self, event: SavedEvent, **values: object) -> None:
+        with self.session_factory.begin() as session:
+            session.execute(
+                update(OutboxEvent)
+                .where(
+                    OutboxEvent.id == event.id,
+                    OutboxEvent.status == OutboxStatus.PENDING,
+                    OutboxEvent.claimed_by == self.name,
+                )
+                .values(claimed_by=None, claimed_until=None, **values)
+            )
