@@ -514,8 +514,9 @@ GET /api/v1/reviews/pending?type=complaint&cursor=...&limit=...
 ```
 
 Returns reviews the authenticated admin is authorized to see. `type`
-accepts `complaint`, `assignment`, and
-`cancellation_request` (§27.7).
+accepts `complaint`, `assignment`, `report`, and
+`cancellation_request` (§27.7). Complaint reviews with severity
+`safety_risk` come first, then the oldest.
 
 ### 11.2 Review details
 
@@ -525,6 +526,12 @@ GET /api/v1/reviews/{review_id}
 
 Returns the review request, related complaint, relevant
 evidence/context, current decision status, and version.
+
+An assignment review also returns who can do the job, calculated at the
+moment of the request (Doc 02 §2.29): `eligible` and `not_eligible`
+technicians, each with the reasons and facts, and `warnings` such as
+`no_required_skills`. The admin sees this before choosing. If nobody is
+eligible, `not_eligible` shows why.
 
 ### 11.3 Approve complaint
 
@@ -681,10 +688,15 @@ Request:
   ],
   "parts_used": [],
   "observations": ["Drain flow restored"],
+  "outcome": "fixed",
+  "outcome_explanation": null,
   "evidence_ids": ["evidence_01"],
   "technician_notes": "Unit operated normally after cleaning."
 }
 ```
+
+`outcome` is `fixed` or `not_fixed`. `not_fixed` needs an
+`outcome_explanation`, and an admin cannot accept such a report (Doc 03 §4.12).
 
 This records submitted completion information. The backend validates
 completeness and persists it. A workflow event may trigger completion
@@ -1174,7 +1186,7 @@ These endpoints let admins put the data that technician ranking depends on into 
 - `PUT /admin/technicians/{technician_id}/skills`: `[{ "skill_id", "proficiency", "valid_until" }]`.
 - `PUT /admin/technicians/{technician_id}/regions`: `[{ "region_id" }]`.
 - `PUT /admin/technicians/{technician_id}/work-hours`: `[{ "weekday", "start_time", "end_time" }]`.
-- `GET`, `POST` `/admin/technicians/{technician_id}/time-off` and `DELETE /admin/technicians/{technician_id}/time-off/{time_off_id}`.
+- `GET`, `POST` `/admin/technicians/{technician_id}/time-off` and `DELETE /admin/technicians/{technician_id}/time-off/{time_off_id}`. `DELETE` cancels the entry and keeps the row.
 - `GET /admin/technicians/availability` is derived from work hours, time off, and workload. Each item has `on_shift_now`, `time_off_now`, `next_available_start`, `open_jobs`, and `max_active_jobs`.
 - Self-service for technicians (`availability:update_own`): `GET`, `POST /technician/time-off` and `DELETE /technician/time-off/{time_off_id}`. The backend checks that the profile is the caller's own.
 

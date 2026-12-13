@@ -373,6 +373,17 @@ Examples:
 
 Implement deterministic business logic without AI dependencies.
 
+### Parts
+
+Built as four pull requests (ADR 0006). Tasks 12 to 14 apply to each of them.
+
+| Part | Tasks | Migration |
+|---|---|---|
+| A. Setup data | 17, 18, 20 | 0007 |
+| B. Intake and review | 1 to 5, 15, 16, 22, the whole transition policy | 0008 |
+| C. The work | 6 to 11, 19 | 0009 |
+| D. Closing the loop | 21, 23, 24 | 0010 |
+
 ### Tasks
 
 1. Define complaint lifecycle states and permitted transitions (canonical enums: Doc 03 §4.6).
@@ -384,8 +395,8 @@ Implement deterministic business logic without AI dependencies.
 7. Implement technician assignment.
 8. Define work-order lifecycle states.
 9. Implement technician execution updates.
-10. Implement completion submission and validation.
-11. Implement closure policy.
+10. Implement completion submission and validation, with the table `completion_submissions`. The admin reviews the submission; generated reports follow in Phase 7.
+11. Implement closure policy, including releasing a technician (Doc 03 §4.6).
 12. Add version/concurrency checks.
 13. Add idempotency for consequential mutations.
 14. Add audit records for all important changes.
@@ -394,7 +405,7 @@ Implement deterministic business logic without AI dependencies.
 17. Implement the setup-data tables and use cases (Doc 03 §4.17, Doc 02 §2.29), without CSV import or invitation sending. Add `asset_type_id` and `service_region_id` to assets.
 18. Implement `find_eligible_technicians` with the rules in Doc 02 §2.29, and a unit test for each rule: expired skill, missing skill, region, work hours, time off, job cap, inactive technician.
 19. Make `CreateWorkOrder` copy the asset type's skills into the work order's required skills, and add `SetWorkOrderRequiredSkills`.
-20. Add a seed script for development and staging that calls the setup use cases to build a small demo organization (an admin, a few technicians with different skills, hours, and time off, two customers, and some assets). It is repeatable and never runs in production.
+20. Add a seed script for development and staging that calls the setup use cases to build a small demo organization (an admin, a few technicians with different skills, hours, and time off, two customers, and some assets). It is repeatable and never runs in production. It has its own demo organization and contacts neither Clerk nor an email service.
 21. Add the closing-the-loop statuses and use cases (Doc 03 §4.18, Doc 02 §2.30): `awaiting_customer_confirmation`, `ConfirmResolution`, `ReopenComplaint`, `CompleteComplaintByTimeout`, `CancelComplaint` and cancellation requests, `MarkComplaintDuplicate`, and `AddComplaintNote`. Update `FinalizeWorkOrder` so the complaint waits for the customer.
 22. Add the possible-duplicate rule to `CreateComplaint` (`confirm_not_duplicate`, `follow_up_of_complaint_id`) and `CheckSimilarComplaints`.
 23. Use run numbers for reopened complaints (columns from Phase 1; Doc 03 §4.18) and add the `ComplaintCompleted`, `ComplaintCancelled`, and `ComplaintReopened` events.
@@ -656,7 +667,7 @@ Implement durable lifecycle progression and asynchronous processing.
 17. Test duplicate events and task execution.
 18. Define the retrieval service interface and the `search_technical_knowledge` tool contract (Doc 09 §15) with a stub that returns "no relevant approved knowledge found"; the investigation agent uses the stub until Phase 10.
 19. Rebuild the Spike A scenarios (Phase 0.5) as permanent tests on the real graph, and apply the checkpointer, resume, and lock settings confirmed in the Spike A report (Doc 06 §13.1). Carry over `spikes/spike_a/tests/test_s*.py`, including the decision that arrives before the interrupt (scenario 14). Run the worker-kill scenario again on Linux, with the event loop and with the prefork pool.
-20. Implement `recommend_technician` over `find_eligible_technicians`, including the empty-set handling and the "needs revision" loop (Doc 06 §5.3).
+20. Implement `recommend_technician` over `find_eligible_technicians`, including the empty-set handling and the "needs revision" loop (Doc 06 §5.3). Add the route back to it when a technician is released (Doc 06 §5.2).
 21. Add `workflow_leases` and the `langgraph` schema (Doc 03 §8, Doc 06 §8), the deploy step that runs the checkpointer's `setup()`, the workflow reconciler, and the stale task sweep (Doc 08 §15). Pass the lease's fencing token into consequential use cases.
 
 ### Initial workflow stages

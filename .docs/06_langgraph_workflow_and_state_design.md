@@ -216,6 +216,9 @@ hide an entire lifecycle inside a single opaque node.
         `await_assignment_decision`
     -   cancelled → cancellation handling → end
 -   `await_work_completion` → `validate_completion_details`
+-   `await_work_completion` or `await_report_review`, when an admin releases the
+    technician → `recommend_technician`. The release event wakes the waiting run
+    (ADR 0006)
 -   `validate_completion_details` → conditional route:
     -   incomplete → `request_missing_completion_data` → wait for
         technician input → `validate_completion_details`
