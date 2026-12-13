@@ -184,3 +184,47 @@ def test_setup_data_migration_keeps_existing_rows(database_url: str, engine: Eng
     command.downgrade(config, "0006")
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT count(*) FROM assets")) == 4
+
+
+def test_intake_migration_keeps_existing_rows(database_url: str, engine: Engine) -> None:
+    """0008 gives old complaints a priority, and new numbers continue after the old ones."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0007")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                INSERT INTO organizations (id, name, status, settings)
+                SELECT gen_random_uuid(), name, 'active', '{}' FROM unnest(ARRAY['A', 'B']) AS name;
+                INSERT INTO customer_accounts
+                    (id, organization_id, account_ref, name, status, version)
+                SELECT gen_random_uuid(), id, 'ACC', 'Acme', 'active', 1 FROM organizations;
+                INSERT INTO users (id, email, display_name, status)
+                VALUES (gen_random_uuid(), 'c@example.test', 'C', 'active');
+                INSERT INTO complaints (id, organization_id, reference, customer_account_id,
+                    created_by_user_id, description, status, version)
+                SELECT gen_random_uuid(), c.organization_id, r.reference, c.id, u.id, 'Broken',
+                       r.status, 1
+                FROM customer_accounts c JOIN organizations o ON o.id = c.organization_id, users u,
+                     (VALUES ('FO-2', 'completed'), ('FO-10', 'cancelled'), ('OLD-99', 'approved'))
+                       AS r (reference, status)
+                WHERE o.name = 'A';
+                """
+            )
+        )
+
+    command.upgrade(config, "0008")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text("SELECT DISTINCT priority, severity, reopen_count FROM complaints")
+        ).all()
+        counters = connection.execute(
+            text("SELECT prefix, last_number FROM reference_counters")
+        ).all()
+    assert [tuple(row) for row in rows] == [("normal", None, 0)]
+    assert [tuple(row) for row in counters] == [("FO", 10)]
+
+    command.downgrade(config, "0007")
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM complaints")) == 3

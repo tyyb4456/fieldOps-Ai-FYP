@@ -7,13 +7,19 @@ from uuid import UUID, uuid4
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.context import ActorContext
-from app.application.permissions import Permission
+from app.application.permissions import Permission, permissions_for
 from app.common.types import ActionSource, ActorType
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome, ReviewKind
 from app.domain.assets.enums import SkillRequirement
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.conversations.enums import ConversationPurpose, ConversationScope, MessageType
 from app.domain.evidence.enums import EvidenceType
+from app.domain.information_requests.enums import (
+    InformationRequestKind,
+    InformationRequestSource,
+    InformationRequestStatus,
+    SubmittedVia,
+)
 from app.domain.organizations.enums import (
     InvitationStatus,
     MembershipStatus,
@@ -38,10 +44,13 @@ from app.infrastructure.database.models import (
     CustomerAccountMember,
     EvidenceItem,
     IdempotencyRecord,
+    InformationRequest,
+    InformationResponse,
     Message,
     Organization,
     OrganizationMember,
     OutboxEvent,
+    ReferenceCounter,
     ServiceRegion,
     Skill,
     TechnicianAssignment,
@@ -77,6 +86,27 @@ class World:
             source=ActionSource.API,
             roles=frozenset({Role.ADMIN}),
             permissions=frozenset(permissions),
+            request_id="req_test",
+        )
+
+    def person(
+        self, role: Role, *, user_id: UUID | None = None, accounts: set[UUID] | None = None
+    ) -> ActorContext:
+        """One of the three people, as the application sees them after they signed in."""
+        users = {
+            Role.ADMIN: self.admin_id,
+            Role.CUSTOMER: self.customer_id,
+            Role.TECHNICIAN: self.technician_user_id,
+        }
+        own_accounts = {self.ids[CustomerAccount]} if role is Role.CUSTOMER else set[UUID]()
+        return ActorContext(
+            actor_type=ActorType.USER,
+            user_id=user_id or users[role],
+            organization_id=self.organization_id,
+            source=ActionSource.API,
+            roles=frozenset({role}),
+            permissions=permissions_for([role]),
+            account_ids=frozenset(own_accounts if accounts is None else accounts),
             request_id="req_test",
         )
 
@@ -244,6 +274,33 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 decided_by_user_id=admin.id,
             )
         )
+        question = add(
+            InformationRequest(
+                complaint_id=complaint.id,
+                kind=InformationRequestKind.COMPLAINT_CLARIFICATION,
+                addressee_user_id=customer.id,
+                addressee_role=Role.CUSTOMER,
+                requested_by_type=ActorType.USER,
+                requested_by_user_id=admin.id,
+                source=InformationRequestSource.REVIEW_CHANGES_REQUESTED,
+                approval_request_id=review.id,
+                prompt="Which pump is it?",
+                fields=[{"key": "details", "label": "Your answer"}],
+                status=InformationRequestStatus.ANSWERED,
+            )
+        )
+        add(
+            InformationResponse(
+                information_request_id=question.id,
+                request_version=1,
+                submitted_by_user_id=customer.id,
+                submitted_via=SubmittedVia.FORM,
+                answers={"details": "The one in the cellar."},
+                evidence_item_ids=[],
+            )
+        )
+        add(ReferenceCounter(prefix="WO", last_number=1))
+        add(ReferenceCounter(prefix="FO", last_number=1))
         work_order = add(WorkOrder(complaint_id=complaint.id, reference="WO-1"))
         add(
             TechnicianAssignment(

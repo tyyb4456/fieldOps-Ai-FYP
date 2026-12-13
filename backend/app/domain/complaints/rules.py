@@ -1,0 +1,108 @@
+"""Rules about one complaint that need no database (Doc 03 §4.18)."""
+
+from collections.abc import Mapping
+from datetime import datetime, timedelta
+from enum import StrEnum
+
+from app.common.exceptions import InvalidInputError
+from app.domain.complaints.enums import ClosedBy, ComplaintStatus
+from app.domain.lifecycle import BEFORE_WORK, DURING_WORK, FINISHED, Party
+
+MAX_DESCRIPTION = 4000
+MAX_SYMPTOMS = 20
+MAX_SYMPTOM_NAME = 64
+MAX_SYMPTOM_VALUE = 500
+
+
+class ComplaintAction(StrEnum):
+    ADD_NOTE = "add_note"
+    CANCEL = "cancel"
+    ASK_TO_CANCEL = "ask_to_cancel"
+    CONFIRM_RESOLUTION = "confirm_resolution"
+    REOPEN = "reopen"
+
+
+class MatchReason(StrEnum):
+    """Why an existing complaint may be the same problem."""
+
+    OPEN = "open_same_asset"
+    AWAITING_CONFIRMATION = "awaiting_confirmation_same_asset"
+    RECENTLY_COMPLETED = "recently_completed_same_asset"
+
+
+def check_description(description: str) -> str:
+    cleaned = description.strip()
+    if not cleaned:
+        raise InvalidInputError("A description is required.", details={"field": "description"})
+    if len(cleaned) > MAX_DESCRIPTION:
+        raise InvalidInputError("The description is too long.", details={"field": "description"})
+    return cleaned
+
+
+def check_symptoms(symptoms: Mapping[str, object]) -> dict[str, object]:
+    """Short facts such as an error code. Not a place for nested or long data."""
+    usable = len(symptoms) <= MAX_SYMPTOMS and all(
+        0 < len(name) <= MAX_SYMPTOM_NAME
+        and isinstance(value, str | int | float | bool)
+        and len(str(value)) <= MAX_SYMPTOM_VALUE
+        for name, value in symptoms.items()
+    )
+    if not usable:
+        raise InvalidInputError("The symptoms are not valid.", details={"field": "symptoms"})
+    return dict(symptoms)
+
+
+def reopen_deadline(
+    status: ComplaintStatus,
+    completed_at: datetime | None,
+    closed_by: ClosedBy | None,
+    *,
+    window_days: int,
+) -> datetime | None:
+    """None when the complaint cannot be reopened at all, whatever the time."""
+    if (
+        status is not ComplaintStatus.COMPLETED
+        or completed_at is None
+        or closed_by is ClosedBy.ADMIN
+    ):
+        return None
+    return completed_at + timedelta(days=window_days)
+
+
+def allowed_actions(
+    status: ComplaintStatus,
+    party: Party,
+    *,
+    work_started: bool,
+    reopen_until: datetime | None,
+    now: datetime,
+) -> list[ComplaintAction]:
+    """What the app may offer. The use cases check again."""
+    if party is Party.ADMIN:
+        return [ComplaintAction.CANCEL] if status in BEFORE_WORK | DURING_WORK else []
+    if party is not Party.CUSTOMER:
+        return []
+    actions = []
+    if status not in FINISHED:
+        actions.append(ComplaintAction.ADD_NOTE)
+    if status in DURING_WORK or (status in BEFORE_WORK and work_started):
+        actions.append(ComplaintAction.ASK_TO_CANCEL)
+    elif status in BEFORE_WORK:
+        actions.append(ComplaintAction.CANCEL)
+    if status is ComplaintStatus.AWAITING_CUSTOMER_CONFIRMATION:
+        actions.append(ComplaintAction.CONFIRM_RESOLUTION)
+    if reopen_until is not None and now <= reopen_until:
+        actions.append(ComplaintAction.REOPEN)
+    return actions
+
+
+def match_reason(
+    status: ComplaintStatus, completed_at: datetime | None, *, window_days: int, now: datetime
+) -> MatchReason | None:
+    """For another complaint of the same account about the same asset. None: not a duplicate."""
+    if status is ComplaintStatus.AWAITING_CUSTOMER_CONFIRMATION:
+        return MatchReason.AWAITING_CONFIRMATION
+    if status is ComplaintStatus.COMPLETED:
+        recent = completed_at is not None and now <= completed_at + timedelta(days=window_days)
+        return MatchReason.RECENTLY_COMPLETED if recent else None
+    return None if status in FINISHED else MatchReason.OPEN

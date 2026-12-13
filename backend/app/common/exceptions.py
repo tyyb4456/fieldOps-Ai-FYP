@@ -35,6 +35,13 @@ class InvalidInputError(AppError):
     default_message = "Some of the information is not valid."
 
 
+class MissingFieldsError(InvalidInputError):
+    """``details.missing_fields`` lists the questions without an answer."""
+
+    default_code = "MISSING_FIELDS"
+    default_message = "Some answers are missing."
+
+
 class OrganizationRequiredError(AppError):
     """The person belongs to several organizations and did not say which one to use."""
 
@@ -92,6 +99,30 @@ class ConflictError(AppError):
 class InvalidTransitionError(ConflictError):
     default_code = "INVALID_STATE_TRANSITION"
     default_message = "This action is not allowed in the current status."
+
+
+class ComplaintStateError(InvalidTransitionError):
+    """``details.current_status`` is the status that does not allow it."""
+
+    default_code = "COMPLAINT_STATE_CONFLICT"
+    default_message = "The complaint's current status does not allow this."
+
+
+class ReviewNotPendingError(InvalidTransitionError):
+    default_code = "REVIEW_NOT_PENDING"
+    default_message = "This review was already decided or closed."
+
+
+class InformationRequestNotOpenError(InvalidTransitionError):
+    default_code = "INFORMATION_REQUEST_NOT_OPEN"
+    default_message = "This question was already answered or closed."
+
+
+class PossibleDuplicateError(ConflictError):
+    """Nothing was created. ``details.candidates`` lists the similar complaints."""
+
+    default_code = "POSSIBLE_DUPLICATE"
+    default_message = "A similar complaint already exists."
 
 
 class StaleVersionError(ConflictError):

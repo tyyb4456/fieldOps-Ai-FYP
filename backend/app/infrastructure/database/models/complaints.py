@@ -1,15 +1,20 @@
-"""Complaints and their status history (Doc 03 §4.5, §4.6).
+"""Complaints, their status history, and reference numbers (Doc 03 §4.5, §4.6, §4.18)."""
 
-The closing-the-loop columns (Doc 03 §4.18) arrive in Phase 3 with their use cases.
-"""
-
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.common.types import ActorType
-from app.domain.complaints.enums import ComplaintStatus
+from app.domain.complaints.enums import (
+    CancelReason,
+    ClosedBy,
+    ComplaintStatus,
+    Priority,
+    RelationKind,
+    Severity,
+)
 from app.infrastructure.database.base import (
     CreatedAtMixin,
     JsonObject,
@@ -31,9 +36,22 @@ class Complaint(VersionMixin, TimestampMixin, TenantBase):
         tenant_fk("complaints", "customer_account_id", "customer_accounts"),
         tenant_fk("complaints", "conversation_id", "conversations"),
         tenant_fk("complaints", "asset_id", "assets"),
+        tenant_fk("complaints", "related_complaint_id", "complaints"),
+        CheckConstraint(
+            "(completed_at IS NULL) = (closed_by IS NULL)", name="completed_by_someone"
+        ),
+        CheckConstraint(
+            "(cancelled_at IS NULL) = (cancel_reason_code IS NULL)", name="cancelled_has_reason"
+        ),
+        CheckConstraint(
+            "(related_complaint_id IS NULL) = (relation_kind IS NULL)", name="relation_is_complete"
+        ),
+        CheckConstraint("related_complaint_id <> id", name="not_related_to_itself"),
+        CheckConstraint("reopen_count >= 0", name="reopen_count_not_negative"),
         Index(None, "organization_id", "customer_account_id", "created_at"),
         Index(None, "organization_id", "status", "created_at"),
         Index(None, "organization_id", "asset_id"),
+        Index(None, "related_complaint_id"),
     )
 
     reference: Mapped[str]
@@ -46,6 +64,26 @@ class Complaint(VersionMixin, TimestampMixin, TenantBase):
     symptoms: Mapped[JsonObject] = mapped_column(default=dict, server_default=text("'{}'"))
     status: Mapped[ComplaintStatus] = mapped_column(
         enum_type(ComplaintStatus, "status"), default=ComplaintStatus.PENDING_ADMIN_REVIEW
+    )
+    severity: Mapped[Severity | None] = mapped_column(enum_type(Severity, "severity"))
+    priority: Mapped[Priority] = mapped_column(
+        enum_type(Priority, "priority"), default=Priority.NORMAL
+    )
+    # Both stay when a completed complaint is reopened: if the admin rejects that, the
+    # earlier outcome stands.
+    completed_at: Mapped[datetime | None]
+    closed_by: Mapped[ClosedBy | None] = mapped_column(enum_type(ClosedBy, "closed_by"))
+    reopen_count: Mapped[int] = mapped_column(default=0)
+    last_reopened_at: Mapped[datetime | None]
+    cancelled_at: Mapped[datetime | None]
+    cancelled_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    cancel_reason_code: Mapped[CancelReason | None] = mapped_column(
+        enum_type(CancelReason, "cancel_reason_code")
+    )
+    cancel_reason_text: Mapped[str | None]
+    related_complaint_id: Mapped[UUID | None]
+    relation_kind: Mapped[RelationKind | None] = mapped_column(
+        enum_type(RelationKind, "relation_kind")
     )
 
 
@@ -67,5 +105,19 @@ class ComplaintStatusHistory(CreatedAtMixin, TenantBase):
     new_status: Mapped[ComplaintStatus] = mapped_column(enum_type(ComplaintStatus, "new_status"))
     actor_type: Mapped[ActorType] = mapped_column(enum_type(ActorType, "actor_type"))
     actor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    # The customer can read this. Internal reasons belong in the audit log.
     reason: Mapped[str | None]
     correlation_id: Mapped[str | None]
+
+
+class ReferenceCounter(TimestampMixin, TenantBase):
+    """The last number used in an organization, for ``FO-12`` and ``WO-12``."""
+
+    __tablename__ = "reference_counters"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "prefix"),
+        CheckConstraint("last_number >= 0", name="last_number_not_negative"),
+    )
+
+    prefix: Mapped[str]
+    last_number: Mapped[int]
