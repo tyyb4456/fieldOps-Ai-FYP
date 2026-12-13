@@ -3,6 +3,7 @@
     uv run python -m app.commands create-organization --name "Acme Service" \
         --admin-name "Sara Khan" --admin-email sara@example.com
     uv run python -m app.commands send-invitation <invitation id>
+    uv run python -m app.commands seed-demo
 """
 
 import argparse
@@ -14,6 +15,8 @@ from app.api.auth import build_identity_provider
 from app.application.identity.ports import IdentityProvider
 from app.application.invitations.send import SendInvitation
 from app.application.organizations.create import CreateOrganization
+from app.application.setup.common import Change
+from app.commands.demo import DEMO_ORGANIZATION, seed_demo
 from app.common.exceptions import AppError, IdentityProviderRejectedError
 from app.common.types import ActionSource
 from app.config import Settings, get_settings
@@ -40,6 +43,11 @@ def _parser() -> argparse.ArgumentParser:
         "send-invitation", help="send an invitation that failed, was interrupted, or has expired"
     )
     send.add_argument("invitation_id", type=UUID)
+
+    commands.add_parser(
+        "seed-demo",
+        help="create or repair the demo organization (not in production; contacts nobody)",
+    )
     return parser
 
 
@@ -57,6 +65,8 @@ def run(
         env=settings.app_env.value,
         include_exception_messages=not settings.is_deployed,
     )
+    if options.command == "seed-demo":
+        return _seed_demo(settings)
     if provider is None:
         if settings.clerk_secret_key is None:
             print("CLERK_SECRET_KEY is not set. Nothing was changed.", file=sys.stderr)
@@ -110,6 +120,24 @@ def run(
         return 0
     finally:
         engine.dispose()
+
+
+def _seed_demo(settings: Settings) -> int:
+    if settings.is_production:
+        print("The demo data is not for production. Nothing was changed.", file=sys.stderr)
+        return 1
+    engine = build_engine(settings)
+    try:
+        seeded = seed_demo(build_session_factory(engine))
+    except AppError as error:
+        # Finished steps stay. Every step can be repeated.
+        print(f"The demo data is not complete. {error.message}", file=sys.stderr)
+        return 1
+    finally:
+        engine.dispose()
+    counts = ", ".join(f"{seeded.changes[change]} {change}" for change in Change)
+    print(f"{DEMO_ORGANIZATION}: {seeded.organization_id}\n{counts}")
+    return 0
 
 
 if __name__ == "__main__":

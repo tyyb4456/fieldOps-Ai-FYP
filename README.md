@@ -77,6 +77,15 @@ uv run python -m app.commands create-organization --name "Acme Service" --admin-
 
 If the email could not be sent, the command prints how to try again. The person opens the link in the email, signs up, and sees their profile. Nobody can get in without an invitation.
 
+## Demo data
+
+```bash
+cd backend
+uv run python -m app.commands seed-demo
+```
+
+This creates an organization called "FieldOps AI Demo" with an admin, five technicians with different skills, regions, work hours, and time off, two customers, and four assets. You can run it again at any time: it adds what is missing and puts changed demo values back. It never touches other organizations, contacts Clerk, or sends email, and it refuses to run in production. Nobody can sign in as the demo people.
+
 ## Running checks
 
 | | Backend (`backend/`) | Frontend (`frontend/`) |
@@ -104,7 +113,7 @@ Run these in `backend/`. The database URL comes from `DATABASE_URL`.
 
 ```bash
 uv run alembic upgrade head                                          # apply all migrations
-uv run alembic revision --autogenerate --rev-id 0007 -m "short name" # draft a new one from the models
+uv run alembic revision --autogenerate --rev-id 0008 -m "short name" # draft a new one from the models
 uv run alembic check                                                 # do models and migrations agree?
 ```
 
