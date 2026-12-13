@@ -196,6 +196,16 @@ The app shell must:
 
 Never trust role claims from local UI state alone to authorize backend actions. UI gating is only for usability.
 
+**How it is built (Phase 4, ADR 0007)**
+
+- Each role has an area: `/customer`, `/admin`, `/technician`. `/` opens the area used last in this tab, or the first of admin, technician, customer. Someone who opens the area of a role they do not have sees a page that says so.
+- A person with several roles switches with a control in the header and works in one area at a time. A person without a role, or without access to an organization, sees what to do next.
+- A person with several organizations chooses one first, and switches on the profile page. The choice (only the ID) is kept in `sessionStorage` for the tab, belongs to one person, and is deleted on sign-out.
+- The data cache belongs to one person in one organization. A change of either starts with an empty one.
+- Phones have the navigation at the bottom, and screens from 768px a sidebar.
+- Until their phases, there are no entries for conversations, assistant, schedule, or knowledge.
+- Every screen that loads something uses `QueryState`, which has the loading, empty, error, and "may be out of date" states.
+
 ### 6.1 Customer navigation
 
 A compact mobile structure:
@@ -567,6 +577,8 @@ Establish a small design system:
 - Radius and elevation tokens.
 - Status mapping for complaint/work-order lifecycle.
 - Reusable components with documented variants.
+
+The main color is a deep petrol, used for navigation and main actions. Amber (`attention`) is only for what waits for the person, so that it keeps its meaning. Buttons are at least 44px high on a phone.
 
 Do not hardcode arbitrary colors and spacing in every feature. Tokens are CSS variables in `src/index.css` exposed to Tailwind through `@theme` (the shadcn/ui convention), and utility classes reference them (`bg-primary`, `text-muted-foreground`). Component styling must remain consistent across role-specific shells.
 

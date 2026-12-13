@@ -429,3 +429,12 @@ No new permission and no new migration.
 | After a change or a conflict, everything on the screen is loaded again | 10 §8.4 |
 | A change is never queued while offline. It fails at once, and the person can send it again. | 10 §13 (unchanged) |
 | Local sign-in with demo people for trying and for end-to-end tests | 10 §18, README |
+
+## Revision 2.10 -- Phase 4, the shells
+
+| Decision | Where |
+|---|---|
+| One area for each role, with a switch for people with several and a clear page for people with none | 10 §6 |
+| The chosen organization is kept for the tab, and the cache belongs to one person in one organization | 10 §6 |
+| `QueryState` gives every screen its loading, empty, error, and out-of-date states | 10 §6 |
+| Color tokens: petrol for navigation and main actions, amber only for what waits for the person | 10 §15 |
