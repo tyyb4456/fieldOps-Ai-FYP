@@ -30,6 +30,7 @@ class LlmTraceMode(StrEnum):
 
 
 _LOCAL_DATABASE_URL = "postgresql+psycopg://fieldops:fieldops@localhost:5432/fieldops"
+_LOCAL_FRONTEND = "http://localhost:5173"
 
 
 class Settings(BaseSettings):
@@ -37,6 +38,8 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # An empty line in .env, such as "CLERK_ISSUER=", means "not set".
+        env_ignore_empty=True,
     )
 
     app_env: AppEnv = AppEnv.DEVELOPMENT
@@ -44,7 +47,7 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # Comma-separated list in the environment, e.g. "http://localhost:5173".
-    cors_allowed_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    cors_allowed_origins: list[str] = Field(default_factory=lambda: [_LOCAL_FRONTEND])
 
     database_url: SecretStr = SecretStr(_LOCAL_DATABASE_URL)
     db_pool_size: int = Field(default=10, ge=1)
@@ -55,10 +58,16 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6379/0"
 
-    # Clerk (wired in Phase 2).
+    # Clerk (ADR 0005). Without these the app starts, but nobody can sign in.
     clerk_issuer: str | None = None
     clerk_jwks_url: str | None = None
     clerk_secret_key: SecretStr | None = None
+    # Origins whose session tokens we accept (the "azp" claim).
+    clerk_authorized_parties: list[str] = Field(default_factory=lambda: [_LOCAL_FRONTEND])
+
+    # Where the web app runs. Invitation links lead there.
+    frontend_url: str = _LOCAL_FRONTEND
+    invitation_expiry_days: int = Field(default=14, ge=1, le=365)
 
     llm_trace_mode: LlmTraceMode = LlmTraceMode.OFF
 
@@ -71,6 +80,23 @@ class Settings(BaseSettings):
                 raise ValueError("DATABASE_URL must be set outside local development")
             if "*" in self.cors_allowed_origins:
                 raise ValueError("CORS_ALLOWED_ORIGINS must list exact origins (Doc 11 §8.2)")
+            if not (self.clerk_issuer and self.clerk_jwks_url and self.clerk_secret_key):
+                raise ValueError("CLERK_ISSUER, CLERK_JWKS_URL and CLERK_SECRET_KEY must be set")
+            for url in (self.frontend_url, *self.clerk_authorized_parties):
+                if not url.startswith("https://"):
+                    raise ValueError(
+                        "FRONTEND_URL and CLERK_AUTHORIZED_PARTIES must be https origins"
+                    )
+        return self
+
+    @model_validator(mode="after")
+    def _clerk_urls(self) -> "Settings":
+        """A wrong key URL would let someone else's keys sign our users in."""
+        if self.clerk_issuer is not None:
+            self.clerk_issuer = self.clerk_issuer.rstrip("/")
+        for url in (self.clerk_issuer, self.clerk_jwks_url):
+            if url is not None and not url.startswith("https://"):
+                raise ValueError("CLERK_ISSUER and CLERK_JWKS_URL must use https")
         return self
 
     @property

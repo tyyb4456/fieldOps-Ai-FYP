@@ -1,9 +1,14 @@
-"""The permission catalog. Doc 04 §6 owns the names; this is its copy in code.
+"""The permission catalog and what each role may do. Doc 04 §6 owns both; this is the copy in code.
 
-Which role has which permission is decided in Phase 2 (Doc 12).
+A permission is only the first check. Whether the actor may touch one particular
+record is checked separately, against the database (Doc 04 §7).
 """
 
+from collections.abc import Iterable, Mapping
 from enum import StrEnum
+from types import MappingProxyType
+
+from app.domain.organizations.enums import Role
 
 
 class Permission(StrEnum):
@@ -22,6 +27,7 @@ class Permission(StrEnum):
     ASSIGNMENT_APPROVE = "assignment:approve"
     ASSIGNMENT_REJECT = "assignment:reject"
     WORK_ORDER_CREATE = "work_order:create"
+    WORK_ORDER_READ_ALL = "work_order:read_all"
     WORK_ORDER_READ_ASSIGNED = "work_order:read_assigned"
     WORK_ORDER_UPDATE_ASSIGNED = "work_order:update_assigned"
     EVIDENCE_UPLOAD_ASSIGNED = "evidence:upload_assigned"
@@ -37,3 +43,68 @@ class Permission(StrEnum):
     SETUP_READ = "setup:read"
     SETUP_MANAGE = "setup:manage"
     AVAILABILITY_UPDATE_OWN = "availability:update_own"
+
+
+ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
+    {
+        Role.CUSTOMER: frozenset(
+            {
+                Permission.COMPLAINT_CREATE,
+                Permission.COMPLAINT_READ_OWN,
+                Permission.COMPLAINT_UPDATE_OWN,
+                Permission.COMPLAINT_CANCEL_OWN,
+                Permission.COMPLAINT_RESOLVE_OWN,
+                Permission.CONVERSATION_CREATE,
+                Permission.CONVERSATION_READ_OWN,
+                Permission.KNOWLEDGE_READ,
+                Permission.INFORMATION_REQUEST_READ,
+                Permission.INFORMATION_REQUEST_RESPOND,
+            }
+        ),
+        Role.TECHNICIAN: frozenset(
+            {
+                Permission.COMPLAINT_READ_ASSIGNED,
+                Permission.WORK_ORDER_READ_ASSIGNED,
+                Permission.WORK_ORDER_UPDATE_ASSIGNED,
+                Permission.EVIDENCE_UPLOAD_ASSIGNED,
+                Permission.AVAILABILITY_UPDATE_OWN,
+                Permission.CONVERSATION_CREATE,
+                Permission.CONVERSATION_READ_OWN,
+                Permission.KNOWLEDGE_READ,
+                Permission.INFORMATION_REQUEST_READ,
+                Permission.INFORMATION_REQUEST_RESPOND,
+            }
+        ),
+        Role.ADMIN: frozenset(
+            {
+                Permission.COMPLAINT_READ_ALL,
+                Permission.COMPLAINT_APPROVE,
+                Permission.COMPLAINT_REJECT,
+                Permission.COMPLAINT_REQUEST_CHANGES,
+                Permission.COMPLAINT_CANCEL,
+                Permission.ASSIGNMENT_PROPOSE,
+                Permission.ASSIGNMENT_APPROVE,
+                Permission.ASSIGNMENT_REJECT,
+                Permission.WORK_ORDER_READ_ALL,
+                Permission.REPORT_REVIEW,
+                Permission.USER_MANAGE,
+                Permission.SETUP_READ,
+                Permission.SETUP_MANAGE,
+                Permission.CONVERSATION_CREATE,
+                Permission.CONVERSATION_READ_OWN,
+                Permission.KNOWLEDGE_READ,
+                Permission.KNOWLEDGE_MANAGE,
+                Permission.INFORMATION_REQUEST_READ,
+                Permission.INFORMATION_REQUEST_CREATE,
+            }
+        ),
+    }
+)
+
+# Granted to narrowly scoped system and workflow actors, never to a person (Doc 04 §10).
+SYSTEM_ONLY_PERMISSIONS = frozenset({Permission.WORK_ORDER_CREATE})
+
+
+def permissions_for(roles: Iterable[Role]) -> frozenset[Permission]:
+    """A person with several roles gets the permissions of each."""
+    return frozenset[Permission]().union(*(ROLE_PERMISSIONS[role] for role in roles))

@@ -20,6 +20,15 @@ class MembershipStatus(StrEnum):
     INACTIVE = "inactive"
 
 
+class InvitationStatus(StrEnum):
+    PENDING_SEND = "pending_send"
+    SENT = "sent"
+    ACCEPTED = "accepted"
+    EXPIRED = "expired"
+    REVOKED = "revoked"
+    FAILED = "failed"
+
+
 class StaffRole(StrEnum):
     """Roles stored on ``organization_members``. The customer role comes from
     ``customer_account_members`` instead (Doc 04 §6)."""

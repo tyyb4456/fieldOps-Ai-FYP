@@ -13,7 +13,13 @@ from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOut
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.conversations.enums import ConversationPurpose, ConversationScope, MessageType
 from app.domain.evidence.enums import EvidenceType
-from app.domain.organizations.enums import MembershipStatus, Role, StaffRole, UserStatus
+from app.domain.organizations.enums import (
+    InvitationStatus,
+    MembershipStatus,
+    Role,
+    StaffRole,
+    UserStatus,
+)
 from app.domain.workflows.enums import WorkflowRunKind
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.models import (
@@ -35,6 +41,7 @@ from app.infrastructure.database.models import (
     TechnicianAssignment,
     TechnicianProfile,
     User,
+    UserInvitation,
     WorkflowRun,
     WorkOrder,
 )
@@ -49,6 +56,8 @@ class World:
     technician_user_id: UUID
     # The ID of one row per tenant table.
     ids: dict[type[TenantBase], UUID] = field(default_factory=dict)
+    # The Clerk user ID of each person, for signing in.
+    clerk: dict[Role, str] = field(default_factory=dict)
 
     def actor(self, *permissions: Permission) -> ActorContext:
         return ActorContext(
@@ -79,6 +88,13 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
         session.add_all([organization, admin, customer, technician])
         session.flush()
         world = World(organization.id, admin.id, customer.id, technician.id)
+        for role, user in (
+            (Role.ADMIN, admin),
+            (Role.CUSTOMER, customer),
+            (Role.TECHNICIAN, technician),
+        ):
+            assert user.clerk_user_id is not None
+            world.clerk[role] = user.clerk_user_id
 
     with SqlUnitOfWork(session_factory, world.actor()) as uow:
 
@@ -87,15 +103,34 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
             world.ids[type(row)] = row.id
             return row
 
-        for user_id, role in (
+        for user_id, staff_role in (
             (admin.id, StaffRole.ADMIN),
             (technician.id, StaffRole.TECHNICIAN),
         ):
-            add(OrganizationMember(user_id=user_id, role=role, status=MembershipStatus.ACTIVE))
+            add(
+                OrganizationMember(user_id=user_id, role=staff_role, status=MembershipStatus.ACTIVE)
+            )
         account = add(CustomerAccount(account_ref="ACC-1", name="Acme"))
-        add(CustomerAccountMember(customer_account_id=account.id, user_id=customer.id))
+        add(
+            CustomerAccountMember(
+                customer_account_id=account.id,
+                user_id=customer.id,
+                status=MembershipStatus.ACTIVE,
+            )
+        )
         profile = add(TechnicianProfile(user_id=technician.id, employee_ref="T-1"))
         asset = add(Asset(customer_account_id=account.id, external_ref="PUMP-1", model="X1"))
+        add(
+            UserInvitation(
+                email=technician.email,
+                role=Role.TECHNICIAN,
+                technician_profile_id=profile.id,
+                user_id=technician.id,
+                invited_by_user_id=admin.id,
+                status=InvitationStatus.ACCEPTED,
+                accepted_at=datetime.now(UTC),
+            )
+        )
         conversation = add(
             Conversation(
                 scope=ConversationScope.COMPLAINT,

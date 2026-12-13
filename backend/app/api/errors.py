@@ -14,6 +14,7 @@ from app.common.exceptions import (
     ConflictError,
     InvalidInputError,
     NotFoundError,
+    OrganizationRequiredError,
     PermissionDeniedError,
     ServiceUnavailableError,
 )
@@ -24,6 +25,7 @@ logger = logging.getLogger(__name__)
 # First match wins; subclasses inherit their parent's status.
 _STATUS_BY_ERROR: tuple[tuple[type[AppError], int], ...] = (
     (InvalidInputError, 422),
+    (OrganizationRequiredError, 400),
     (AuthenticationRequiredError, 401),
     (PermissionDeniedError, 403),
     (NotFoundError, 404),
@@ -98,6 +100,10 @@ async def _handle_validation_error(_: Request, exc: Exception) -> JSONResponse:
         {"field": ".".join(str(part) for part in error["loc"]), "problem": error["msg"]}
         for error in errors
     ]
+    if any(error["type"] == "extra_forbidden" for error in errors):
+        # For example an organization_id, which never comes from the client (Doc 09 §26.1).
+        code, message = _HTTP_ERRORS[400]
+        return error_response(400, code, message, {"fields": fields})
     return error_response(
         422, "VALIDATION_FAILED", "Some of the information is not valid.", {"fields": fields}
     )

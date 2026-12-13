@@ -43,3 +43,38 @@ def test_deployed_environments_refuse_local_defaults(
             cors_allowed_origins=["*"],
             _env_file=None,
         )
+
+
+def _deployed(**values: object) -> Settings:
+    defaults: dict[str, object] = {
+        "app_env": AppEnv.PRODUCTION,
+        "database_url": SecretStr("postgresql+psycopg://app@db/app"),
+        "clerk_issuer": "https://clerk.example.test",
+        "clerk_jwks_url": "https://clerk.example.test/.well-known/jwks.json",
+        "clerk_secret_key": SecretStr("made-up"),
+        "clerk_authorized_parties": ["https://app.example.test"],
+        "frontend_url": "https://app.example.test",
+    }
+    return Settings(_env_file=None, **{**defaults, **values})  # type: ignore[arg-type]
+
+
+def test_deployed_environments_need_complete_clerk_settings() -> None:
+    assert _deployed().is_production
+    for missing in ("clerk_issuer", "clerk_jwks_url", "clerk_secret_key"):
+        with pytest.raises(ValidationError, match="must be set"):
+            _deployed(**{missing: None})
+    with pytest.raises(ValidationError, match="https origins"):
+        _deployed(clerk_authorized_parties=["http://localhost:5173"])
+    with pytest.raises(ValidationError, match="https origins"):
+        _deployed(frontend_url="http://localhost:5173")
+
+
+def test_clerk_keys_must_come_over_https() -> None:
+    with pytest.raises(ValidationError, match="must use https"):
+        Settings(clerk_jwks_url="http://clerk.example.test/jwks", _env_file=None)
+
+
+def test_empty_clerk_values_count_as_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLERK_ISSUER", "")
+
+    assert Settings(_env_file=None).clerk_issuer is None

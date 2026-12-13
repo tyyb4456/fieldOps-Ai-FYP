@@ -35,6 +35,13 @@ class InvalidInputError(AppError):
     default_message = "Some of the information is not valid."
 
 
+class OrganizationRequiredError(AppError):
+    """The person belongs to several organizations and did not say which one to use."""
+
+    default_code = "ORGANIZATION_REQUIRED"
+    default_message = "Choose an organization first."
+
+
 class AuthenticationRequiredError(AppError):
     default_code = "AUTHENTICATION_REQUIRED"
     default_message = "Sign in to continue."
@@ -43,6 +50,29 @@ class AuthenticationRequiredError(AppError):
 class PermissionDeniedError(AppError):
     default_code = "PERMISSION_DENIED"
     default_message = "You do not have permission to do this."
+
+
+class AccountNotProvisionedError(PermissionDeniedError):
+    """Signed in with Clerk, but not invited.
+
+    The message never says whether an email address has an account or an
+    invitation (Doc 11 §9.3).
+    """
+
+    default_code = "ACCOUNT_NOT_PROVISIONED"
+    default_message = "This account has not been set up. Ask your administrator for an invitation."
+
+
+class AccountDisabledError(PermissionDeniedError):
+    default_code = "ACCOUNT_DISABLED"
+    default_message = "This account has been disabled."
+
+
+class OrganizationAccessDeniedError(PermissionDeniedError):
+    """The same for an unknown organization and for one the person is not an active member of."""
+
+    default_code = "ORGANIZATION_ACCESS_DENIED"
+    default_message = "You do not have access to this organization."
 
 
 class NotFoundError(AppError):
@@ -74,6 +104,21 @@ class DuplicateResourceError(ConflictError):
     default_message = "This item already exists."
 
 
+class LastActiveAdminError(ConflictError):
+    default_code = "LAST_ACTIVE_ADMIN"
+    default_message = "The organization needs at least one active admin."
+
+
+class TechnicianHasOpenAssignmentsError(ConflictError):
+    default_code = "TECHNICIAN_HAS_OPEN_ASSIGNMENTS"
+    default_message = "Reassign this technician's open work orders first."
+
+
+class InvitationNotOpenError(ConflictError):
+    default_code = "INVITATION_NOT_OPEN"
+    default_message = "This invitation is no longer open."
+
+
 class InvalidReferenceError(ConflictError):
     default_code = "INVALID_REFERENCE"
     default_message = "A linked item does not exist or is still in use."
@@ -92,6 +137,12 @@ class OperationInProgressError(ConflictError):
 class ServiceUnavailableError(AppError):
     default_code = "SERVICE_UNAVAILABLE"
     default_message = "The service is temporarily unavailable. Try again shortly."
+
+
+class IdentityProviderRejectedError(AppError):
+    """Clerk refused a request, and the same request would be refused again."""
+
+    default_code = "IDENTITY_PROVIDER_REJECTED"
 
 
 class TenantScopeError(RuntimeError):
