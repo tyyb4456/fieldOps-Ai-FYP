@@ -49,7 +49,8 @@ const links = (navigation: string) =>
 beforeEach(() => {
   setSession({ userId: 'user_1' })
   // What the homes load. This file is about the shell around them.
-  for (const path of ['/complaints', '/information-requests']) answerGet(path, () => page([]))
+  for (const path of ['/complaints', '/information-requests', '/work-orders/assigned'])
+    answerGet(path, () => page([]))
 })
 
 describe('one role', () => {

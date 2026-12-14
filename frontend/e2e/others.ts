@@ -63,6 +63,13 @@ export class Others {
     await expect.poll(async () => (await this.complaint(id)).status).toBe(status)
   }
 
+  /** The workflow asks in the background too. */
+  async waitForQuestion(id: string) {
+    await expect
+      .poll(async () => (await this.complaint(id)).information_requests.length)
+      .toBeGreaterThan(0)
+  }
+
   /** A complaint about equipment of the hotel. */
   async report(description: string, { asset = 'DEMO-AC-1', ...more }: NewComplaint = {}) {
     const assets = await this.call<Schemas['OwnAssetPage']>(CUSTOMER, `/me/assets?q=${asset}`)
@@ -134,13 +141,14 @@ export class Others {
     await this.start(id)
   }
 
-  async sendReport(id: string, outcome: Schemas['CompletionOutcome'] = 'fixed') {
+  /** Without an outcome, it is incomplete, and the technician is asked for it. */
+  async sendReport(id: string, outcome: Schemas['CompletionOutcome'] | null = 'fixed') {
     const { path, name, order } = await this.job(id)
     await this.call(name, `${path}/completion`, {
       work_performed: ['Cleaned the drain line.'],
       observations: ['The water runs off again.'],
       outcome,
-      outcome_explanation: outcome === 'fixed' ? null : 'A new pump is needed.',
+      outcome_explanation: outcome === 'not_fixed' ? 'A new pump is needed.' : null,
       expected_version: order.version,
     })
   }
