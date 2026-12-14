@@ -1,24 +1,23 @@
 import { DateTime } from '@/components/date-time'
 import { LoadMore } from '@/components/load-more'
+import { Section } from '@/components/section'
 import { QueryState } from '@/components/states'
-import { useTimeline } from '@/features/complaints/queries'
 import type { Schemas } from '@/lib/api/client'
-import { happened } from './words'
+import { useTimeline } from './queries'
 
-/** Never a name of the staff, also when this person is an admin as well. */
-function who({ by, actor_name }: Schemas['TimelineItem']) {
-  if (by === 'staff') return 'Our team'
-  if (by === 'system') return 'Automatically'
-  return actor_name ?? 'Customer'
+type Entry = Schemas['TimelineItem']
+
+interface HistoryProps {
+  complaintId: string
+  /** The words of this area: customers never read who of the staff did something. */
+  happened: (entry: Entry) => string
+  who: (entry: Entry) => string
 }
 
-export function History({ complaintId }: { complaintId: string }) {
+export function History({ complaintId, happened, who }: HistoryProps) {
   const query = useTimeline(complaintId)
   return (
-    <section aria-labelledby="history">
-      <h2 id="history" className="mb-4 text-lg font-semibold">
-        History
-      </h2>
+    <Section title="History">
       <QueryState query={query}>
         {(entries) => (
           <>
@@ -43,6 +42,6 @@ export function History({ complaintId }: { complaintId: string }) {
           </>
         )}
       </QueryState>
-    </section>
+    </Section>
   )
 }

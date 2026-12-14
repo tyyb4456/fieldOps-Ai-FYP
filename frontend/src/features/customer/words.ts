@@ -89,3 +89,10 @@ export function happened({ previous_status, status, by }: Schemas['TimelineItem'
       return STATUS[status].label
   }
 }
+
+/** Never a name of the staff, also when this person is an admin as well. */
+export function who({ by, actor_name }: Schemas['TimelineItem']) {
+  if (by === 'staff') return 'Our team'
+  if (by === 'system') return 'Automatically'
+  return actor_name ?? 'Customer'
+}

@@ -1,21 +1,22 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Attention } from '@/components/attention'
 import { DateOnly, DateTime } from '@/components/date-time'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
+import { History } from '@/features/complaints/history'
+import { Notes, Problem } from '@/features/complaints/problem'
 import type { Complaint } from '@/features/complaints/queries'
-import { assetFacts, SEVERITIES, symptomName, symptomValue } from '@/features/complaints/words'
+import { Related } from '@/features/complaints/related'
 import { AnswerDialog } from '@/features/questions/answer-dialog'
 import type { Question } from '@/features/questions/use-answer'
 import type { Schemas } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/errors'
 import { complaintPath } from './paths'
 import { CancelDialog, NoteDialog, NotFixedDialog, ReopenDialog } from './dialogs'
-import { History } from './history'
 import { useResolve } from './queries'
-import { CLOSED_BY, STATUS } from './words'
+import { CLOSED_BY, happened, STATUS, who } from './words'
 
 type Open = 'note' | 'cancel' | 'reopen' | 'not_fixed' | Question | null
 
@@ -65,8 +66,8 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
       ))}
       <CancellationRequest request={complaint.cancellation_request} />
 
-      <Facts complaint={complaint} />
-      <Related related={complaint.related} />
+      <Problem complaint={complaint} />
+      <Related related={complaint.related} pathTo={complaintPath} statuses={STATUS} />
       <Notes notes={complaint.notes} />
 
       <div className="flex flex-col gap-3 not-has-[button,a]:hidden">
@@ -97,7 +98,7 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
         )}
       </div>
 
-      <History complaintId={complaint.complaint_id} />
+      <History complaintId={complaint.complaint_id} happened={happened} who={who} />
 
       {open === 'note' && <NoteDialog complaint={complaint} onClose={close} />}
       {open === 'cancel' && <CancelDialog complaint={complaint} onClose={close} />}
@@ -186,99 +187,6 @@ function CancellationRequest({ request }: { request: Complaint['cancellation_req
       {request.answer && (
         <p className="mt-2 wrap-anywhere whitespace-pre-wrap">Answer: {request.answer}</p>
       )}
-    </section>
-  )
-}
-
-function Facts({ complaint }: { complaint: Complaint }) {
-  const { asset, severity } = complaint
-  const facts: [string, ReactNode][] = [
-    [
-      'Equipment',
-      asset ? (
-        <>
-          {asset.type_name}
-          <span className="block text-sm font-normal text-muted-foreground">
-            {assetFacts(asset)}
-          </span>
-        </>
-      ) : (
-        'Not on the list'
-      ),
-    ],
-    ...(severity ? [['How bad is it?', SEVERITIES[severity]] as [string, ReactNode]] : []),
-    ...Object.entries(complaint.symptoms).map(
-      ([name, value]) => [symptomName(name), symptomValue(value)] as [string, ReactNode],
-    ),
-    ['Customer', complaint.account_name],
-    [
-      'Reported',
-      <>
-        <DateTime at={complaint.created_at} /> by {complaint.reported_by}
-      </>,
-    ],
-  ]
-  return (
-    <section aria-labelledby="problem">
-      <h2 id="problem" className="mb-3 text-lg font-semibold">
-        The problem
-      </h2>
-      <p className="mb-4 wrap-anywhere whitespace-pre-wrap">{complaint.description}</p>
-      <dl className="divide-y rounded-lg border">
-        {facts.map(([label, value]) => (
-          <div key={label} className="grid gap-x-6 gap-y-1 px-4 py-3 sm:grid-cols-[10rem_1fr]">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 font-medium wrap-anywhere">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  )
-}
-
-function Related({ related }: { related: Schemas['Related'] }) {
-  const links = [
-    ...(related.follow_up_of ? [{ text: 'Follows up', link: related.follow_up_of }] : []),
-    ...(related.follow_ups ?? []).map((link) => ({ text: 'Reported again as', link })),
-  ]
-  if (links.length === 0) return null
-  return (
-    <section aria-labelledby="related">
-      <h2 id="related" className="mb-3 text-lg font-semibold">
-        Belongs together
-      </h2>
-      <ul className="flex flex-col gap-2">
-        {links.map(({ text, link }) => (
-          <li key={link.complaint_id} className="flex flex-wrap items-center gap-2">
-            {text}
-            <Link className="font-medium underline" to={complaintPath(link.complaint_id)}>
-              {link.display_reference}
-            </Link>
-            <StatusBadge {...STATUS[link.status]} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-function Notes({ notes }: { notes: Complaint['notes'] }) {
-  if (notes.length === 0) return null
-  return (
-    <section aria-labelledby="notes">
-      <h2 id="notes" className="mb-3 text-lg font-semibold">
-        Added details
-      </h2>
-      <ul className="flex flex-col gap-3">
-        {notes.map((note) => (
-          <li key={note.note_id} className="rounded-lg bg-muted p-4">
-            <p className="wrap-anywhere whitespace-pre-wrap">{note.body}</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {note.author_name} · <DateTime at={note.created_at} />
-            </p>
-          </li>
-        ))}
-      </ul>
     </section>
   )
 }

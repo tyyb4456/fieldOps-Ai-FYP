@@ -12,12 +12,16 @@ export type ComplaintAction = Schemas['ComplaintAction']
 type ListQuery = NonNullable<paths['/api/v1/complaints']['get']['parameters']['query']>
 export type ComplaintFilter = Omit<ListQuery, 'cursor'>
 
-/** Without `id`, nothing is loaded. */
-export function useComplaint(id: string | null) {
+/** Without `id`, nothing is loaded. `refreshAfter` (in milliseconds) loads it again by itself. */
+export function useComplaint(
+  id: string | null,
+  refreshAfter: (complaint: Complaint) => number | false = () => false,
+) {
   const api = useApi()
   return useQuery<Complaint, ApiError>({
     queryKey: ['complaint', id],
     enabled: id !== null,
+    refetchInterval: ({ state }) => (state.data ? refreshAfter(state.data) : false),
     queryFn: ({ signal }) =>
       send(
         api.GET('/api/v1/complaints/{complaint_id}', {
