@@ -26,7 +26,13 @@ def db_settings() -> Iterator[Settings]:
     """
     with temporary_database() as url:
         command.upgrade(alembic_config(url), "head")
-        yield Settings(app_env=AppEnv.TEST, database_url=SecretStr(url), _env_file=None)
+        yield Settings(
+            app_env=AppEnv.TEST,
+            database_url=SecretStr(url),
+            # Nobody listens there, so no test can send something to a worker on this computer.
+            redis_url="redis://localhost:1/0",
+            _env_file=None,
+        )
 
 
 @pytest.fixture(scope="session")

@@ -4,6 +4,7 @@ import { useApi } from '@/lib/api/api-context'
 import { send, type Api, type Schemas } from '@/lib/api/client'
 import type { ApiError } from '@/lib/api/errors'
 import type { operations } from '@/lib/api/schema'
+import { BACKGROUND_INTERVAL } from '@/lib/query/intervals'
 import { BIGGEST_PAGE, useAll } from '@/lib/query/use-all'
 import { useAction } from '@/lib/query/use-action'
 import { usePages } from '@/lib/query/use-pages'
@@ -24,6 +25,58 @@ export function useSetupStatus() {
     queryKey: key('status'),
     queryFn: ({ signal }) => send(api.GET('/api/v1/admin/setup/status', { signal })),
   })
+}
+
+// --- Invitations ----------------------------------------------------------------------------
+
+export type Invitation = Schemas['InvitationOut']
+
+/** A worker sends the emails. As long as one is on its way, the screen looks again by itself. */
+const whileSending = (invitations: (Invitation | null | undefined)[]) =>
+  invitations.some((one) => one?.status === 'pending_send') && BACKGROUND_INTERVAL
+
+export function useInvitations(filter: Query<'list_invitations'>) {
+  const api = useApi()
+  return usePages<Invitation>(
+    key('invitations', filter),
+    (cursor, signal) =>
+      send(
+        api.GET('/api/v1/admin/invitations', { params: { query: { ...filter, cursor } }, signal }),
+      ),
+    { refreshAfter: whileSending },
+  )
+}
+
+export function useInvite() {
+  const api = useApi()
+  return useAction((body: Schemas['InviteBody'], idempotencyKey) =>
+    send(
+      api.POST('/api/v1/admin/invitations', { params: { header: header(idempotencyKey) }, body }),
+    ),
+  )
+}
+
+/** The input is the ID of the invitation. */
+export function useResendInvitation() {
+  const api = useApi()
+  return useAction((id: string, idempotencyKey) =>
+    send(
+      api.POST('/api/v1/admin/invitations/{invitation_id}/resend', {
+        params: { path: { invitation_id: id }, header: header(idempotencyKey) },
+      }),
+    ),
+  )
+}
+
+export function useRevokeInvitation() {
+  const api = useApi()
+  return useAction((id: string, idempotencyKey) =>
+    send(
+      api.POST('/api/v1/admin/invitations/{invitation_id}/revoke', {
+        params: { path: { invitation_id: id }, header: header(idempotencyKey) },
+      }),
+    ),
+  )
 }
 
 // --- Skills, regions, and types of equipment ------------------------------------------------
@@ -167,6 +220,7 @@ export function useTechnician(id: string) {
   const api = useApi()
   return useQuery<Technician, ApiError>({
     queryKey: key('technician', id),
+    refetchInterval: ({ state }) => whileSending([state.data?.invitation]),
     queryFn: ({ signal }) =>
       send(
         api.GET('/api/v1/admin/technicians/{technician_id}', {
@@ -289,13 +343,16 @@ export function useChangeCustomer(id: string) {
 
 export function useContacts(customerId: string) {
   const api = useApi()
-  return usePages<Contact>(key('contacts', customerId), (cursor, signal) =>
-    send(
-      api.GET('/api/v1/admin/customers/{customer_id}/contacts', {
-        params: { path: { customer_id: customerId }, query: { cursor } },
-        signal,
-      }),
-    ),
+  return usePages<Contact>(
+    key('contacts', customerId),
+    (cursor, signal) =>
+      send(
+        api.GET('/api/v1/admin/customers/{customer_id}/contacts', {
+          params: { path: { customer_id: customerId }, query: { cursor } },
+          signal,
+        }),
+      ),
+    { refreshAfter: (contacts) => whileSending(contacts.map(({ invitation }) => invitation)) },
   )
 }
 

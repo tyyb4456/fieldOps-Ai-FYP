@@ -9,6 +9,7 @@ from uuid import UUID
 from app.domain.organizations.enums import (
     InvitationStatus,
     MembershipStatus,
+    Role,
     StaffRole,
     UserStatus,
 )
@@ -47,13 +48,33 @@ class MemberRepository(Protocol):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class InvitationDelivery:
+class InvitationTarget:
+    """Who is invited, and to what."""
+
+    user_id: UUID
+    email: str
+    role: Role
+    technician_id: UUID | None
+    customer_account_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class InvitationRecord:
+    """An invitation, read under a lock."""
+
     id: UUID
     email: str
     status: InvitationStatus
     expires_at: datetime | None
+    # How often it was asked for again.
+    resend_count: int
+    # The worker that is sending it, and how long nobody else may.
+    claimed_by: str | None
+    claimed_until: datetime | None
     # The person already signs in, so they need no email from Clerk.
     user_is_linked: bool
+    # False when the person was switched off after they were invited.
+    is_wanted: bool
 
 
 class InvitationRepository(Protocol):
@@ -63,11 +84,26 @@ class InvitationRepository(Protocol):
         """Link and activate the person, activate the membership, and close the invitation."""
         ...
 
-    def delivery(self, invitation_id: UUID) -> InvitationDelivery: ...
+    def lock(self, invitation_id: UUID) -> InvitationRecord: ...
+
+    def requested_since(self, since: datetime) -> int:
+        """New and resent ones. Until the transaction ends, nobody else in this organization can
+        ask for more, so the number stays true."""
+        ...
+
+    def add(self, target: InvitationTarget, *, invited_by: UUID | None) -> UUID: ...
 
     def mark_pending(self, invitation_id: UUID) -> None:
-        """Open it for sending. Counts as a resend if it was sent before."""
+        """Open it for sending once more."""
         ...
+
+    def start_sending(self, invitation_id: UUID, *, claim: str, until: datetime) -> None: ...
+
+    def stop_sending(self, invitation_id: UUID) -> None: ...
+
+    def mark_revoked(self, invitation_id: UUID) -> None: ...
+
+    def mark_expired(self, invitation_id: UUID) -> None: ...
 
     def mark_sent(
         self,

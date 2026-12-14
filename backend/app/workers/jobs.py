@@ -1,0 +1,215 @@
+"""What workers do, without any queue.
+
+Celery calls these functions (``tasks.py``). The demo and the browser tests call them directly
+(``direct_handlers``), so they run the same code without Redis.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+from functools import partial
+from typing import Any, Self
+from uuid import UUID
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.api.auth import build_identity_provider
+from app.application.identity.ports import IdentityProvider
+from app.application.invitations.background import (
+    ExpireInvitations,
+    ResumeInvitations,
+    RevokeAtProvider,
+    SendRequestedInvitation,
+)
+from app.application.invitations.events import REVOKE_EVENT, SEND_EVENT
+from app.application.invitations.send import SendInvitation
+from app.commands.closing import close_unconfirmed
+from app.common.types import ActionSource
+from app.config import Settings
+from app.infrastructure.database.engine import build_engine, build_session_factory
+from app.infrastructure.database.unit_of_work import unit_of_work_factory
+from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
+from app.infrastructure.repositories.identity import SqlIdentityDirectory
+
+ENVELOPE_VERSION = 1
+
+
+class Queue(StrEnum):
+    # Everything that has no queue of its own, also the regular housekeeping.
+    GENERAL = "general"
+    # Talks to other services, so it mostly waits.
+    NOTIFICATIONS = "notifications"
+
+
+@dataclass(frozen=True, slots=True)
+class Services:
+    """What the jobs need. One for the whole process."""
+
+    session_factory: sessionmaker[Session]
+    provider: IdentityProvider
+    redirect_url: str
+    expiry_days: int
+
+    @classmethod
+    def build(
+        cls,
+        settings: Settings,
+        *,
+        session_factory: sessionmaker[Session] | None = None,
+        provider: IdentityProvider | None = None,
+    ) -> Self:
+        return cls(
+            session_factory=session_factory or build_session_factory(build_engine(settings)),
+            provider=provider or build_identity_provider(settings),
+            redirect_url=f"{settings.frontend_url.rstrip('/')}/accept-invitation",
+            expiry_days=settings.invitation_expiry_days,
+        )
+
+    def send_invitation(self, source: ActionSource) -> SendInvitation:
+        return SendInvitation(
+            SqlIdentityDirectory(self.session_factory),
+            self.provider,
+            unit_of_work_factory(self.session_factory),
+            redirect_url=self.redirect_url,
+            expiry_days=self.expiry_days,
+            source=source,
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Envelope:
+    """The message of one event: only IDs. The job loads the records itself, and checks that they
+    belong to this organization."""
+
+    event_id: UUID
+    organization_id: UUID
+    invitation_id: UUID
+    attempt: int
+
+    @classmethod
+    def of(cls, event: SavedEvent) -> Self:
+        return cls(
+            event_id=event.id,
+            organization_id=event.organization_id,
+            invitation_id=UUID(str(event.payload["invitation_id"])),
+            attempt=int(event.payload["attempt"]),
+        )
+
+    def to_message(self) -> dict[str, Any]:
+        return {
+            "version": ENVELOPE_VERSION,
+            "event_id": str(self.event_id),
+            "organization_id": str(self.organization_id),
+            "invitation_id": str(self.invitation_id),
+            "attempt": self.attempt,
+        }
+
+    @classmethod
+    def from_message(cls, message: Mapping[str, Any]) -> Self:
+        if message["version"] != ENVELOPE_VERSION:
+            raise ValueError("this worker does not know this version of the message")
+        return cls(
+            event_id=UUID(message["event_id"]),
+            organization_id=UUID(message["organization_id"]),
+            invitation_id=UUID(message["invitation_id"]),
+            attempt=int(message["attempt"]),
+        )
+
+
+# --- For one event ------------------------------------------------------------------------
+
+
+def send_invitation(services: Services, envelope: Envelope) -> None:
+    SendRequestedInvitation(
+        SqlIdentityDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+        services.send_invitation(ActionSource.WORKER),
+    ).execute(
+        envelope.event_id,
+        envelope.organization_id,
+        envelope.invitation_id,
+        attempt=envelope.attempt,
+    )
+
+
+def revoke_clerk_invitation(services: Services, envelope: Envelope) -> None:
+    RevokeAtProvider(
+        SqlIdentityDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+        services.provider,
+    ).execute(
+        envelope.event_id,
+        envelope.organization_id,
+        envelope.invitation_id,
+        attempt=envelope.attempt,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class EventJob:
+    run: Callable[[Services, Envelope], None]
+    queue: Queue
+
+    @property
+    def name(self) -> str:
+        """Of the Celery task."""
+        return f"{self.queue}.{self.run.__name__}"
+
+
+EVENT_JOBS: Mapping[str, EventJob] = {
+    SEND_EVENT: EventJob(send_invitation, Queue.NOTIFICATIONS),
+    REVOKE_EVENT: EventJob(revoke_clerk_invitation, Queue.NOTIFICATIONS),
+}
+
+
+# --- Regularly ----------------------------------------------------------------------------
+
+
+def close_unconfirmed_complaints(services: Services) -> None:
+    close_unconfirmed(services.session_factory, source=ActionSource.WORKER)
+
+
+def expire_invitations(services: Services) -> None:
+    ExpireInvitations(
+        SqlIdentityDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+    ).execute()
+
+
+def resume_invitations(services: Services) -> None:
+    ResumeInvitations(
+        SqlIdentityDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+    ).execute()
+
+
+@dataclass(frozen=True, slots=True)
+class RegularJob:
+    """Repeating it does no harm: each looks for records that still need it."""
+
+    run: Callable[[Services], None]
+    # Minutes of the hour, as in crontab.
+    minutes: str
+    # A worker that was away does not need to catch up.
+    expires_s: int
+
+    @property
+    def name(self) -> str:
+        return f"{Queue.GENERAL}.{self.run.__name__}"
+
+
+REGULAR_JOBS = (
+    RegularJob(close_unconfirmed_complaints, "5", 3000),
+    RegularJob(expire_invitations, "20", 3000),
+    RegularJob(resume_invitations, "*/10", 500),
+)
+
+
+# --- Without Celery -----------------------------------------------------------------------
+
+
+def direct_handlers(services: Services) -> dict[str, EventHandler]:
+    def handle(job: EventJob, event: SavedEvent) -> None:
+        job.run(services, Envelope.of(event))
+
+    return {event_type: partial(handle, job) for event_type, job in EVENT_JOBS.items()}

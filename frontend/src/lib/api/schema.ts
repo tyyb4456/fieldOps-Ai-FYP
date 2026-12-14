@@ -1122,6 +1122,70 @@ export interface paths {
         patch: operations["update_asset"];
         trace?: never;
     };
+    "/api/v1/admin/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invitations
+         * @description Everybody who was added, also before they are invited. Ordered by name.
+         */
+        get: operations["list_invitations"];
+        put?: never;
+        /**
+         * Invite People
+         * @description The emails go out afterwards. Also sends failed and expired invitations again.
+         */
+        post: operations["invite_people"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invitations/{invitation_id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Invitation
+         * @description The old link stops working, also if it has not expired.
+         */
+        post: operations["resend_invitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invitations/{invitation_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke Invitation
+         * @description The person can no longer use it. They can be invited again.
+         */
+        post: operations["revoke_invitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1959,6 +2023,7 @@ export interface components {
             can_change_status: boolean;
             /** Version */
             version: number;
+            invitation: components["schemas"]["InvitationOut"] | null;
         };
         /** ContactPage */
         ContactPage: {
@@ -2236,6 +2301,11 @@ export interface components {
              */
             completed_at?: string | null;
             /**
+             * Remaining
+             * @description With `RATE_LIMITED`: how many more are possible now.
+             */
+            remaining?: number | null;
+            /**
              * Window Days
              * @description With `REOPEN_WINDOW_CLOSED`.
              */
@@ -2347,12 +2417,112 @@ export interface components {
          */
         InformationRequestStatus: "open" | "answered" | "closed" | "cancelled" | "expired";
         /**
+         * InvitationAction
+         * @description What an admin can do now about the sign-in of one person.
+         * @enum {string}
+         */
+        InvitationAction: "invite" | "resend" | "revoke";
+        /**
+         * InvitationOut
+         * @description One person in one place: as admin, as technician, or as contact of one customer.
+         */
+        InvitationOut: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Only for the list. Actions use `invitation_id`.
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
+            role: components["schemas"]["Role"];
+            /** Technician Id */
+            technician_id: string | null;
+            /** Customer Account Id */
+            customer_account_id: string | null;
+            /** Customer Name */
+            customer_name: string | null;
+            status: components["schemas"]["InvitationState"];
+            /**
+             * Invitation Id
+             * @description The latest one. Null: never invited.
+             */
+            invitation_id: string | null;
+            /** Sent At */
+            sent_at: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /** @description Why it failed. */
+            problem: components["schemas"]["InvitationProblem"] | null;
+            /**
+             * Allowed Actions
+             * @description What the signed-in person can do now.
+             */
+            allowed_actions: components["schemas"]["InvitationAction"][];
+        };
+        /** InvitationPage */
+        InvitationPage: {
+            /** Items */
+            items: components["schemas"]["InvitationOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * InvitationProblem
+         * @description Why an invitation was not sent, as far as an admin can do something with it.
+         * @enum {string}
+         */
+        InvitationProblem: "address_refused" | "service_unavailable" | "refused";
+        /** InvitationSaved */
+        InvitationSaved: {
+            /**
+             * Invitation Id
+             * Format: uuid
+             */
+            invitation_id: string;
+        };
+        /**
          * InvitationState
          * @description How far a person is on the way to their first sign-in. ``InvitationStatus`` is about one
          *     invitation; this also covers people who never had one.
          * @enum {string}
          */
         InvitationState: "not_invited" | "pending_send" | "sent" | "accepted" | "expired" | "revoked" | "failed";
+        /** InviteBody */
+        InviteBody: {
+            /** User Ids */
+            user_ids: string[];
+        };
+        /**
+         * InviteOutcome
+         * @description What happened to one of the people that an admin invited.
+         * @enum {string}
+         */
+        InviteOutcome: "queued" | "already_pending" | "already_active" | "switched_off";
+        /** InviteResult */
+        InviteResult: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            outcome: components["schemas"]["InviteOutcome"];
+        };
+        /** InviteResults */
+        InviteResults: {
+            /**
+             * Results
+             * @description One for each person, in the same order.
+             */
+            results: components["schemas"]["InviteResult"][];
+        };
         /**
          * IssueCode
          * @description In the order in which an admin should deal with them.
@@ -3296,6 +3466,7 @@ export interface components {
              * @description Name and phone belong to the person once they have signed in.
              */
             can_edit_person: boolean;
+            invitation: components["schemas"]["InvitationOut"] | null;
         };
         /** TechnicianOut */
         TechnicianOut: {
@@ -3863,6 +4034,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -3953,6 +4133,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -4035,6 +4224,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4134,6 +4332,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -4219,6 +4426,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4320,6 +4536,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -4412,6 +4637,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -4491,6 +4725,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4592,6 +4835,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -4677,6 +4929,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4772,6 +5033,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -4853,6 +5123,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4944,6 +5223,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5045,6 +5333,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -5132,6 +5429,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5233,6 +5539,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -5320,6 +5635,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5417,6 +5741,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -5498,6 +5831,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5599,6 +5941,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -5686,6 +6037,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5783,6 +6143,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -5864,6 +6233,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5965,6 +6343,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -6052,6 +6439,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6153,6 +6549,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -6247,6 +6652,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -6328,6 +6742,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6427,6 +6850,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -6518,6 +6950,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -6599,6 +7040,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6700,6 +7150,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -6794,6 +7253,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -6873,6 +7341,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6964,6 +7441,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7063,6 +7549,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -7155,6 +7650,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -7239,6 +7743,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7338,6 +7851,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -7430,6 +7952,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -7514,6 +8045,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7613,6 +8153,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -7705,6 +8254,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -7790,6 +8348,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7892,6 +8459,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -7977,6 +8553,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8074,6 +8659,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -8155,6 +8749,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8254,6 +8857,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -8339,6 +8951,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8438,6 +9059,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -8530,6 +9160,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -8614,6 +9253,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8715,6 +9363,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -8795,6 +9452,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8884,6 +9550,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8983,6 +9658,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -9062,6 +9746,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9161,6 +9854,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -9253,6 +9955,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -9334,6 +10045,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9433,6 +10153,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -9517,6 +10246,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9618,6 +10356,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -9704,6 +10451,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9805,6 +10561,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -9890,6 +10655,15 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9985,6 +10759,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Something that is needed cannot be reached. Try again. */
             503: {
                 headers: {
@@ -10070,6 +10853,416 @@ export interface operations {
             };
             /** @description Some of the information is not valid. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_invitations: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                /** @description Any of these. */
+                status?: components["schemas"]["InvitationState"][] | null;
+                role?: components["schemas"]["Role"] | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationPage"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    invite_people: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteResults"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resend_invitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationSaved"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_invitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationSaved"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

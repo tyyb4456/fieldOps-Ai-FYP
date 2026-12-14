@@ -13,6 +13,12 @@ import {
   SwitchContactDialog,
   SwitchCustomerDialog,
 } from './customer-dialogs'
+import {
+  InvitationButtons,
+  InvitationDialog,
+  InvitationNote,
+  type ChosenStep,
+} from './invitation-access'
 import { useAssets, useContacts, useMayEdit, type Contact, type Customer } from './queries'
 import { INVITATIONS, inUse } from './words'
 
@@ -20,6 +26,7 @@ type Open = 'change' | 'switch' | 'contact' | 'asset' | Contact | null
 
 export function CustomerDetail({ customer }: { customer: Customer }) {
   const [open, setOpen] = useState<Open>(null)
+  const [chosen, setChosen] = useState<ChosenStep | null>(null)
   const close = () => setOpen(null)
   const mayEdit = useMayEdit()
   const contacts = useContacts(customer.id)
@@ -86,19 +93,23 @@ export function CustomerDetail({ customer }: { customer: Customer }) {
                 {items.map((contact) => (
                   <li
                     key={contact.user_id}
-                    className="flex items-center justify-between gap-3 px-4 py-3"
+                    className="flex flex-col justify-between gap-3 px-4 py-3 sm:flex-row sm:items-center"
                   >
                     <ContactFacts contact={contact} />
-                    {mayEdit && contact.can_change_status && (
-                      <Button
-                        variant="outline"
-                        className="shrink-0"
-                        aria-label={`Switch ${contact.status === 'inactive' ? 'on' : 'off'} ${contact.name}`}
-                        onClick={() => setOpen(contact)}
-                      >
-                        Switch {contact.status === 'inactive' ? 'on' : 'off'}
-                      </Button>
-                    )}
+                    <div className="flex shrink-0 flex-wrap gap-2 empty:hidden">
+                      {contact.invitation && (
+                        <InvitationButtons invitation={contact.invitation} onChoose={setChosen} />
+                      )}
+                      {mayEdit && contact.can_change_status && (
+                        <Button
+                          variant="outline"
+                          aria-label={`Switch ${contact.status === 'inactive' ? 'on' : 'off'} ${contact.name}`}
+                          onClick={() => setOpen(contact)}
+                        >
+                          Switch {contact.status === 'inactive' ? 'on' : 'off'}
+                        </Button>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -152,6 +163,16 @@ export function CustomerDetail({ customer }: { customer: Customer }) {
       {open === 'switch' && <SwitchCustomerDialog customer={customer} onClose={close} />}
       {open === 'contact' && <AddContactDialog customer={customer} onClose={close} />}
       {open === 'asset' && <AddAssetDialog customer={customer} onClose={close} />}
+      {chosen && (
+        <InvitationDialog
+          chosen={chosen}
+          latest={
+            contacts.data?.find(({ user_id }) => user_id === chosen.invitation.user_id)
+              ?.invitation ?? undefined
+          }
+          onClose={() => setChosen(null)}
+        />
+      )}
       {typeof open === 'object' && open && (
         <SwitchContactDialog
           customer={customer}
@@ -165,7 +186,7 @@ export function CustomerDetail({ customer }: { customer: Customer }) {
 }
 
 function ContactFacts({ contact }: { contact: Contact }) {
-  const { name, email, phone, status, invitation_status } = contact
+  const { name, email, phone, status, invitation_status, invitation } = contact
   return (
     <div className="min-w-0">
       <p className="flex flex-wrap items-center gap-2 font-medium">
@@ -177,6 +198,11 @@ function ContactFacts({ contact }: { contact: Contact }) {
           .filter(Boolean)
           .join(' · ')}
       </p>
+      {invitation && (
+        <p className="text-sm text-muted-foreground empty:hidden">
+          <InvitationNote invitation={invitation} />
+        </p>
+      )}
     </div>
   )
 }

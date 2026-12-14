@@ -75,9 +75,9 @@ describe('the setup home', () => {
       'href',
       '/admin/setup/customers?missing=no_contacts',
     )
-    // There is no screen for it yet.
-    expect(screen.getByText('3 people are not invited to sign in yet')).toBeVisible()
-    expect(screen.queryByRole('link', { name: /not invited/ })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: '3 people are not invited to sign in yet' }),
+    ).toHaveAttribute('href', '/admin/setup/invitations?status=not_sent')
   })
 
   it('says when it could not be loaded, and an unknown address is not found', async () => {

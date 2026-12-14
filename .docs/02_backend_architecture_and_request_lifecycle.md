@@ -339,9 +339,10 @@ backend/
 │   │   ├── notifications/
 │   │   └── external_services/
 │   ├── commands/              # operator commands run on the server (Doc 04 §12)
-│   ├── workers/               # Celery app, tasks, dispatcher, beat (Doc 08)
+│   ├── workers/               # Celery: thin tasks and their schedule (Doc 08 §21)
 │   │   ├── celery_app.py
-│   │   └── tasks/
+│   │   ├── jobs.py            # what the tasks do, also without Celery
+│   │   └── publisher.py       # gives outbox events to Celery
 │   └── common/
 │       ├── exceptions/
 │       ├── types/
@@ -1184,7 +1185,7 @@ answer and submits it through a tool; the outbox wakes the workflow
 - **What is not given stays as it is** (ADR 0008). An input field has a value, is empty and clears the field, or is `KEEP`. A new record needs at least its natural key and its required fields.
 - **One transaction for several steps** (ADR 0008). Each use case is a permission check and a transaction around a `save_...` function. CSV import calls these functions, because one row can need several of them.
 - **How an upsert works** (ADR 0006). A record is found by its ID or by its natural key (Doc 03 §4.17). `create_only` refuses an existing one with `CODE_IN_USE`, and `expected_version` refuses a stale one. Saving the same values again writes nothing. The result says `created`, `updated`, or `unchanged`, plus warnings. Codes never change. The email of an existing person never changes, and their name and phone change only before the first sign-in and while no other organization knows them.
-- **Invitations:** `InviteUsers` (one or many; saves the invitations and an outbox event in one transaction), `ResendInvitation`, `RevokeInvitation`, `ClaimInvitation` (first sign-in; Doc 04 §5).
+- **Invitations:** `InviteUsers` (one or many; saves the invitations and an outbox event in one transaction), `ResendInvitation`, `RevokeInvitation`, `ListInvitations`, `ClaimInvitation` (first sign-in; Doc 04 §5). Workers run `SendRequestedInvitation`, `RevokeAtProvider`, `ExpireInvitations`, and `ResumeInvitations` (Doc 08 §14.2). What can be done with an invitation in each state is in `domain/organizations/invitations.py`.
 - **Imports:** `CreateImportJob`, `ValidateImport` (background; changes no business data), `CommitImport` (background; calls the upsert use cases row by row), `CancelImport`. See Doc 08 §13.1 and Doc 09 §26.6.
 - **Work orders:** `SetWorkOrderRequiredSkills` (admin, `assignment:propose`; allowed until the assignment is approved).
 

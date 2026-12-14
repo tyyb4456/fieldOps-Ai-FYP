@@ -19,8 +19,13 @@ from app.infrastructure.repositories.identity import (
     SqlOrganizationSetup,
 )
 from app.infrastructure.repositories.information_requests import SqlInformationRequestRepository
+from app.infrastructure.repositories.invitation_views import SqlInvitationViews
 from app.infrastructure.repositories.operations import ComplaintRepository, WorkOrderRepository
-from app.infrastructure.repositories.reliability import SqlAuditLog, SqlIdempotencyStore
+from app.infrastructure.repositories.reliability import (
+    SqlAuditLog,
+    SqlEventReceipts,
+    SqlIdempotencyStore,
+)
 from app.infrastructure.repositories.reviews import SqlReviewRepository
 from app.infrastructure.repositories.setup import SqlPeopleRepository, SqlSetupRepository
 from app.infrastructure.repositories.setup_views import SqlSetupViews
@@ -49,10 +54,12 @@ class SqlUnitOfWork:
         self._session = self._session_factory()
         scope_session(self._session, self._actor.organization_id)
         self.outbox = SqlOutbox(self._session, self._actor)
+        self.receipts = SqlEventReceipts(self._session, self._actor.organization_id)
         self.audit = SqlAuditLog(self._session, self._actor)
         self.idempotency = SqlIdempotencyStore(self._session, self._actor)
         self.members = SqlMemberRepository(self._session, self._actor.organization_id)
-        self.invitations = SqlInvitationRepository(self._session)
+        self.invitations = SqlInvitationRepository(self._session, self._actor.organization_id)
+        self.invitation_views = SqlInvitationViews(self._session, self._actor.organization_id)
         self.organization_setup = SqlOrganizationSetup(self._session, self._actor.organization_id)
         self.setup = SqlSetupRepository(self._session, self._actor.organization_id)
         self.setup_views = SqlSetupViews(self._session, self._actor.organization_id)

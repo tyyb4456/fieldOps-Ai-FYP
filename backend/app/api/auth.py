@@ -1,11 +1,12 @@
 """Puts the sign-in parts together for one application instance."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.application.identity.ports import IdentityProvider, SessionVerifier
+from app.application.identity.ports import IdentityProvider, OpenInvitation, SessionVerifier
 from app.application.identity.sign_in import IdentifyPerson
 from app.application.invitations.claim import ClaimInvitations
 from app.common.exceptions import ServiceUnavailableError
@@ -22,12 +23,21 @@ class MissingIdentityProvider:
     def verified_primary_email(self, clerk_user_id: str) -> str | None:
         raise ServiceUnavailableError()
 
-    def find_open_invitation(self, *, email: str, reference: UUID) -> str | None:
+    def open_invitations(self, *, email: str, reference: UUID) -> Sequence[OpenInvitation]:
         raise ServiceUnavailableError()
 
     def create_invitation(
-        self, *, email: str, reference: UUID, redirect_url: str, expires_in_days: int
+        self,
+        *,
+        email: str,
+        reference: UUID,
+        send_number: int,
+        redirect_url: str,
+        expires_in_days: int,
     ) -> str:
+        raise ServiceUnavailableError()
+
+    def revoke_invitation(self, provider_id: str) -> None:
         raise ServiceUnavailableError()
 
 

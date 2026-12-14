@@ -17,7 +17,6 @@ from uuid import UUID
 
 from app.api.auth import build_identity_provider
 from app.application.identity.ports import IdentityProvider
-from app.application.invitations.send import SendInvitation
 from app.application.organizations.create import CreateOrganization
 from app.application.setup.common import Change
 from app.commands.closing import close_unconfirmed
@@ -31,7 +30,9 @@ from app.infrastructure.database.engine import build_engine, build_session_facto
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.observability.logging import configure_logging
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
-from app.infrastructure.repositories.identity import SqlIdentityDirectory
+from app.workers.celery_app import build_celery
+from app.workers.jobs import Services
+from app.workers.publisher import celery_handlers
 
 WATCH_SECONDS = 2
 
@@ -61,7 +62,7 @@ def _parser() -> argparse.ArgumentParser:
 
     dispatch = commands.add_parser(
         "dispatch-outbox",
-        help="give saved events to their handlers; several copies may run at the same time",
+        help="give saved events to their handlers and to the workers; several copies may run",
     )
     dispatch.add_argument(
         "--watch", action="store_true", help="keep running until Ctrl+C instead of once"
@@ -132,16 +133,9 @@ def run(
         else:
             invitation_id = options.invitation_id
 
-        send = SendInvitation(
-            SqlIdentityDirectory(session_factory),
-            provider,
-            open_unit_of_work,
-            redirect_url=f"{settings.frontend_url.rstrip('/')}/accept-invitation",
-            expiry_days=settings.invitation_expiry_days,
-            source=ActionSource.COMMAND,
-        )
+        services = Services.build(settings, session_factory=session_factory, provider=provider)
         try:
-            send.execute(invitation_id)
+            services.send_invitation(ActionSource.COMMAND).execute(invitation_id)
         except AppError as error:
             reason = (
                 f"Clerk refused it: {error.details.get('error_class')}."
@@ -214,14 +208,16 @@ def _dispatch_outbox(settings: Settings, *, watch: bool) -> int:
     engine = build_engine(settings)
     try:
         session_factory = build_session_factory(engine)
-        dispatcher = OutboxDispatcher(session_factory, event_handlers(session_factory))
+        handlers = event_handlers(session_factory) | celery_handlers(build_celery(settings))
+        dispatcher = OutboxDispatcher(session_factory, handlers)
         while True:
             counts = dispatcher.run_once()
             handled = counts.dispatched + counts.to_retry + counts.failed
-            if handled or not watch:
+            if handled or counts.postponed or not watch:
                 print(
                     f"{counts.dispatched} dispatched, {counts.to_retry} to retry,"
                     f" {counts.failed} failed,"
+                    f" {counts.postponed} postponed because Redis cannot be reached,"
                     f" {dispatcher.waiting_without_handler()} waiting without a handler"
                 )
             if not watch:

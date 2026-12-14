@@ -6,18 +6,25 @@ interface Page<Item> {
   next_cursor: string | null
 }
 
-/** A list that the API gives in pages. `data` has the items of every page loaded so far. */
+const itemsOf = <Item>(pages: Page<Item>[]) => pages.flatMap(({ items }) => items)
+
+/**
+ * A list that the API gives in pages. `data` has the items of every page loaded so far.
+ * `refreshAfter` (in milliseconds) loads it again by itself, as long as the items need it.
+ */
 export function usePages<Item>(
   queryKey: QueryKey,
   load: (cursor: string | undefined, signal: AbortSignal) => Promise<Page<Item>>,
-  options: { refetchInterval?: number } = {},
+  options: { refetchInterval?: number; refreshAfter?: (items: Item[]) => number | false } = {},
 ) {
+  const { refetchInterval, refreshAfter } = options
   return useInfiniteQuery<Page<Item>, ApiError, Item[], QueryKey, string | undefined>({
     queryKey,
     queryFn: ({ pageParam, signal }) => load(pageParam, signal),
     initialPageParam: undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
-    ...options,
-    select: ({ pages }) => pages.flatMap(({ items }) => items),
+    refetchInterval: ({ state }) =>
+      refreshAfter?.(itemsOf(state.data?.pages ?? [])) ?? refetchInterval ?? false,
+    select: ({ pages }) => itemsOf(pages),
   })
 }

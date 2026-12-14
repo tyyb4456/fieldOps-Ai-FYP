@@ -31,7 +31,8 @@ function answerChange(method: 'post' | 'patch' | 'put', path: string, answer: An
   const sent: Sent[] = []
   server.use(
     http[method](url(path), async ({ request }) => {
-      const body = (await request.json()) as Sent['body']
+      // Some changes need no body.
+      const body = JSON.parse((await request.text()) || '{}') as Sent['body']
       const one = { key: request.headers.get('Idempotency-Key'), body }
       sent.push(one)
       return answer(one)

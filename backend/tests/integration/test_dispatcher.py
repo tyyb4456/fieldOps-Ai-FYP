@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.commands.__main__ import run
-from app.common.exceptions import NotFoundError
+from app.common.exceptions import NotFoundError, PostponedError
 from app.common.types import OutboxStatus
 from app.config import Settings
 from app.infrastructure.database.models import OutboxEvent
@@ -195,3 +195,37 @@ def test_the_command_runs_once(
 
     assert "waiting without a handler" in capsys.readouterr().out
     assert events.row(event_id).status is OutboxStatus.PENDING
+
+
+def test_an_event_is_never_given_up_while_the_broker_is_away(events: Events) -> None:
+    ids = events.add(3)
+
+    def no_broker(_: SavedEvent) -> None:
+        raise PostponedError(timedelta(seconds=15))
+
+    dispatcher = events.dispatcher(no_broker)
+    for _ in range(MAX_ATTEMPTS * 3):
+        counts = dispatcher.run_once()
+        # One try is enough to know. The others are not even claimed.
+        assert (counts.postponed, counts.failed, counts.to_retry) == (1, 0, 0)
+        for event_id in ids:
+            events.let_time_pass(event_id, timedelta(seconds=15))
+
+    assert {events.row(event_id).attempt_count for event_id in ids} == {0}
+    assert events.dispatcher().run_once().dispatched == 3
+
+
+def test_an_event_with_a_delay_waits(events: Events) -> None:
+    with SqlUnitOfWork(events.session_factory, events.world.actor()) as uow:
+        event_id = uow.outbox.add(
+            event_type=events.event_type,
+            aggregate_type="test",
+            aggregate_id=uuid4(),
+            payload={},
+            delay=timedelta(minutes=5),
+        )
+        uow.commit()
+
+    assert events.dispatcher().run_once().dispatched == 0
+    events.let_time_pass(event_id, timedelta(minutes=5))
+    assert events.dispatcher().run_once().dispatched == 1

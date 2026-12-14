@@ -4,13 +4,20 @@ Responses hold personal data, so nothing from a response body is logged.
 """
 
 import logging
+from collections.abc import Sequence
+from datetime import timedelta
 from typing import Any
 from urllib.parse import quote
 from uuid import UUID
 
 import httpx
 
-from app.common.exceptions import IdentityProviderRejectedError, ServiceUnavailableError
+from app.application.identity.ports import OpenInvitation
+from app.common.exceptions import (
+    IdentityProviderRejectedError,
+    PostponedError,
+    ServiceUnavailableError,
+)
 from app.domain.organizations.rules import normalize_email
 
 logger = logging.getLogger(__name__)
@@ -21,6 +28,18 @@ TIMEOUT_S = 10
 # Lets us recognize our own invitation after an unclear outcome. It ends up in the Clerk
 # user's public metadata, and nothing ever reads it there to decide access (ADR 0005).
 REFERENCE_KEY = "fieldops_invitation_id"
+SEND_NUMBER_KEY = "fieldops_send_number"
+# When Clerk refuses more requests without saying for how long.
+RATE_LIMIT_WAIT = timedelta(minutes=1)
+LONGEST_RATE_LIMIT_WAIT = timedelta(hours=1)
+
+
+def _retry_after(response: httpx.Response) -> timedelta:
+    try:
+        wait = timedelta(seconds=int(response.headers["Retry-After"]))
+    except (KeyError, ValueError, OverflowError):
+        return RATE_LIMIT_WAIT
+    return min(max(wait, timedelta(seconds=1)), LONGEST_RATE_LIMIT_WAIT)
 
 
 class ClerkClient:
@@ -48,28 +67,51 @@ class ClerkClient:
                 return normalize_email(address["email_address"])
         return None
 
-    def find_open_invitation(self, *, email: str, reference: UUID) -> str | None:
+    def open_invitations(self, *, email: str, reference: UUID) -> Sequence[OpenInvitation]:
         response = self._request(
             "GET",
             "/invitations",
             params={"status": "pending", "email_address": email, "limit": 100},
         )
         body = self._json(response)
+        found = []
         for invitation in body.get("data", ()) if isinstance(body, dict) else body:
             metadata = invitation.get("public_metadata") or {}
             if metadata.get(REFERENCE_KEY) == str(reference):
-                return str(invitation["id"])
-        return None
+                number = metadata.get(SEND_NUMBER_KEY)
+                found.append(
+                    OpenInvitation(
+                        id=str(invitation["id"]),
+                        # Invitations from before Phase 4.5 have no number.
+                        send_number=number if isinstance(number, int) else 0,
+                    )
+                )
+        return found
+
+    def revoke_invitation(self, provider_id: str) -> None:
+        response = self._request("POST", f"/invitations/{quote(provider_id, safe='')}/revoke")
+        if response.is_error:
+            # Used, revoked, or deleted there meanwhile. Either way it is no longer open.
+            logger.info("clerk invitation was not open", extra={"status": response.status_code})
 
     def create_invitation(
-        self, *, email: str, reference: UUID, redirect_url: str, expires_in_days: int
+        self,
+        *,
+        email: str,
+        reference: UUID,
+        send_number: int,
+        redirect_url: str,
+        expires_in_days: int,
     ) -> str:
         response = self._request(
             "POST",
             "/invitations",
             json={
                 "email_address": email,
-                "public_metadata": {REFERENCE_KEY: str(reference)},
+                "public_metadata": {
+                    REFERENCE_KEY: str(reference),
+                    SEND_NUMBER_KEY: send_number,
+                },
                 "redirect_url": redirect_url,
                 "expires_in_days": expires_in_days,
                 # Also works for someone who already has a Clerk account, or an
@@ -85,8 +127,12 @@ class ClerkClient:
         except httpx.HTTPError as error:
             logger.error("clerk request failed", extra={"error_type": type(error).__name__})
             raise ServiceUnavailableError() from None
+        if response.status_code == 429:
+            # For example more than 100 invitations in one hour.
+            logger.warning("clerk asked us to wait")
+            raise PostponedError(_retry_after(response))
         # A wrong secret key (401, 403) is our problem, and it can be fixed and retried.
-        if response.status_code in (401, 403, 429) or response.status_code >= 500:
+        if response.status_code in (401, 403) or response.status_code >= 500:
             logger.error("clerk request failed", extra={"status": response.status_code})
             raise ServiceUnavailableError()
         return response

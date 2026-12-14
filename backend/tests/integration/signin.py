@@ -1,6 +1,6 @@
 """Signing in to a test application, with local tokens and a fake Clerk."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 from httpx2 import Response  # What the test client returns.
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.common.exceptions import ServiceUnavailableError
+from app.application.identity.ports import OpenInvitation
+from app.common.exceptions import PostponedError, ServiceUnavailableError
 from app.domain.organizations.enums import (
     InvitationStatus,
     MembershipStatus,
@@ -39,12 +40,18 @@ class FakeClerk:
     """Implements ``IdentityProvider``. Holds the verified primary email of each Clerk user."""
 
     emails: dict[str, str] = field(default_factory=dict)
-    invitations: dict[UUID, str] = field(default_factory=dict)
+    # The open ones, for each of our invitations.
+    invitations: dict[UUID, list[OpenInvitation]] = field(default_factory=dict)
+    revoked: list[str] = field(default_factory=list)
     sent: list[dict[str, object]] = field(default_factory=list)
     lookups: int = 0
     available: bool = True
+    # Clerk asks us to wait, after this many more invitations.
+    allowed: int | None = None
     on_call: Callable[[], object] = lambda: None
     create_error: Exception | None = None
+    # Happens once, before the answer is sent back.
+    after_create: Callable[[], object] | None = None
     # The invitation is created, but the answer is lost on the way back.
     lose_next_answer: bool = False
 
@@ -58,24 +65,46 @@ class FakeClerk:
         self._called()
         return self.emails.get(clerk_user_id)
 
-    def find_open_invitation(self, *, email: str, reference: UUID) -> str | None:
+    def open_invitations(self, *, email: str, reference: UUID) -> Sequence[OpenInvitation]:
         self._called()
-        return self.invitations.get(reference)
+        return list(self.invitations.get(reference, ()))
+
+    def revoke_invitation(self, provider_id: str) -> None:
+        self._called()
+        self.revoked.append(provider_id)
+        for reference, found in self.invitations.items():
+            self.invitations[reference] = [one for one in found if one.id != provider_id]
 
     def create_invitation(
-        self, *, email: str, reference: UUID, redirect_url: str, expires_in_days: int
+        self,
+        *,
+        email: str,
+        reference: UUID,
+        send_number: int,
+        redirect_url: str,
+        expires_in_days: int,
     ) -> str:
         self._called()
         if self.create_error is not None:
             raise self.create_error
-        self.invitations[reference] = f"inv_{len(self.sent)}"
+        if self.allowed is not None:
+            if self.allowed == 0:
+                raise PostponedError(timedelta(minutes=30))
+            self.allowed -= 1
+        created = f"inv_{len(self.sent)}"
+        self.invitations.setdefault(reference, []).append(
+            OpenInvitation(id=created, send_number=send_number)
+        )
         self.sent.append(
             {"email": email, "redirect_url": redirect_url, "expires_in_days": expires_in_days}
         )
+        if (action := self.after_create) is not None:
+            self.after_create = None
+            action()
         if self.lose_next_answer:
             self.lose_next_answer = False
             raise ServiceUnavailableError()
-        return self.invitations[reference]
+        return created
 
 
 def call(

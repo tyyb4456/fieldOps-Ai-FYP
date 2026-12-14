@@ -504,6 +504,9 @@ table with the fixed name `upsertion_record`.
 
 ### 4.15 Task failures
 
+Not built. Until Phase 7, a failed task is in the logs, and its result is on the
+record itself, for example on the invitation (ADR 0008).
+
 **task_failures** - ID, organization ID (nullable), task name, safe
 payload reference (IDs only), error class, attempts, first/last failure
 timestamps, resolution status (Doc 08 §17).
@@ -574,7 +577,7 @@ Setup data is what must exist before technician ranking can work: skills, techni
 **Users and invitations.**
 
 - **users** (extends §4.1) - `clerk_user_id` is nullable until the person's first sign-in. Adds normalized `email` (unique) and `status` (`invited`, `active`, `disabled`). An invited person exists as a `users` row, with a technician profile or account membership, before they ever sign in.
-- **user_invitations** - ID, organization ID, normalized email, `role` (`admin`, `technician`, `customer`), target (technician profile ID, or customer account ID for `customer`), user ID, `clerk_invitation_id`, `status` (`pending_send`, `sent`, `accepted`, `expired`, `revoked`, `failed`), invited by, sent, expires, and accepted timestamps, last error class, resend count. Only one open invitation (`pending_send` or `sent`) per organization, email, role, and target. This rule replaces an idempotency key (ADR 0005). How an invitation is claimed is in Doc 04 §5.
+- **user_invitations** - ID, organization ID, normalized email, `role` (`admin`, `technician`, `customer`), target (technician profile ID, or customer account ID for `customer`), user ID, `clerk_invitation_id`, `status` (`pending_send`, `sent`, `accepted`, `expired`, `revoked`, `failed`), invited by, sent, expires, and accepted timestamps, last error class, resend count, and `claimed_by` with `claimed_until`: only one worker at a time sends an invitation, and it may save the result only while it holds this claim (Doc 08 §14.2). Only one open invitation (`pending_send` or `sent`) per organization, email, role, and target. This rule replaces an idempotency key (ADR 0005). How an invitation is claimed is in Doc 04 §5.
 
 **CSV imports.**
 
@@ -706,10 +709,11 @@ type and ID, small versioned payload (IDs only), status (`pending`,
 claim columns let several dispatchers work safely and let a crashed
 dispatcher's claim expire (Doc 08 §6.3).
 
-**event_receipts** - event ID (PK), organization ID, consumer reference
-(for example the workflow run), outcome, created at. Consumers use it to skip
-an event they have already handled. Added with the first event consumer
-(Doc 12 Phase 4.5).
+**event_receipts** - ID, organization ID, event ID, consumer (the name of
+the worker task, later for example a workflow run), created at. Unique for an
+event and its consumer. A consumer saves it in the same transaction as the
+result of its work, and skips an event that already has one. There is no
+link to `outbox_events`, so that old events can be deleted (ADR 0008).
 
 Examples: complaint awaiting approval, decision recorded, assignment
 proposed/decided, technician update submitted, report ready for review,

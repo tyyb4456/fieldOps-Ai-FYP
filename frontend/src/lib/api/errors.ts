@@ -48,6 +48,7 @@ const STATE_CONFLICTS = new Set([
   'WORK_ORDER_STATE_CONFLICT',
   'REVIEW_NOT_PENDING',
   'INFORMATION_REQUEST_NOT_OPEN',
+  'INVITATION_NOT_OPEN',
 ])
 
 /** The text for a person. The backend's own messages are safe to show (Doc 09 §7). */
@@ -55,6 +56,10 @@ export function messageOf(error: ApiError): string {
   const known = MESSAGES[error.code]
   if (known) return known
   if (STATE_CONFLICTS.has(error.code)) return `${error.message} You now see the latest state.`
+  const { remaining } = error.details
+  if (error.code === 'RATE_LIMITED' && remaining) {
+    return `${error.message} ${remaining} more ${remaining === 1 ? 'is' : 'are'} possible now.`
+  }
   if (error.status === 0 || error.status >= 500) {
     return 'This is a problem on our side. Try again in a moment.'
   }

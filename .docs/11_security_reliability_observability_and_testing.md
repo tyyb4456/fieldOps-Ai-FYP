@@ -514,7 +514,7 @@ Setup data (Doc 03 §4.17) contains names, emails, phone numbers, addresses, and
 
 - Link a Clerk account to an invited user only on a Clerk-verified email, only once, and never to a user with a different Clerk ID (Doc 04 §5).
 - Expired and revoked invitations cannot be used. Responses do not reveal whether an email has an account or an invitation.
-- Rate-limit `InviteUsers` per organization and per email to prevent mail abuse. Do not log invitation tokens or full email lists.
+- Rate-limit invitations and resends per organization to prevent mail abuse (500 per hour; ADR 0008). Nobody can be invited twice at the same time to the same place. Do not log invitation tokens or full email lists.
 - The first admin is created by an operator command with server access, never by an API (Doc 04 §12).
 - Deactivation takes effect on the next request, even if Clerk sessions are still valid (Doc 04 §5).
 

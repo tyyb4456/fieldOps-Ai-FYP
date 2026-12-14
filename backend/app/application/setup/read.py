@@ -8,6 +8,8 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from app.application.context import ActorContext
+from app.application.invitations.describe import invitations_by_person
+from app.application.invitations.views import InvitationFilter
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWorkFactory
 from app.application.setup.technicians import own_profile
@@ -27,6 +29,7 @@ from app.application.setup.views import (
     TechnicianView,
     TimeOffList,
 )
+from app.domain.organizations.enums import Role
 from app.domain.setup.readiness import SetupFacts, SetupStatus, check_setup
 from app.domain.technicians.availability import is_at_work, next_free_time
 from app.domain.technicians.eligibility import TechnicianFacts
@@ -40,7 +43,7 @@ class SetupReader:
         self._open_unit_of_work = open_unit_of_work
 
 
-def _clean(page: Page) -> Page:
+def clean_page(page: Page) -> Page:
     """Blank text finds everything."""
     return replace(page, text=(page.text or "").strip() or None)
 
@@ -51,7 +54,7 @@ class ListSkills(SetupReader):
     ) -> Sequence[SkillView]:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.setup_views.skills(_clean(page), active=active)
+            return uow.setup_views.skills(clean_page(page), active=active)
 
 
 class ListRegions(SetupReader):
@@ -60,7 +63,7 @@ class ListRegions(SetupReader):
     ) -> Sequence[RegionView]:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.setup_views.regions(_clean(page), active=active)
+            return uow.setup_views.regions(clean_page(page), active=active)
 
 
 class ListAssetTypes(SetupReader):
@@ -69,7 +72,7 @@ class ListAssetTypes(SetupReader):
     ) -> Sequence[AssetTypeView]:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.setup_views.asset_types(_clean(page), active=active)
+            return uow.setup_views.asset_types(clean_page(page), active=active)
 
 
 class ListTechnicians(SetupReader):
@@ -78,14 +81,19 @@ class ListTechnicians(SetupReader):
     ) -> Sequence[TechnicianView]:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.setup_views.technicians(_clean(page), wanted, now=datetime.now(UTC))
+            return uow.setup_views.technicians(clean_page(page), wanted, now=datetime.now(UTC))
 
 
 class GetTechnician(SetupReader):
     def execute(self, actor: ActorContext, technician_id: UUID) -> TechnicianDetails:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.setup_views.technician(technician_id, now=datetime.now(UTC))
+            details = uow.setup_views.technician(technician_id, now=datetime.now(UTC))
+            user_id = details.technician.user_id
+            invitations = invitations_by_person(
+                uow, actor, InvitationFilter(role=Role.TECHNICIAN, user_ids=[user_id]), limit=1
+            )
+            return replace(details, invitation=invitations.get(user_id))
 
 
 class ListTechnicianTimeOff(SetupReader):
@@ -128,7 +136,7 @@ class ListAvailability(SetupReader):
         now = datetime.now(UTC)
         active = TechnicianFilter(status=TechnicianStatus.ACTIVE)
         with self._open_unit_of_work(actor) as uow:
-            ids = [row.id for row in uow.setup_views.technicians(_clean(page), active, now=now)]
+            ids = [row.id for row in uow.setup_views.technicians(clean_page(page), active, now=now)]
             facts = {
                 found.technician_id: found
                 for found in uow.technicians.facts(now=now, technician_ids=ids)
@@ -142,7 +150,7 @@ class ListCustomers(SetupReader):
     ) -> Sequence[CustomerView]:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.setup_views.customers(_clean(page), wanted)
+            return uow.setup_views.customers(clean_page(page), wanted)
 
 
 class GetCustomer(SetupReader):
@@ -156,14 +164,22 @@ class ListContacts(SetupReader):
     def execute(self, actor: ActorContext, account_id: UUID, page: Page) -> Sequence[ContactView]:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.setup_views.contacts(account_id, page, now=datetime.now(UTC))
+            contacts = uow.setup_views.contacts(account_id, page, now=datetime.now(UTC))
+            people = [contact.user_id for contact in contacts]
+            invitations = invitations_by_person(
+                uow, actor, InvitationFilter(customer_id=account_id, user_ids=people), page.limit
+            )
+            return [
+                replace(contact, invitation=invitations.get(contact.user_id))
+                for contact in contacts
+            ]
 
 
 class ListAssets(SetupReader):
     def execute(self, actor: ActorContext, page: Page, wanted: AssetFilter) -> Sequence[AssetView]:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.setup_views.assets(_clean(page), wanted)
+            return uow.setup_views.assets(clean_page(page), wanted)
 
 
 class GetAsset(SetupReader):
@@ -185,6 +201,6 @@ class GetSetupStatus(SetupReader):
                 asset_types=views.asset_type_needs(),
                 technician_warnings=views.technician_warnings(now=now),
                 customer_gaps=views.customer_gaps(),
-                waiting_people=views.waiting_people(now=now),
+                waiting_people=uow.invitation_views.waiting_people(now=now),
             )
         return check_setup(facts, now=now)

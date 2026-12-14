@@ -179,7 +179,12 @@ def test_database_outage_is_503_without_details(org_a: World) -> None:
     assert ready.json()["checks"]["database"] == "failed"
 
 
-def test_ready_with_real_services(app: FastAPI) -> None:
+def test_ready_with_real_services(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The other tests have no Redis, so that they reach no worker. This one only says hello.
+    url = Settings(_env_file=None).redis_url
+    monkeypatch.setattr(
+        app.state, "settings", app.state.settings.model_copy(update={"redis_url": url})
+    )
     with TestClient(app) as client:
         response = client.get("/health/ready")
 

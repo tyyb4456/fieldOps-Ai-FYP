@@ -12,6 +12,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.domain.organizations.rules import INVITATIONS_PER_HOUR
+
 
 class AppEnv(StrEnum):
     DEVELOPMENT = "development"
@@ -68,6 +70,8 @@ class Settings(BaseSettings):
     # Where the web app runs. Invitation links lead there.
     frontend_url: str = _LOCAL_FRONTEND
     invitation_expiry_days: int = Field(default=14, ge=1, le=365)
+    # For each organization, new ones and resent ones together (ADR 0008).
+    invitations_per_hour: int = Field(default=INVITATIONS_PER_HOUR, ge=1)
 
     llm_trace_mode: LlmTraceMode = LlmTraceMode.OFF
 
