@@ -3,6 +3,7 @@
 import logging
 import os
 import re
+from contextlib import suppress
 from pathlib import Path
 from uuid import uuid4
 
@@ -35,7 +36,9 @@ class LocalFileStorage:
             unfinished.write_bytes(content)
             os.replace(unfinished, path)
         except OSError as error:
-            unfinished.unlink(missing_ok=True)
+            # The folder itself can be the problem. Then there is nothing to tidy up.
+            with suppress(OSError):
+                unfinished.unlink()
             raise _unavailable(error) from error
 
     def read(self, key: str) -> bytes:
