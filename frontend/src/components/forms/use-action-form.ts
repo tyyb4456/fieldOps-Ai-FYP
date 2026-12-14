@@ -74,9 +74,11 @@ function showErrors<Values extends FieldValues>(
   return [messageOf(error), ...others.filter((text) => text !== error.message)].join(' ')
 }
 
-/** Text that must be there, with the longest length that the API takes. */
-export const requiredText = (max: number, missing: string) =>
+/** Up to the longest length that the API takes. */
+export const optionalText = (max: number) =>
   z
     .string()
-    .refine((text) => text.trim().length > 0, missing)
     .refine((text) => text.trim().length <= max, `This is too long. Use at most ${max} characters.`)
+
+export const requiredText = (max: number, missing: string) =>
+  optionalText(max).refine((text) => text.trim().length > 0, missing)

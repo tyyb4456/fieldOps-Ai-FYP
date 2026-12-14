@@ -96,7 +96,7 @@ export function Choice({ title, detail, ...input }: ChoiceProps) {
       <span className="min-w-0">
         <span className="block font-medium wrap-anywhere">{title}</span>
         {detail && (
-          <span className="block text-sm wrap-anywhere text-muted-foreground">{detail}</span>
+          <span className="line-clamp-3 text-sm wrap-anywhere text-muted-foreground">{detail}</span>
         )}
       </span>
     </label>

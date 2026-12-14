@@ -10,12 +10,14 @@ interface Page<Item> {
 export function usePages<Item>(
   queryKey: QueryKey,
   load: (cursor: string | undefined, signal: AbortSignal) => Promise<Page<Item>>,
+  options: { refetchInterval?: number } = {},
 ) {
   return useInfiniteQuery<Page<Item>, ApiError, Item[], QueryKey, string | undefined>({
     queryKey,
     queryFn: ({ pageParam, signal }) => load(pageParam, signal),
     initialPageParam: undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
+    ...options,
     select: ({ pages }) => pages.flatMap(({ items }) => items),
   })
 }

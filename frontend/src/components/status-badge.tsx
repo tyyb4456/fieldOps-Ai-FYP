@@ -1,7 +1,7 @@
 import { Badge } from '@/components/ui/badge'
 
 /** `attention` (amber) is only for what waits for this person (Doc 10 §15). */
-export type Tone = 'neutral' | 'attention' | 'success' | 'ended'
+export type Tone = 'neutral' | 'attention' | 'success' | 'danger' | 'ended'
 
 export interface StatusWords {
   label: string
@@ -12,6 +12,7 @@ const VARIANTS = {
   neutral: 'secondary',
   attention: 'attention',
   success: 'success',
+  danger: 'destructive',
   ended: 'outline',
 } as const
 
