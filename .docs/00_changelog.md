@@ -469,3 +469,19 @@ No change to the API, the permissions, or the database.
 | A report that came back is changed as a whole, so a wrong entry can be removed too | 10 §6.3 |
 | When a job is taken away, an open form keeps its text but cannot be sent | 10 §6.3 |
 | The exit criteria of Phase 4 are met, except evidence upload, which moved to Phase 4.5 | 12 Phase 4 |
+
+## Revision 2.14 -- Phase 4.5, the setup API
+
+Decisions for Phase 4.5 (ADR 0008), and what was settled while Part A was built. No change to the permissions or the database.
+
+| Decision | Where |
+|---|---|
+| Phase 4.5 is built in five parts: A, B, C, E, F | 12 Phase 4.5, ADR 0008 |
+| What a request or a CSV cell does not give stays as it is | 02 §2.29, 09 §26.1 |
+| Several setup changes can share one transaction, for one row of a file | 02 §2.29 |
+| Switching a technician, a customer, or an asset off and on is part of the normal edit. A retired asset can come back | 02 §2.29, 09 §26.3, §26.4 |
+| One short answer for every change, with warnings | 09 §26.1 |
+| "Ready for assignments" needs a technician who has signed in. New issues `NO_ASSET_TYPES` and `NO_TECHNICIAN_READY` | 09 §26.7 |
+| An issue names a screen. New filters `warning` and `missing` lead to the records it counts | 09 §26.3, §26.4, §26.7, 10 §6.4 |
+| `invitation_status` also says `not_invited` | 09 §26.3 |
+| Work orders have the action `edit_required_skills` | 09 §12 |

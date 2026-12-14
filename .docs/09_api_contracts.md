@@ -701,7 +701,8 @@ endpoint below sends back as `expected_version`. Admins also get
 `assignment_history`. A released technician gets `404`.
 
 `allowed_actions` has `start`, `add_update`, and `submit_completion` for the
-technician who is responsible now, and `release` for an admin. The assigned list
+technician who is responsible now, and `release` and `edit_required_skills` for
+an admin. The assigned list
 (§12.1) has it too.
 
 ### 12.2a Start work
@@ -1272,7 +1273,9 @@ These endpoints let admins put the data that technician ranking depends on into 
 - Every `POST` that creates something requires `Idempotency-Key`. Every `PATCH` and `PUT` carries `expected_version`; a stale version returns `409`.
 - There are no hard deletes. Use `active` or `status` changes.
 - A catalog `code` is 2 to 40 letters, digits, `_` or `-`, unique within the organization, and fixed after creation, because CSV files match on it.
-- Lists use the cursor pagination and allowlisted filters of §18.
+- Lists use the cursor pagination and allowlisted filters of §18. They have a fixed order, and `q` finds a part of a name or a reference.
+- In a `PATCH`, a field that is not sent stays as it is, and `null` clears it where that is possible. An optional `reason` is saved in the audit log when the `status` changes.
+- Every change of §26.2 to §26.4 gives the same answer: `id`, `version`, `change` (`created`, `updated`, `unchanged`), and `warnings` (`duplicate_serial_number`, `person_details_kept`: the name and phone of a person who has signed in are their own). Adding time off returns only the `id`, and cancelling it returns `204`.
 - New error codes (the envelope is §7):
 
 | Code | HTTP | Meaning |
@@ -1283,7 +1286,7 @@ These endpoints let admins put the data that technician ranking depends on into 
 | `ORGANIZATION_REQUIRED` | 400 | The person has several organizations and sent no `X-Organization-Id`. |
 | `LAST_ACTIVE_ADMIN` | 409 | The change would leave the organization without an active admin. |
 | `CODE_IN_USE` | 409 | The `code`, `employee_ref`, `account_ref`, or asset reference already exists. |
-| `TECHNICIAN_HAS_OPEN_ASSIGNMENTS` | 409 | Deactivation refused. `details` lists the work orders. |
+| `TECHNICIAN_HAS_OPEN_ASSIGNMENTS` | 409 | Deactivation refused. `details.work_orders` lists their references. |
 | `IMPORT_FILE_INVALID` | 422 | Bad encoding, header, size, or row count. `details.reason` says which. |
 | `IMPORT_NOT_VALIDATED` | 409 | Commit requested before validation finished or after it expired. |
 | `IMPORT_IN_PROGRESS` | 409 | Another commit of the same type is running. |
@@ -1306,23 +1309,26 @@ These endpoints let admins put the data that technician ranking depends on into 
 }
 ```
 
+The lists have an `active` filter. An asset type in the list includes its skills.
+
 ### 26.3 Technicians
 
-- `GET /admin/technicians`. Filters: `status`, `skill`, `region`, `invitation_status`, `q`. Each item has status, skill and region counts, invitation status, and `warnings` (`no_skills`, `no_work_hours`, `no_regions`).
+- `GET /admin/technicians`. Filters: `status`, `skill`, `region`, `invitation_status`, `warning`, `q`. Each item has status, skill and region counts, invitation status, and `warnings` (`no_skills`, `no_work_hours`, `no_regions` if the organization uses regions, and `skill_expiring` for a skill that has expired or expires within 30 days).
+- `invitation_status` is `not_invited`, or the state of the latest invitation: `pending_send`, `sent`, `accepted`, `expired`, `revoked`, `failed`. It is `accepted` for everybody who is active.
 - `POST /admin/technicians` creates the technician and an `invited` user. No email is sent.
-- `GET /admin/technicians/{technician_id}` and `PATCH` (profile fields and `status`). Deactivating while the technician has open assignments returns `TECHNICIAN_HAS_OPEN_ASSIGNMENTS`.
-- `PUT /admin/technicians/{technician_id}/skills`: `[{ "skill_id", "proficiency", "valid_until" }]`.
-- `PUT /admin/technicians/{technician_id}/regions`: `[{ "region_id" }]`.
-- `PUT /admin/technicians/{technician_id}/work-hours`: `[{ "weekday", "start_time", "end_time" }]`.
-- `GET`, `POST` `/admin/technicians/{technician_id}/time-off` and `DELETE /admin/technicians/{technician_id}/time-off/{time_off_id}`. `DELETE` cancels the entry and keeps the row.
+- `GET /admin/technicians/{technician_id}` adds the skills, regions, work hours, `effective_time_zone`, `open_work_orders`, and `can_edit_person`. `PATCH` changes the profile fields and `status`, but never the email. Deactivating while the technician has open assignments returns `TECHNICIAN_HAS_OPEN_ASSIGNMENTS`.
+- `PUT /admin/technicians/{technician_id}/skills`: `{ "skills": [{ "skill_id", "proficiency", "valid_until" }], "expected_version" }`.
+- `PUT /admin/technicians/{technician_id}/regions`: `{ "regions": [{ "region_id" }], "expected_version" }`.
+- `PUT /admin/technicians/{technician_id}/work-hours`: `{ "work_hours": [{ "weekday", "start_time", "end_time" }], "expected_version" }`.
+- `GET`, `POST` `/admin/technicians/{technician_id}/time-off` and `DELETE /admin/technicians/{technician_id}/time-off/{time_off_id}`. `DELETE` cancels the entry and keeps the row. The list shows the latest first, gives the technician's `time_zone`, and each entry says whether it `can_cancel`.
 - `GET /admin/technicians/availability` is derived from work hours, time off, and workload. Each item has `on_shift_now`, `time_off_now`, `next_available_start`, `open_jobs`, and `max_active_jobs`.
 - Self-service for technicians (`availability:update_own`): `GET`, `POST /technician/time-off` and `DELETE /technician/time-off/{time_off_id}`. The backend checks that the profile is the caller's own.
 
 ### 26.4 Customers, contacts, assets
 
-- `GET /admin/customers`, `POST /admin/customers`, `GET /admin/customers/{customer_id}`, `PATCH` (name, contact details, address, `status`).
-- `GET /admin/customers/{customer_id}/contacts` and `POST` (name, email, phone). `POST` creates an `invited` user and the account membership. `PATCH /admin/customers/{customer_id}/contacts/{user_id}` changes the contact's status.
-- `GET /admin/assets` (filters: `customer_id`, `asset_type_id`, `region_id`, `status`, `q`), `POST /admin/assets`, `GET /admin/assets/{asset_id}`, `PATCH` (including `status: retired`).
+- `GET /admin/customers`, `POST /admin/customers`, `GET /admin/customers/{customer_id}`, `PATCH` (name, contact details, address, `status`). The list has the filters `status`, `missing` (`no_contacts`, `no_assets`), and `q`.
+- `GET /admin/customers/{customer_id}/contacts` and `POST` (name, email, phone). `POST` creates an `invited` user and the account membership. `PATCH /admin/customers/{customer_id}/contacts/{user_id}` changes the contact's status. It needs a `reason`, and it is refused until the person has accepted the invitation (`can_change_status`).
+- `GET /admin/assets` (filters: `customer_id`, `asset_type_id`, `region_id`, `status`, `q`), `POST /admin/assets`, `GET /admin/assets/{asset_id}`, `PATCH` (including `status: retired`, and back to `active`). An asset stays with its customer.
 
 ### 26.5 Invitations
 
@@ -1372,7 +1378,7 @@ Multi-value columns use `;` between items. `skills` uses `CODE:proficiency` with
 GET /api/v1/admin/setup/status
 ```
 
-Needs `setup:read`. Returns counts for each area, `ready_for_assignments` (true when at least one active technician is eligible for at least one asset type, by skills, region, and work hours), and a list of `issues`. Each issue has a `code`, a `severity` (`warning` or `blocker`), a `count`, a short `hint`, and a screen link. Issue codes: `NO_SKILLS_DEFINED`, `NO_TECHNICIANS`, `TECHNICIAN_NO_SKILLS`, `TECHNICIAN_NO_WORK_HOURS`, `TECHNICIAN_NO_REGIONS`, `TECHNICIAN_SKILL_EXPIRING`, `ASSET_TYPE_NO_SKILLS`, `CUSTOMER_NO_CONTACTS`, `CUSTOMER_NO_ASSETS`, `INVITES_NOT_SENT`, `INVITATION_FAILED`, `INVITATION_EXPIRED`, `NO_DEFAULT_CAPACITY`. It is computed from stored records and never blocks any action.
+Needs `setup:read`. Returns counts for each area, `ready_for_assignments` (true when at least one technician who has signed in fits at least one asset type that needs a skill, by skills, region if the organization uses regions, and work hours; time off and workload do not count), and a list of `issues`. Each issue has a `code`, a `severity` (`warning` or `blocker`), a `count`, a short `hint`, and the `screen` where it can be fixed (`skills`, `asset_types`, `technicians`, `customers`, `invitations`). Issue codes: `NO_SKILLS_DEFINED`, `NO_ASSET_TYPES`, `NO_TECHNICIANS`, `NO_TECHNICIAN_READY`, `TECHNICIAN_NO_SKILLS`, `TECHNICIAN_NO_WORK_HOURS`, `TECHNICIAN_NO_REGIONS`, `TECHNICIAN_SKILL_EXPIRING`, `ASSET_TYPE_NO_SKILLS`, `CUSTOMER_NO_CONTACTS`, `CUSTOMER_NO_ASSETS`, `INVITES_NOT_SENT`, `INVITATION_FAILED`, `INVITATION_EXPIRED`, `NO_DEFAULT_CAPACITY`. It is computed from stored records and never blocks any action.
 
 ### 26.8 Customer asset list
 

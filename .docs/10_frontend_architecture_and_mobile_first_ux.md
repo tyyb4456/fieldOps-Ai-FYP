@@ -271,7 +271,7 @@ Admins reach setup from the menu: **Setup**. Viewing needs `setup:read` and edit
 
 **Screens**
 
-1. **Setup home.** A checklist from `GET /admin/setup/status`: counts for skills, regions, asset types, technicians, customers, contacts, and assets, a "Ready for assignments" indicator, and issues with links (for example, "3 technicians have no work hours"). The order follows the CSV load order (Doc 09 §26.6).
+1. **Setup home.** A checklist from `GET /admin/setup/status`: counts for skills, regions, asset types, technicians, customers, contacts, and assets, a "Ready for assignments" indicator, and issues with links (for example, "3 technicians have no work hours"). The status names the screen, and the app opens it with the matching filter (Doc 09 §26.3, §26.4). The order follows the CSV load order (Doc 09 §26.6).
 2. **Catalogs.** Skills, Regions, and Asset types: lists with add, edit, and deactivate. An asset type's detail shows its skills as chips; tap a chip to cycle required, preferred, or none.
 3. **Technicians.** A list with warning badges and invitation status. The detail screen has sections for Profile, Skills (level and expiry), Regions, Work hours (a weekly grid; one or more rows per day), Time off, Login (invitation status with send, resend, and revoke), and Deactivate (a refusal lists the blocking work orders).
 4. **Customers.** A list, and a detail screen with account information, Contacts (add a contact, invite), and Assets (list and add).

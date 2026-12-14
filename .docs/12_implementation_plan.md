@@ -546,6 +546,16 @@ Let admins put the data that ranking depends on into the system: skills, regions
 12. Write the tests: import and invitation cases (Doc 11 §19.1, §19.2), eligibility, tenant isolation, and an import of 5,000 rows.
 13. Check the import wizard and long lists at tablet and desktop widths (Doc 10 §23).
 
+### Parts
+
+ADR 0008 has the decisions. Each part has its own branch and pull request. The project owner chose the letters, and there is no part D.
+
+- **A. Setup API:** the endpoints of Doc 09 §26.2 to §26.4, the setup status, and the action `edit_required_skills`.
+- **B. Setup screens:** setup home, catalogs, technicians, customers, assets, "My time off", and editing the required skills of a job.
+- **C. Celery and invitations.**
+- **E. Import:** file storage, CSV import, the wizard, the templates, and the admin guide.
+- **F. Photo and file upload,** and the check of the exit criteria.
+
 ### Deliverables
 
 - Setup, invitation, import, and status APIs.
