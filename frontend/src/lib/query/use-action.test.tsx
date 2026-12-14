@@ -94,6 +94,19 @@ describe('useAction', () => {
     expect(new Set(keys).size).toBe(2)
   })
 
+  it('takes a new key for another file, and keeps it for the same one', async () => {
+    const { result } = renderNote([broken, broken, broken, broken, broken, broken, saved])
+    const file = (text: string) => ({ file: new File([text], 'a.csv') }) as unknown as string
+    const first = file('one')
+
+    await act(() => result.current.mutateAsync(first).catch(() => {}))
+    await act(() => result.current.mutateAsync(first).catch(() => {}))
+    expect(new Set(keys).size).toBe(1)
+    await act(() => result.current.mutateAsync(file('two')))
+
+    expect(new Set(keys).size).toBe(2)
+  })
+
   it('does not repeat a refusal, and the next try is a new action', async () => {
     const { result } = renderNote([() => refusal(422, 'VALIDATION_FAILED'), saved])
 
