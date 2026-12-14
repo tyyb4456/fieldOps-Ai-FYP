@@ -18,7 +18,7 @@ from tests.integration.world import World, build_world
 
 
 @pytest.fixture(scope="session")
-def db_settings() -> Iterator[Settings]:
+def db_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Settings]:
     """Settings for one migrated database shared by the run.
 
     Tests commit for real. They do not clean up, because each one builds its own
@@ -29,6 +29,7 @@ def db_settings() -> Iterator[Settings]:
         yield Settings(
             app_env=AppEnv.TEST,
             database_url=SecretStr(url),
+            storage_folder=tmp_path_factory.mktemp("storage"),
             # Nobody listens there, so no test can send something to a worker on this computer.
             redis_url="redis://localhost:1/0",
             _env_file=None,

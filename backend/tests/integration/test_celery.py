@@ -2,7 +2,7 @@
 
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -13,12 +13,17 @@ from celery import Celery
 from celery.contrib.testing.worker import start_worker
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.application.imports.manage import CommitImport, CreateImport, GetImport, UploadedFile
 from app.application.invitations.events import SEND_EVENT
+from app.application.permissions import Permission
 from app.common.types import OutboxStatus
 from app.config import Settings
 from app.domain.organizations.enums import InvitationStatus, Role
-from app.infrastructure.database.models import OutboxEvent, UserInvitation
+from app.domain.setup.imports import ImportStatus, ImportType
+from app.infrastructure.database.models import ImportJob, OutboxEvent, UserInvitation
+from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.outbox.dispatcher import DispatchCounts, OutboxDispatcher
+from app.infrastructure.storage.local import LocalFileStorage
 from app.workers.celery_app import app, build_celery
 from app.workers.jobs import EVENT_JOBS, REGULAR_JOBS, Envelope, Queue, Services
 from app.workers.publisher import BROKER_WAIT, celery_handlers
@@ -115,6 +120,31 @@ def test_an_event_travels_through_redis_to_the_worker(line: Line) -> None:
     assert len(line.clerk.sent) == 1
 
 
+def test_an_import_is_checked_and_applied_by_the_worker(line: Line, db_settings: Settings) -> None:
+    uow = unit_of_work_factory(line.session_factory)
+    admin = replace(line.world.person(Role.ADMIN), permissions=frozenset(Permission))
+    import_id = CreateImport(uow, LocalFileStorage(db_settings.storage_folder)).execute(
+        admin,
+        ImportType.SKILLS,
+        UploadedFile(name="skills.csv", content_type="text/csv", content=b"code,name\nBELT,Belts"),
+        idempotency_key=uuid4().hex,
+    )
+
+    def status() -> ImportStatus:
+        with line.session_factory() as session:
+            return session.get_one(ImportJob, import_id).status
+
+    line.dispatch()
+    with _worker(line):
+        _wait_for(lambda: status() is ImportStatus.VALIDATED)
+        version = GetImport(uow).execute(admin, import_id).record.version
+        CommitImport(uow).execute(
+            admin, import_id, expected_version=version, idempotency_key=uuid4().hex
+        )
+        line.dispatch()
+        _wait_for(lambda: status() is ImportStatus.COMPLETED)
+
+
 def test_a_message_that_is_delivered_again_sends_nothing(line: Line) -> None:
     first, last = line.waiting_invitation(), line.waiting_invitation()
     event_id = line.event(first)
@@ -123,7 +153,7 @@ def test_a_message_that_is_delivered_again_sends_nothing(line: Line) -> None:
     copy = Envelope(
         event_id=event_id,
         organization_id=line.world.organization_id,
-        invitation_id=first,
+        record_id=first,
         attempt=1,
     )
     for _ in range(2):

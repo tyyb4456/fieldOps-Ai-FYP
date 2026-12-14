@@ -1,7 +1,9 @@
+from pathlib import Path
+
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from app.config import AppEnv, LlmTraceMode, Settings
+from app.config import BACKEND, AppEnv, LlmTraceMode, Settings
 
 
 def test_production_refuses_full_tracing() -> None:
@@ -40,6 +42,7 @@ def test_deployed_environments_refuse_local_defaults(
         Settings(
             app_env=env,
             database_url=SecretStr("postgresql+psycopg://app@db/app"),
+            storage_folder=Path(Path(__file__).anchor) / "fieldops-files",
             cors_allowed_origins=["*"],
             _env_file=None,
         )
@@ -54,8 +57,15 @@ def _deployed(**values: object) -> Settings:
         "clerk_secret_key": SecretStr("made-up"),
         "clerk_authorized_parties": ["https://app.example.test"],
         "frontend_url": "https://app.example.test",
+        "storage_folder": Path(__file__).anchor + "fieldops-files",
     }
     return Settings(_env_file=None, **{**defaults, **values})  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("folder", [BACKEND / "storage", "files"])
+def test_deployed_environments_keep_uploads_outside_the_code(folder: object) -> None:
+    with pytest.raises(ValidationError, match="STORAGE_FOLDER"):
+        _deployed(storage_folder=folder)
 
 
 def test_deployed_environments_need_complete_clerk_settings() -> None:
