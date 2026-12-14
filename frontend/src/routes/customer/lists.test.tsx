@@ -101,6 +101,21 @@ describe('the list of complaints', () => {
     expect(asked.map((request) => parameters(request).q)).toEqual([undefined, 'boiler'])
   })
 
+  it('keeps a filter that was chosen right after typing', async () => {
+    const asked = answerGet('/complaints', () => page([listed()]))
+    openAs('/customer/complaints')
+    await screen.findByRole('link', { name: 'FO-7' })
+
+    await userEvent.type(screen.getByRole('searchbox'), 'boiler')
+    // Before the search starts, which waits for a pause in typing.
+    await userEvent.click(screen.getByRole('button', { name: 'Finished' }))
+
+    await waitFor(() =>
+      expect(parameters(asked.at(-1)!)).toEqual({ mine: 'true', state: 'finished', q: 'boiler' }),
+    )
+    expect(window.location.search).toBe('?state=finished&q=boiler')
+  })
+
   it('loads more with the cursor', async () => {
     const asked = answerGet('/complaints', (request) =>
       parameters(request).cursor === 'next'

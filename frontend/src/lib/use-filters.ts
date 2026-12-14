@@ -5,8 +5,10 @@ export function useFilters() {
   const [parameters, setParameters] = useSearchParams()
   const change = (values: Record<string, string>) =>
     setParameters(
-      (now) => {
-        const next = new URLSearchParams(now)
+      () => {
+        // Not from the last render: a search waits for a pause in typing, and another filter
+        // can change in the meantime.
+        const next = new URLSearchParams(window.location.search)
         for (const [name, value] of Object.entries(values)) {
           if (value) next.set(name, value)
           else next.delete(name)
