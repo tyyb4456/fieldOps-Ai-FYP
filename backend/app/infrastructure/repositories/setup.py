@@ -192,9 +192,10 @@ class SqlPeopleRepository:
         self._session.flush()
         return _person(user)
 
-    def may_be_edited(self, user_id: UUID) -> bool:
-        # The lock keeps a first sign-in from happening between this check and the change.
-        user = self._session.get_one(User, user_id, with_for_update=True, populate_existing=True)
+    def may_be_edited(self, user_id: UUID, *, lock: bool = True) -> bool:
+        user = self._session.get_one(
+            User, user_id, with_for_update=True if lock else None, populate_existing=True
+        )
         if user.status is not UserStatus.INVITED:
             return False
         # Tables, not models: this question must look past the organization, and the session

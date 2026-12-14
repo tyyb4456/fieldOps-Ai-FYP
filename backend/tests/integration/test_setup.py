@@ -28,9 +28,6 @@ from app.application.setup.customers import (
     ChangeContactStatus,
     ContactInput,
     CustomerAccountInput,
-    DeactivateCustomerAccount,
-    ReactivateCustomerAccount,
-    RetireAsset,
     UpsertAsset,
     UpsertContact,
     UpsertCustomerAccount,
@@ -40,8 +37,6 @@ from app.application.setup.technicians import (
     AddTechnicianTimeOff,
     CancelOwnTimeOff,
     CancelTechnicianTimeOff,
-    DeactivateTechnician,
-    ReactivateTechnician,
     SetTechnicianRegions,
     SetTechnicianSkills,
     SetTechnicianWorkHours,
@@ -49,6 +44,10 @@ from app.application.setup.technicians import (
     TechnicianSkillInput,
     TimeOffInput,
     UpsertTechnician,
+    save_technician,
+    save_technician_regions,
+    save_technician_skills,
+    save_technician_work_hours,
 )
 from app.common.exceptions import (
     CodeInUseError,
@@ -63,7 +62,12 @@ from app.common.exceptions import (
 )
 from app.common.types import ActionSource, ActorType
 from app.domain.assets.enums import AssetStatus, SkillRequirement
-from app.domain.organizations.enums import MembershipStatus, Role, UserStatus
+from app.domain.organizations.enums import (
+    CustomerAccountStatus,
+    MembershipStatus,
+    Role,
+    UserStatus,
+)
 from app.domain.technicians.availability import Period, WorkShift
 from app.domain.technicians.eligibility import (
     EligibilityResult,
@@ -71,7 +75,12 @@ from app.domain.technicians.eligibility import (
     JobRequirements,
     JobSkill,
 )
-from app.domain.technicians.enums import Proficiency, TimeOffKind, TimeOffSource
+from app.domain.technicians.enums import (
+    Proficiency,
+    TechnicianStatus,
+    TimeOffKind,
+    TimeOffSource,
+)
 from app.domain.work_orders.enums import AssignmentStatus
 from app.infrastructure.database.models import (
     Asset,
@@ -248,6 +257,50 @@ def test_organizations_use_the_same_codes_without_seeing_each_other(
         other.skill(record_id=ours.id)
 
 
+def test_what_is_not_given_stays_as_it_is(setup: Setup) -> None:
+    """A field that a screen did not send, and an empty cell of a CSV file."""
+    setup.run(UpsertSkill, SkillInput(code="WELDING", name="Welding", description="With gas"))
+
+    renamed = setup.run(UpsertSkill, SkillInput(code="WELDING", name="Arc welding"))
+    (skill,) = setup.rows(Skill, Skill.code == "WELDING")
+    assert (renamed.change, skill.name, skill.description) == (
+        Change.UPDATED,
+        "Arc welding",
+        "With gas",
+    )
+    cleared = setup.run(UpsertSkill, SkillInput(description=None), Edit(record_id=skill.id))
+    (skill,) = setup.rows(Skill, Skill.code == "WELDING")
+    assert (cleared.change, skill.name, skill.description) == (Change.UPDATED, "Arc welding", None)
+
+    # A new record still needs its name.
+    with pytest.raises(InvalidInputError) as error:
+        setup.run(UpsertSkill, SkillInput(code="SOLDERING"))
+    assert error.value.details == {"field": "name"}
+
+
+def test_several_steps_fit_into_one_transaction(setup: Setup) -> None:
+    """One row of a technician file needs four of them: all or nothing."""
+    technician = TechnicianInput(
+        employee_ref="E-7", name="Nadia", email=f"nadia-{uuid4().hex}@example.test"
+    )
+    skill = TechnicianSkillInput(skill_id=setup.world.ids[Skill], proficiency=Proficiency.EXPERT)
+
+    def add(region_id: UUID) -> None:
+        with SqlUnitOfWork(setup.session_factory, setup.admin) as uow:
+            added = save_technician(uow, technician)
+            save_technician_skills(uow, added.id, [skill])
+            save_technician_work_hours(uow, added.id, [WorkShift(1, time(8), time(17))])
+            save_technician_regions(uow, added.id, [region_id])
+            uow.commit()
+
+    with pytest.raises(InvalidInputError):
+        add(uuid4())
+    assert len(setup.rows(TechnicianProfile)) == 1
+
+    add(setup.world.ids[ServiceRegion])
+    assert len(setup.rows(TechnicianProfile)) == 2
+
+
 # Nobody reaches another organization
 
 
@@ -263,8 +316,6 @@ def test_another_organizations_records_do_not_exist(setup: Setup, org_b: World) 
         lambda: setup.run(SetTechnicianSkills, technician_id, []),
         lambda: setup.run(SetTechnicianRegions, technician_id, []),
         lambda: setup.run(SetTechnicianWorkHours, technician_id, []),
-        lambda: setup.run(DeactivateTechnician, technician_id),
-        lambda: setup.run(ReactivateTechnician, technician_id),
         lambda: setup.run(AddTechnicianTimeOff, technician_id, time_off, idempotency_key="k"),
         lambda: setup.run(CancelTechnicianTimeOff, technician_id, absence_id),
         lambda: setup.run(CancelTechnicianTimeOff, setup.technician_id, absence_id),
@@ -278,9 +329,10 @@ def test_another_organizations_records_do_not_exist(setup: Setup, org_b: World) 
             expected_version=1,
             reason="x",
         ),
-        lambda: setup.run(DeactivateCustomerAccount, account_id),
-        lambda: setup.run(ReactivateCustomerAccount, account_id),
-        lambda: setup.run(RetireAsset, ids[Asset]),
+        lambda: setup.run(
+            UpsertCustomerAccount, CustomerAccountInput(name="X"), Edit(record_id=account_id)
+        ),
+        lambda: setup.run(UpsertAsset, AssetInput(model="X"), Edit(record_id=ids[Asset])),
         lambda: setup.run(UpsertAsset, foreign_asset),
     ]
     for attempt in attempts:
@@ -485,17 +537,23 @@ def _set_assignment(setup: Setup, status: AssignmentStatus) -> None:
 
 
 def test_a_technician_with_open_work_cannot_be_switched_off(setup: Setup) -> None:
+    def switch(status: TechnicianStatus, reason: str | None = None) -> SetupResult:
+        edit = Edit(record_id=setup.technician_id, reason=reason)
+        result = setup.run(UpsertTechnician, TechnicianInput(status=status), edit)
+        assert isinstance(result, SetupResult)
+        return result
+
     _set_assignment(setup, AssignmentStatus.ACTIVE)
     with pytest.raises(TechnicianHasOpenAssignmentsError) as error:
-        setup.run(DeactivateTechnician, setup.technician_id)
+        switch(TechnicianStatus.INACTIVE)
     (work_order,) = setup.rows(WorkOrder)
     assert error.value.details == {"work_orders": [work_order.reference]}
 
     _set_assignment(setup, AssignmentStatus.COMPLETED)
-    off = setup.run(DeactivateTechnician, setup.technician_id, reason="Left the team")
-    again = setup.run(DeactivateTechnician, setup.technician_id)
+    off = switch(TechnicianStatus.INACTIVE, "Left the team")
+    again = switch(TechnicianStatus.INACTIVE)
     (assessment,) = setup.eligible().not_eligible
-    on = setup.run(ReactivateTechnician, setup.technician_id)
+    on = switch(TechnicianStatus.ACTIVE)
 
     assert [r.change for r in (off, again, on)] == [
         Change.UPDATED,
@@ -606,10 +664,19 @@ def test_a_customer_account_is_managed_and_private_fields_stay_out_of_the_audit(
 
     created = setup.run(UpsertCustomerAccount, first)
     changed = setup.run(UpsertCustomerAccount, second)
-    off = setup.run(DeactivateCustomerAccount, created.id, expected_version=changed.version)
-    on = setup.run(ReactivateCustomerAccount, created.id, expected_version=off.version)
+    off, on = (
+        setup.run(
+            UpsertCustomerAccount, CustomerAccountInput(status=status), Edit(record_id=created.id)
+        )
+        for status in (CustomerAccountStatus.INACTIVE, CustomerAccountStatus.ACTIVE)
+    )
 
-    assert (created.change, changed.change, on.version) == (Change.CREATED, Change.UPDATED, 4)
+    assert (created.change, changed.change, off.change, on.version) == (
+        Change.CREATED,
+        Change.UPDATED,
+        Change.UPDATED,
+        4,
+    )
     events = setup.audit(created.id)
     assert [event.action for event in events] == [
         "customer_account.created",
@@ -686,11 +753,17 @@ def test_an_asset_stays_with_its_customer_and_can_be_retired(setup: Setup) -> No
 
     with pytest.raises(InvalidInputError):
         setup.run(UpsertAsset, moved, Edit(record_id=asset_id))
-    retired = setup.run(RetireAsset, asset_id, reason="Scrapped")
-
-    assert retired.change is Change.UPDATED
-    (asset,) = setup.rows(Asset, Asset.id == asset_id)
-    assert asset.status is AssetStatus.RETIRED
+    for status in (AssetStatus.RETIRED, AssetStatus.ACTIVE):
+        edit = Edit(record_id=asset_id, reason="Found again")
+        changed = setup.run(UpsertAsset, AssetInput(status=status), edit)
+        (asset,) = setup.rows(Asset, Asset.id == asset_id)
+        assert (changed.change, asset.status) == (Change.UPDATED, status)
+    # Nothing else was touched.
+    assert (asset.model, asset.external_ref) == ("X1", "PUMP-1")
+    assert [event.action for event in setup.audit(asset_id)] == [
+        "asset.retired",
+        "asset.reactivated",
+    ]
 
 
 def test_the_skills_of_an_asset_type_are_replaced(setup: Setup) -> None:

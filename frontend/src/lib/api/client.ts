@@ -55,7 +55,7 @@ interface Envelope {
   }
 }
 
-/** Waits for the answer. Everything that went wrong becomes an `ApiError`. */
+/** Waits for the answer. Everything that went wrong becomes an `ApiError`. 204 has no data. */
 export async function send<T>(request: Promise<Answer<T>>): Promise<T> {
   let answer: Answer<T>
   try {
@@ -69,7 +69,7 @@ export async function send<T>(request: Promise<Answer<T>>): Promise<T> {
   }
 
   const { data, response } = answer
-  if (response.ok && data !== undefined) return data
+  if (response.ok && (data !== undefined || response.status === 204)) return data as T
   const error = (answer.error as Envelope | undefined)?.error
   throw new ApiError(
     response.ok ? 0 : response.status,

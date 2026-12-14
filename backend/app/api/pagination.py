@@ -1,6 +1,8 @@
 """Opaque cursors (Doc 09 §18)."""
 
 import base64
+from collections.abc import Sequence
+from typing import Protocol
 from uuid import UUID
 
 from app.common.exceptions import InvalidInputError
@@ -18,3 +20,13 @@ def decode_cursor(cursor: str | None) -> UUID | None:
         return UUID(bytes=base64.b64decode(cursor + "==", altchars=b"-_", validate=True))
     except ValueError:  # Also covers binascii.Error.
         raise InvalidInputError("This page link is not valid.") from None
+
+
+class _Row(Protocol):
+    @property
+    def id(self) -> UUID: ...
+
+
+def next_cursor(rows: Sequence[_Row], limit: int) -> str | None:
+    """``rows`` has one more than ``limit`` when there is another page."""
+    return encode_cursor(rows[limit - 1].id) if len(rows) > limit else None

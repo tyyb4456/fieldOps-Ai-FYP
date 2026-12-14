@@ -3,14 +3,16 @@ import { toast } from 'sonner'
 import { DateTime } from '@/components/date-time'
 import { Facts, type Fact } from '@/components/facts'
 import { TextDialog } from '@/components/forms/text-dialog'
+import { useSeenVersion } from '@/components/forms/use-seen-version'
 import { Section } from '@/components/section'
 import { QueryState } from '@/components/states'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { useWorkOrder, type WorkOrder } from '@/features/work-orders/queries'
 import { Reports, RequiredSkills, WorkUpdates } from '@/features/work-orders/report'
-import { WORK_STATUS } from '@/features/work-orders/words'
-import { useRelease } from './queries'
+import { skillName, WORK_STATUS } from '@/features/work-orders/words'
+import { useRelease, useSetRequiredSkills } from './queries'
+import { SkillNeedsDialog, type Need } from './skill-needs'
 
 /** One job with its technician, reports and updates. */
 export function WorkOrderPanel({ id, reference }: { id: string; reference: string }) {
@@ -41,7 +43,10 @@ function Details({ workOrder }: { workOrder: WorkOrder }) {
   return (
     <div className="flex flex-col gap-4">
       <Facts facts={facts} />
-      <ReleaseButton workOrder={workOrder} />
+      <div className="flex flex-col gap-2 empty:hidden sm:flex-row sm:flex-wrap">
+        <EditSkillsButton workOrder={workOrder} />
+        <ReleaseButton workOrder={workOrder} />
+      </div>
       {updates.length > 0 && (
         <div className="flex flex-col gap-3">
           <h3 className="font-medium">During the work</h3>
@@ -96,6 +101,47 @@ function ReleaseDialog({ workOrder, name: current, allowed, onClose }: ReleaseDi
       input={(reason) => ({ reason, expected_version: workOrder.version })}
       onDone={() =>
         void toast.success(`${name} no longer has the job. The next step runs in the background.`)
+      }
+      onClose={onClose}
+    />
+  )
+}
+
+/** Which skills the job needs, as long as nobody has it. */
+export function EditSkillsButton({ workOrder }: { workOrder: WorkOrder }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      {workOrder.allowed_actions.includes('edit_required_skills') && (
+        <Button variant="outline" onClick={() => setOpen(true)}>
+          Edit required skills
+        </Button>
+      )}
+      {open && <EditSkillsDialog workOrder={workOrder} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+const needsOf = ({ required_skills }: WorkOrder): Need[] =>
+  required_skills.map(({ skill_id, code, requirement }) => ({
+    id: skill_id,
+    name: skillName(code),
+    requirement,
+  }))
+
+function EditSkillsDialog({ workOrder, onClose }: { workOrder: WorkOrder; onClose: () => void }) {
+  const seen = useSeenVersion(workOrder.version)
+  return (
+    <SkillNeedsDialog
+      title={`Skills for ${workOrder.display_reference}`}
+      description="Only for this job. After that, the list of technicians is made again."
+      needs={needsOf(workOrder)}
+      latest={seen.hasChanged ? needsOf(workOrder) : undefined}
+      seen={seen}
+      allowed={workOrder.allowed_actions.includes('edit_required_skills')}
+      action={useSetRequiredSkills(workOrder.work_order_id)}
+      onDone={() =>
+        void toast.success('The skills were saved. The technicians were checked again.')
       }
       onClose={onClose}
     />

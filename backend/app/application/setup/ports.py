@@ -76,8 +76,9 @@ class PeopleRepository(Protocol):
 
     def add_invited(self, *, email: str, display_name: str, phone: str | None) -> SetupPerson: ...
 
-    def may_be_edited(self, user_id: UUID) -> bool:
-        """Only before the first sign-in, and only if no other organization knows them."""
+    def may_be_edited(self, user_id: UUID, *, lock: bool = True) -> bool:
+        """Only before the first sign-in, and only if no other organization knows them. The
+        lock keeps a first sign-in from happening between this check and a change."""
         ...
 
     def update(self, user_id: UUID, *, display_name: str, phone: str | None) -> None: ...

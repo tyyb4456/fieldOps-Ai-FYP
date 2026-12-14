@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Review } from '@/features/admin/queries'
 import type { Complaint } from '@/features/complaints/queries'
+import type { WorkOrder } from '@/features/work-orders/queries'
 import type { Schemas } from '@/lib/api/client'
 import {
   assigned,
@@ -14,8 +15,9 @@ import {
   technician,
   workOrder,
 } from '@/test/admin'
+import { skill } from '@/test/admin-setup'
 import { complaint, heading, ID } from '@/test/customer'
-import { answerGet, answerPost, refusal } from '@/test/server'
+import { answerGet, answerPost, answerPut, page, refusal } from '@/test/server'
 
 vi.mock('@clerk/react', () => import('@/test/clerk'))
 
@@ -302,6 +304,95 @@ describe('choosing a technician', () => {
     await press('Check again')
 
     await waitFor(() => expect(button('Choose Amir Raza')).toBeInTheDocument())
+  })
+
+  describe('the required skills', () => {
+    const job = (change: Partial<WorkOrder> = {}) =>
+      workOrder({
+        status: 'created',
+        assignment: null,
+        assignment_history: [],
+        allowed_actions: ['edit_required_skills'],
+        ...change,
+      })
+    let order: WorkOrder
+
+    beforeEach(() => {
+      order = job()
+      answerGet('/work-orders/:id', () => Response.json(order))
+      answerGet('/admin/skills', () =>
+        page([skill(), skill({ id: 'k2', code: 'HVAC', name: 'Heating' })]),
+      )
+    })
+
+    it('can be changed only when the backend offers it', async () => {
+      order = job({ allowed_actions: [] })
+      await asks()
+      await screen.findByText(/Pumps, HVAC/)
+      expect(screen.queryByRole('button', { name: 'Edit required skills' })).toBeNull()
+    })
+
+    it('are saved, and the page gets the new list', async () => {
+      const sent = answerPut('/work-orders/:id/required-skills', () => {
+        order = job({ version: 9, required_skills: [] })
+        current = review({
+          ...current,
+          technicians: { eligible: [], not_eligible: [CAROL], warnings: [] },
+        })
+        return Response.json({ work_order_id: JOB_ID, version: 9, skills: [] })
+      })
+      await asks()
+      await userEvent.click(await screen.findByRole('button', { name: 'Edit required skills' }))
+      await dialog().findByRole('button', { name: 'Heating: good to have' })
+      await send('Heating: good to have')
+      await send('Save')
+
+      expect(await screen.findByText(/^The skills were saved/)).toBeInTheDocument()
+      expect(sent[0]!.key).toBeTruthy()
+      expect(sent[0]!.body).toEqual({
+        expected_version: 8,
+        skills: [{ skill_id: 'k1', requirement: 'required' }],
+      })
+      expect(await screen.findByText('Nobody can take this job now')).toBeInTheDocument()
+    })
+
+    it('shows the new state after a conflict, and keeps what was chosen', async () => {
+      const sent = answerPut('/work-orders/:id/required-skills', ({ body }) => {
+        if (body.expected_version !== 8)
+          return Response.json({ work_order_id: JOB_ID, version: 10, skills: [] })
+        order = job({
+          version: 9,
+          required_skills: [{ skill_id: 'k1', code: 'PUMPS', requirement: 'preferred' }],
+        })
+        return refusal(409, 'STALE_VERSION', { current_version: 9 })
+      })
+      await asks()
+      await userEvent.click(await screen.findByRole('button', { name: 'Edit required skills' }))
+      await dialog().findByRole('button', { name: 'Heating: good to have' })
+      await send('Heating: good to have')
+      await send('Save')
+
+      const latest = await dialog().findByRole('region', { name: 'Saved now' })
+      await waitFor(() => expect(latest).toHaveTextContent('Pumps: good to have'))
+      expect(dialog().getByRole('button', { name: 'Heating: not needed' })).toBeInTheDocument()
+      await send('Save')
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(sent.map(({ body }) => body.expected_version)).toEqual([8, 9])
+    })
+
+    it('says so when the job was given to somebody in the meantime', async () => {
+      answerPut('/work-orders/:id/required-skills', () => {
+        order = job({ status: 'assigned', version: 9, allowed_actions: ['release'] })
+        return refusal(409, 'WORK_ORDER_STATE_CONFLICT')
+      })
+      await asks()
+      await userEvent.click(await screen.findByRole('button', { name: 'Edit required skills' }))
+      await dialog().findByRole('button', { name: 'Heating: good to have' })
+      await send('Save')
+
+      expect(await dialog().findByText(/This is not possible any more/)).toBeInTheDocument()
+      expect(dialog().getByRole('button', { name: 'Save' })).toBeDisabled()
+    })
   })
 
   it('none of these needs a reason', async () => {

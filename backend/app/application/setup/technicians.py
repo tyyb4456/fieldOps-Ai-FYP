@@ -5,7 +5,7 @@ someone cannot be assigned while they are being switched off or going on leave.
 """
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime
 from typing import ClassVar
 from uuid import UUID
@@ -15,21 +15,27 @@ from app.application.permissions import Permission
 from app.application.ports import UnitOfWork
 from app.application.setup.common import (
     ANY_CHANGE,
+    KEEP,
     Change,
     Edit,
+    Given,
     SetupResult,
     SetupUseCase,
     check_links,
     check_version,
+    combined,
     find_existing,
+    once,
     record_list_change,
     required_text,
     save,
     set_status,
     text,
     unchanged,
+    unless_kept,
 )
 from app.application.setup.people import clean_email, find_or_add_person, update_person
+from app.application.setup.ports import SetupRecord
 from app.common.exceptions import (
     ConflictError,
     DuplicateResourceError,
@@ -40,6 +46,7 @@ from app.common.exceptions import (
 )
 from app.common.time_zones import check_time_zone
 from app.domain.organizations.enums import StaffRole
+from app.domain.setup.rules import MAX_JOB_LIMIT, MAX_NAME, MAX_NOTE, MAX_REFERENCE
 from app.domain.technicians.availability import Period, WorkShift, check_work_hours
 from app.domain.technicians.eligibility import HeldSkill
 from app.domain.technicians.enums import (
@@ -52,76 +59,134 @@ from app.domain.technicians.enums import (
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TechnicianInput:
-    employee_ref: str
-    name: str
-    email: str
-    phone: str | None = None
+    employee_ref: Given[str | None] = KEEP
+    name: Given[str | None] = KEEP
+    email: Given[str | None] = KEEP
+    phone: Given[str | None] = KEEP
     # None: the organization's time zone and default cap.
-    time_zone: str | None = None
-    max_active_jobs: int | None = None
+    time_zone: Given[str | None] = KEEP
+    max_active_jobs: Given[int | None] = KEEP
+    # Inactive: no new jobs. Their sign-in is a separate matter (``ChangeMember``).
+    status: Given[TechnicianStatus] = KEEP
+
+
+def _time_zone(value: str | None) -> str | None:
+    name = text(value, "time_zone", MAX_NAME)
+    if name is not None:
+        check_time_zone(name)
+    return name
+
+
+def _job_limit(value: int | None) -> int | None:
+    if value is not None and not 1 <= value <= MAX_JOB_LIMIT:
+        raise InvalidInputError(
+            f"The job limit must be between 1 and {MAX_JOB_LIMIT}.",
+            details={"field": "max_active_jobs"},
+        )
+    return value
+
+
+def save_technician(
+    uow: UnitOfWork, technician: TechnicianInput, edit: Edit = ANY_CHANGE
+) -> SetupResult:
+    reference = unless_kept(
+        technician.employee_ref,
+        lambda value: required_text(value, "An employee reference", "employee_ref", MAX_REFERENCE),
+    )
+    email = unless_kept(technician.email, clean_email)
+    values: dict[str, object] = {
+        "employee_ref": reference,
+        "time_zone": unless_kept(technician.time_zone, _time_zone),
+        "max_active_jobs": unless_kept(technician.max_active_jobs, _job_limit),
+    }
+    table = uow.setup.technicians
+    existing = find_existing(table, None if reference is KEEP else reference, edit)
+    if existing is None:
+        if reference is KEEP:
+            raise InvalidInputError(
+                "An employee reference is required.", details={"field": "employee_ref"}
+            )
+        values["user_id"] = _add_person(
+            uow, technician, clean_email(None if email is KEEP else email)
+        )
+        values["status"] = technician.status
+        return save(uow, table, "technician", None, values)
+
+    person_changed, warnings = update_person(
+        uow,
+        uow.people.get(UUID(str(existing.values["user_id"]))),
+        email=email,
+        name=technician.name,
+        phone=technician.phone,
+    )
+    result = save(uow, table, "technician", existing, values)
+    if person_changed and result.change is Change.UNCHANGED:
+        result = replace(result, change=Change.UPDATED)
+    switch = _change_status(uow, existing, technician.status, edit.reason)
+    return combined(replace(result, warnings=warnings), switch)
+
+
+def _add_person(uow: UnitOfWork, technician: TechnicianInput, email: str) -> UUID:
+    person = find_or_add_person(uow, email=email, name=technician.name, phone=technician.phone)
+    role = uow.people.staff_role(person.user_id)
+    if role is StaffRole.ADMIN:
+        raise ConflictError(
+            "This person is an admin here. Change their role first.",
+            code="PERSON_IS_ADMIN",
+            details={"field": "email"},
+        )
+    if uow.technicians.id_for_user(person.user_id) is not None:
+        raise DuplicateResourceError(
+            "This person is already a technician here.", details={"field": "email"}
+        )
+    if role is None:
+        uow.people.add_technician_membership(person.user_id)
+    return person.user_id
+
+
+def _change_status(
+    uow: UnitOfWork, technician: SetupRecord, status: Given[TechnicianStatus], reason: str | None
+) -> SetupResult:
+    is_off = status is TechnicianStatus.INACTIVE
+    if (
+        is_off
+        and technician.values["status"] != status
+        and (work_orders := uow.technicians.open_work_orders(technician.id))
+    ):
+        raise TechnicianHasOpenAssignmentsError(details={"work_orders": list(work_orders)})
+    return set_status(
+        uow,
+        uow.setup.technicians,
+        "technician",
+        technician,
+        status,
+        action="deactivated" if is_off else "reactivated",
+        reason=reason,
+    )
 
 
 class UpsertTechnician(SetupUseCase):
     """Also adds the person as ``invited``. They can take jobs after their first sign-in."""
 
     def execute(
-        self, actor: ActorContext, technician: TechnicianInput, edit: Edit = ANY_CHANGE
+        self,
+        actor: ActorContext,
+        technician: TechnicianInput,
+        edit: Edit = ANY_CHANGE,
+        *,
+        idempotency_key: str | None = None,
     ) -> SetupResult:
         actor.require(self.required_permission)
-        reference = required_text(technician.employee_ref, "An employee reference")
-        email = clean_email(technician.email)
-        time_zone = text(technician.time_zone)
-        if time_zone is not None:
-            check_time_zone(time_zone)
-        if technician.max_active_jobs is not None and technician.max_active_jobs < 1:
-            raise InvalidInputError("The job limit must be at least 1.")
-
         with self._open_unit_of_work(actor) as uow:
-            table = uow.setup.technicians
-            existing = find_existing(table, reference, edit)
-            person_changed = False
-            warnings: tuple[str, ...] = ()
-            if existing is None:
-                user_id = self._add_person(uow, technician, email)
-            else:
-                user_id = UUID(str(existing.values["user_id"]))
-                person_changed, warnings = update_person(
-                    uow,
-                    uow.people.get(user_id),
-                    email=email,
-                    name=technician.name,
-                    phone=technician.phone,
-                )
-            result = save(
+            result = once(
                 uow,
-                table,
-                "technician",
-                existing,
-                {
-                    "user_id": user_id,
-                    "employee_ref": reference,
-                    "time_zone": time_zone,
-                    "max_active_jobs": technician.max_active_jobs,
-                },
+                "technician.save",
+                idempotency_key,
+                asdict(technician),
+                lambda: save_technician(uow, technician, edit),
             )
             uow.commit()
-        if person_changed and result.change is Change.UNCHANGED:
-            result = replace(result, change=Change.UPDATED)
-        return replace(result, warnings=warnings)
-
-    @staticmethod
-    def _add_person(uow: UnitOfWork, technician: TechnicianInput, email: str) -> UUID:
-        person = find_or_add_person(uow, email=email, name=technician.name, phone=technician.phone)
-        role = uow.people.staff_role(person.user_id)
-        if role is StaffRole.ADMIN:
-            raise ConflictError(
-                "This person is an admin here. Change their role first.", code="PERSON_IS_ADMIN"
-            )
-        if uow.technicians.id_for_user(person.user_id) is not None:
-            raise DuplicateResourceError("This person is already a technician here.")
-        if role is None:
-            uow.people.add_technician_membership(person.user_id)
-        return person.user_id
+            return result
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -138,6 +203,38 @@ def _skill_facts(skills: Iterable[HeldSkill]) -> dict[str, object]:
     }
 
 
+def save_technician_skills(
+    uow: UnitOfWork,
+    technician_id: UUID,
+    skills: Sequence[TechnicianSkillInput],
+    expected_version: int | None = None,
+) -> SetupResult:
+    table = uow.setup.technicians
+    technician = table.lock(technician_id)
+    check_version(technician, expected_version)
+    old = uow.technicians.skills(technician_id)
+    codes = check_links(
+        uow.setup.skills,
+        [skill.skill_id for skill in skills],
+        already_linked={skill.skill_id for skill in old},
+        what="skill",
+        field="skills",
+    )
+    new = [HeldSkill(s.skill_id, codes[s.skill_id], s.proficiency, s.valid_until) for s in skills]
+    if set(new) == set(old):
+        return unchanged(technician)
+    uow.technicians.replace_skills(technician_id, new)
+    return record_list_change(
+        uow,
+        table,
+        "technician",
+        technician,
+        "skills",
+        old=_skill_facts(old),
+        new=_skill_facts(new),
+    )
+
+
 class SetTechnicianSkills(SetupUseCase):
     """Replaces the whole list."""
 
@@ -151,34 +248,37 @@ class SetTechnicianSkills(SetupUseCase):
     ) -> SetupResult:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            table = uow.setup.technicians
-            technician = table.lock(technician_id)
-            check_version(technician, expected_version)
-            old = uow.technicians.skills(technician_id)
-            codes = check_links(
-                uow.setup.skills,
-                [skill.skill_id for skill in skills],
-                already_linked={skill.skill_id for skill in old},
-                what="skill",
-            )
-            new = [
-                HeldSkill(s.skill_id, codes[s.skill_id], s.proficiency, s.valid_until)
-                for s in skills
-            ]
-            if set(new) == set(old):
-                return unchanged(technician)
-            uow.technicians.replace_skills(technician_id, new)
-            result = record_list_change(
-                uow,
-                table,
-                "technician",
-                technician,
-                "skills",
-                old=_skill_facts(old),
-                new=_skill_facts(new),
-            )
+            result = save_technician_skills(uow, technician_id, skills, expected_version)
             uow.commit()
             return result
+
+
+def save_technician_regions(
+    uow: UnitOfWork,
+    technician_id: UUID,
+    region_ids: Sequence[UUID],
+    expected_version: int | None = None,
+) -> SetupResult:
+    table = uow.setup.technicians
+    technician = table.lock(technician_id)
+    check_version(technician, expected_version)
+    old = uow.technicians.region_ids(technician_id)
+    codes = check_links(
+        uow.setup.regions, region_ids, already_linked=old, what="region", field="regions"
+    )
+    if old == set(region_ids):
+        return unchanged(technician)
+    old_entries = uow.setup.regions.entries(old)
+    uow.technicians.replace_regions(technician_id, region_ids)
+    return record_list_change(
+        uow,
+        table,
+        "technician",
+        technician,
+        "regions",
+        old=sorted(entry.code for entry in old_entries.values()),
+        new=sorted(codes.values()),
+    )
 
 
 class SetTechnicianRegions(SetupUseCase):
@@ -194,30 +294,38 @@ class SetTechnicianRegions(SetupUseCase):
     ) -> SetupResult:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            table = uow.setup.technicians
-            technician = table.lock(technician_id)
-            check_version(technician, expected_version)
-            old = uow.technicians.region_ids(technician_id)
-            codes = check_links(uow.setup.regions, region_ids, already_linked=old, what="region")
-            if old == set(region_ids):
-                return unchanged(technician)
-            old_entries = uow.setup.regions.entries(old)
-            uow.technicians.replace_regions(technician_id, region_ids)
-            result = record_list_change(
-                uow,
-                table,
-                "technician",
-                technician,
-                "regions",
-                old=sorted(entry.code for entry in old_entries.values()),
-                new=sorted(codes.values()),
-            )
+            result = save_technician_regions(uow, technician_id, region_ids, expected_version)
             uow.commit()
             return result
 
 
 def _plan(shifts: Iterable[WorkShift]) -> list[str]:
     return [f"{shift.weekday} {shift.start:%H:%M}-{shift.end:%H:%M}" for shift in shifts]
+
+
+def save_technician_work_hours(
+    uow: UnitOfWork,
+    technician_id: UUID,
+    shifts: Sequence[WorkShift],
+    expected_version: int | None = None,
+) -> SetupResult:
+    new = check_work_hours(shifts)
+    table = uow.setup.technicians
+    technician = table.lock(technician_id)
+    check_version(technician, expected_version)
+    old = uow.technicians.work_hours(technician_id)
+    if tuple(old) == new:
+        return unchanged(technician)
+    uow.technicians.replace_work_hours(technician_id, new)
+    return record_list_change(
+        uow,
+        table,
+        "technician",
+        technician,
+        "work_hours",
+        old=_plan(old),
+        new=_plan(new),
+    )
 
 
 class SetTechnicianWorkHours(SetupUseCase):
@@ -232,80 +340,8 @@ class SetTechnicianWorkHours(SetupUseCase):
         expected_version: int | None = None,
     ) -> SetupResult:
         actor.require(self.required_permission)
-        new = check_work_hours(shifts)
         with self._open_unit_of_work(actor) as uow:
-            table = uow.setup.technicians
-            technician = table.lock(technician_id)
-            check_version(technician, expected_version)
-            old = uow.technicians.work_hours(technician_id)
-            if tuple(old) == new:
-                return unchanged(technician)
-            uow.technicians.replace_work_hours(technician_id, new)
-            result = record_list_change(
-                uow,
-                table,
-                "technician",
-                technician,
-                "work_hours",
-                old=_plan(old),
-                new=_plan(new),
-            )
-            uow.commit()
-            return result
-
-
-class DeactivateTechnician(SetupUseCase):
-    """No new jobs. Their sign-in is a separate matter (``ChangeMember``)."""
-
-    def execute(
-        self,
-        actor: ActorContext,
-        technician_id: UUID,
-        *,
-        expected_version: int | None = None,
-        reason: str | None = None,
-    ) -> SetupResult:
-        actor.require(self.required_permission)
-        with self._open_unit_of_work(actor) as uow:
-            technician = uow.setup.technicians.lock(technician_id)
-            check_version(technician, expected_version)
-            if work_orders := uow.technicians.open_work_orders(technician_id):
-                raise TechnicianHasOpenAssignmentsError(details={"work_orders": list(work_orders)})
-            result = set_status(
-                uow,
-                uow.setup.technicians,
-                "technician",
-                technician,
-                TechnicianStatus.INACTIVE,
-                action="deactivated",
-                reason=reason,
-            )
-            uow.commit()
-            return result
-
-
-class ReactivateTechnician(SetupUseCase):
-    def execute(
-        self,
-        actor: ActorContext,
-        technician_id: UUID,
-        *,
-        expected_version: int | None = None,
-        reason: str | None = None,
-    ) -> SetupResult:
-        actor.require(self.required_permission)
-        with self._open_unit_of_work(actor) as uow:
-            technician = uow.setup.technicians.lock(technician_id)
-            check_version(technician, expected_version)
-            result = set_status(
-                uow,
-                uow.setup.technicians,
-                "technician",
-                technician,
-                TechnicianStatus.ACTIVE,
-                action="reactivated",
-                reason=reason,
-            )
+            result = save_technician_work_hours(uow, technician_id, shifts, expected_version)
             uow.commit()
             return result
 
@@ -346,7 +382,7 @@ def _add_time_off(
         technician_id,
         period=time_off.period,
         kind=time_off.kind,
-        note=text(time_off.note),
+        note=text(time_off.note, "note", MAX_NOTE),
         source=source,
         created_by_user_id=actor.user_id,
     )
@@ -387,7 +423,7 @@ def _cancel_time_off(uow: UnitOfWork, technician_id: UUID, time_off_id: UUID) ->
     )
 
 
-def _own_profile(uow: UnitOfWork, actor: ActorContext) -> UUID:
+def own_profile(uow: UnitOfWork, actor: ActorContext) -> UUID:
     technician_id = None if actor.user_id is None else uow.technicians.id_for_user(actor.user_id)
     if technician_id is None:
         raise NotFoundError()
@@ -436,7 +472,7 @@ class AddOwnTimeOff(SetupUseCase):
             time_off_id = _add_time_off(
                 uow,
                 actor,
-                _own_profile(uow, actor),
+                own_profile(uow, actor),
                 time_off,
                 source=TimeOffSource.TECHNICIAN,
                 idempotency_key=idempotency_key,
@@ -453,5 +489,5 @@ class CancelOwnTimeOff(SetupUseCase):
     def execute(self, actor: ActorContext, time_off_id: UUID) -> None:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            _cancel_time_off(uow, _own_profile(uow, actor), time_off_id)
+            _cancel_time_off(uow, own_profile(uow, actor), time_off_id)
             uow.commit()

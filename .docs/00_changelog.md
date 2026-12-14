@@ -469,3 +469,34 @@ No change to the API, the permissions, or the database.
 | A report that came back is changed as a whole, so a wrong entry can be removed too | 10 §6.3 |
 | When a job is taken away, an open form keeps its text but cannot be sent | 10 §6.3 |
 | The exit criteria of Phase 4 are met, except evidence upload, which moved to Phase 4.5 | 12 Phase 4 |
+
+## Revision 2.14 -- Phase 4.5, the setup API
+
+Decisions for Phase 4.5 (ADR 0008), and what was settled while Part A was built. No change to the permissions or the database.
+
+| Decision | Where |
+|---|---|
+| Phase 4.5 is built in five parts: A, B, C, E, F | 12 Phase 4.5, ADR 0008 |
+| What a request or a CSV cell does not give stays as it is | 02 §2.29, 09 §26.1 |
+| Several setup changes can share one transaction, for one row of a file | 02 §2.29 |
+| Switching a technician, a customer, or an asset off and on is part of the normal edit. A retired asset can come back | 02 §2.29, 09 §26.3, §26.4 |
+| One short answer for every change, with warnings | 09 §26.1 |
+| "Ready for assignments" needs a technician who has signed in. New issues `NO_ASSET_TYPES` and `NO_TECHNICIAN_READY` | 09 §26.7 |
+| An issue names a screen. New filters `warning` and `missing` lead to the records it counts | 09 §26.3, §26.4, §26.7, 10 §6.4 |
+| `invitation_status` also says `not_invited` | 09 §26.3 |
+| Work orders have the action `edit_required_skills` | 09 §12 |
+
+## Revision 2.15 -- Phase 4.5, the setup screens
+
+No change to the API, the permissions, or the database.
+
+| Decision | Where |
+|---|---|
+| The admin area has the entry Setup. Its screens are loaded only when somebody opens them | 10 §6.2, §6.4 |
+| A form keeps the version it was opened with, shows what somebody else changed after a conflict, and sends only what was changed | 10 §6.4 |
+| Lists show what is in use first, so a link from the setup home shows exactly the records it counts | 10 §6.4 |
+| A night shift is one line on the screen and two rows in the API | 10 §6.4 |
+| Time off and work hours are shown on the technician's own clock, also to an admin | 10 §6.4 |
+| "My time off" is in the Profile of the technician | 10 §6.3, §6.4 |
+| The required skills of a job can be edited on the assignment review and on the complaint, until somebody has the job | 10 §6.2, §6.4 |
+| Invitation issues have no link until the invitations screen exists (Part C) | 10 §6.4 |

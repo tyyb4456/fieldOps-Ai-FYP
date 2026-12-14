@@ -15,6 +15,8 @@ from app.common.exceptions import InvalidInputError
 MIDNIGHT = time(0)
 # How far ahead the next free working time is searched.
 _HORIZON_DAYS = 60
+# The input that these errors are about.
+_WEEK = {"field": "work_hours"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +30,9 @@ class Period:
         if self.start.tzinfo is None or self.end.tzinfo is None:
             raise InvalidInputError("Times need a time zone.")
         if self.end <= self.start:
-            raise InvalidInputError("The end must be after the start.")
+            raise InvalidInputError(
+                "The end must be after the start.", details={"field": "ends_at"}
+            )
 
     def overlaps(self, other: "Period") -> bool:
         return self.start < other.end and other.start < self.end
@@ -51,11 +55,15 @@ class WorkShift:
 
     def __post_init__(self) -> None:
         if not 1 <= self.weekday <= 7:
-            raise InvalidInputError("A weekday is a number from 1 (Monday) to 7 (Sunday).")
+            raise InvalidInputError(
+                "A weekday is a number from 1 (Monday) to 7 (Sunday).", details=_WEEK
+            )
         if self.start.tzinfo is not None or self.end.tzinfo is not None:
-            raise InvalidInputError("Work hours are local times, without a time zone.")
+            raise InvalidInputError(
+                "Work hours are local times, without a time zone.", details=_WEEK
+            )
         if self.end != MIDNIGHT and self.end <= self.start:
-            raise InvalidInputError("Work hours must end after they start.")
+            raise InvalidInputError("Work hours must end after they start.", details=_WEEK)
 
 
 def check_work_hours(shifts: Iterable[WorkShift]) -> tuple[WorkShift, ...]:
@@ -65,7 +73,7 @@ def check_work_hours(shifts: Iterable[WorkShift]) -> tuple[WorkShift, ...]:
         if earlier.weekday == later.weekday and (
             earlier.end == MIDNIGHT or later.start < earlier.end
         ):
-            raise InvalidInputError("Work hours on the same day must not overlap.")
+            raise InvalidInputError("Work hours on the same day must not overlap.", details=_WEEK)
     return ordered
 
 
@@ -102,6 +110,17 @@ def works_during(shifts: Sequence[WorkShift], zone: ZoneInfo, window: Period) ->
     first = window.start.astimezone(zone).date() - timedelta(days=7)
     last = window.end.astimezone(zone).date()
     return any(period.covers(window) for period in working_periods(shifts, zone, first, last))
+
+
+def is_at_work(
+    shifts: Sequence[WorkShift], zone: ZoneInfo, time_off: Sequence[Period], now: datetime
+) -> bool:
+    """Inside the work hours, and not on time off."""
+    today = now.astimezone(zone).date()
+    periods = working_periods(shifts, zone, today - timedelta(days=1), today)
+    return any(period.contains(now) for period in periods) and not any(
+        absence.contains(now) for absence in time_off
+    )
 
 
 def next_free_time(

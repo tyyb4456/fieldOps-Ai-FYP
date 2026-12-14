@@ -148,6 +148,20 @@ export function useRelease(workOrderId: string) {
   )
 }
 
+/** The answer is the new list, with the new version of the job. */
+export function useSetRequiredSkills(workOrderId: string) {
+  const api = useApi()
+  return useAction((body: Schemas['RequiredSkillsBody'], key) =>
+    send(
+      api.PUT('/api/v1/work-orders/{work_order_id}/required-skills', {
+        params: { path: { work_order_id: workOrderId } },
+        headers: header(key),
+        body,
+      }),
+    ),
+  )
+}
+
 export function useWithdrawQuestion(questionId: string) {
   const api = useApi()
   return useAction((body: Schemas['RequestCancellation'], key) =>

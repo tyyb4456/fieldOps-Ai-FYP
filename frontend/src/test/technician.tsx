@@ -8,7 +8,7 @@ import { answerGet, page } from './server'
 /** Made-up records as a technician gets them. */
 
 export const openAsTechnician = (path: string) =>
-  openAs(path, { roles: ['technician'], accounts: [] })
+  openAs(path, { roles: ['technician'], accounts: [], permissions: ['availability:update_own'] })
 
 /** A technician does not learn who had the job before. */
 export const job = (change: Partial<WorkOrder> = {}): WorkOrder =>

@@ -3,6 +3,7 @@ import {
   ClipboardList,
   House,
   LayoutDashboard,
+  Settings2,
   UserRound,
   Wrench,
   type LucideIcon,
@@ -41,6 +42,7 @@ export const NAVIGATION: Record<Role, NavigationItem[]> = {
     { label: 'Overview', to: '/admin', icon: LayoutDashboard, exact: true },
     { label: 'Reviews', to: '/admin/reviews', icon: ClipboardCheck },
     { label: 'Complaints', to: '/admin/complaints', icon: ClipboardList },
+    { label: 'Setup', to: '/admin/setup', icon: Settings2 },
     { label: 'Profile', to: '/admin/profile', icon: UserRound },
   ],
   technician: [

@@ -238,13 +238,13 @@ Phone: bottom navigation or a small role-aware navigation structure.
 
 Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritize responsive behavior and information hierarchy.
 
-**What Phase 4 has.** Overview, Reviews (the "Approvals" above, with all four kinds of decision), Complaints, and Profile. Work orders are part of the complaint screen, so there is no "Work" entry yet.
+**What Phase 4 has.** Overview, Reviews (the "Approvals" above, with all four kinds of decision), Complaints, and Profile. Phase 4.5 adds Setup (§6.4). Work orders are part of the complaint screen, so there is no "Work" entry yet.
 
 - **Overview**: how many decisions of each kind wait, the next five, and the complaints by status. Each number opens its list, except the open safety risks, because the list has no severity filter.
 - **Lists** are tables on a large screen and cards on a phone. Their filters are kept in the address, so "back" and a copied link show the same list.
 - **Review**: what the decision needs to know, and the buttons from `allowed_actions`. After a decision, the screen says what happens next.
 - **The next step runs in the background.** While the workflow has work to do, the complaint and a decided review ask for the new state every three seconds. They stop as soon as somebody has to act.
-- **Choosing a technician**: every candidate with skills, region, and open jobs against the cap, and everybody who cannot do it with all reasons in plain words. Required skills are shown, and can be edited from Phase 4.5 (§6.4). When nobody is eligible, the screen says so and can check again. An admin can also take a job away from a technician who has too many.
+- **Choosing a technician**: every candidate with skills, region, and open jobs against the cap, and everybody who cannot do it with all reasons in plain words. Required skills are shown, and can be edited until somebody has the job (§6.4). When nobody is eligible, the screen says so and can check again. An admin can also take a job away from a technician who has too many.
 - **A report that says "not fixed"** cannot be accepted. The admin sends it back or gives the job to somebody else.
 
 ### 6.3 Technician navigation
@@ -257,7 +257,7 @@ Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritiz
 
 A technician's job detail should make next action obvious, including start/resume, required checklist, evidence, blockers, parts, and submit completion.
 
-**What Phase 4 has.** My jobs and Profile. Schedule, assistant, and knowledge follow with their phases, photos in Phase 4.5, and "My time off" with §6.4.
+**What Phase 4 has.** My jobs and Profile. Schedule, assistant, and knowledge follow with their phases, and photos in Phase 4.5. "My time off" is in the Profile (§6.4).
 
 - **My jobs**: "Needs your attention" with new jobs and the questions to this technician, and below it the open or finished jobs. Both refresh by themselves every half minute.
 - **A job** has one clear next step at the top: start, finish and report, change a report that came back, or add what is missing. Below it: the instructions, the problem with the place and the equipment, what was done so far, also by an earlier technician, and the reports.
@@ -271,7 +271,7 @@ Admins reach setup from the menu: **Setup**. Viewing needs `setup:read` and edit
 
 **Screens**
 
-1. **Setup home.** A checklist from `GET /admin/setup/status`: counts for skills, regions, asset types, technicians, customers, contacts, and assets, a "Ready for assignments" indicator, and issues with links (for example, "3 technicians have no work hours"). The order follows the CSV load order (Doc 09 §26.6).
+1. **Setup home.** A checklist from `GET /admin/setup/status`: counts for skills, regions, asset types, technicians, customers, contacts, and assets, a "Ready for assignments" indicator, and issues with links (for example, "3 technicians have no work hours"). The status names the screen, and the app opens it with the matching filter (Doc 09 §26.3, §26.4). The order follows the CSV load order (Doc 09 §26.6).
 2. **Catalogs.** Skills, Regions, and Asset types: lists with add, edit, and deactivate. An asset type's detail shows its skills as chips; tap a chip to cycle required, preferred, or none.
 3. **Technicians.** A list with warning badges and invitation status. The detail screen has sections for Profile, Skills (level and expiry), Regions, Work hours (a weekly grid; one or more rows per day), Time off, Login (invitation status with send, resend, and revoke), and Deactivate (a refusal lists the blocking work orders).
 4. **Customers.** A list, and a detail screen with account information, Contacts (add a contact, invite), and Assets (list and add).
@@ -295,7 +295,20 @@ Admins reach setup from the menu: **Setup**. Viewing needs `setup:read` and edit
 - Forms use React Hook Form and Zod. Server error codes map to the field or to a plain message ("That code is already used").
 - Lists use cursor pagination (infinite query) and allowlisted filters.
 - Setup actions need a connection. Nothing is queued offline (§13).
+- **Nobody overwrites what they did not see.** A form remembers the version it was opened with, although the page behind it loads again by itself. After a `STALE_VERSION`, the form stays open with what was typed, shows "Saved now" with what somebody else changed, and can be sent again. A form sends only the fields that were changed.
 - Setup data is not shown to customers. Customers see only their own assets, through `GET /api/v1/me/assets` (Doc 09 §26.8).
+
+**What Part B of Phase 4.5 has (ADR 0008).** The setup home, the catalogs, technicians, customers, equipment, "My time off", and editing the required skills of a job. Invitations and the import wizard follow in Parts C and E. Until then, the screens show who can sign in, but have no button to invite. An issue about invitations on the setup home is text without a link.
+
+- **Words.** The screens say "equipment" and "equipment type" for asset and asset type, "good to have" for a preferred skill, and "switch off" and "switch on" for inactive and active.
+- **Lists** show what is in use first. What is switched off or retired appears with the filter "Show". So a link from the setup home shows exactly the records that the issue counts.
+- **Two issues have no filter:** technicians without a job limit, and equipment types without a required skill. Their links open the whole list, where each row shows it.
+- **Catalog entries** are changed in the list itself. An asset type has a dialog for its skills: one button for each skill, which goes from not needed to required, to good to have, and back.
+- **Work hours:** a night shift is one line, "22:00 – 06:00 (next day)". The API stores it as two rows (Doc 09 §26.3), and the app converts it both ways.
+- **Time off and work hours are on the technician's own clock,** for the technician and for the admin, and the screen names the time zone. Time off is whole days or some hours.
+- **Switching off a technician with open jobs** is not offered. The screen names the jobs instead.
+- **A warning of the backend** (the same serial number twice, kept details of a person) stays on the screen until the person closes it.
+- **The setup screens are loaded only when somebody opens them,** so the daily screens do not get slower.
 
 ### 6.5 Closing-the-loop screens
 

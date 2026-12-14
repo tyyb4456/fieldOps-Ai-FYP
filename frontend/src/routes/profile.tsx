@@ -1,10 +1,12 @@
+import type { ReactNode } from 'react'
 import { SignOutButton } from '@clerk/react'
 import { Page } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
 import { roleNames } from '@/features/identity/roles'
 import { useSession } from '@/features/identity/session'
 
-export function ProfileRoute() {
+/** The children are what only one area has. */
+export function ProfileRoute({ children }: { children?: ReactNode }) {
   const { me, organization, switchOrganization } = useSession()
   const others = me.organizations.filter(({ id }) => id !== organization.id)
   const facts = [
@@ -25,6 +27,8 @@ export function ProfileRoute() {
           </div>
         ))}
       </dl>
+
+      {children && <div className="mt-8">{children}</div>}
 
       {others.length > 0 && (
         <section aria-labelledby="other-organizations" className="mt-8">

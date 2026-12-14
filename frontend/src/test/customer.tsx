@@ -5,6 +5,7 @@ import type { OwnAsset, Similar } from '@/features/customer/queries'
 import type { Me, Role } from '@/features/identity/use-me'
 import type { Question } from '@/features/questions/use-answer'
 import type { Schemas } from '@/lib/api/client'
+import './areas'
 import { setSession } from './clerk'
 import { answerGet, page } from './server'
 
@@ -125,6 +126,7 @@ interface Person {
   userId?: string
   roles?: Role[]
   accounts?: Me['customer_accounts']
+  permissions?: Me['permissions']
 }
 
 /** Opens the real app as this person. Lists are empty until a test says otherwise. */
@@ -134,6 +136,7 @@ export function openAs(
     userId = 'user_1',
     roles = ['customer'],
     accounts = [{ id: 'a1', name: 'Green Hotel' }],
+    permissions = [],
   }: Person = {},
 ) {
   setSession({ userId })
@@ -142,7 +145,7 @@ export function openAs(
     organizations: [{ id: 'org', name: 'Acme Service', roles }],
     active_organization_id: 'org',
     roles,
-    permissions: [],
+    permissions,
     customer_accounts: accounts,
     technician_profile_id: null,
   }

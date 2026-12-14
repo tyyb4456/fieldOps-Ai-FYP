@@ -61,7 +61,7 @@ export function FormDialog({
             event.stopPropagation()
             onSubmit(event)
           }}
-          className="flex flex-col gap-4"
+          className="flex min-w-0 flex-col gap-4"
         >
           {children}
           <FormError>{error}</FormError>

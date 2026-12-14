@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.api.v1.errors import ErrorResponse
 from app.application.complaints.update import ComplaintCorrection, UpdateComplaint
 from app.application.reviews.complaint_decisions import RejectComplaint
+from app.application.work_orders.skills import SetWorkOrderRequiredSkills
 from app.common.exceptions import AppError
 from app.domain.assets.enums import AssetStatus
 from app.domain.complaints.enums import (
@@ -572,7 +573,7 @@ def test_the_numbers_of_the_overview(http: Http, closing: Closing, org_b: World)
 # --- What is offered is what works --------------------------------------------------------
 
 
-WORK_STEPS = {"start", "add_update", "submit_completion", "release"}
+WORK_STEPS = {"start", "add_update", "submit_completion", "release", "edit_required_skills"}
 
 
 def _steps(closing: Closing) -> dict[str, Callable[[UUID], object]]:
@@ -596,6 +597,14 @@ def _steps(closing: Closing) -> dict[str, Callable[[UUID], object]]:
         "add_update": closing.note,
         "submit_completion": closing.submit,
         "release": closing.release,
+        "edit_required_skills": lambda complaint_id: SetWorkOrderRequiredSkills(
+            closing.uow
+        ).execute(
+            closing.admin,
+            closing.order(complaint_id).id,
+            [],
+            expected_version=closing.order(complaint_id).version,
+        ),
     }
 
 
