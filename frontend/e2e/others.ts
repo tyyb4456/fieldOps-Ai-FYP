@@ -15,6 +15,11 @@ const CUSTOMER = 'Farah Malik'
 const ADMIN = 'Demo Admin'
 const TECHNICIAN = 'Amir Raza'
 
+interface NewComplaint {
+  asset?: 'DEMO-AC-1' | 'DEMO-PUMP-1'
+  severity?: Schemas['Severity']
+}
+
 export class Others {
   private tokens = new Map<string, string>()
   private keys = 0
@@ -58,10 +63,11 @@ export class Others {
     await expect.poll(async () => (await this.complaint(id)).status).toBe(status)
   }
 
-  /** A complaint about the first air conditioner of the hotel. */
-  async report(description: string) {
-    const assets = await this.call<Schemas['OwnAssetPage']>(CUSTOMER, '/me/assets?q=DEMO-AC-1')
+  /** A complaint about equipment of the hotel. */
+  async report(description: string, { asset = 'DEMO-AC-1', ...more }: NewComplaint = {}) {
+    const assets = await this.call<Schemas['OwnAssetPage']>(CUSTOMER, `/me/assets?q=${asset}`)
     return this.call<Schemas['ComplaintCreated']>(CUSTOMER, '/complaints', {
+      ...more,
       description,
       asset_id: assets.items[0]!.id,
       confirm_not_duplicate: true,
@@ -95,11 +101,11 @@ export class Others {
     })
   }
 
-  async assign(id: string) {
+  async assign(id: string, name = TECHNICIAN) {
     const { review_id, version } = await this.review(id, 'assignment')
     const review = await this.call<Schemas['ReviewDetailsOut']>(ADMIN, `/reviews/${review_id}`)
-    const technician = review.technicians?.eligible.find(({ name }) => name === TECHNICIAN)
-    expect(technician, `${TECHNICIAN} can take the job`).toBeDefined()
+    const technician = review.technicians?.eligible.find((one) => one.name === name)
+    expect(technician, `${name} can take the job`).toBeDefined()
     await this.call(ADMIN, `/reviews/${review_id}/assignment-decision`, {
       decision: 'approve',
       technician_id: technician!.technician_id,
@@ -110,12 +116,15 @@ export class Others {
   private async job(id: string) {
     const { work_orders } = await this.complaint(id)
     const path = `/work-orders/${work_orders.at(-1)!.work_order_id}`
-    return { path, order: await this.call<Schemas['WorkOrderOut']>(TECHNICIAN, path) }
+    const { assignment } = await this.call<Schemas['WorkOrderOut']>(ADMIN, path)
+    // Whoever has the job now.
+    const name = assignment!.technician_name
+    return { path, name, order: await this.call<Schemas['WorkOrderOut']>(name, path) }
   }
 
   async start(id: string) {
-    const { path, order } = await this.job(id)
-    await this.call(TECHNICIAN, `${path}/start`, { expected_version: order.version })
+    const { path, name, order } = await this.job(id)
+    await this.call(name, `${path}/start`, { expected_version: order.version })
   }
 
   /** From the approval until the technician works on it. */
@@ -125,16 +134,45 @@ export class Others {
     await this.start(id)
   }
 
-  /** From the report of the technician until the customer is asked. */
-  async finishWork(id: string) {
-    const { path, order } = await this.job(id)
-    await this.call(TECHNICIAN, `${path}/completion`, {
+  async sendReport(id: string, outcome: Schemas['CompletionOutcome'] = 'fixed') {
+    const { path, name, order } = await this.job(id)
+    await this.call(name, `${path}/completion`, {
       work_performed: ['Cleaned the drain line.'],
       observations: ['The water runs off again.'],
-      outcome: 'fixed',
+      outcome,
+      outcome_explanation: outcome === 'fixed' ? null : 'A new pump is needed.',
       expected_version: order.version,
     })
+  }
+
+  /** From the report of the technician until the customer is asked. */
+  async finishWork(id: string) {
+    await this.sendReport(id)
     await this.decide(id, 'report', 'approve')
     await this.waitFor(id, 'awaiting_customer_confirmation')
+  }
+
+  /** The customer wants to stop, after the work has started. */
+  async askToCancel(id: string, reason_text: string) {
+    const { version } = await this.complaint(id)
+    const body = { reason_text, expected_version: version }
+    await this.call(CUSTOMER, `/complaints/${id}/cancel`, body)
+  }
+
+  /** The customer says that it is fixed. */
+  async confirm(id: string) {
+    const { version } = await this.complaint(id)
+    const body = { outcome: 'fixed', expected_version: version }
+    await this.call(CUSTOMER, `/complaints/${id}/resolution`, body)
+  }
+
+  /** Ends what a test has made. */
+  async cancel(id: string) {
+    const { version } = await this.complaint(id)
+    await this.call(ADMIN, `/admin/complaints/${id}/cancel`, {
+      reason_code: 'admin_decision',
+      reason_text: 'This was only a test.',
+      expected_version: version,
+    })
   }
 }
