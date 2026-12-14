@@ -28,6 +28,10 @@ WITHOUT_PERMISSION = {
     "ClaimInvitations": "the invitation and the verified email are the proof",
     "CreateOrganization": "only the operator command calls it",
     "SendInvitation": "only the system calls it",
+    "SendRequestedInvitation": "only a worker calls it",
+    "RevokeAtProvider": "only a worker calls it",
+    "ExpireInvitations": "only the scheduler calls it",
+    "ResumeInvitations": "only the scheduler calls it",
 }
 
 

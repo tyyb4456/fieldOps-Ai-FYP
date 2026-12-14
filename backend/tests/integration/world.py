@@ -45,6 +45,7 @@ from app.infrastructure.database.models import (
     Conversation,
     CustomerAccount,
     CustomerAccountMember,
+    EventReceipt,
     EvidenceItem,
     IdempotencyRecord,
     InformationRequest,
@@ -379,6 +380,7 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 available_at=datetime.now(UTC),
             )
         )
+        add(EventReceipt(event_id=world.ids[OutboxEvent], consumer="send_invitation"))
         add(
             IdempotencyRecord(
                 actor_type=ActorType.USER,

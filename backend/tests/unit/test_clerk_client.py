@@ -2,14 +2,24 @@
 
 import json
 import logging
+from datetime import timedelta
 from typing import Any
 from uuid import uuid4
 
 import httpx
 import pytest
 
-from app.common.exceptions import IdentityProviderRejectedError, ServiceUnavailableError
-from app.infrastructure.external_services.clerk_client import REFERENCE_KEY, ClerkClient
+from app.application.identity.ports import OpenInvitation
+from app.common.exceptions import (
+    IdentityProviderRejectedError,
+    PostponedError,
+    ServiceUnavailableError,
+)
+from app.infrastructure.external_services.clerk_client import (
+    REFERENCE_KEY,
+    SEND_NUMBER_KEY,
+    ClerkClient,
+)
 
 SECRET = "made-up-secret-key"
 
@@ -85,6 +95,7 @@ def test_an_invitation_is_created_with_our_link_and_reference() -> None:
     created = _client(api).create_invitation(
         email="sara@example.test",
         reference=reference,
+        send_number=2,
         redirect_url="https://app.example.test/accept-invitation",
         expires_in_days=14,
     )
@@ -92,7 +103,7 @@ def test_an_invitation_is_created_with_our_link_and_reference() -> None:
     assert created == "inv_1"
     assert json.loads(api.requests[0].content) == {
         "email_address": "sara@example.test",
-        "public_metadata": {REFERENCE_KEY: str(reference)},
+        "public_metadata": {REFERENCE_KEY: str(reference), SEND_NUMBER_KEY: 2},
         "redirect_url": "https://app.example.test/accept-invitation",
         "expires_in_days": 14,
         "ignore_existing": True,
@@ -105,15 +116,47 @@ def test_only_our_own_open_invitation_is_found() -> None:
         {"id": "inv_other", "public_metadata": {REFERENCE_KEY: str(uuid4())}},
         {"id": "inv_dashboard", "public_metadata": None},
     ]
-    ours = {"id": "inv_ours", "public_metadata": {REFERENCE_KEY: str(reference)}}
+    # Sent before there were numbers, and sent again later.
+    ours = [
+        {"id": "inv_old", "public_metadata": {REFERENCE_KEY: str(reference)}},
+        {"id": "inv_new", "public_metadata": {REFERENCE_KEY: str(reference), SEND_NUMBER_KEY: 1}},
+    ]
+    expected = [
+        OpenInvitation(id="inv_old", send_number=0),
+        OpenInvitation(id="inv_new", send_number=1),
+    ]
 
-    def find(body: object) -> str | None:
+    def find(body: object) -> list[OpenInvitation]:
         client = _client(FakeApi(body=body))
-        return client.find_open_invitation(email="sara@example.test", reference=reference)
+        return list(client.open_invitations(email="sara@example.test", reference=reference))
 
-    assert find({"data": [*others, ours]}) == "inv_ours"
-    assert find([*others, ours]) == "inv_ours"  # Clerk answers with a list or an object.
-    assert find({"data": others}) is None
+    assert find({"data": [*others, *ours]}) == expected
+    assert find([*others, *ours]) == expected  # Clerk answers with a list or an object.
+    assert find({"data": others}) == []
+
+
+@pytest.mark.parametrize("status", [200, 400, 404])
+def test_revoking_is_done_when_the_invitation_is_not_open_there(status: int) -> None:
+    api = FakeApi(status, {"errors": [{"code": "x"}]})
+
+    _client(api).revoke_invitation("inv/1")
+
+    assert api.requests[0].method == "POST"
+    assert api.requests[0].url.raw_path == b"/v1/invitations/inv%2F1/revoke"
+
+
+@pytest.mark.parametrize(
+    ("header", "seconds"),
+    [("120", 120), ("0", 1), ("999999", 3600), ("soon", 60), (None, 60)],
+)
+def test_clerk_says_when_to_come_back(header: str | None, seconds: int) -> None:
+    headers = {} if header is None else {"Retry-After": header}
+    transport = httpx.MockTransport(lambda _: httpx.Response(429, headers=headers, json={}))
+
+    with pytest.raises(PostponedError) as refused:
+        ClerkClient(SECRET, transport=transport).revoke_invitation("inv_1")
+
+    assert refused.value.wait == timedelta(seconds=seconds)
 
 
 @pytest.mark.parametrize(
@@ -140,7 +183,11 @@ def test_a_permanent_refusal_names_its_class_only() -> None:
 
     with pytest.raises(IdentityProviderRejectedError) as refused:
         _client(api).create_invitation(
-            email="sara@", reference=uuid4(), redirect_url="https://x.test", expires_in_days=14
+            email="sara@",
+            reference=uuid4(),
+            send_number=0,
+            redirect_url="https://x.test",
+            expires_in_days=14,
         )
 
     assert refused.value.details == {"error_class": "form_param_format_invalid"}
