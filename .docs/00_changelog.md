@@ -447,3 +447,14 @@ No new permission and no new migration.
 | Candidates are shown as soon as the equipment is chosen, and again if the backend refuses | 10 §6.5 |
 | One way to build forms and dialogs. After a conflict, typed text is never lost | 10 §6 |
 | Customers see staff only as "Our team", also when they are an admin too | 10 §6.5 |
+
+## Revision 2.12 -- Phase 4, the admin screens
+
+No change to the API, the permissions, or the database.
+
+| Decision | Where |
+|---|---|
+| The admin area has Overview, Reviews, Complaints, and Profile. Work orders are part of the complaint screen | 10 §6.2 |
+| While the workflow has work to do, the screens ask for the new state every three seconds, until somebody has to act | 10 §6.2 |
+| Lists are tables on a large screen and cards on a phone, with their filters in the address | 10 §6.2 |
+| Each text field says who can read it: the customer, the technician, or only the team | 10 §6.5 |

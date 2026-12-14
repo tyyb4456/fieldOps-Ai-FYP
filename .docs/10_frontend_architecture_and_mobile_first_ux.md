@@ -238,6 +238,15 @@ Phone: bottom navigation or a small role-aware navigation structure.
 
 Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritize responsive behavior and information hierarchy.
 
+**What Phase 4 has.** Overview, Reviews (the "Approvals" above, with all four kinds of decision), Complaints, and Profile. Work orders are part of the complaint screen, so there is no "Work" entry yet.
+
+- **Overview**: how many decisions of each kind wait, the next five, and the complaints by status. Each number opens its list, except the open safety risks, because the list has no severity filter.
+- **Lists** are tables on a large screen and cards on a phone. Their filters are kept in the address, so "back" and a copied link show the same list.
+- **Review**: what the decision needs to know, and the buttons from `allowed_actions`. After a decision, the screen says what happens next.
+- **The next step runs in the background.** While the workflow has work to do, the complaint and a decided review ask for the new state every three seconds. They stop as soon as somebody has to act.
+- **Choosing a technician**: every candidate with skills, region, and open jobs against the cap, and everybody who cannot do it with all reasons in plain words. Required skills are shown, and can be edited from Phase 4.5 (§6.4). When nobody is eligible, the screen says so and can check again. An admin can also take a job away from a technician who has too many.
+- **A report that says "not fixed"** cannot be accepted. The admin sends it back or gives the job to somebody else.
+
 ### 6.3 Technician navigation
 
 - **My Jobs**: actionable assigned work, prioritized by schedule/status.
@@ -294,7 +303,7 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 
 **How the customer screens are built (Phase 4).** "Needs your attention" on Home lists the open questions and opens the complaint, where they are answered. Photos follow in Phase 4.5, and chat cards in Phase 6. The screens show staff only as "Our team", and never the priority, also to a person who is an admin too.
 
-**Customer: duplicate prompt.** The form asks `GET /complaints/similar` as soon as the equipment is chosen, so the person sees candidates before writing. The backend checks again when it is sent. When the app gets `POSSIBLE_DUPLICATE` (the fallback form) or the agent finds similar complaints (chat), it shows the candidates with a button each: **Add details** **Reopen**, or **Follow up** (what `allowed_actions` has), and **No, it's a different problem**. Typed text is taken along into the note or the reason. The last one retries with `confirm_not_duplicate: true` and a new idempotency key (Doc 09 §27.3).
+**Customer: duplicate prompt.** The form asks `GET /complaints/similar` as soon as the equipment is chosen, so the person sees candidates before writing. The backend checks again when it is sent. When the app gets `POSSIBLE_DUPLICATE` (the fallback form) or the agent finds similar complaints (chat), it shows the candidates with a button each: **Add details**, **Reopen**, or **Follow up** (what `allowed_actions` has), and **No, it's a different problem**. Typed text is taken along into the note or the reason. The last one retries with `confirm_not_duplicate: true` and a new idempotency key (Doc 09 §27.3).
 
 **Chat cards** (§7.6). The "Is it fixed?" card is an information-request card with the two buttons. After it is answered it shows the result and stays readable. Status cards cover: completed (confirmed, or closed automatically with the reopen deadline), reopened, cancelled, and "cancellation requested".
 
@@ -302,7 +311,9 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 
 - **Complaint detail:** a Related panel (follow-ups, duplicates, reopen history); **Cancel complaint** and **Mark as duplicate of…** (pick from the same customer's open or recent complaints); shown only while `allowed_actions` allows them.
 - **Reopen review:** the review screen shows the customer's reason and photos, the earlier visits (technician, date, report), and the reopen count. Decisions: Approve, Reject (comment required; the earlier outcome stands), Request changes.
-- **Cancellation request:** a pinned card with the customer's reason and the work status. Decisions: Approve (cancels) or Reject (comment required; work continues).
+- **Cancellation request:** a pinned card with the customer's reason and the work status. Decisions: Approve (cancels) or Reject (comment required; work continues). It cannot be decided while a report is under review. In that case the screen links to the report.
+- **Who reads a text:** each field says whether the customer, the technician, or only the team can read it.
+- **Open questions** are shown on the complaint, and an admin can withdraw one when `allowed_actions` has `cancel_question`.
 
 **Technician.** A cancelled job shows a "This job was cancelled" card and a notification (Web Push where supported, otherwise in-app), and leaves "My jobs". Chat history for it stays readable.
 
