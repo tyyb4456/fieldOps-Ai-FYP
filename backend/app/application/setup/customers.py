@@ -147,9 +147,7 @@ def save_contact(
     known = uow.people.find_by_email(email)
     access = None if known is None else uow.people.lock_contact(account_id, known.user_id)
     if known is None or access is None:
-        person = known or find_or_add_person(
-            uow, email=email, name=contact.name, phone=contact.phone
-        )
+        person = find_or_add_person(uow, email=email, name=contact.name, phone=contact.phone)
         access = uow.people.add_contact(account_id, person.user_id)
         uow.audit.record(
             action="customer_account.contact_added",

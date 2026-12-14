@@ -62,6 +62,11 @@ class SqlSetupTable:
         ).one_or_none()
         return None if row is None else self._record(row)
 
+    def ids(self, keys: Iterable[str]) -> Mapping[str, UUID]:
+        column = getattr(self._model, self.key)
+        rows = self._session.scalars(self._rows.query().where(column.in_(list(keys))))
+        return {getattr(row, self.key): row.id for row in rows}
+
     def insert(self, values: Mapping[str, object]) -> SetupRecord:
         return self._record(self._rows.add(self._model(**values)))
 

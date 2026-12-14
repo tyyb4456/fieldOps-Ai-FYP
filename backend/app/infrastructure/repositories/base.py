@@ -12,8 +12,19 @@ from sqlalchemy.orm import Session
 
 from app.common.exceptions import NotFoundError, TenantScopeError
 from app.infrastructure.database.base import TenantBase
+from app.infrastructure.database.models import Organization
 
 MAX_PAGE_SIZE = 100
+
+
+def lock_organization(session: Session, organization_id: UUID) -> None:
+    """Whoever counts something in the organization takes this lock first, so the number stays
+    true. "NO KEY UPDATE" does not block inserts elsewhere that point to the organization."""
+    session.execute(
+        select(Organization.id)
+        .where(Organization.id == organization_id)
+        .with_for_update(key_share=True)
+    )
 
 
 class TenantRepository[RowT: TenantBase]:

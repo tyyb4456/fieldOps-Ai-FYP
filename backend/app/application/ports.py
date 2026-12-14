@@ -13,6 +13,7 @@ from uuid import UUID
 
 from app.application.complaints.ports import ComplaintLifecycleRepository
 from app.application.context import ActorContext
+from app.application.imports.ports import ImportRepository
 from app.application.information_requests.ports import InformationRequestRepository
 from app.application.invitations.views import InvitationViews
 from app.application.organizations.ports import (
@@ -132,6 +133,8 @@ class UnitOfWork(Protocol):
     def setup(self) -> SetupRepository: ...
     @property
     def setup_views(self) -> SetupViews: ...
+    @property
+    def imports(self) -> ImportRepository: ...
     @property
     def people(self) -> PeopleRepository: ...
     @property

@@ -112,6 +112,10 @@ class IdentityDirectory(Protocol):
 
     def find_person(self, clerk_user_id: str) -> Person | None: ...
 
+    def find_person_by_id(self, user_id: UUID) -> Person | None:
+        """For a worker that acts for somebody. None: they have never signed in."""
+        ...
+
     def claimable_invitations(self, email: str) -> Sequence[InvitationRef]:
         """Sent and unexpired invitations for this normalized email."""
         ...

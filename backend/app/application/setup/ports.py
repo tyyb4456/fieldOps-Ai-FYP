@@ -40,6 +40,10 @@ class SetupTable(Protocol):
 
     def lock_by_key(self, key: str) -> SetupRecord | None: ...
 
+    def ids(self, keys: Iterable[str]) -> Mapping[str, UUID]:
+        """By their reference. Unknown ones are left out."""
+        ...
+
     def insert(self, values: Mapping[str, object]) -> SetupRecord: ...
 
     def update(self, record_id: UUID, values: Mapping[str, object]) -> SetupRecord:
