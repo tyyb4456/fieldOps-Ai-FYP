@@ -183,8 +183,10 @@ system emails the invitation.
     invitations never link.
 6.  **Lifecycle.** Invitations expire (configurable; suggested 14 days).
     Resend keeps the same invitation row, adds one to its resend count,
-    and issues a new Clerk invitation. Revoke cancels the Clerk
-    invitation and blocks linking.
+    cancels the Clerk invitation of the old email, and issues a new one.
+    Expired and failed invitations can be sent again. Revoke cancels the
+    Clerk invitation and blocks linking. The person can be invited again
+    later, with a new invitation. Nobody who is switched off is invited.
 
 **Deactivation.** The backend status is authoritative: a `disabled` user
 is refused on every request even if Clerk still accepts the token. The

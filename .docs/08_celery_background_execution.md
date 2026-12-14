@@ -236,12 +236,15 @@ broker-confirmation strategy. - Release or expire claims after
 crashes. - Retry dispatch failures with bounded backoff. - Avoid
 blocking a transaction on broker availability.
 
-Built in Phase 3 (ADR 0006) as the command `dispatch-outbox`, which calls
-handlers directly until Celery arrives: - An event without a handler is
+Built in Phase 3 (ADR 0006) as the command `dispatch-outbox`. It runs the
+stand-in workflow itself, and publishes the events of invitations to Celery
+(§14.2): - An event without a handler is
 never claimed and stays `pending`, so it is not lost before its handler
 exists. - Only the database clock decides what is due and when a claim
-ends. - After eight attempts an event is `failed`. - `last_error` holds
-the kind of error, never its text.
+ends. - After eight attempts an event is `failed`. - A broker that does not
+answer is not a failed attempt: the event waits 15 seconds, as often as
+necessary, and the other events go on. - `last_error` holds the kind of
+error, never its text.
 
 Until Phase 7 its handlers are the stand-in workflow
 (`app/commands/workflow.py`). Each one calls one use case as a workflow actor:
@@ -330,8 +333,11 @@ Illustrative queues:
                           and recovery            
   -----------------------------------------------------------------------
 
-`validate_import` and `commit_import` run on `general`; `send_invitation`
-runs on `notifications`. No separate queue is needed for them.
+Built in Phase 4.5 (ADR 0008): `general` and `notifications`. `general` also
+does what the table calls maintenance, so that queue does not exist.
+`validate_import` and `commit_import` run on `general`; `send_invitation` and
+`revoke_clerk_invitation` run on `notifications`. A worker without `-Q` listens
+to both.
 
 Queue names and count are provisional. Avoid creating a queue for every
 task type before workload measurements justify it.
@@ -492,6 +498,11 @@ Settings for workflow tasks (Spike A, ADR 0002):
 | `visibility_timeout` | above the task's hard time limit | A shorter value re-delivers tasks that still run; the 1-hour default delays recovery |
 | `unacked_restore_interval` and its throttle | low | The defaults scan only about every 100 seconds |
 
+Phase 4.5 uses the same settings for all tasks, with limits of 9 (soft) and 10
+minutes (hard), and a visibility timeout of 15 minutes. Task results are not
+stored. Tasks are not shared between Celery applications, so a test can never
+run with the settings of the real one.
+
 On Windows, idle Celery workers never run the restore scan, so a killed
 worker's message returns only if another process restores it. This affects
 local development only. The reconciler (§15) covers it in any case.
@@ -605,10 +616,15 @@ the `resolution_confirmation` request, which follows §14.3.
 Clerk sends the invitation email, but FieldOps owns the invitation record and its status (Doc 04 §5). The flow follows the outbox pattern.
 
 - `InviteUsers` saves the invitation (`pending_send`) and an `InvitationRequested` outbox event in one transaction. The handler queues `send_invitation(invitation_id)` on the `notifications` queue.
-- `send_invitation` skips an invitation that is not waiting to be sent, so duplicate delivery is harmless. It calls Clerk's invitation API and then marks the invitation `sent` with its sent and expiry times. If the outcome is unclear (a timeout), it checks Clerk for an invitation to that email before it retries (Doc 09 §19). A permanent error (for example, an invalid email) marks the invitation `failed` with an error class; a transient error retries with backoff.
-- Resend raises the resend count and queues a new send. Revoke marks the invitation `revoked` and queues `revoke_clerk_invitation`, best effort.
-- The Beat task `expire_invitations` marks `sent` invitations past their expiry as `expired`.
-- Bulk invites are queued one task per invitation and respect the provider rate limit. `InviteUsers` is also rate-limited per organization.
+- `send_invitation` skips an invitation that is not waiting to be sent, so duplicate delivery is harmless. It calls Clerk's invitation API and then marks the invitation `sent` with its sent and expiry times. If the outcome is unclear (a timeout), it checks Clerk for an invitation to that email before it retries (Doc 09 §19). A permanent error (for example, an invalid email) marks the invitation `failed` with an error class; a transient error is tried again with growing waits, for about an hour. Then the invitation is `failed` too.
+- A retry is a new outbox event that becomes available later, and not a waiting Celery task. So nothing is lost when the broker restarts.
+- Only one worker at a time sends an invitation: it claims the invitation for two minutes (Doc 03 §4.17). It saves the result only while it holds the claim and the invitation still waits to be sent. So a late answer never overwrites a revocation, and a Clerk invitation that was created in the meantime is cancelled.
+- Resend raises the resend count and queues a new send. The number of the send is in the metadata of the Clerk invitation. So the worker knows which open invitation is an old one that it must cancel, and which one is its own after an unclear outcome.
+- Clerk allows 100 new invitations per hour for the whole application. When it answers 429, the worker waits as long as it says. This does not count as a failed attempt, so with many people the last emails go out hours later.
+- The regular task `resume_invitations` (every 10 minutes) finds invitations that have waited for a long time without any event, for example after a crash, and asks for them again.
+- Revoke marks the invitation `revoked` and queues `revoke_clerk_invitation`, best effort.
+- The Beat task `expire_invitations` (hourly) marks `sent` invitations past their expiry as `expired`.
+- Bulk invites are queued one task per invitation. Inviting and resending are limited to 500 per hour and organization (`INVITATIONS_PER_HOUR`).
 - Failed and expired invitations show in the Invitations screen and the setup status (Doc 09 §26.7). They do not trigger push notifications.
 
 ### 14.3 Closing-the-loop tasks and handlers
@@ -619,9 +635,9 @@ Clerk sends the invitation email, but FieldOps owns the invitation record and it
 - `ComplaintCancelled` runs `cancel_workflow_run`, which marks the run `cancelled` so it is never resumed (Doc 06 §15). It also notifies the assigned technician, if there is one, and admins, posts the customer's status card, and closes pinned cards.
 - `ComplaintReopened` runs `start_workflow_run` for run N+1 on the `workflow` queue, idempotent by complaint and run number (Doc 06 §9). It also posts the customer's status card. Admins see the reopen review as a pinned card.
 
-**Scheduled task `close_unconfirmed_complaints`** (Beat; suggested hourly). It finds `resolution_confirmation` requests that are still `open` and past their due date, and calls `CompleteComplaintByTimeout` for each one in its own transaction (Doc 02 §2.30). A request that was already answered or expired is skipped, so reruns are safe. A race with a customer's answer is settled by the row lock and the status check (Doc 03 §9). The task works in bounded batches, and failures go to `task_failures`.
+**Scheduled task `close_unconfirmed_complaints`** (Beat; suggested hourly). It finds `resolution_confirmation` requests that are still `open` and past their due date, and calls `CompleteComplaintByTimeout` for each one in its own transaction (Doc 02 §2.30). A request that was already answered or expired is skipped, so reruns are safe. A race with a customer's answer is settled by the row lock and the status check (Doc 03 §9). Failures are logged, and the next run tries them again.
 
-Until Celery arrives (Phase 4.5), the command `close-unconfirmed` does this job. It goes through all organizations as a system actor with only `complaint:auto_close`. A complaint that fails does not stop the others, and the command then ends with exit code 1.
+The command `close-unconfirmed` does the same job by hand. It goes through all organizations as a system actor with only `complaint:auto_close`. A complaint that fails does not stop the others, and the command then ends with exit code 1.
 
 **Reminder.** `send_information_request_reminders` sends one reminder for a `resolution_confirmation` request at `confirmation_reminder_days` (default 3) after it was created. The reminder text states the date the complaint will close automatically. Other request kinds keep the reminder rules in §14.1.
 
@@ -639,7 +655,12 @@ Operational metrics aggregation. - Invitation expiry (`expire_invitations`).
 - Import expiry and purge (`purge_import_data`). - Automatic close of
 unconfirmed complaints (`close_unconfirmed_complaints`).
 
-**Workflow reconciler** (maintenance queue, Phase 7). It finds runs whose
+Built in Phase 4.5: `close_unconfirmed_complaints` and `expire_invitations`
+every hour, and `resume_invitations` every 10 minutes. The schedule is in
+`app/workers/jobs.py`. Beat keeps no file, because each task looks for records
+that still need it, so a missed or doubled run does no harm.
+
+**Workflow reconciler** (Phase 7). It finds runs whose
 lease expired while the checkpoint still has a next step, and writes a
 `WorkflowRecover` outbox event. The executor continues them through its
 `recovered` path (Doc 06 §13). This way recovery does not depend on broker
@@ -718,7 +739,7 @@ count. - Related workflow/document/notification ID. - Correlation ID. -
 Failure time. - Recovery status. - Operator action/audit if manually
 retried.
 
-Do not store sensitive full payloads in a broadly accessible failure queue. Failed tasks are persisted in `task_failures` (Doc 03 §4.15) with IDs only.
+Do not store sensitive full payloads in a broadly accessible failure queue. From Phase 7, failed tasks are persisted in `task_failures` (Doc 03 §4.15) with IDs only. Until then there is no such table (ADR 0008).
 
 ## 18. Security
 
@@ -796,6 +817,12 @@ real workers are built (Doc 06 §13.1). They are rebuilt as permanent tests
 in Doc 12 Phase 7.
 
 ## 21. Proposed module organization
+
+Built in Phase 4.5: `workers/celery_app.py` (settings, tasks, schedule),
+`workers/jobs.py` (what each task does, its queue, and its message), and
+`workers/publisher.py` (from the outbox to Celery). The dispatcher itself is in
+`infrastructure/outbox/`. `devtools.try_it` runs the same jobs without Celery.
+The folders below follow when there are enough tasks to need them.
 
 Illustrative:
 

@@ -10,7 +10,8 @@ Architecture and the build plan live in [`.docs/`](.docs/). Start with [01 Syste
 |---|---|
 | Backend | Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, uv |
 | Data | PostgreSQL 17 + pgvector, Redis 7 |
-| Async / AI (later phases) | Celery, LangGraph, LangChain |
+| Background work | Celery with Redis |
+| AI (later phases) | LangGraph, LangChain |
 | Frontend | React + Vite, TypeScript (strict), Tailwind CSS v4, shadcn/ui, TanStack Query, React Hook Form + Zod |
 | Auth | Clerk (identity), backend-owned roles and permissions |
 | Quality | Ruff, mypy (strict), pytest; oxlint, Prettier, Vitest; GitHub Actions |
@@ -108,7 +109,9 @@ cd frontend
 npm run dev:local                  # http://localhost:5183
 ```
 
-Open http://localhost:5183 and choose a person. Their roles are shown. "Maya Lind" has several roles and organizations, and "Noah Berg" has none. The stand-in workflow runs too, so a complaint moves on by itself after an approval.
+Open http://localhost:5183 and choose a person. Their roles are shown. "Maya Lind" has several roles and organizations, and "Noah Berg" has none. The stand-in workflow and the code of the workers run too, without Celery, so a complaint moves on by itself after an approval.
+
+You can also invite people there: add a technician or a contact person under Setup and press "Invite". No email is sent. After a moment, the person is in the list of people who can sign in. Invitations to addresses that end with `@refused.example.com` fail, to see how that looks.
 
 It uses its own local database, `fieldops_demo`, and never the one in `DATABASE_URL`. It creates and migrates that database if necessary. Only this computer can reach it. The code is in `backend/devtools/` and `frontend/local-sign-in/`, and is not part of the app or its build.
 
@@ -123,20 +126,43 @@ cd ../frontend && npm ci --prefix api-types && npm run api-types && npm run type
 
 CI fails when one of them is out of date. The generator needs TypeScript 5, so `api-types/` is a small package of its own.
 
-## Background events
+## Background work
+
+Three programs do what nobody waits for. Start each in its own terminal, in `backend/`. They need Postgres and Redis (`docker compose up -d`) and a migrated database.
 
 ```bash
-cd backend
-uv run python -m app.commands dispatch-outbox --watch
+uv run python -m app.commands dispatch-outbox --watch   # 1. the dispatcher
+uv run celery -A app.workers.celery_app worker          # 2. the worker
+uv run celery -A app.workers.celery_app beat            # 3. the clock
 ```
 
-Every business change saves an event with it. This command gives the events to the code that reacts to them. Until the AI workflow exists, that code is a simple stand-in: after an approval it creates the work order and asks an admin to choose a technician, it asks a technician for missing details of a report, and after an accepted report it finishes the work order and asks the customer whether the problem is fixed. Without this command running, a complaint stops at `approved`. Stop it with Ctrl+C. Without `--watch` it runs once. Several copies can run at the same time. Events that nothing reacts to yet stay saved.
+**On Windows,** start the worker with threads, because Celery's default does not work there:
+
+```powershell
+uv run celery -A app.workers.celery_app worker --pool=threads
+```
+
+Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits in the database. `devtools.try_it` needs none of them.
+
+| Program | What it does | Without it |
+|---|---|---|
+| Dispatcher | Gives saved events to the code that reacts to them | Complaints stop at `approved`, and no invitation is sent |
+| Worker | Sends and cancels invitations through Clerk, and does the regular jobs | Invitations stay "not sent yet" |
+| Beat | Starts the regular jobs: closes unconfirmed complaints and marks expired invitations every hour, and looks for forgotten invitations every 10 minutes | These jobs do not run |
+
+Several dispatchers and workers can run at the same time, but only one beat. The worker sends **real emails** if `.env` has a Clerk key. Clerk sends at most 100 invitations per hour for the whole application. The others wait and go out later.
+
+### The dispatcher
+
+Every business change saves an event with it. This command gives the events to the code that reacts to them. Until the AI workflow exists, that code is a simple stand-in: after an approval it creates the work order and asks an admin to choose a technician, it asks a technician for missing details of a report, and after an accepted report it finishes the work order and asks the customer whether the problem is fixed. It gives the events of invitations to the worker. Without `--watch` it runs once. Events that nothing reacts to yet stay saved.
+
+### Close complaints by hand
 
 ```bash
 uv run python -m app.commands close-unconfirmed
 ```
 
-This closes complaints whose customer did not say within 7 days whether the problem is fixed. Each organization can have its own number of days. Run it as often as you like, for example once an hour. It works in all organizations.
+This closes complaints whose customer did not say within 7 days whether the problem is fixed. Each organization can have its own number of days. The worker does the same every hour, and you can also run it yourself as often as you like. It works in all organizations.
 
 ## Running checks
 

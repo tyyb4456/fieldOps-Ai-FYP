@@ -1290,7 +1290,8 @@ These endpoints let admins put the data that technician ranking depends on into 
 | `IMPORT_FILE_INVALID` | 422 | Bad encoding, header, size, or row count. `details.reason` says which. |
 | `IMPORT_NOT_VALIDATED` | 409 | Commit requested before validation finished or after it expired. |
 | `IMPORT_IN_PROGRESS` | 409 | Another commit of the same type is running. |
-| `INVITATION_NOT_OPEN` | 409 | Resend or revoke on an accepted, expired, or revoked invitation. |
+| `INVITATION_NOT_OPEN` | 409 | The invitation is in a state in which it cannot be resent or revoked (§26.5). `details.current_status` says which. |
+| `RATE_LIMITED` | 429 | Too many of these in one hour. `details.remaining` says how many are still possible now. |
 
 ### 26.2 Catalogs
 
@@ -1332,17 +1333,17 @@ The lists have an `active` filter. An asset type in the list includes its skills
 
 ### 26.5 Invitations
 
-- `GET /admin/invitations`. Filters: `status`, `role`, `q`.
+- `GET /admin/invitations` (`setup:read`). Filters: `status` (may be given several times), `role`, `q`. It lists everybody who was added, also before the first invitation, and without those who are switched off. A contact person of two customers appears twice. Each item has the person, `role`, `technician_id`, `customer_account_id` and `customer_name`, `status` (as in §26.3), `invitation_id`, `sent_at`, `expires_at`, `problem` (`address_refused`, `service_unavailable`, `refused`; only for a failed one), and `allowed_actions` (`invite`, `resend`, `revoke`; empty without `user:manage`). The same object is `invitation` in the details of a technician and in the list of contacts.
 - `POST /admin/invitations` invites people who were already added:
 
 ``` json
 { "user_ids": ["usr_01", "usr_02"] }
 ```
 
-The response gives one outcome per user: `queued`, `already_pending`, `already_active`, or `no_email`. One request may carry up to 200 users (suggested), and the call is rate-limited per organization.
+The response is `202` and gives one outcome per user in `results`: `queued`, `already_pending`, `already_active`, or `switched_off`. One request may carry up to 200 users. An unknown user or too many invitations stop the whole request. The limit is 500 per hour and organization, and counts invitations and resends. Somebody who is a contact of several customers gets an invitation for each.
 
-- `POST /admin/invitations/{invitation_id}/resend` and `POST /admin/invitations/{invitation_id}/revoke`.
-- `POST /admin/administrators` (`user:manage`) adds another admin as an `invited` user with an admin membership. They are then invited like everyone else.
+- `POST /admin/invitations/{invitation_id}/resend` (`202`) and `POST /admin/invitations/{invitation_id}/revoke` (`200`). Both return the `invitation_id`, need an `Idempotency-Key`, and have no body. Resend is for `sent`, `expired`, and `failed`. Revoke is for `pending_send` and `sent`. After a revoke, the person is invited again with `POST /admin/invitations`.
+- Not built yet: `POST /admin/administrators` (`user:manage`) adds another admin as an `invited` user with an admin membership. They are then invited like everyone else.
 
 ### 26.6 CSV import
 

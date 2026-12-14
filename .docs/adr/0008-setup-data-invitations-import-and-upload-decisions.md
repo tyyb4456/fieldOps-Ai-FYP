@@ -55,6 +55,22 @@ Each decision names the part that builds it.
 12. **Expired and failed invitations can be sent again.** Revoking an invitation does not end Clerk sessions, because the
     person never had one here. (C)
 
+Settled while Part C was built:
+
+- **The dispatcher stays a command of its own.** It runs the stand-in workflow itself, as before, and gives only the
+  invitation events to Celery.
+- **A retry is a new event with a later time,** not a waiting Celery task. The database is the only place that knows what
+  still has to be done.
+- **`event_receipts` has no outcome and no link to the event.** The result is on the invitation.
+- **A worker claims an invitation before it calls Clerk,** and saves the result only while it holds the claim. The number
+  of the send is in the metadata of the Clerk invitation. So a repeated task finds its own invitation, and a resend
+  cancels the old one.
+- **Clerk allows 100 invitations per hour for the whole application.** Ours is 500 per organization. When Clerk says
+  "too many", the rest waits and goes out later. It is not a failure.
+- **`switched_off` replaces the outcome `no_email`,** because every person has an email.
+- **Admins are in the list of invitations and in the counts of the setup status,** because they are invited too.
+- **`POST /admin/administrators` (Doc 09 §26.5) is not built.** No screen needs it yet.
+
 ### Import
 
 13. **There is no table for failed tasks, no import notification, and no separate operation to ask about.** The error is
@@ -102,4 +118,6 @@ Each decision names the part that builds it.
 - Doc 09 §12, §26.1 to §26.4, §26.7 — as built.
 - Doc 10 §6.4 — where the links of the setup home come from.
 - Doc 12 Phase 4.5 — parts.
-- `00_changelog.md` — revision 2.14.
+- With Part C: Doc 02 §2.9, §2.29; Doc 03 §4.15, §4.17, §7; Doc 04 §5; Doc 08 §6, §8, §12, §14.2, §14.3, §15, §17, §21;
+  Doc 09 §26.1, §26.5; Doc 10 §6.4; Doc 11 §9.3; Doc 12 Phase 4.5.
+- `00_changelog.md` — revisions 2.14, 2.15, and 2.16.

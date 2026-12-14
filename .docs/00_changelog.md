@@ -500,3 +500,21 @@ No change to the API, the permissions, or the database.
 | "My time off" is in the Profile of the technician | 10 §6.3, §6.4 |
 | The required skills of a job can be edited on the assignment review and on the complaint, until somebody has the job | 10 §6.2, §6.4 |
 | Invitation issues have no link until the invitations screen exists (Part C) | 10 §6.4 |
+
+## Revision 2.16 -- Phase 4.5, Celery and invitations
+
+New migrations 0011 (`event_receipts`) and 0012 (the claim of an invitation). No change to the permissions.
+
+| Decision | Where |
+|---|---|
+| Celery runs with the queues `general` and `notifications`. The command `dispatch-outbox` stays the dispatcher | 08 §6, §8, §21, ADR 0008 |
+| An event waits as long as the broker is away. Before, it was given up after about 11 minutes | 08 §6 |
+| A receipt is unique for an event and its consumer, and is saved with the result | 03 §7 |
+| A retry is a new event with a later time | 08 §14.2 |
+| A worker claims an invitation, so a late answer never overwrites a revocation. A resend cancels the old Clerk invitation | 03 §4.17, 04 §5, 08 §14.2 |
+| Expired and failed invitations can be sent again | 04 §5, 09 §26.5 |
+| 500 invitations per hour and organization, `RATE_LIMITED`. Clerk's own limit only makes the rest wait | 08 §14.2, 09 §26.1, §26.5, 11 §9.3 |
+| The outcome `switched_off` replaces `no_email` | 09 §26.5 |
+| Regular tasks: unconfirmed complaints and expired invitations every hour, forgotten invitations every 10 minutes | 08 §14.2, §14.3, §15 |
+| The Invitations screen, and the same buttons for technicians and contact people | 10 §6.4 |
+| There is no table for failed tasks before Phase 7 | 03 §4.15, 08 §17 |
