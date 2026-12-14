@@ -20,7 +20,12 @@ from app.application.work_orders.ports import (
 from app.domain.information_requests.enums import InformationRequestStatus
 from app.domain.technicians.eligibility import JobSkill
 from app.domain.work_orders.enums import CompletionOutcome, WorkOrderStatus
-from app.domain.work_orders.rules import WorkOrderAction, admin_actions, technician_actions
+from app.domain.work_orders.rules import (
+    WorkOrderAction,
+    admin_actions,
+    can_edit_required_skills,
+    technician_actions,
+)
 
 
 def _actions(
@@ -30,9 +35,13 @@ def _actions(
     reports: Sequence[SubmissionRecord],
 ) -> list[WorkOrderAction]:
     """A person can be an admin and the technician of this job at the same time."""
-    if assignment is None:
-        return []
     actions = []
+    if Permission.ASSIGNMENT_PROPOSE in actor.permissions and can_edit_required_skills(
+        work_order.status
+    ):
+        actions.append(WorkOrderAction.EDIT_REQUIRED_SKILLS)
+    if assignment is None:
+        return actions
     if (
         Permission.WORK_ORDER_UPDATE_ASSIGNED in actor.permissions
         and assignment.technician_user_id == actor.user_id

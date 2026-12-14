@@ -30,6 +30,9 @@ class ErrorDetails(BaseModel):
     missing_fields: list[str] | None = None
     current_status: str | None = None
     current_version: int | None = Field(default=None, description="With `STALE_VERSION`.")
+    work_orders: list[str] | None = Field(
+        default=None, description="With `TECHNICIAN_HAS_OPEN_ASSIGNMENTS`: their references."
+    )
     candidates: list[SimilarComplaintOut] | None = Field(
         default=None, description="With `POSSIBLE_DUPLICATE`."
     )

@@ -23,6 +23,7 @@ from app.infrastructure.repositories.operations import ComplaintRepository, Work
 from app.infrastructure.repositories.reliability import SqlAuditLog, SqlIdempotencyStore
 from app.infrastructure.repositories.reviews import SqlReviewRepository
 from app.infrastructure.repositories.setup import SqlPeopleRepository, SqlSetupRepository
+from app.infrastructure.repositories.setup_views import SqlSetupViews
 from app.infrastructure.repositories.technicians import SqlTechnicianRepository
 from app.infrastructure.repositories.work_orders import SqlWorkRepository
 from app.infrastructure.repositories.workflow_runs import SqlWorkflowRunRepository
@@ -54,6 +55,7 @@ class SqlUnitOfWork:
         self.invitations = SqlInvitationRepository(self._session)
         self.organization_setup = SqlOrganizationSetup(self._session, self._actor.organization_id)
         self.setup = SqlSetupRepository(self._session, self._actor.organization_id)
+        self.setup_views = SqlSetupViews(self._session, self._actor.organization_id)
         self.people = SqlPeopleRepository(self._session, self._actor.organization_id)
         self.technicians = SqlTechnicianRepository(self._session, self._actor.organization_id)
         self.reviews = SqlReviewRepository(self._session, self._actor)

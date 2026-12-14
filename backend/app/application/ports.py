@@ -24,6 +24,7 @@ from app.application.setup.ports import (
     SetupRepository,
     TechnicianRepository,
 )
+from app.application.setup.views import SetupViews
 from app.application.work_orders.ports import WorkRepository
 from app.application.workflow_runs.ports import WorkflowRunRepository
 from app.common.types import AuditOutcome
@@ -104,6 +105,8 @@ class UnitOfWork(Protocol):
     def organization_setup(self) -> OrganizationSetup: ...
     @property
     def setup(self) -> SetupRepository: ...
+    @property
+    def setup_views(self) -> SetupViews: ...
     @property
     def people(self) -> PeopleRepository: ...
     @property
