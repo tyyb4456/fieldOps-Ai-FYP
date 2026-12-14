@@ -15,6 +15,14 @@ interface NavigationItem {
   icon: LucideIcon
   /** Only this exact address is the page, not what is below it. */
   exact?: boolean
+  /** Pages at another address that belong to it too. */
+  below?: string
+}
+
+export function isCurrent({ to, exact, below }: Omit<NavigationItem, 'icon'>, pathname: string) {
+  const path = pathname.replace(/\/$/, '')
+  const isBelow = (parent: string) => path.startsWith(`${parent}/`)
+  return path === to || (!exact && isBelow(to)) || (below !== undefined && isBelow(below))
 }
 
 export const areaPath = (role: Role) => `/${role}`
@@ -36,7 +44,13 @@ export const NAVIGATION: Record<Role, NavigationItem[]> = {
     { label: 'Profile', to: '/admin/profile', icon: UserRound },
   ],
   technician: [
-    { label: 'My jobs', to: '/technician', icon: Wrench, exact: true },
+    {
+      label: 'My jobs',
+      to: '/technician',
+      icon: Wrench,
+      exact: true,
+      below: '/technician/jobs',
+    },
     { label: 'Profile', to: '/technician/profile', icon: UserRound },
   ],
 }
