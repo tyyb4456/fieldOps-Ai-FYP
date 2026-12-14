@@ -3,6 +3,7 @@ import type {
   CatalogEntry,
   Contact,
   Customer,
+  Invitation,
   ListedTechnician,
   Technician,
 } from '@/features/admin/setup/queries'
@@ -60,6 +61,25 @@ export const assetType = (change: Partial<CatalogEntry> = {}): CatalogEntry => (
   ...change,
 })
 
+/** Of a contact person who can sign in. */
+export const invitation = (change: Partial<Invitation> = {}): Invitation => ({
+  id: 'm1',
+  user_id: 'p1',
+  name: 'Farah Malik',
+  email: 'farah@example.test',
+  role: 'customer',
+  technician_id: null,
+  customer_account_id: 'c1',
+  customer_name: 'Green Hotel',
+  status: 'accepted',
+  invitation_id: null,
+  sent_at: null,
+  expires_at: null,
+  problem: null,
+  allowed_actions: [],
+  ...change,
+})
+
 export const listedTechnician = (change: Partial<ListedTechnician> = {}): ListedTechnician => ({
   id: 't1',
   user_id: 'u1',
@@ -93,6 +113,7 @@ export const technician = (change: Partial<Technician> = {}): Technician => ({
   effective_time_zone: 'Asia/Karachi',
   open_work_orders: [],
   can_edit_person: true,
+  invitation: invitation({ technician_id: 't1', role: 'technician', customer_account_id: null }),
   ...change,
 })
 
@@ -118,6 +139,7 @@ export const contact = (change: Partial<Contact> = {}): Contact => ({
   status: 'active',
   invitation_status: 'accepted',
   can_change_status: true,
+  invitation: invitation(),
   version: 1,
   ...change,
 })
