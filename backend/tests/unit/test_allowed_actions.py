@@ -8,7 +8,12 @@ from app.domain.complaints.enums import ComplaintStatus
 from app.domain.information_requests.enums import InformationRequestKind, InformationRequestStatus
 from app.domain.information_requests.rules import QuestionAction, question_actions
 from app.domain.work_orders.enums import WorkOrderStatus
-from app.domain.work_orders.rules import WorkOrderAction, admin_actions, technician_actions
+from app.domain.work_orders.rules import (
+    WorkOrderAction,
+    admin_actions,
+    can_edit_required_skills,
+    technician_actions,
+)
 
 W = WorkOrderStatus
 T = ApprovalType
@@ -30,6 +35,7 @@ def test_work_orders(status: WorkOrderStatus) -> None:
     assert bool(admin_actions(status, not_fixed=True)) is (
         status in always | {W.PENDING_REPORT_REVIEW}
     )
+    assert can_edit_required_skills(status) is (status is W.CREATED)
 
 
 def _decisions(kind: ApprovalType, **facts: object) -> list[DecisionOutcome]:
