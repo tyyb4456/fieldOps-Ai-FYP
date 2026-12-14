@@ -24,15 +24,33 @@ interface Sent {
   body: Record<string, unknown>
 }
 
-/** Answers every POST of this path, and keeps what was sent. */
-export function answerPost(path: string, answer: (sent: Sent) => Response | Promise<Response>) {
+type Answer = (sent: Sent) => Response | Promise<Response>
+
+/** Answers every request of this kind, and keeps what was sent. */
+function answerChange(method: 'post' | 'patch' | 'put', path: string, answer: Answer) {
   const sent: Sent[] = []
   server.use(
-    http.post(url(path), async ({ request }) => {
+    http[method](url(path), async ({ request }) => {
       const body = (await request.json()) as Sent['body']
       const one = { key: request.headers.get('Idempotency-Key'), body }
       sent.push(one)
       return answer(one)
+    }),
+  )
+  return sent
+}
+
+export const answerPost = (path: string, answer: Answer) => answerChange('post', path, answer)
+export const answerPatch = (path: string, answer: Answer) => answerChange('patch', path, answer)
+export const answerPut = (path: string, answer: Answer) => answerChange('put', path, answer)
+
+/** Answers every DELETE of this path with "done", and counts them. */
+export function answerDelete(path: string, answer = () => new Response(null, { status: 204 })) {
+  const sent: string[] = []
+  server.use(
+    http.delete(url(path), ({ request }) => {
+      sent.push(new URL(request.url).pathname)
+      return answer()
     }),
   )
   return sent

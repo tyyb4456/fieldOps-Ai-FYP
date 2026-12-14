@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Me, Role } from '@/features/identity/use-me'
+import '@/test/areas'
 import { setSession } from '@/test/clerk'
 import { answerGet, page } from '@/test/server'
 import { App } from './App'
@@ -56,7 +57,7 @@ beforeEach(() => {
 describe('one role', () => {
   it.each([
     ['customer', '/customer', 'Home', ['Home', 'Complaints', 'Profile']],
-    ['admin', '/admin', 'Overview', ['Overview', 'Reviews', 'Complaints', 'Profile']],
+    ['admin', '/admin', 'Overview', ['Overview', 'Reviews', 'Complaints', 'Setup', 'Profile']],
     ['technician', '/technician', 'My jobs', ['My jobs', 'Profile']],
   ] as const)('%s has an area and navigation', async (role, path, title, navigation) => {
     person({ [ACME]: [role] })

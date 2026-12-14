@@ -27,6 +27,16 @@ describe('the typed client', () => {
     expect(new URL(request!.url).search).toBe('?state=open')
   })
 
+  it('an answer without content is no error', async () => {
+    server.use(
+      http.delete(url('/technician/time-off/:id'), () => new Response(null, { status: 204 })),
+    )
+    const cancel = api.DELETE('/api/v1/technician/time-off/{time_off_id}', {
+      params: { path: { time_off_id: 'o1' } },
+    })
+    await expect(send(cancel)).resolves.toBeUndefined()
+  })
+
   it('keeps what the backend says about an error', async () => {
     const fields = [{ field: 'query.state', problem: 'Wrong' }]
     server.use(http.get(url('/complaints'), () => refusal(422, 'VALIDATION_FAILED', { fields })))

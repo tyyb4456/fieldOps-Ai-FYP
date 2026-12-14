@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Me } from '@/features/identity/use-me'
+import '@/test/areas'
 import { setSession } from '@/test/clerk'
 import { answerGet, refusal } from '@/test/server'
 import { App } from './App'
