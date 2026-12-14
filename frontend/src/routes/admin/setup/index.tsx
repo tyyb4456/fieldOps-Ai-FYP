@@ -6,6 +6,8 @@ import { Catalog } from './catalog'
 import { Customer } from './customer'
 import { Customers } from './customers'
 import { SetupHome } from './home'
+import { Import } from './import'
+import { Imports } from './imports'
 import { Invitations } from './invitations'
 import { Technician } from './technician'
 import { Technicians } from './technicians'
@@ -24,6 +26,8 @@ export default function SetupRoutes() {
       <Route path="assets" element={<Assets />} />
       <Route path="assets/:assetId" element={<Asset />} />
       <Route path="invitations" element={<Invitations />} />
+      <Route path="import" element={<Imports />} />
+      <Route path="import/:importId" element={<Import />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )

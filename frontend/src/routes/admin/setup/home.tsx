@@ -5,7 +5,7 @@ import { Page } from '@/components/layout/page'
 import { Section } from '@/components/section'
 import { QueryState } from '@/components/states'
 import { setupPath } from '@/features/admin/setup/paths'
-import { useSetupStatus } from '@/features/admin/setup/queries'
+import { useMayEdit, useSetupStatus } from '@/features/admin/setup/queries'
 import { issuePath, issueTitle } from '@/features/admin/setup/words'
 import type { Schemas } from '@/lib/api/client'
 
@@ -16,6 +16,7 @@ const FOCUS = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
 
 export function SetupHome() {
   const query = useSetupStatus()
+  const mayEdit = useMayEdit()
   return (
     <Page title="Setup">
       <QueryState query={query}>
@@ -40,6 +41,19 @@ export function SetupHome() {
               <Section title="Your data">
                 <Counts counts={counts} />
               </Section>
+              {mayEdit && (
+                <Section title="Many records at once">
+                  <Link
+                    to={setupPath.imports}
+                    className={`flex flex-col rounded-lg border bg-card p-4 hover:border-primary/50 ${FOCUS}`}
+                  >
+                    <span className="font-medium">Import</span>
+                    <span className="text-sm text-muted-foreground">
+                      Fill in a spreadsheet, check what it would change, and apply it.
+                    </span>
+                  </Link>
+                </Section>
+              )}
               <Section title="Sign-in">
                 <Link
                   to={setupPath.invitations}
