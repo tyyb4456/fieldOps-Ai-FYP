@@ -146,6 +146,7 @@ class UserInvitation(TimestampMixin, TenantBase):
             "(status = 'accepted') = (accepted_at IS NOT NULL)", name="accepted_has_time"
         ),
         CheckConstraint("resend_count >= 0", name="resend_count_not_negative"),
+        CheckConstraint("(claimed_by IS NULL) = (claimed_until IS NULL)", name="claim_is_complete"),
         # One open invitation per person, role, and target (Doc 03 §4.17).
         Index(
             "uq_user_invitations_open",
@@ -178,4 +179,9 @@ class UserInvitation(TimestampMixin, TenantBase):
     expires_at: Mapped[datetime | None]
     accepted_at: Mapped[datetime | None]
     last_error_class: Mapped[str | None]
+    # How often it was asked for again. Clerk also gets this number, so an invitation from an
+    # earlier time is not mistaken for this one.
     resend_count: Mapped[int] = mapped_column(default=0)
+    # The worker that is sending it at this moment.
+    claimed_by: Mapped[str | None]
+    claimed_until: Mapped[datetime | None]

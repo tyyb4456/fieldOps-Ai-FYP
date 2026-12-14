@@ -24,6 +24,7 @@ from app.infrastructure.database.models.information_requests import (
 )
 from app.infrastructure.database.models.reliability import (
     AuditEvent,
+    EventReceipt,
     IdempotencyRecord,
     OutboxEvent,
     WorkflowRun,
@@ -59,6 +60,7 @@ __all__ = [
     "Conversation",
     "CustomerAccount",
     "CustomerAccountMember",
+    "EventReceipt",
     "EvidenceItem",
     "IdempotencyRecord",
     "InformationRequest",

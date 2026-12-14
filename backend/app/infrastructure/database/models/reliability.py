@@ -1,6 +1,6 @@
 """Workflow runs, outbox, idempotency, and audit (Doc 03 §6 to §8, §12).
 
-``event_receipts`` arrives in Phase 4.5 and ``workflow_leases`` in Phase 7 (ADR 0004).
+``workflow_leases`` arrives in Phase 7 (ADR 0004).
 """
 
 from datetime import datetime
@@ -87,6 +87,19 @@ class OutboxEvent(CreatedAtMixin, TenantBase):
     dispatched_at: Mapped[datetime | None]
     last_error: Mapped[str | None]
     correlation_id: Mapped[str | None]
+
+
+class EventReceipt(CreatedAtMixin, TenantBase):
+    """This consumer is done with this event. Several can be interested in the same event.
+
+    ``event_id`` has no foreign key, so old events can be removed before their receipts.
+    """
+
+    __tablename__ = "event_receipts"
+    __table_args__ = (UniqueConstraint("event_id", "consumer"),)
+
+    event_id: Mapped[UUID]
+    consumer: Mapped[str]
 
 
 class IdempotencyRecord(CreatedAtMixin, TenantBase):
