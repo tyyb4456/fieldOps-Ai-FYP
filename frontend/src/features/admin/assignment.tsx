@@ -1,4 +1,4 @@
-import { DateOnly, DateTime } from '@/components/date-time'
+import { DateTime, Day } from '@/components/date-time'
 import { Section } from '@/components/section'
 import { Button } from '@/components/ui/button'
 import { skillName } from '@/features/work-orders/words'
@@ -44,7 +44,7 @@ export function Assignment({
             <p className="max-w-prose text-muted-foreground">
               Below you see why. The job waits here until somebody is free again: for example when
               another job is finished, or when you take one away from a technician. Then check
-              again.
+              again. You can also change which skills the job needs.
             </p>
           </div>
         ) : (
@@ -95,7 +95,7 @@ const held = (skills: Schemas['HeldSkillOut'][]) =>
       {skillName(code)} ({PROFICIENCIES[proficiency]}
       {valid_until && (
         <>
-          , valid until <DateOnly at={valid_until} />
+          , valid until <Day on={valid_until} />
         </>
       )}
       )

@@ -18,7 +18,7 @@ import { wordsFor } from './decisions'
 import { NextStep } from './next-step'
 import { complaintPath, reviewPath } from './paths'
 import { useFollowedComplaint, type Review } from './queries'
-import { ReleaseButton } from './work-order'
+import { EditSkillsButton, ReleaseButton } from './work-order'
 import { DECIDED } from './words'
 
 type Open = Schemas['Decision'] | Schemas['TechnicianAssessment'] | null
@@ -129,7 +129,10 @@ function Answers({ answers }: { answers: Schemas['CustomerAnswer'][] }) {
 function SkillsNeeded({ workOrderId }: { workOrderId: string }) {
   const query = useWorkOrder(workOrderId)
   return (
-    <Section title="What the job needs">
+    <Section
+      title="What the job needs"
+      action={query.data && <EditSkillsButton workOrder={query.data} />}
+    >
       <QueryState query={query}>
         {({ required_skills }) => (
           <Facts
