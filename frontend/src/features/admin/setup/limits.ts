@@ -9,3 +9,4 @@ export const MAX_ADDRESS = 500
 export const MAX_NOTE = 1000
 export const MAX_REASON = 500
 export const MAX_JOBS = 100
+export const MAX_INVITED_TOGETHER = 200

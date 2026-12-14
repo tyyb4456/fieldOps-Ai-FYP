@@ -40,6 +40,17 @@ export function SetupHome() {
               <Section title="Your data">
                 <Counts counts={counts} />
               </Section>
+              <Section title="Sign-in">
+                <Link
+                  to={setupPath.invitations}
+                  className={`flex flex-col rounded-lg border bg-card p-4 hover:border-primary/50 ${FOCUS}`}
+                >
+                  <span className="font-medium">Invitations</span>
+                  <span className="text-sm text-muted-foreground">
+                    Who can sign in, and who still needs an email.
+                  </span>
+                </Link>
+              </Section>
             </div>
           )
         }}
@@ -79,17 +90,14 @@ function NotReady({ blockers }: { blockers: Issue[] }) {
   )
 }
 
-/** Opens the list with the records that it counts. Some have no screen yet. */
+/** Opens the list with the records that it counts. */
 function IssueLink({ issue }: { issue: Issue }) {
-  const to = issuePath(issue)
-  const title = issueTitle(issue)
-  if (!to) return <p className="font-medium">{title}</p>
   return (
     <Link
-      to={to}
+      to={issuePath(issue)}
       className={`inline-flex min-h-11 items-center rounded-md font-medium underline underline-offset-4 md:min-h-0 ${FOCUS}`}
     >
-      {title}
+      {issueTitle(issue)}
     </Link>
   )
 }

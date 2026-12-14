@@ -5,6 +5,7 @@ import { StatusBadge } from '@/components/status-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { TimeOff } from '@/features/time-off/time-off'
+import { InvitationAccess } from './invitation-access'
 import { useMayEdit, type Technician } from './queries'
 import { ChangeTechnicianDialog, SwitchTechnicianDialog } from './technician-dialogs'
 import { TechnicianRegionsDialog, TechnicianSkillsDialog } from './technician-links'
@@ -53,7 +54,6 @@ export function TechnicianDetail({ technician }: { technician: Technician }) {
               { label: 'Employee reference', value: technician.employee_ref ?? 'None' },
               { label: 'Email', value: technician.email },
               { label: 'Phone', value: technician.phone ?? 'None' },
-              { label: 'Sign-in', value: INVITATIONS[technician.invitation_status] },
               {
                 label: 'Time zone',
                 value: technician.time_zone ?? `${effective_time_zone} (your organization)`,
@@ -68,6 +68,13 @@ export function TechnicianDetail({ technician }: { technician: Technician }) {
               },
             ]}
           />
+        </Section>
+        <Section title="Sign-in">
+          {technician.invitation ? (
+            <InvitationAccess invitation={technician.invitation} />
+          ) : (
+            <p className="text-muted-foreground">{INVITATIONS[technician.invitation_status]}.</p>
+          )}
         </Section>
         <Section title="Work hours" action={change('hours', 'Change the work hours')}>
           <p className="mb-3 text-sm text-muted-foreground">

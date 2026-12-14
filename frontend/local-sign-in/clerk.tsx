@@ -109,7 +109,9 @@ export function SignIn() {
   )
 }
 
-export const SignUp = () => <p>The local sign-in has no invitations.</p>
+export const SignUp = () => (
+  <p>Here, nobody needs the link of an invitation. Invited people are on the sign-in page.</p>
+)
 
 export const SignOutButton = ({ children }: { children: ReactNode }) => (
   <span className="contents" onClick={() => void signOut()}>

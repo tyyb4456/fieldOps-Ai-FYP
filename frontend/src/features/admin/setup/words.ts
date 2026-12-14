@@ -39,12 +39,12 @@ const ISSUES: Record<Schemas['IssueCode'], (count: number) => string> = {
 
 export const issueTitle = ({ code, count }: Issue) => ISSUES[code](count)
 
-/** The address of a screen. Without one, the issue is shown without a link. */
-const SCREENS: Partial<Record<Schemas['SetupScreen'], string>> = {
+const SCREENS: Record<Schemas['SetupScreen'], string> = {
   skills: setupPath.skills,
   asset_types: setupPath.assetTypes,
   technicians: setupPath.technicians,
   customers: setupPath.customers,
+  invitations: setupPath.invitations,
 }
 
 /** The filter that shows exactly the records that the issue counts. */
@@ -55,12 +55,15 @@ const FILTERS: Partial<Record<Schemas['IssueCode'], string>> = {
   TECHNICIAN_SKILL_EXPIRING: 'warning=skill_expiring',
   CUSTOMER_NO_CONTACTS: 'missing=no_contacts',
   CUSTOMER_NO_ASSETS: 'missing=no_assets',
+  INVITES_NOT_SENT: 'status=not_sent',
+  INVITATION_FAILED: 'status=failed',
+  INVITATION_EXPIRED: 'status=expired',
 }
 
 export function issuePath({ code, screen }: Issue) {
   const path = SCREENS[screen]
   const filter = FILTERS[code]
-  return path && filter ? `${path}?${filter}` : path
+  return filter ? `${path}?${filter}` : path
 }
 
 export const WARNINGS: Record<Schemas['SetupWarning'], string> = {
@@ -79,6 +82,54 @@ export const INVITATIONS: Record<Schemas['InvitationState'], string> = {
   revoked: 'Invitation withdrawn',
   failed: 'Invitation could not be sent',
 }
+
+const TONES: Record<Schemas['InvitationState'], StatusWords['tone']> = {
+  not_invited: 'neutral',
+  pending_send: 'neutral',
+  sent: 'neutral',
+  accepted: 'success',
+  expired: 'danger',
+  revoked: 'ended',
+  failed: 'danger',
+}
+
+export const invitationStatus = (state: Schemas['InvitationState']): StatusWords => ({
+  label: INVITATIONS[state],
+  tone: TONES[state],
+})
+
+export const PROBLEMS: Record<Schemas['InvitationProblem'], string> = {
+  address_refused: 'The sign-in service did not accept this email address.',
+  service_unavailable: 'The sign-in service did not answer for a long time. Send it again later.',
+  refused: 'The sign-in service refused it. Send it again, or ask the people who run it.',
+}
+
+/** "Kim was already invited." */
+export const NOT_INVITED_BECAUSE: Record<Exclude<Schemas['InviteOutcome'], 'queued'>, string> = {
+  already_pending: 'was already invited',
+  already_active: 'can already sign in',
+  switched_off: 'is switched off',
+}
+
+/** The issues of the setup home count the people of one of these. */
+export const INVITATION_GROUPS: readonly {
+  value: string
+  label: string
+  states?: readonly Schemas['InvitationState'][]
+}[] = [
+  {
+    value: '',
+    label: 'Not signed in yet',
+    states: ['not_invited', 'pending_send', 'sent', 'expired', 'revoked', 'failed'],
+  },
+  { value: 'not_sent', label: 'Not sent yet', states: ['not_invited', 'pending_send'] },
+  { value: 'sent', label: 'Invited', states: ['sent'] },
+  { value: 'failed', label: 'Could not be sent', states: ['failed'] },
+  { value: 'expired', label: 'Expired', states: ['expired'] },
+  { value: 'revoked', label: 'Withdrawn', states: ['revoked'] },
+  { value: 'accepted', label: 'Can sign in', states: ['accepted'] },
+  { value: 'all', label: 'Everybody' },
+]
 
 export const GAPS: Record<Schemas['CustomerGap'], string> = {
   no_contacts: 'No contact person',
