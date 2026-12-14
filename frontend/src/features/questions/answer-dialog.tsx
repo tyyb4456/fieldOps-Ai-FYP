@@ -3,6 +3,7 @@ import { FormDialog } from '@/components/forms/form-dialog'
 import { useActionForm } from '@/components/forms/use-action-form'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { symptomName } from '@/features/complaints/words'
 import { answerSchema, toAnswers, type Typed } from './answers'
 import { useAnswer, type Question } from './use-answer'
 
@@ -51,7 +52,7 @@ export function AnswerDialog({ question, allowed, onClose, onDone }: AnswerDialo
         if (field.type === 'boolean' || field.type === 'choice') {
           const options =
             field.type === 'choice'
-              ? field.options.map((option) => [option, option.replaceAll('_', ' ')] as const)
+              ? field.options.map((option) => [option, symptomName(option)] as const)
               : ([
                   ['true', 'Yes'],
                   ['false', 'No'],

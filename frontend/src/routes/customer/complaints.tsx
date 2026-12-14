@@ -1,11 +1,11 @@
 import { LoadMore } from '@/components/load-more'
 import { Page } from '@/components/layout/page'
 import { SearchField } from '@/components/search-field'
+import { SegmentedFilter } from '@/components/segmented-filter'
 import { EmptyState, QueryState } from '@/components/states'
 import { useComplaints } from '@/features/complaints/queries'
 import { ComplaintCards } from '@/features/customer/complaint-card'
 import { useFilters } from '@/lib/use-filters'
-import { cn } from '@/lib/utils'
 import { ReportButton } from './home'
 
 const STATES = [
@@ -27,22 +27,12 @@ export function CustomerComplaints() {
           value={text}
           onChange={(next) => filter({ q: next })}
         />
-        <div role="group" aria-label="Which complaints" className="flex rounded-lg bg-muted p-1">
-          {STATES.map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={state === value}
-              onClick={() => filter({ state: value === 'open' ? '' : value })}
-              className={cn(
-                'min-h-11 flex-1 rounded-md px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-9',
-                state === value ? 'bg-background font-medium shadow-sm' : 'hover:bg-background/60',
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedFilter
+          label="Which complaints"
+          value={state}
+          options={STATES}
+          onChange={(value) => filter({ state: value === 'open' ? '' : value })}
+        />
       </div>
       <QueryState
         query={query}

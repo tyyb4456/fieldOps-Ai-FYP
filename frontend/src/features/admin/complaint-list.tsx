@@ -1,11 +1,11 @@
 import { DateOnly } from '@/components/date-time'
 import { RecordList, type Column } from '@/components/record-list'
 import { StatusBadge } from '@/components/status-badge'
-import { Badge } from '@/components/ui/badge'
 import type { ListedComplaint } from '@/features/complaints/queries'
+import { Alerts, Severity } from '@/features/complaints/severity'
+import { PRIORITIES } from '@/features/complaints/words'
 import { complaintPath } from './paths'
-import { Severity } from './review-list'
-import { PRIORITIES, STATUS } from './words'
+import { STATUS } from './words'
 
 const COLUMNS: Column<ListedComplaint>[] = [
   { title: 'Status', cell: ({ status }) => <StatusBadge {...STATUS[status]} /> },
@@ -53,10 +53,7 @@ export function ComplaintList({ complaints }: { complaints: ListedComplaint[] })
           <p className="mt-1 line-clamp-2 wrap-anywhere">{description}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <StatusBadge {...STATUS[status]} />
-            {severity === 'safety_risk' && <Severity severity={severity} />}
-            {priority && priority !== 'normal' && (
-              <Badge variant="outline">{PRIORITIES[priority].label} priority</Badge>
-            )}
+            <Alerts severity={severity} priority={priority} />
             <span className="wrap-anywhere">
               {account_name} · <DateOnly at={created_at} />
             </span>

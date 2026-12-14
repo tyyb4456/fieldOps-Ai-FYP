@@ -57,13 +57,6 @@ export const STATUS: Record<Status, StatusWords & { text: string }> = {
 
 export const FINISHED: readonly Status[] = ['completed', 'rejected', 'cancelled']
 
-export const PRIORITIES: Record<Schemas['Priority'], StatusWords> = {
-  urgent: { label: 'Urgent', tone: 'danger' },
-  high: { label: 'High', tone: 'danger' },
-  normal: { label: 'Normal', tone: 'neutral' },
-  low: { label: 'Low', tone: 'ended' },
-}
-
 type ReviewType = Schemas['ApprovalType']
 
 /** `filter` is the name in the address of the list, which the API reads too. */

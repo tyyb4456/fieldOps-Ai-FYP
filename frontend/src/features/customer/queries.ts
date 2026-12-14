@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useApi } from '@/lib/api/api-context'
 import { send, type Schemas } from '@/lib/api/client'
-import type { Question } from '@/features/questions/use-answer'
 import type { ApiError } from '@/lib/api/errors'
 import { useAction } from '@/lib/query/use-action'
 import { usePages } from '@/lib/query/use-pages'
@@ -35,19 +34,6 @@ export function useSimilar(assetId: string | null) {
       return items
     },
   })
-}
-
-/** What waits for this person as a customer, also when they have other roles. */
-export function useOpenQuestions() {
-  const api = useApi()
-  return usePages<Question>(['questions', 'customer'], (cursor, signal) =>
-    send(
-      api.GET('/api/v1/information-requests', {
-        params: { query: { status: 'open', addressee: 'customer', cursor } },
-        signal,
-      }),
-    ),
-  )
 }
 
 const header = (key: string) => ({ 'Idempotency-Key': key })

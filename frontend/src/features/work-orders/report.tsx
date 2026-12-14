@@ -49,6 +49,22 @@ export function Report({ report }: { report: Schemas['ReportOut'] }) {
   return <Facts facts={facts} />
 }
 
+/** Every version, newest first. */
+export function Reports({ reports }: { reports: Schemas['ReportOut'][] }) {
+  return (
+    <div className="flex flex-col gap-4">
+      {reports.toReversed().map((report) => (
+        <div key={report.submission_id} className="flex flex-col gap-3">
+          <h3 className="font-medium">
+            {reports.length > 1 ? `Report, version ${report.version}` : 'Report'}
+          </h3>
+          <Report report={report} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** What was written down during the work, from every technician. */
 export function WorkUpdates({ updates }: { updates: Schemas['WorkUpdateOut'][] }) {
   return (

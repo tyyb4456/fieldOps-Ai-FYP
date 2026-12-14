@@ -1,3 +1,4 @@
+import type { StatusWords } from '@/components/status-badge'
 import type { Schemas } from '@/lib/api/client'
 
 export const SEVERITIES: Record<Schemas['Severity'], string> = {
@@ -5,6 +6,14 @@ export const SEVERITIES: Record<Schemas['Severity'], string> = {
   not_working: 'Not working',
   partly_working: 'Partly working',
   minor: 'Small problem',
+}
+
+/** Only for the staff. The backend never tells a customer. */
+export const PRIORITIES: Record<Schemas['Priority'], StatusWords> = {
+  urgent: { label: 'Urgent', tone: 'danger' },
+  high: { label: 'High', tone: 'danger' },
+  normal: { label: 'Normal', tone: 'neutral' },
+  low: { label: 'Low', tone: 'ended' },
 }
 
 /** "CoolCo CC-200 · DEMO-AC-1 · Roof": what helps to tell two of the same type apart. */

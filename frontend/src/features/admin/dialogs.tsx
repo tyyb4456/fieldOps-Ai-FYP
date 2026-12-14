@@ -14,7 +14,7 @@ import { LoadingState, QueryState } from '@/components/states'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import type { Complaint, ListedComplaint } from '@/features/complaints/queries'
-import { SEVERITIES } from '@/features/complaints/words'
+import { PRIORITIES, SEVERITIES } from '@/features/complaints/words'
 import type { Question } from '@/features/questions/use-answer'
 import { formatDate } from '@/lib/format'
 import {
@@ -23,7 +23,7 @@ import {
   useUpdateComplaint,
   useWithdrawQuestion,
 } from './queries'
-import { PRIORITIES, STATUS } from './words'
+import { STATUS } from './words'
 
 interface DialogProps {
   /** The latest state, also after a conflict: its version is sent. */

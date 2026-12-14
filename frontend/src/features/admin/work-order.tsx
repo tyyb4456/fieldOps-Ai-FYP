@@ -8,7 +8,7 @@ import { QueryState } from '@/components/states'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { useWorkOrder, type WorkOrder } from '@/features/work-orders/queries'
-import { Report, RequiredSkills, WorkUpdates } from '@/features/work-orders/report'
+import { Reports, RequiredSkills, WorkUpdates } from '@/features/work-orders/report'
 import { WORK_STATUS } from '@/features/work-orders/words'
 import { useRelease } from './queries'
 
@@ -48,14 +48,7 @@ function Details({ workOrder }: { workOrder: WorkOrder }) {
           <WorkUpdates updates={updates} />
         </div>
       )}
-      {reports.toReversed().map((report) => (
-        <div key={report.submission_id} className="flex flex-col gap-3">
-          <h3 className="font-medium">
-            {reports.length > 1 ? `Report, version ${report.version}` : 'Report'}
-          </h3>
-          <Report report={report} />
-        </div>
-      ))}
+      {reports.length > 0 && <Reports reports={reports} />}
     </div>
   )
 }

@@ -5,10 +5,12 @@ import type { ApiError } from '@/lib/api/errors'
 
 export type WorkOrder = Schemas['WorkOrderOut']
 
-export function useWorkOrder(id: string) {
+/** With `refetchInterval`, it is loaded again by itself. */
+export function useWorkOrder(id: string, options: { refetchInterval?: number } = {}) {
   const api = useApi()
   return useQuery<WorkOrder, ApiError>({
     queryKey: ['work-order', id],
+    ...options,
     queryFn: ({ signal }) =>
       send(
         api.GET('/api/v1/work-orders/{work_order_id}', {

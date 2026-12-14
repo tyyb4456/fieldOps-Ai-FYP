@@ -16,12 +16,18 @@ function problemOf(field: FieldDetails, typed: string): string | null {
 
 /** Only for quick help. The backend checks the answers with the same field list. */
 export const answerSchema = (fields: FieldDetails[]) =>
-  z.record(z.string(), z.string()).superRefine((typed, context) => {
-    for (const field of fields) {
-      const message = problemOf(field, typed[field.key] ?? '')
-      if (message) context.addIssue({ code: 'custom', path: [field.key], message })
-    }
-  })
+  // A choice without an answer has no value at all, which is fine for an optional one.
+  z
+    .record(
+      z.string(),
+      z.custom<string>(() => true),
+    )
+    .superRefine((typed, context) => {
+      for (const field of fields) {
+        const message = problemOf(field, typed[field.key] ?? '')
+        if (message) context.addIssue({ code: 'custom', path: [field.key], message })
+      }
+    })
 
 /** The typed text in the types that the question asks for. Blank ones are left out. */
 export function toAnswers(fields: FieldDetails[], typed: Typed) {

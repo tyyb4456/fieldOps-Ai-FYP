@@ -516,7 +516,7 @@ describe('answering a question', () => {
     await userEvent.clear(count)
     await userEvent.type(count, '2')
     await userEvent.click(dialog().getByRole('radio', { name: 'No' }))
-    await userEvent.click(dialog().getByRole('radio', { name: 'ground floor' }))
+    await userEvent.click(dialog().getByRole('radio', { name: 'Ground floor' }))
     await send('Send answer')
 
     const more = dialog().getByRole('textbox', { name: /Anything else/ })

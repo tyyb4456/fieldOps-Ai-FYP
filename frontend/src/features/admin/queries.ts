@@ -4,15 +4,12 @@ import { useComplaint, type Complaint, type ListedComplaint } from '@/features/c
 import { useApi } from '@/lib/api/api-context'
 import { send, type Schemas } from '@/lib/api/client'
 import type { ApiError } from '@/lib/api/errors'
+import { BACKGROUND_INTERVAL, QUEUE_INTERVAL } from '@/lib/query/intervals'
 import { useAction } from '@/lib/query/use-action'
 import { usePages } from '@/lib/query/use-pages'
 
 export type Review = Schemas['ReviewDetailsOut']
 export type PendingReview = Schemas['PendingReviewItem']
-
-/** Other people add to the queues all the time. */
-const QUEUE_INTERVAL = 30_000
-const BACKGROUND_INTERVAL = 3_000
 
 export function useSummary() {
   const api = useApi()
