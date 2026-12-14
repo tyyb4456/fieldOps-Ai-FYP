@@ -298,7 +298,7 @@ Admins reach setup from the menu: **Setup**. Viewing needs `setup:read` and edit
 - **Nobody overwrites what they did not see.** A form remembers the version it was opened with, although the page behind it loads again by itself. After a `STALE_VERSION`, the form stays open with what was typed, shows "Saved now" with what somebody else changed, and can be sent again. A form sends only the fields that were changed.
 - Setup data is not shown to customers. Customers see only their own assets, through `GET /api/v1/me/assets` (Doc 09 §26.8).
 
-**What Part B of Phase 4.5 has (ADR 0008).** The setup home, the catalogs, technicians, customers, equipment, "My time off", and editing the required skills of a job. The import wizard follows in Part E.
+**What Part B of Phase 4.5 has (ADR 0008).** The setup home, the catalogs, technicians, customers, equipment, "My time off", and editing the required skills of a job.
 
 **What Part C has.** The Invitations screen, and the same buttons in the section "Sign-in" of a technician and beside each contact person.
 
@@ -306,6 +306,15 @@ Admins reach setup from the menu: **Setup**. Viewing needs `setup:read` and edit
 - The buttons come from `allowed_actions`. Where the backend allows both inviting and resending, there is only "Send again". Every step asks first, because an email cannot be taken back.
 - People can be selected while the backend allows inviting them, up to 200 at once. The answer names those who got no invitation, and why.
 - While an email is on its way, the screen looks again every three seconds. A failed invitation shows the reason in plain words.
+
+**What Part E has.** Two pages: `/admin/setup/import` (choose the type, template, upload, earlier imports) and `/admin/setup/import/:id` (check, preview, result). So a reload or another device continues where the admin was.
+
+- While a worker checks or applies the file, the page shows how far it is and looks again every three seconds. The admin can leave it.
+- Amber is only for a checked file with something to apply. The rows with errors are shown first.
+- A file that was changed on the disk after it was chosen cannot be read by the browser any more. The page says so and asks to choose it again.
+- `useAction` tells files apart, so another file never goes out with the old idempotency key.
+- Templates and error files are loaded with the sign-in and then saved, because a plain link cannot carry it.
+- The admin guide is `guides/set-up-your-organization.md`.
 
 - **Words.** The screens say "equipment" and "equipment type" for asset and asset type, "good to have" for a preferred skill, and "switch off" and "switch on" for inactive and active.
 - **Lists** show what is in use first. What is switched off or retired appears with the filter "Show". So a link from the setup home shows exactly the records that the issue counts.

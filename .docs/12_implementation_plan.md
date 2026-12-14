@@ -556,7 +556,7 @@ ADR 0008 has the decisions. Each part has its own branch and pull request. The p
 - **E. Import:** file storage, CSV import, the wizard, the templates, and the admin guide.
 - **F. Photo and file upload,** and the check of the exit criteria.
 
-Parts A, B, and C are built. Tasks 1 (without imports and `POST /admin/administrators`), 2, 3, 4, 6, 8, and 9 are done.
+Parts A, B, C, and E are built. Only task 10 (photos and files) and the check of the exit criteria are left. `POST /admin/administrators` is not built (ADR 0008).
 
 ### Deliverables
 

@@ -78,6 +78,18 @@ Settled while Part C was built:
 14. **An import is applied as the admin who confirmed it.** The worker checks again that this person is still an admin,
     and stops if not. (E)
 
+Found while building Part E:
+
+- **The check is an apply that nobody commits.** One path, so the preview cannot promise something else than the result.
+- **What is wrong with the whole file is said at the upload,** not later by a worker.
+- **"Changed since the preview" also covers the name and phone of a person,** which have no version of their own.
+- **A row is marked as applied in the same transaction as its change.** This replaces an idempotency key for each row.
+- **The purge deletes the whole rows,** not only the raw values, because a natural key can be an email address.
+- **A known person gets the new name and phone, if they may be edited.** Without this, the same file would change
+  something the second time. It is the same function for the screens.
+- **`GET /admin/imports` was added,** so an admin finds an import again.
+- **Optional columns can be left out, in any order,** and the errors file can be uploaded as it is.
+
 ### Files
 
 15. **One request uploads a file,** not two. JPEG, PNG, WebP, and PDF, up to 10 MB each and 20 per complaint. No video. (F)
@@ -120,4 +132,6 @@ Settled while Part C was built:
 - Doc 12 Phase 4.5 — parts.
 - With Part C: Doc 02 §2.9, §2.29; Doc 03 §4.15, §4.17, §7; Doc 04 §5; Doc 08 §6, §8, §12, §14.2, §14.3, §15, §17, §21;
   Doc 09 §26.1, §26.5; Doc 10 §6.4; Doc 11 §9.3; Doc 12 Phase 4.5.
-- `00_changelog.md` — revisions 2.14, 2.15, and 2.16.
+- With Part E: Doc 02 §2.29; Doc 03 §4.17; Doc 08 §13.1, §15; Doc 09 §26.1, §26.6; Doc 10 §6.4; Doc 11 §9.3, §17.2;
+  Doc 12 Phase 4.5; `guides/set-up-your-organization.md`.
+- `00_changelog.md` — revisions 2.14 to 2.17.

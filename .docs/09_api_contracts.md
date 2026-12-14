@@ -1287,8 +1287,8 @@ These endpoints let admins put the data that technician ranking depends on into 
 | `LAST_ACTIVE_ADMIN` | 409 | The change would leave the organization without an active admin. |
 | `CODE_IN_USE` | 409 | The `code`, `employee_ref`, `account_ref`, or asset reference already exists. |
 | `TECHNICIAN_HAS_OPEN_ASSIGNMENTS` | 409 | Deactivation refused. `details.work_orders` lists their references. |
-| `IMPORT_FILE_INVALID` | 422 | Bad encoding, header, size, or row count. `details.reason` says which. |
-| `IMPORT_NOT_VALIDATED` | 409 | Commit requested before validation finished or after it expired. |
+| `IMPORT_FILE_INVALID` | 422 | The file as a whole cannot be used. `details.reason`: `encoding`, `delimiter`, `header`, `format`, `too_many_rows`, or `empty`. |
+| `IMPORT_NOT_VALIDATED` | 409 | Commit requested before validation finished, after it expired or was cancelled, or when no row would change anything. `details.current_status` says which. |
 | `IMPORT_IN_PROGRESS` | 409 | Another commit of the same type is running. |
 | `INVITATION_NOT_OPEN` | 409 | The invitation is in a state in which it cannot be resent or revoked (§26.5). `details.current_status` says which. |
 | `RATE_LIMITED` | 429 | Too many of these in one hour. `details.remaining` says how many are still possible now. |
@@ -1350,14 +1350,17 @@ The response is `202` and gives one outcome per user in `results`: `queued`, `al
 The steps are: get a template, upload, wait for validation, review the preview, confirm, and read the result.
 
 - `GET /admin/imports/templates/{type}` returns a CSV template (header row plus one example row). `type` is `skills`, `regions`, `asset_types`, `technicians`, `customers`, `contacts`, or `assets`.
-- `POST /admin/imports` (multipart: `type`, `file`; `Idempotency-Key` required) stores the file and starts validation. It returns `201` with `import_id`, `status: "uploaded"`, and an `operation_id` (§14.2). Wrong size returns `413`, a non-CSV type returns `415`, and a bad file returns `IMPORT_FILE_INVALID`.
-- `GET /admin/imports/{import_id}` returns the status and counts (total, create, update, unchanged, warning, error).
-- `GET /admin/imports/{import_id}/rows?action=error` lists preview rows (row number, key, action, warnings, errors). Other filters: `create`, `update`, `unchanged`.
-- `GET /admin/imports/{import_id}/errors.csv` returns the rows with errors plus `error_code` and `error_message` columns, so the admin can fix them and upload only those. Any cell starting with `=`, `+`, `-`, `@`, tab, or carriage return is prefixed with `'` (Doc 11 §9.3).
-- `POST /admin/imports/{import_id}/commit` (`Idempotency-Key`, `expected_version`) confirms what the admin saw. It returns `202` with an `operation_id`. A job that is not `validated` returns `IMPORT_NOT_VALIDATED`.
-- `POST /admin/imports/{import_id}/cancel` works before the commit starts.
+- `POST /admin/imports` (multipart: `type`, `file`; `Idempotency-Key` required) stores the file and starts validation. It returns `201` with `import_id`. Any other form field is refused with `400`. A file that is too large returns `413`, a file that is not CSV `415`, and a bad file `IMPORT_FILE_INVALID`. At most 20 per hour and organization (`RATE_LIMITED`).
+- `GET /admin/imports?type=` lists the imports, the newest first (cursor pagination).
+- `GET /admin/imports/{import_id}` returns the type, status, counts (total, create, update, unchanged, warning, error, applied), `problem`, who uploaded it, `expires_at`, `has_rows`, `allowed_actions` (`commit`, `cancel`, `download_errors`), and `version`. The screen asks again while the status is `uploaded`, `validating`, or `committing`. There is no `operation_id` (ADR 0008).
+- `GET /admin/imports/{import_id}/rows?action=error` lists the rows in the order of the file (row number as a spreadsheet shows it, key, action, applied, warnings, errors). Other filters: `create`, `update`, `unchanged`.
+- `GET /admin/imports/{import_id}/errors.csv` returns the rows with errors plus `error_code` and `error_message` columns, so the admin can fix them and upload only those. Both columns are accepted in an upload and ignored. Any cell starting with `=`, `+`, `-`, `@`, tab, or carriage return is prefixed with `'` (Doc 11 §9.3), and an upload takes this `'` away again.
+- `POST /admin/imports/{import_id}/commit` (`Idempotency-Key`, `expected_version`) confirms what the admin saw. It returns `202`.
+- `POST /admin/imports/{import_id}/cancel` (`Idempotency-Key`) works before the commit starts.
 
-**File rules.** UTF-8, comma-separated, one header row that matches the template, up to the row and size limits (suggested 5,000 rows, 5 MB). A column that is present with a value replaces that field (for list columns, the whole list). A blank cell leaves the field unchanged. Clearing a value is done on the screens. Rows with errors are skipped and reported; the valid rows still apply. A re-upload of the same file changes nothing, because rows match on their natural key.
+Reading needs `setup:read`, and everything else `setup:manage`.
+
+**File rules.** UTF-8, comma-separated, one header row, up to 5,000 rows and 5 MB. The required columns must be there, the others can be left out, the order does not matter, and an unknown column (also `organization_id`) refuses the file. The example row of the template is a row error, so nobody imports it by accident. A column that is present with a value replaces that field (for list columns, the whole list). A blank cell leaves the field unchanged. Clearing a value is done on the screens. Rows with errors are skipped and reported; the valid rows still apply. A re-upload of the same file changes nothing, because rows match on their natural key.
 
 **Load in this order**, because later files point to earlier ones by code:
 

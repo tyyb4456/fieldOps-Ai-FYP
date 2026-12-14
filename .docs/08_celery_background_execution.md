@@ -542,24 +542,31 @@ keyed by content/version.
 
 ### 13.1 Setup imports
 
-CSV imports of setup data (Doc 03 §4.17) run as two background tasks on the `general` queue. Payloads carry only `import_job_id` and `organization_id`. Validation and commit are separate steps, and the admin confirms in between (Doc 09 §26.6).
+CSV imports of setup data (Doc 03 §4.17) run as two background tasks on the `general` queue. The message has only the IDs of the event, the organization, and the import. Validation and commit are separate steps, and the admin confirms in between (Doc 09 §26.6). The file as a whole (size, encoding, header, number of rows) is checked during the upload, so the admin hears of it at once.
 
-**`validate_import(import_job_id)`** moves the job from `uploaded` to `validating` to `validated`, and changes no business data.
+**`validate_import`** (event `ImportUploaded`) moves the import from `uploaded` to `validating` to `validated`, and changes no business data.
 
-- It reads the private file and checks the file: UTF-8 (with or without a BOM), comma-separated, a header that matches the template for the type, no `organization_id` column, and the row limit (configurable; suggested 5,000 rows, and 5 MB enforced at upload).
-- Per row it trims and normalizes values (emails lowercased, codes compared without case), checks required values and formats, unknown catalog codes, and duplicates within the file, and runs each upsert use case's validation step without writing.
-- It writes `import_rows` (action `create`, `update`, `unchanged`, or `error`, with warnings and errors) and the job counts, and stores each target record's version for the stale check below.
-- Rows are processed in batches (suggested 200) and progress counters are updated, so the app shows progress and a restarted task resumes from the last batch. Running it again replaces that job's rows.
+- It reads the stored file. Per row it trims and normalizes values (emails lowercased, codes compared without case), and checks required values, formats, and duplicates within the file.
+- Then it runs the same `save_...` function as the apply, in a transaction that nobody commits. So the check finds exactly what the apply will find.
+- It writes `import_rows` and the counts, and remembers the state of each target record for the check below.
 
-**`commit_import(import_job_id)`** runs only from `validated`, after the admin confirms.
+**`commit_import`** (event `ImportConfirmed`) runs only after the admin has confirmed.
 
-- It applies `create` and `update` rows by calling the same upsert use cases as the screens, one transaction per row, each with an audit event. The idempotency key is the job ID plus the row number, so a crash and restart never duplicates a row.
-- Before applying a row it checks that the target has not changed since validation. If it has, the row becomes an error (`changed_since_preview`) and nothing is overwritten.
-- A failing row is marked `error` and the rest continue. At the end the job is `completed` (no errors) or `completed_with_errors`. An `import.committed` audit event is written and the admin gets an in-app notification through the outbox.
-- Only one `committing` job per organization and type at a time; a second commit request gets a conflict.
-- Transient failures (database, deadlock) retry with backoff and resume where the task stopped. A fatal failure sets the job `failed` and writes a `task_failures` record (Doc 03 §4.15). Cancel is allowed before the commit starts, not during it.
+- It works as that admin (ADR 0008). Before each batch it checks that they are still an active admin of the organization. If not, the import fails with `not_an_admin`, and the rows that were applied before stay.
+- It applies `create` and `update` rows with one transaction per row, each with an audit event. The row itself is marked in the same transaction, so a crash and restart never applies a row twice.
+- If the record has changed since the check, the row becomes an error (`CHANGED_SINCE_PREVIEW`) and nothing is overwritten.
+- A failing row is marked `error` and the rest continue. At the end the import is `completed` or `completed_with_errors`, and an `import.committed` audit event is written. There is no notification (ADR 0008): the screen asks for the import itself.
+- Only one `committing` import per organization and type at a time. Cancelling is possible before the commit starts, not during it.
 
-**Expiry and purge.** A `validated` job not committed within a configurable time (suggested 7 days) becomes `expired`. A maintenance task, `purge_import_data`, deletes the uploaded file and the raw row values a configurable time after the job ends (suggested 30 days, so error reports stay available). Counts and audit events stay (Doc 11 §17.2). Imports never send invitations.
+**Workers that die, wait, or come twice.** Both tasks work in batches of 100 rows.
+
+- A worker claims the import for two minutes, and again with each batch. Another worker that comes in the meantime leaves a new event for later, so somebody looks again if the first one has died.
+- After each batch the progress is saved, and whoever comes next continues there.
+- After four minutes a task stops by itself and leaves the rest to a new event. So no task gets near the time limit, and other work gets its turn.
+- When the database is away, Celery tries again. After five starts without any progress the import fails with `gave_up`. The problem is saved on the import, not in `task_failures`.
+- `resume_imports` (every 10 minutes) finds imports that have waited for more than 15 minutes without any event, and asks for them again.
+
+**Expiry and purge.** `expire_imports` (hourly) marks checked imports that nobody committed within 7 days (`IMPORT_EXPIRY_DAYS`) as `expired`. The API says so even before. `purge_import_data` (hourly) deletes the uploaded file and the rows 30 days after the end (`IMPORT_RETENTION_DAYS`). Counts and audit events stay (Doc 11 §17.2). Imports never send invitations.
 
 ## 14. Notifications
 
@@ -655,8 +662,9 @@ Operational metrics aggregation. - Invitation expiry (`expire_invitations`).
 - Import expiry and purge (`purge_import_data`). - Automatic close of
 unconfirmed complaints (`close_unconfirmed_complaints`).
 
-Built in Phase 4.5: `close_unconfirmed_complaints` and `expire_invitations`
-every hour, and `resume_invitations` every 10 minutes. The schedule is in
+Built in Phase 4.5: `close_unconfirmed_complaints`, `expire_invitations`,
+`expire_imports`, and `purge_import_data`
+every hour, and `resume_invitations` and `resume_imports` every 10 minutes. The schedule is in
 `app/workers/jobs.py`. Beat keeps no file, because each task looks for records
 that still need it, so a missed or doubled run does no harm.
 

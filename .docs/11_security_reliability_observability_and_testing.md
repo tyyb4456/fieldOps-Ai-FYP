@@ -499,16 +499,17 @@ Setup data (Doc 03 §4.17) contains names, emails, phone numbers, addresses, and
 
 **CSV import controls.**
 
-- Authorize the upload, then check the file by content, not only by name or MIME type: UTF-8 text, comma-separated, a header that exactly matches the template.
-- Enforce the file size and row limits (suggested 5 MB and 5,000 rows) before parsing. Parse with a streaming CSV reader and never run any cell value as a formula, command, or query.
+- Authorize the upload, then check the file by content, not only by name or MIME type: UTF-8 text, comma-separated, and a header with only the columns of the template.
+- Enforce the file size (5 MB) before parsing and the row limit (5,000) while parsing. No request body may be larger than that file and its form, and this is checked before the sign-in, because the framework reads a form first. Never run any cell value as a formula, command, or query.
 - Reject any `organization_id` column or similar. The organization always comes from the trusted context.
 - Store the file privately with a server-generated key. Never use a client path or file name for storage.
 - Validate first and write nothing. Apply only after the admin confirms, through the setup use cases, one transaction per row.
 - Before applying a row, check the target has not changed since the preview (no silent overwrite).
 - **CSV formula injection.** Any cell in an exported file (for example the errors file) that starts with `=`, `+`, `-`, `@`, tab, or carriage return is prefixed with `'`. Imported text is stored as plain text and escaped when displayed.
+- The worker applies an import only while the person who confirmed it is still an active admin of the organization.
 - Unknown codes are row errors. An import never creates catalog entries by accident.
 - Error messages name the row and column but never echo secrets or other tenants' data.
-- Rate-limit uploads and commits per organization. Allow one commit at a time per organization and type.
+- Rate-limit uploads per organization (20 per hour; ADR 0008). Allow one commit at a time per organization and type.
 
 **Invitation controls.**
 
@@ -1080,7 +1081,7 @@ Define retention periods for:
 - Metrics and traces.
 - Knowledge source versions.
 - Workflow checkpoints.
-- Setup import files and raw row values (suggested: delete 30 days after the job ends; keep counts and audit events).
+- Setup import files and all their rows (deleted 30 days after the import ends; counts and audit events stay).
 - Invitation records (keep status history; do not keep invitation tokens).
 - LLM traces in the tracing vendor: base tier (14 days) for production and staging, extended retention not used.
 
