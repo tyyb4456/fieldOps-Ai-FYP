@@ -458,3 +458,14 @@ No change to the API, the permissions, or the database.
 | While the workflow has work to do, the screens ask for the new state every three seconds, until somebody has to act | 10 §6.2 |
 | Lists are tables on a large screen and cards on a phone, with their filters in the address | 10 §6.2 |
 | Each text field says who can read it: the customer, the technician, or only the team | 10 §6.5 |
+
+## Revision 2.13 -- Phase 4, the technician screens and the exit check
+
+No change to the API, the permissions, or the database.
+
+| Decision | Where |
+|---|---|
+| The technician area has My jobs and Profile. A job shows one clear next step | 10 §6.3 |
+| A report that came back is changed as a whole, so a wrong entry can be removed too | 10 §6.3 |
+| When a job is taken away, an open form keeps its text but cannot be sent | 10 §6.3 |
+| The exit criteria of Phase 4 are met, except evidence upload, which moved to Phase 4.5 | 12 Phase 4 |

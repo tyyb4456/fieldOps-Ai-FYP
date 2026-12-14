@@ -257,6 +257,14 @@ Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritiz
 
 A technician's job detail should make next action obvious, including start/resume, required checklist, evidence, blockers, parts, and submit completion.
 
+**What Phase 4 has.** My jobs and Profile. Schedule, assistant, and knowledge follow with their phases, photos in Phase 4.5, and "My time off" with §6.4.
+
+- **My jobs**: "Needs your attention" with new jobs and the questions to this technician, and below it the open or finished jobs. Both refresh by themselves every half minute.
+- **A job** has one clear next step at the top: start, finish and report, change a report that came back, or add what is missing. Below it: the instructions, the problem with the place and the equipment, what was done so far, also by an earlier technician, and the reports.
+- **The report** is one form. It asks for everything that a complete report needs, so most reports are complete the first time. A report that came back opens with the earlier content, and sending it again also closes the question. A report that is still incomplete, for example from the later chat, leads to a question for only what is missing.
+- **A measurement** is sent as it was typed, so no digit is lost.
+- **When the job is taken away or cancelled**, the backend no longer shows it to the technician. The page says so. An open form stays with its text, but cannot be sent. The notice "This job was cancelled" (§6.5) follows in Phase 9.
+
 ### 6.4 Admin setup screens
 
 Admins reach setup from the menu: **Setup**. Viewing needs `setup:read` and editing needs `setup:manage`. The UI hides actions the person cannot use, but the backend enforces the rules (Doc 09 §26). Routes live under `/admin/setup/` (`src/routes/admin/setup/`), and the code under `src/features/admin/setup/`.
