@@ -7,12 +7,14 @@ committed; ``.env`` is gitignored.
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.domain.organizations.rules import INVITATIONS_PER_HOUR
+from app.domain.setup.imports import IMPORTS_PER_HOUR
 
 
 class AppEnv(StrEnum):
@@ -33,6 +35,8 @@ class LlmTraceMode(StrEnum):
 
 _LOCAL_DATABASE_URL = "postgresql+psycopg://fieldops:fieldops@localhost:5432/fieldops"
 _LOCAL_FRONTEND = "http://localhost:5173"
+BACKEND = Path(__file__).resolve().parents[1]
+_LOCAL_STORAGE = BACKEND / "storage"
 
 
 class Settings(BaseSettings):
@@ -73,6 +77,16 @@ class Settings(BaseSettings):
     # For each organization, new ones and resent ones together (ADR 0008).
     invitations_per_hour: int = Field(default=INVITATIONS_PER_HOUR, ge=1)
 
+    # Uploaded files. The API and the workers need the same folder.
+    storage_folder: Path = _LOCAL_STORAGE
+
+    # CSV imports, for each organization (ADR 0008).
+    imports_per_hour: int = Field(default=IMPORTS_PER_HOUR, ge=1)
+    # How long a checked import waits for somebody to confirm it.
+    import_expiry_days: int = Field(default=7, ge=1, le=90)
+    # How long the file and its rows are kept after an import has ended (Doc 11 §17.2).
+    import_retention_days: int = Field(default=30, ge=1, le=365)
+
     llm_trace_mode: LlmTraceMode = LlmTraceMode.OFF
 
     @model_validator(mode="after")
@@ -82,6 +96,8 @@ class Settings(BaseSettings):
         if self.is_deployed:
             if self.database_url.get_secret_value() == _LOCAL_DATABASE_URL:
                 raise ValueError("DATABASE_URL must be set outside local development")
+            if self.storage_folder == _LOCAL_STORAGE or not self.storage_folder.is_absolute():
+                raise ValueError("STORAGE_FOLDER must be an absolute path outside the code")
             if "*" in self.cors_allowed_origins:
                 raise ValueError("CORS_ALLOWED_ORIGINS must list exact origins (Doc 11 §8.2)")
             if not (self.clerk_issuer and self.clerk_jwks_url and self.clerk_secret_key):
