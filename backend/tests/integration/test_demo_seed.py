@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -169,7 +170,7 @@ def test_an_organization_that_only_has_the_same_name_is_left_alone(
 
 
 def test_production_is_refused_before_the_database_is_opened(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     def never(*args: object) -> None:
         raise AssertionError("the database was opened")
@@ -184,6 +185,7 @@ def test_production_is_refused_before_the_database_is_opened(
         frontend_url="https://app.example.test",
         clerk_authorized_parties=["https://app.example.test"],
         cors_allowed_origins=["https://app.example.test"],
+        storage_folder=tmp_path,
         _env_file=None,
     )
 

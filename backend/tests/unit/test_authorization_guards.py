@@ -32,6 +32,11 @@ WITHOUT_PERMISSION = {
     "RevokeAtProvider": "only a worker calls it",
     "ExpireInvitations": "only the scheduler calls it",
     "ResumeInvitations": "only the scheduler calls it",
+    "ValidateImport": "only a worker calls it",
+    "ApplyImport": "only a worker calls it, and it checks the admin who confirmed the import",
+    "ExpireImports": "only the scheduler calls it",
+    "ResumeImports": "only the scheduler calls it",
+    "PurgeImports": "only the scheduler calls it",
 }
 
 
@@ -78,10 +83,15 @@ def test_every_use_case_checks_permission_before_it_opens_a_transaction(name: st
     positional = [MagicMock() for p in parameters if p.kind is not p.KEYWORD_ONLY]
     named = {p.name: MagicMock() for p in parameters if p.kind is p.KEYWORD_ONLY}
 
-    with pytest.raises(PermissionDeniedError):
-        use_case(open_unit_of_work).execute(actor, *positional, **named)
+    # For example the storage of files.
+    needs = list(inspect.signature(use_case).parameters.values())[1:]
+    tools = [MagicMock() for p in needs if p.default is p.empty]
 
-    open_unit_of_work.assert_not_called()
+    with pytest.raises(PermissionDeniedError):
+        use_case(open_unit_of_work, *tools).execute(actor, *positional, **named)
+
+    for tool in (open_unit_of_work, *tools):
+        assert tool.mock_calls == []
 
 
 def _dependency_calls(dependant: Any) -> Iterator[object]:

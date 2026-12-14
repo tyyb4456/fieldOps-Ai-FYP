@@ -14,7 +14,16 @@ from uuid import UUID
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.auth import build_identity_provider
+from app.application.files import FileStorage
 from app.application.identity.ports import IdentityProvider
+from app.application.imports.background import (
+    ApplyImport,
+    ExpireImports,
+    PurgeImports,
+    ResumeImports,
+    ValidateImport,
+)
+from app.application.imports.events import APPLY_EVENT, CHECK_EVENT
 from app.application.invitations.background import (
     ExpireInvitations,
     ResumeInvitations,
@@ -30,8 +39,11 @@ from app.infrastructure.database.engine import build_engine, build_session_facto
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
+from app.infrastructure.repositories.imports import SqlImportDirectory
+from app.infrastructure.storage.local import LocalFileStorage
 
-ENVELOPE_VERSION = 1
+# 2: ``record_id`` instead of ``invitation_id``, because imports have events too.
+ENVELOPE_VERSION = 2
 
 
 class Queue(StrEnum):
@@ -49,6 +61,9 @@ class Services:
     provider: IdentityProvider
     redirect_url: str
     expiry_days: int
+    storage: FileStorage
+    import_expiry_days: int
+    import_retention_days: int
 
     @classmethod
     def build(
@@ -63,6 +78,9 @@ class Services:
             provider=provider or build_identity_provider(settings),
             redirect_url=f"{settings.frontend_url.rstrip('/')}/accept-invitation",
             expiry_days=settings.invitation_expiry_days,
+            storage=LocalFileStorage(settings.storage_folder),
+            import_expiry_days=settings.import_expiry_days,
+            import_retention_days=settings.import_retention_days,
         )
 
     def send_invitation(self, source: ActionSource) -> SendInvitation:
@@ -78,12 +96,13 @@ class Services:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Envelope:
-    """The message of one event: only IDs. The job loads the records itself, and checks that they
-    belong to this organization."""
+    """The message of one event: only IDs. The job loads the record itself, and checks that it
+    belongs to this organization."""
 
     event_id: UUID
     organization_id: UUID
-    invitation_id: UUID
+    # An invitation or an import. The job knows which.
+    record_id: UUID
     attempt: int
 
     @classmethod
@@ -91,8 +110,8 @@ class Envelope:
         return cls(
             event_id=event.id,
             organization_id=event.organization_id,
-            invitation_id=UUID(str(event.payload["invitation_id"])),
-            attempt=int(event.payload["attempt"]),
+            record_id=event.aggregate_id,
+            attempt=int(event.payload.get("attempt", 1)),
         )
 
     def to_message(self) -> dict[str, Any]:
@@ -100,7 +119,7 @@ class Envelope:
             "version": ENVELOPE_VERSION,
             "event_id": str(self.event_id),
             "organization_id": str(self.organization_id),
-            "invitation_id": str(self.invitation_id),
+            "record_id": str(self.record_id),
             "attempt": self.attempt,
         }
 
@@ -111,7 +130,7 @@ class Envelope:
         return cls(
             event_id=UUID(message["event_id"]),
             organization_id=UUID(message["organization_id"]),
-            invitation_id=UUID(message["invitation_id"]),
+            record_id=UUID(message["record_id"]),
             attempt=int(message["attempt"]),
         )
 
@@ -127,7 +146,7 @@ def send_invitation(services: Services, envelope: Envelope) -> None:
     ).execute(
         envelope.event_id,
         envelope.organization_id,
-        envelope.invitation_id,
+        envelope.record_id,
         attempt=envelope.attempt,
     )
 
@@ -140,9 +159,24 @@ def revoke_clerk_invitation(services: Services, envelope: Envelope) -> None:
     ).execute(
         envelope.event_id,
         envelope.organization_id,
-        envelope.invitation_id,
+        envelope.record_id,
         attempt=envelope.attempt,
     )
+
+
+def validate_import(services: Services, envelope: Envelope) -> None:
+    ValidateImport(
+        unit_of_work_factory(services.session_factory),
+        services.storage,
+        expiry_days=services.import_expiry_days,
+    ).execute(envelope.event_id, envelope.organization_id, envelope.record_id)
+
+
+def commit_import(services: Services, envelope: Envelope) -> None:
+    ApplyImport(
+        unit_of_work_factory(services.session_factory),
+        SqlIdentityDirectory(services.session_factory),
+    ).execute(envelope.event_id, envelope.organization_id, envelope.record_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +193,8 @@ class EventJob:
 EVENT_JOBS: Mapping[str, EventJob] = {
     SEND_EVENT: EventJob(send_invitation, Queue.NOTIFICATIONS),
     REVOKE_EVENT: EventJob(revoke_clerk_invitation, Queue.NOTIFICATIONS),
+    CHECK_EVENT: EventJob(validate_import, Queue.GENERAL),
+    APPLY_EVENT: EventJob(commit_import, Queue.GENERAL),
 }
 
 
@@ -183,6 +219,29 @@ def resume_invitations(services: Services) -> None:
     ).execute()
 
 
+def expire_imports(services: Services) -> None:
+    ExpireImports(
+        SqlImportDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+    ).execute()
+
+
+def resume_imports(services: Services) -> None:
+    ResumeImports(
+        SqlImportDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+    ).execute()
+
+
+def purge_import_data(services: Services) -> None:
+    PurgeImports(
+        SqlImportDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+        services.storage,
+        retention_days=services.import_retention_days,
+    ).execute()
+
+
 @dataclass(frozen=True, slots=True)
 class RegularJob:
     """Repeating it does no harm: each looks for records that still need it."""
@@ -202,6 +261,9 @@ REGULAR_JOBS = (
     RegularJob(close_unconfirmed_complaints, "5", 3000),
     RegularJob(expire_invitations, "20", 3000),
     RegularJob(resume_invitations, "*/10", 500),
+    RegularJob(expire_imports, "35", 3000),
+    RegularJob(resume_imports, "*/10", 500),
+    RegularJob(purge_import_data, "50", 3000),
 )
 
 

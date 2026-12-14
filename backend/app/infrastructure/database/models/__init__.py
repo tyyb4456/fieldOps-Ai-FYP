@@ -18,6 +18,7 @@ from app.infrastructure.database.models.identity import (
     User,
     UserInvitation,
 )
+from app.infrastructure.database.models.imports import ImportJob, ImportRowRecord
 from app.infrastructure.database.models.information_requests import (
     InformationRequest,
     InformationResponse,
@@ -63,6 +64,8 @@ __all__ = [
     "EventReceipt",
     "EvidenceItem",
     "IdempotencyRecord",
+    "ImportJob",
+    "ImportRowRecord",
     "InformationRequest",
     "InformationResponse",
     "Message",

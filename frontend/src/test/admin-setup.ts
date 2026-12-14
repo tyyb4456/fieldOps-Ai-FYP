@@ -7,6 +7,7 @@ import type {
   ListedTechnician,
   Technician,
 } from '@/features/admin/setup/queries'
+import type { Import, ImportRow } from '@/features/admin/setup/import-queries'
 import type { Me } from '@/features/identity/use-me'
 import type { TimeOffEntry } from '@/features/time-off/queries'
 import type { Schemas } from '@/lib/api/client'
@@ -179,6 +180,35 @@ export const timeOff = (change: Partial<TimeOffEntry> = {}): TimeOffEntry => ({
 
 export const timeOffPage = (items: TimeOffEntry[], time_zone = 'Asia/Karachi') =>
   Response.json({ time_zone, items, next_cursor: null })
+
+/** Checked, and three of its four rows can be applied. */
+export const importJob = (change: Partial<Import> = {}): Import => ({
+  id: 'i1',
+  type: 'skills',
+  status: 'validated',
+  file_name: 'skills.csv',
+  counts: { total: 4, create: 2, update: 1, unchanged: 0, warning: 0, error: 1, applied: 0 },
+  problem: null,
+  created_by: 'Sam Lee',
+  created_at: '2026-12-01T09:00:00Z',
+  expires_at: '2026-12-08T09:00:00Z',
+  ended_at: null,
+  has_rows: true,
+  allowed_actions: ['commit', 'cancel', 'download_errors'],
+  version: 4,
+  ...change,
+})
+
+export const importRow = (change: Partial<ImportRow> = {}): ImportRow => ({
+  id: 'w4',
+  number: 4,
+  key: 'FANS',
+  action: 'error',
+  applied: false,
+  errors: [{ code: 'INVALID_VALUE', column: 'active', message: 'Write yes or no.' }],
+  warnings: [],
+  ...change,
+})
 
 export const setupStatus = (change: Partial<Schemas['SetupStatusOut']> = {}) =>
   Response.json({

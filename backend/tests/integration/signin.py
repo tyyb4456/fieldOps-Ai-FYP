@@ -115,13 +115,17 @@ def call(
     method: str = "GET",
     organization_id: UUID | str | None = None,
     json: dict[str, Any] | None = None,
+    data: dict[str, str] | None = None,
+    files: dict[str, tuple[str, bytes, str]] | None = None,
     headers: dict[str, str] | None = None,
 ) -> Response:
     sent = {"Authorization": f"Bearer {sign(KEY, claims(clerk_user_id))}", **(headers or {})}
     if organization_id is not None:
         sent["X-Organization-Id"] = str(organization_id)
     with TestClient(app) as client:
-        response: Response = client.request(method, path, json=json, headers=sent)
+        response: Response = client.request(
+            method, path, json=json, data=data, files=files, headers=sent
+        )
     return response
 
 

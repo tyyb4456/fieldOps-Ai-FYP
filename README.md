@@ -22,6 +22,7 @@ Architecture and the build plan live in [`.docs/`](.docs/). Start with [01 Syste
 .docs/            architecture documents (00–12) and ADRs
 backend/          FastAPI app (app/), tests (tests/), Alembic migrations (migrations/)
 frontend/         React + Vite web app for all roles
+guides/           guides for the people who use the app
 infra/            local infrastructure files (PostgreSQL init scripts)
 spikes/           Phase 0.5 throwaway prototypes (never imported by backend/)
 docker-compose.yml  local PostgreSQL + Redis
@@ -147,14 +148,20 @@ Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits 
 | Program | What it does | Without it |
 |---|---|---|
 | Dispatcher | Gives saved events to the code that reacts to them | Complaints stop at `approved`, and no invitation is sent |
-| Worker | Sends and cancels invitations through Clerk, and does the regular jobs | Invitations stay "not sent yet" |
-| Beat | Starts the regular jobs: closes unconfirmed complaints and marks expired invitations every hour, and looks for forgotten invitations every 10 minutes | These jobs do not run |
+| Worker | Sends and cancels invitations through Clerk, checks and applies CSV imports, and does the regular jobs | Invitations stay "not sent yet", and imports wait |
+| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, and deletes old import files, and every 10 minutes it looks for forgotten invitations and imports | These jobs do not run |
 
 Several dispatchers and workers can run at the same time, but only one beat. The worker sends **real emails** if `.env` has a Clerk key. Clerk sends at most 100 invitations per hour for the whole application. The others wait and go out later.
 
 ### The dispatcher
 
-Every business change saves an event with it. This command gives the events to the code that reacts to them. Until the AI workflow exists, that code is a simple stand-in: after an approval it creates the work order and asks an admin to choose a technician, it asks a technician for missing details of a report, and after an accepted report it finishes the work order and asks the customer whether the problem is fixed. It gives the events of invitations to the worker. Without `--watch` it runs once. Events that nothing reacts to yet stay saved.
+Every business change saves an event with it. This command gives the events to the code that reacts to them. Until the AI workflow exists, that code is a simple stand-in: after an approval it creates the work order and asks an admin to choose a technician, it asks a technician for missing details of a report, and after an accepted report it finishes the work order and asks the customer whether the problem is fixed. It gives the events of invitations and imports to the worker. Without `--watch` it runs once. Events that nothing reacts to yet stay saved.
+
+### Uploaded files
+
+Uploaded files are in the folder `backend/storage/`, which Git ignores. The API and every worker need the same folder. Set `STORAGE_FOLDER` to move it. Outside local development it must be an absolute path outside the code. `devtools.try_it` uses `backend/storage-local/` instead.
+
+How admins import their data is in [Set up your organization](guides/set-up-your-organization.md).
 
 ### Close complaints by hand
 

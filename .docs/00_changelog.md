@@ -518,3 +518,22 @@ New migrations 0011 (`event_receipts`) and 0012 (the claim of an invitation). No
 | Regular tasks: unconfirmed complaints and expired invitations every hour, forgotten invitations every 10 minutes | 08 §14.2, §14.3, §15 |
 | The Invitations screen, and the same buttons for technicians and contact people | 10 §6.4 |
 | There is no table for failed tasks before Phase 7 | 03 §4.15, 08 §17 |
+
+## Revision 2.17 -- Phase 4.5, file storage and CSV import
+
+New migration 0013 (`import_jobs` and `import_rows`). No change to the permissions and no new package.
+
+| Decision | Where |
+|---|---|
+| Files go through the port `FileStorage`. The first one is a local folder, `STORAGE_FOLDER` | 02 §2.29 |
+| The check of an import runs the same code as the apply, and does not commit | 02 §2.29, 08 §13.1 |
+| The file as a whole is checked at the upload | 08 §13.1, 09 §26.6 |
+| An import is applied as the admin who confirmed it, and stops when they are no longer one | 08 §13.1, 11 §9.3 |
+| A claim, batches of 100 rows, and a new event after four minutes, so a crash never repeats or loses a row | 03 §4.17, 08 §13.1 |
+| No `operation_id`, notification, or `task_failures`: the problem is saved on the import | 03 §4.17, 08 §13.1, 09 §26.6 |
+| New: `GET /admin/imports`, and `allowed_actions` on each import | 09 §26.6 |
+| Optional columns can be left out. The errors file can be uploaded as it is | 09 §26.6 |
+| The purge deletes the whole rows | 03 §4.17, 11 §17.2 |
+| A known person gets the new name and phone, if they may be edited | 02 §2.29, ADR 0008 |
+| No request body is larger than the largest file | 11 §9.3 |
+| The import screens, and the admin guide `guides/set-up-your-organization.md` | 10 §6.4 |

@@ -33,11 +33,20 @@ def _phone(value: str | None) -> str | None:
 def find_or_add_person(
     uow: UnitOfWork, *, email: str, name: Given[str | None], phone: Given[str | None]
 ) -> SetupPerson:
-    """No email is sent. Sending an invitation is a separate step (Doc 04 §5)."""
+    """No email is sent. Sending an invitation is a separate step (Doc 04 §5).
+
+    Somebody who is known already gets this name and phone too, if they may be edited. Otherwise
+    saving the same values a second time would change them. Nobody is told about it, because that
+    would say that this person has an account.
+    """
     display_name = _name(None if name is KEEP else name)
-    return uow.people.find_by_email(email) or uow.people.add_invited(
-        email=email, display_name=display_name, phone=_phone(None if phone is KEEP else phone)
-    )
+    known = uow.people.find_by_email(email)
+    if known is None:
+        return uow.people.add_invited(
+            email=email, display_name=display_name, phone=_phone(None if phone is KEEP else phone)
+        )
+    update_person(uow, known, email=KEEP, name=name, phone=phone)
+    return known
 
 
 def update_person(

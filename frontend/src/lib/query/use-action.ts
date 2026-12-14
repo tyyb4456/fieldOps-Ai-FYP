@@ -13,6 +13,16 @@ function newKey() {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+const files = new WeakMap<Blob, number>()
+let fileCount = 0
+
+/** A file has no text of its own, so two different ones would look like the same input. */
+function describe(_name: string, value: unknown) {
+  if (!(value instanceof Blob)) return value
+  if (!files.has(value)) files.set(value, ++fileCount)
+  return `file ${files.get(value)}`
+}
+
 /**
  * One change to the data. Use this for every POST, PUT and PATCH.
  *
@@ -30,7 +40,7 @@ export function useAction<Input, Result>(
 
   return useMutation<Result, ApiError, Input>({
     mutationFn: async (input) => {
-      const text = JSON.stringify(input) ?? ''
+      const text = JSON.stringify(input, describe) ?? ''
       const attempt = open.current?.input === text ? open.current : { input: text, key: newKey() }
       open.current = attempt
       const finish = () => {

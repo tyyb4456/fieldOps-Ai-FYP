@@ -11,5 +11,7 @@ export const setupPath = {
   customer: (id: string) => `${SETUP}/customers/${id}`,
   assets: `${SETUP}/assets`,
   invitations: `${SETUP}/invitations`,
+  imports: `${SETUP}/import`,
+  import: (id: string) => `${SETUP}/import/${id}`,
   asset: (id: string) => `${SETUP}/assets/${id}`,
 }

@@ -2,8 +2,10 @@ from datetime import date, datetime, time
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
+from fastapi import UploadFile
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
+from app.application.imports.manage import ImportView
 from app.application.invitations.manage import MAX_INVITED_TOGETHER
 from app.application.invitations.views import InvitationView
 from app.application.setup.common import Change, SetupResult
@@ -18,6 +20,13 @@ from app.domain.organizations.enums import (
     Role,
 )
 from app.domain.setup.enums import InvitationState, SetupWarning
+from app.domain.setup.imports import (
+    ImportAction,
+    ImportProblem,
+    ImportStatus,
+    ImportType,
+    RowAction,
+)
 from app.domain.setup.readiness import IssueCode, IssueSeverity, SetupScreen
 from app.domain.technicians.availability import WorkShift
 from app.domain.technicians.enums import (
@@ -546,6 +555,95 @@ class AssetOut(_Out):
 
 class AssetPage(BaseModel):
     items: list[AssetOut]
+    next_cursor: str | None
+
+
+# --- CSV imports --------------------------------------------------------------------------
+
+
+class ImportForm(_Body):
+    """A form, because it carries a file."""
+
+    type: ImportType
+    file: UploadFile = Field(description="UTF-8, separated by commas, up to 5 MB and 5,000 rows.")
+
+
+class ImportCommit(_Body):
+    expected_version: ExpectedVersion
+
+
+class ImportSaved(BaseModel):
+    import_id: UUID
+
+
+class ImportCountsOut(_Out):
+    total: int = Field(description="Rows in the file. The others count what was checked so far.")
+    create: int
+    update: int
+    unchanged: int
+    warning: int = Field(description="Rows with a warning. They are in one of the others too.")
+    error: int
+    applied: int = Field(description="Created and updated rows that are saved already.")
+
+
+class ImportOut(BaseModel):
+    id: UUID
+    type: ImportType
+    status: ImportStatus
+    file_name: str
+    counts: ImportCountsOut
+    problem: ImportProblem | None = Field(description="Why the import failed as a whole.")
+    created_by: str
+    created_at: datetime
+    expires_at: datetime | None = Field(description="Until when it can be confirmed.")
+    ended_at: datetime | None
+    has_rows: bool = Field(description="False: the rows were deleted after some time.")
+    allowed_actions: list[ImportAction]
+    version: int
+
+    @classmethod
+    def of(cls, view: ImportView) -> Self:
+        record = view.record
+        return cls(
+            id=record.id,
+            type=record.type,
+            status=view.state,
+            file_name=record.file_name,
+            counts=ImportCountsOut.model_validate(record.counts),
+            problem=record.problem,
+            created_by=record.created_by,
+            created_at=record.created_at,
+            expires_at=record.expires_at,
+            ended_at=record.ended_at,
+            has_rows=record.purged_at is None,
+            allowed_actions=list(view.actions),
+            version=record.version,
+        )
+
+
+class ImportPage(BaseModel):
+    items: list[ImportOut]
+    next_cursor: str | None
+
+
+class RowProblemOut(_Out):
+    code: str
+    column: str | None = Field(description="Null: it is about the whole row.")
+    message: str
+
+
+class ImportRowOut(_Out):
+    id: UUID
+    number: int = Field(description="As a spreadsheet shows it. The header is row 1.")
+    key: str = Field(description="What identifies the record, for example its code.")
+    action: RowAction
+    applied: bool
+    errors: list[RowProblemOut]
+    warnings: list[RowProblemOut]
+
+
+class ImportRowPage(BaseModel):
+    items: list[ImportRowOut]
     next_cursor: str | None
 
 

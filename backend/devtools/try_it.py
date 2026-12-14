@@ -12,9 +12,11 @@ sends an email: whoever you invite appears in the list of people who can sign in
 """
 
 import argparse
+import shutil
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import uvicorn
 from alembic import command
@@ -30,7 +32,7 @@ from app.application.identity.sign_in import roles_in
 from app.application.organizations.create import CreateOrganization
 from app.commands.demo import DEMO_EMAILS, seed_demo
 from app.commands.workflow import event_handlers, workflow_actor
-from app.config import AppEnv, Settings, get_settings
+from app.config import BACKEND, AppEnv, Settings, get_settings
 from app.domain.organizations.enums import InvitationStatus, MembershipStatus, StaffRole, UserStatus
 from app.infrastructure.database.models import (
     CustomerAccount,
@@ -51,6 +53,8 @@ from tests.clerk import FakeKeyServer, SigningKey, build_verifier, claims, key_s
 DEMO_DATABASE = "fieldops_demo"
 # Dropped and created again by --fresh. No other database is ever dropped.
 E2E_DATABASE = "fieldops_e2e"
+# A folder for each database, next to the one of the development database.
+STORAGE = BACKEND / "storage-local"
 SECOND_ORGANIZATION = "FieldOps AI Demo Two"
 # An admin and a customer in the demo organization, and an admin in the second one.
 SEVERAL_ROLES = ("demo.maya@example.com", "Maya Lind")
@@ -211,12 +215,15 @@ class LocalSignIn:
         return router
 
 
-def build_local_app(database_url: str, key: SigningKey, server: FakeKeyServer) -> FastAPI:
+def build_local_app(
+    database_url: str, storage: Path, key: SigningKey, server: FakeKeyServer
+) -> FastAPI:
     app = create_app(
         Settings(
             app_env=AppEnv.DEVELOPMENT,
             database_url=SecretStr(database_url),
             cors_allowed_origins=[],
+            storage_folder=storage,
             _env_file=None,
         )
     )
@@ -252,9 +259,13 @@ def main() -> None:
 
     url = demo_database_url(settings.database_url.get_secret_value(), fresh=options.fresh)
     database_url = prepare_database(url)
+    storage = STORAGE / str(url.database)
+    if options.fresh:
+        # Its database is new too, so nothing points to these files.
+        shutil.rmtree(storage, ignore_errors=True)
     key = SigningKey.new()
     with key_server(key) as server:
-        app = build_local_app(database_url, key, server)
+        app = build_local_app(database_url, storage, key, server)
         prepare_people(app.state.session_factory)
         stop = threading.Event()
         worker = threading.Thread(target=_run_workers, args=(app.state.workers, stop))

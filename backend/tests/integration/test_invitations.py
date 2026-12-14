@@ -644,7 +644,7 @@ def _envelope(invitations: Invitations, person: UUID, **changes: Any) -> Envelop
     values: dict[str, Any] = {
         "event_id": invitations.events(SEND_EVENT)[-1].id,
         "organization_id": invitations.world.organization_id,
-        "invitation_id": invitations.row(person).id,
+        "record_id": invitations.row(person).id,
         "attempt": 1,
     }
     return Envelope(**(values | changes))

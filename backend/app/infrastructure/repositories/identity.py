@@ -44,6 +44,7 @@ from app.infrastructure.database.models import (
     UserInvitation,
     WorkOrder,
 )
+from app.infrastructure.repositories.base import lock_organization
 
 
 class SqlIdentityDirectory:
@@ -72,16 +73,11 @@ class SqlIdentityDirectory:
             user = session.scalars(
                 select(User).where(User.clerk_user_id == clerk_user_id)
             ).one_or_none()
-            if user is None:
-                return None
-            return Person(
-                user_id=user.id,
-                clerk_user_id=clerk_user_id,
-                display_name=user.display_name,
-                email=user.email,
-                status=user.status,
-                memberships=_active_memberships(session, user.id),
-            )
+            return _person(session, user)
+
+    def find_person_by_id(self, user_id: UUID) -> Person | None:
+        with self._read() as session:
+            return _person(session, session.get(User, user_id))
 
     def claimable_invitations(self, email: str) -> Sequence[InvitationRef]:
         return self._claimable(UserInvitation.email == email)
@@ -153,6 +149,19 @@ class SqlIdentityDirectory:
 
 def _reference(row: UserInvitation) -> InvitationRef:
     return InvitationRef(id=row.id, organization_id=row.organization_id, user_id=row.user_id)
+
+
+def _person(session: Session, user: User | None) -> Person | None:
+    if user is None or user.clerk_user_id is None:
+        return None
+    return Person(
+        user_id=user.id,
+        clerk_user_id=user.clerk_user_id,
+        display_name=user.display_name,
+        email=user.email,
+        status=user.status,
+        memberships=_active_memberships(session, user.id),
+    )
 
 
 def _active_memberships(session: Session, user_id: UUID) -> tuple[Membership, ...]:
@@ -234,13 +243,8 @@ class SqlMemberRepository:
         return [_member(member, user) for member, user in self._session.execute(statement)]
 
     def lock(self, member_id: UUID) -> Member:
-        # The organization row is the lock for all membership changes. "NO KEY UPDATE" does
-        # not block inserts elsewhere that point to the organization.
-        self._session.execute(
-            select(Organization.id)
-            .where(Organization.id == self._organization_id)
-            .with_for_update(key_share=True)
-        )
+        # All membership changes wait for each other.
+        lock_organization(self._session, self._organization_id)
         row = self._session.execute(
             self._query()
             .where(OrganizationMember.id == member_id)
@@ -360,12 +364,7 @@ class SqlInvitationRepository:
         )
 
     def requested_since(self, since: datetime) -> int:
-        # The same lock as for a membership change.
-        self._session.execute(
-            select(Organization.id)
-            .where(Organization.id == self._organization_id)
-            .with_for_update(key_share=True)
-        )
+        lock_organization(self._session, self._organization_id)
         return (
             self._session.scalar(
                 select(func.count())

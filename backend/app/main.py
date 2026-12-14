@@ -10,11 +10,13 @@ from fastapi.routing import APIRoute
 from app.api import health
 from app.api.auth import build_auth, build_identity_provider, build_session_verifier
 from app.api.errors import register_error_handlers
+from app.api.middleware.body_limit import BodyLimitMiddleware
 from app.api.middleware.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
 from app.api.router import api_router
 from app.config import Settings, get_settings
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.observability.logging import configure_logging
+from app.infrastructure.storage.local import LocalFileStorage
 
 
 @asynccontextmanager
@@ -50,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = build_engine(settings)
     app.state.session_factory = build_session_factory(app.state.engine)
+    app.state.storage = LocalFileStorage(settings.storage_folder)
     # Neither does this: Clerk is first contacted when a token arrives.
     app.state.auth = build_auth(
         build_session_verifier(settings),
@@ -58,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     # The last one added is the outermost: CORS headers must also reach error responses.
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,

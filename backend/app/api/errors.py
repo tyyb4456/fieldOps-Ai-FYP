@@ -12,6 +12,8 @@ from app.common.exceptions import (
     AppError,
     AuthenticationRequiredError,
     ConflictError,
+    FileTooLargeError,
+    FileTypeNotAllowedError,
     InvalidInputError,
     NotFoundError,
     OrganizationRequiredError,
@@ -31,6 +33,8 @@ _STATUS_BY_ERROR: tuple[tuple[type[AppError], int], ...] = (
     (PermissionDeniedError, 403),
     (NotFoundError, 404),
     (ConflictError, 409),
+    (FileTooLargeError, 413),
+    (FileTypeNotAllowedError, 415),
     (RateLimitedError, 429),
     (ServiceUnavailableError, 503),
 )

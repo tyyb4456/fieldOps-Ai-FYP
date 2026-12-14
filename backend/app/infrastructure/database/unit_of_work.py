@@ -18,6 +18,7 @@ from app.infrastructure.repositories.identity import (
     SqlMemberRepository,
     SqlOrganizationSetup,
 )
+from app.infrastructure.repositories.imports import SqlImportRepository
 from app.infrastructure.repositories.information_requests import SqlInformationRequestRepository
 from app.infrastructure.repositories.invitation_views import SqlInvitationViews
 from app.infrastructure.repositories.operations import ComplaintRepository, WorkOrderRepository
@@ -63,6 +64,7 @@ class SqlUnitOfWork:
         self.organization_setup = SqlOrganizationSetup(self._session, self._actor.organization_id)
         self.setup = SqlSetupRepository(self._session, self._actor.organization_id)
         self.setup_views = SqlSetupViews(self._session, self._actor.organization_id)
+        self.imports = SqlImportRepository(self._session, self._actor.organization_id)
         self.people = SqlPeopleRepository(self._session, self._actor.organization_id)
         self.technicians = SqlTechnicianRepository(self._session, self._actor.organization_id)
         self.reviews = SqlReviewRepository(self._session, self._actor)

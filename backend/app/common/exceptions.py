@@ -43,6 +43,23 @@ class MissingFieldsError(InvalidInputError):
     default_message = "Some answers are missing."
 
 
+class ImportFileInvalidError(InvalidInputError):
+    """The file cannot be read as a whole. ``details.reason`` says why."""
+
+    default_code = "IMPORT_FILE_INVALID"
+    default_message = "This file cannot be imported."
+
+
+class FileTooLargeError(AppError):
+    default_code = "PAYLOAD_TOO_LARGE"
+    default_message = "This file is too large."
+
+
+class FileTypeNotAllowedError(AppError):
+    default_code = "UNSUPPORTED_MEDIA_TYPE"
+    default_message = "This type of file is not possible here."
+
+
 class OrganizationRequiredError(AppError):
     """The person belongs to several organizations and did not say which one to use."""
 
@@ -192,6 +209,25 @@ class TechnicianNotEligibleError(ConflictError):
 class InvitationNotOpenError(ConflictError):
     default_code = "INVITATION_NOT_OPEN"
     default_message = "This invitation is no longer open."
+
+
+class ImportNotValidatedError(ConflictError):
+    """``details.current_status`` is the status that does not allow it."""
+
+    default_code = "IMPORT_NOT_VALIDATED"
+    default_message = "This import cannot be applied now."
+
+
+class ImportInProgressError(ConflictError):
+    default_code = "IMPORT_IN_PROGRESS"
+    default_message = "Another import of this type is being applied. Try again when it is done."
+
+
+class ChangedSincePreviewError(ConflictError):
+    """Somebody changed the record after the import was checked, so nothing is overwritten."""
+
+    default_code = "CHANGED_SINCE_PREVIEW"
+    default_message = "This was changed after the file was checked. Upload the row again."
 
 
 class InvalidReferenceError(ConflictError):

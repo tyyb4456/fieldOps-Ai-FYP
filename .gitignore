@@ -20,6 +20,10 @@ coverage/
 *.pem
 *.key
 
+# Uploaded files of the local environment
+/backend/storage/
+/backend/storage-local/
+
 # Editors / OS
 .vscode/*
 !.vscode/extensions.json

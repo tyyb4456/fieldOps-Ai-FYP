@@ -27,6 +27,7 @@ from app.domain.organizations.enums import (
     StaffRole,
     UserStatus,
 )
+from app.domain.setup.imports import ImportStatus, ImportType, RowAction
 from app.domain.technicians.enums import Proficiency, TimeOffKind, TimeOffSource
 from app.domain.work_orders.enums import ValidationResult, WorkUpdateType
 from app.domain.workflows.enums import WorkflowRunKind
@@ -48,6 +49,8 @@ from app.infrastructure.database.models import (
     EventReceipt,
     EvidenceItem,
     IdempotencyRecord,
+    ImportJob,
+    ImportRowRecord,
     InformationRequest,
     InformationResponse,
     Message,
@@ -381,6 +384,30 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
             )
         )
         add(EventReceipt(event_id=world.ids[OutboxEvent], consumer="send_invitation"))
+        job = add(
+            ImportJob(
+                type=ImportType.SKILLS,
+                file_name="skills.csv",
+                storage_key=f"imports/{world.organization_id}/{uuid4()}.csv",
+                checksum_sha256="0" * 64,
+                size_bytes=64,
+                total_count=1,
+                status=ImportStatus.CANCELLED,
+                ended_at=datetime.now(UTC),
+                created_by_user_id=admin.id,
+            )
+        )
+        add(
+            ImportRowRecord(
+                import_job_id=job.id,
+                row_number=2,
+                natural_key="HVAC",
+                action=RowAction.CREATE,
+                warnings=[],
+                errors=[],
+                raw_values={"code": "HVAC"},
+            )
+        )
         add(
             IdempotencyRecord(
                 actor_type=ActorType.USER,
