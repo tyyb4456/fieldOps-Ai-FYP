@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { SignOutButton } from '@clerk/react'
-import type { UseQueryResult } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { messageOf, type ApiError } from '@/lib/api/errors'
@@ -52,7 +51,7 @@ export function ErrorState({ error, onRetry }: { error: ApiError; onRetry?: () =
         </SignOutButton>
       ) : (
         onRetry && (
-          <Button variant="outline" onClick={onRetry}>
+          <Button type="button" variant="outline" onClick={onRetry}>
             Try again
           </Button>
         )
@@ -65,7 +64,8 @@ export function ErrorState({ error, onRetry }: { error: ApiError; onRetry?: () =
 }
 
 interface QueryStateProps<T> {
-  query: UseQueryResult<T, ApiError>
+  /** Of `useQuery` or `usePages`. */
+  query: { data: T | undefined; error: ApiError | null; refetch: () => Promise<unknown> }
   loading?: ReactNode
   /** Shown instead of the data when `isEmpty` says so. */
   empty?: ReactNode
@@ -91,7 +91,7 @@ export function QueryState<T>({ query, loading, empty, isEmpty, children }: Quer
           className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-attention px-4 py-2 text-attention-foreground"
         >
           <span>This may be out of date. It could not be loaded again.</span>
-          <Button variant="outline" onClick={retry}>
+          <Button type="button" variant="outline" onClick={retry}>
             Try again
           </Button>
         </div>

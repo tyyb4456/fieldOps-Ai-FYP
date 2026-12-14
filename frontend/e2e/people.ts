@@ -9,6 +9,15 @@ export async function signInAs(page: Page, name: string) {
 
 /** No problems that a tool can find: labels, contrast, roles. Not a full check. */
 export async function expectAccessible(page: Page) {
+  // Something that is just fading has less contrast than it really has. Spinners never end.
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((one) => one.effect?.getComputedTiming().endTime !== Infinity)
+        .map((one) => one.finished),
+    ),
+  )
   const { violations } = await new AxeBuilder({ page }).analyze()
   expect(violations.map(({ id, nodes }) => `${id}: ${nodes[0]?.html}`)).toEqual([])
 }

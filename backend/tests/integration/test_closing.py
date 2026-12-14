@@ -55,6 +55,7 @@ from app.common.exceptions import (
     MissingFieldsError,
     NotFoundError,
     PermissionDeniedError,
+    PossibleDuplicateError,
     ReopenWindowClosedError,
     ReviewNotPendingError,
     StaleVersionError,
@@ -623,6 +624,24 @@ def test_an_admin_who_rejects_not_fixed_has_the_last_word(closing: Closing) -> N
     with pytest.raises(ComplaintStateError) as error:
         closing.reopen(complaint_id)
     assert error.value.details["hint"] == "follow_up"
+
+    # The only way left must not end at the complaint that it follows up.
+    follow_up = closing.intake.create(follow_up_of_complaint_id=complaint_id).complaint_id
+    assert closing.intake.row(follow_up).relation_kind is RelationKind.FOLLOW_UP
+
+
+def test_a_follow_up_is_still_checked_against_the_other_complaints(closing: Closing) -> None:
+    complaint_id = closing.finished()
+    closing.confirm(complaint_id, STILL_BROKEN, comment="It leaks again.")
+    closing.intake.decide(RejectComplaint, complaint_id, "That is the rain.")
+    first = closing.intake.create(follow_up_of_complaint_id=complaint_id)
+
+    with pytest.raises(PossibleDuplicateError) as error:
+        closing.intake.create(follow_up_of_complaint_id=complaint_id)
+
+    candidates = error.value.details["candidates"]
+    assert isinstance(candidates, list)
+    assert [one["display_reference"] for one in candidates] == [first.reference]
 
 
 # --- Cancelling ---------------------------------------------------------------------------

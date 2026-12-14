@@ -506,6 +506,22 @@ ADR 0007 has the decisions. Each part has its own branch and pull request.
 
 Users can authenticate and navigate to role-specific screens. Structured complaint and work-order operations work end-to-end through the frontend and backend.
 
+### Exit check
+
+Checked on 2026-12-14 with the demo data, on a phone and a desktop width.
+
+| Point | Result | Shown by |
+|---|---|---|
+| People can sign in and reach the screens of their role | Met | `e2e/sign-in.spec.ts`, with the local sign-in (ADR 0007). Tests never contact the real Clerk |
+| A wrong role, no role, several roles or organizations | Met | `areas.test.tsx`, `sign-in.spec.ts` |
+| Report, answer a question, confirm, "still a problem", cancel, report again | Met | `e2e/customer.spec.ts` |
+| Approve, choose a technician, check a report, cancel, duplicate, release | Met | `e2e/admin.spec.ts` |
+| Start, update, report, correct a report, add what is missing | Met | `e2e/technician.spec.ts` |
+| Nothing is sent twice, and no typed text is lost when somebody else was faster | Met | The form tests of each area |
+| Evidence capture and upload | **Not met**, moved to Phase 4.5 (ADR 0007) | |
+
+Also not part of Phase 4: the chat (Phases 5 and 6), notifications (Phase 11), editing the required skills of a job (Phase 4.5), and the notice about a cancelled job (Phase 9). Each browser test follows one person on the screen, while the others act through the API. The accessibility check is automatic and finds only a part of all problems. The app was not tried on real phones or with a screen reader.
+
 ---
 
 ## Phase 4.5 — Setup data: screens, invitations, and CSV import

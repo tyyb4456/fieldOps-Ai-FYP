@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Me, Role } from '@/features/identity/use-me'
 import { setSession } from '@/test/clerk'
-import { answerGet } from '@/test/server'
+import { answerGet, page } from '@/test/server'
 import { App } from './App'
 
 vi.mock('@clerk/react', () => import('@/test/clerk'))
@@ -46,7 +46,12 @@ const links = (navigation: string) =>
     .getAllByRole('link')
     .map((link) => link.textContent)
 
-beforeEach(() => setSession({ userId: 'user_1' }))
+beforeEach(() => {
+  setSession({ userId: 'user_1' })
+  // What the homes load. This file is about the shell around them.
+  for (const path of ['/complaints', '/information-requests', '/work-orders/assigned'])
+    answerGet(path, () => page([]))
+})
 
 describe('one role', () => {
   it.each([

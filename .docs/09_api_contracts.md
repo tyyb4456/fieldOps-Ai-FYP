@@ -1442,7 +1442,7 @@ The fallback endpoint and the `create_complaint` tool accept two more fields:
 
 - If candidates exist and `confirm_not_duplicate` is false, nothing is created. The endpoint returns `409 POSSIBLE_DUPLICATE`; the tool returns `{ "success": false, "result": "possible_duplicate", "candidates": [...] }`.
 - After the customer says it is a different problem, the client retries with `confirm_not_duplicate: true` and a new `Idempotency-Key`.
-- `follow_up_of_complaint_id` must name a completed complaint of the same account. The new complaint is linked to it (`follow_up`), and the admin sees the link.
+- `follow_up_of_complaint_id` must name a completed complaint of the same account. The new complaint is linked to it (`follow_up`), and the admin sees the link. It is never a candidate itself, so a follow-up needs `confirm_not_duplicate` only when there is another similar complaint.
 
 ### 27.4 Add details
 

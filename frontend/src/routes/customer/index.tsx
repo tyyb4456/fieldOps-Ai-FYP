@@ -1,26 +1,17 @@
 import { Route, Routes } from 'react-router'
-import { ComingPage } from '@/components/layout/coming-page'
 import { NotFoundPage } from '@/routes/not-found'
+import { CustomerComplaint } from './complaint'
+import { CustomerComplaints } from './complaints'
+import { CustomerHome } from './home'
+import { NewComplaint } from './new-complaint'
 
 export default function CustomerRoutes() {
   return (
     <Routes>
-      <Route
-        index
-        element={
-          <ComingPage title="Home">
-            Here you will report a problem and see what needs your answer.
-          </ComingPage>
-        }
-      />
-      <Route
-        path="complaints"
-        element={
-          <ComingPage title="Complaints">
-            Here you will see your complaints and how they are going.
-          </ComingPage>
-        }
-      />
+      <Route index element={<CustomerHome />} />
+      <Route path="complaints" element={<CustomerComplaints />} />
+      <Route path="complaints/new" element={<NewComplaint />} />
+      <Route path="complaints/:complaintId" element={<CustomerComplaint />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )

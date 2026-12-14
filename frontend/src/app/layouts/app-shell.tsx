@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef } from 'react'
 import { SignOutButton } from '@clerk/react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
-import { areaPath, NAVIGATION } from '@/app/areas'
+import { Link, Outlet, useLocation } from 'react-router'
+import { areaPath, isCurrent, NAVIGATION } from '@/app/areas'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { LoadingState } from '@/components/states'
 import { inOrder, ROLE_NAMES } from '@/features/identity/roles'
@@ -96,22 +96,23 @@ function AreaSwitch({ area }: { area: Role }) {
 }
 
 function Navigation({ area }: { area: Role }) {
+  const { pathname } = useLocation()
   return (
     <nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:static md:flex-1 md:border-0 md:pb-0"
     >
       <ul className="flex md:flex-col md:gap-1">
-        {NAVIGATION[area].map(({ label, to, icon: Icon, exact }) => (
-          <li key={to} className="min-w-0 flex-1 md:flex-none">
-            <NavLink
-              to={to}
-              end={exact}
+        {NAVIGATION[area].map(({ icon: Icon, ...item }) => (
+          <li key={item.to} className="min-w-0 flex-1 md:flex-none">
+            <Link
+              to={item.to}
+              aria-current={isCurrent(item, pathname) ? 'page' : undefined}
               className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs opacity-80 ring-sidebar-ring outline-none ring-inset hover:opacity-100 focus-visible:ring-3 aria-[current=page]:font-semibold aria-[current=page]:opacity-100 aria-[current=page]:shadow-[inset_0_3px_0_var(--sidebar-ring)] md:min-h-11 md:flex-row md:justify-start md:gap-3 md:rounded-lg md:px-3 md:text-sm md:hover:bg-sidebar-accent md:aria-[current=page]:bg-sidebar-accent md:aria-[current=page]:shadow-none"
             >
               <Icon aria-hidden className="size-5 shrink-0" />
-              {label}
-            </NavLink>
+              {item.label}
+            </Link>
           </li>
         ))}
       </ul>

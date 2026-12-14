@@ -19,6 +19,29 @@ export function refusal(
   return HttpResponse.json(body as JsonBodyType, { status })
 }
 
+interface Sent {
+  key: string | null
+  body: Record<string, unknown>
+}
+
+/** Answers every POST of this path, and keeps what was sent. */
+export function answerPost(path: string, answer: (sent: Sent) => Response | Promise<Response>) {
+  const sent: Sent[] = []
+  server.use(
+    http.post(url(path), async ({ request }) => {
+      const body = (await request.json()) as Sent['body']
+      const one = { key: request.headers.get('Idempotency-Key'), body }
+      sent.push(one)
+      return answer(one)
+    }),
+  )
+  return sent
+}
+
+/** A list with one page. */
+export const page = (items: unknown[], next_cursor: string | null = null) =>
+  Response.json({ items, next_cursor })
+
 /** Answers every GET of this path, and keeps the requests. */
 export function answerGet(
   path: string,

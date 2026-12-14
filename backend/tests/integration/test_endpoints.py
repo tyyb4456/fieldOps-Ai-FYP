@@ -27,6 +27,7 @@ from app.domain.organizations.enums import (
     Role,
     UserStatus,
 )
+from app.domain.work_orders.enums import CompletionOutcome
 from app.infrastructure.database.models import (
     Asset,
     Complaint,
@@ -290,6 +291,46 @@ def test_too_late_to_reopen_but_not_to_report_again(http: Http, closing: Closing
     )
     follow_up = http(Role.CUSTOMER, f"/complaints/{created.json()['complaint_id']}").json()
     assert follow_up["related"]["follow_up_of"]["complaint_id"] == str(complaint_id)
+
+
+def test_a_follow_up_of_a_complaint_that_an_admin_closed(
+    http: Http, closing: Closing, org_b: World
+) -> None:
+    complaint_id = closing.at(C.AWAITING_CUSTOMER_CONFIRMATION)
+    closing.confirm(complaint_id, CompletionOutcome.NOT_FIXED, comment="It leaks again.")
+    closing.intake.decide(RejectComplaint, complaint_id, "That is the rain.")
+    report = {"description": "Again.", "asset_id": str(closing.intake.asset_id)}
+    body = report | {"follow_up_of_complaint_id": str(complaint_id)}
+    counts = closing.intake.counts()
+
+    assert _error(http(Role.CUSTOMER, "/complaints", report)) == (409, "POSSIBLE_DUPLICATE")
+    for role in (Role.ADMIN, Role.TECHNICIAN):
+        assert _error(http(role, "/complaints", body)) == (403, "PERMISSION_DENIED")
+    stranger, _ = _second_customer(closing.session_factory, closing.world)
+    for other in (Http(http.app, org_b), _as(http, Role.CUSTOMER, stranger)):
+        assert _error(other(Role.CUSTOMER, "/complaints", body)) == (404, "NOT_FOUND")
+        without_asset = {"description": "Again.", "follow_up_of_complaint_id": str(complaint_id)}
+        assert _error(other(Role.CUSTOMER, "/complaints", without_asset)) == (404, "NOT_FOUND")
+    assert _wrong_fields(http(Role.CUSTOMER, "/complaints", body, headers={})) == {
+        "header.Idempotency-Key"
+    }
+    wrong = body | {"follow_up_of_complaint_id": "FO-1"}
+    assert _wrong_fields(http(Role.CUSTOMER, "/complaints", wrong)) == {"follow_up_of_complaint_id"}
+    assert closing.intake.counts() == counts
+
+    same = key()
+    created = http(Role.CUSTOMER, "/complaints", body, key=same)
+    again = http(Role.CUSTOMER, "/complaints", body, key=same)
+
+    assert created.status_code == 201, created.json()
+    assert again.json() == created.json()
+    other_text = body | {"description": "Something else."}
+    assert _error(http(Role.CUSTOMER, "/complaints", other_text, key=same)) == (
+        409,
+        "IDEMPOTENCY_KEY_REUSED",
+    )
+    details = http(Role.CUSTOMER, f"/complaints/{created.json()['complaint_id']}").json()
+    assert details["related"]["follow_up_of"]["complaint_id"] == str(complaint_id)
 
 
 # --- Marking a duplicate ------------------------------------------------------------------

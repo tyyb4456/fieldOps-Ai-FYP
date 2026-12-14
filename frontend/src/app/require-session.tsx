@@ -3,6 +3,7 @@ import { ClerkFailed, useAuth } from '@clerk/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { Navigate, Outlet, useNavigate } from 'react-router'
 import { LoadingPage, Notice } from '@/components/layout/notice'
+import { Toaster } from '@/components/toaster'
 import { Button } from '@/components/ui/button'
 import type { Role } from '@/features/identity/use-me'
 import { ApiContext } from '@/lib/api/api-context'
@@ -82,6 +83,7 @@ function SignedInPages({ userId }: { userId: string }) {
         rememberArea={rememberArea}
       >
         <Outlet />
+        <Toaster />
       </SessionGate>
     </OrganizationData>
   )

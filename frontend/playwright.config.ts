@@ -12,6 +12,8 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // The tests share one database and one demo organization.
   workers: 1,
+  // One test follows a complaint from the report to the end.
+  timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL: `http://localhost:${WEB_PORT}`, trace: 'retain-on-failure' },

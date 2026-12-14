@@ -438,3 +438,34 @@ No new permission and no new migration.
 | The chosen organization is kept for the tab, and the cache belongs to one person in one organization | 10 §6 |
 | `QueryState` gives every screen its loading, empty, error, and out-of-date states | 10 §6 |
 | Color tokens: petrol for navigation and main actions, amber only for what waits for the person | 10 §15 |
+
+## Revision 2.11 -- Phase 4, the customer screens
+
+| Decision | Where |
+|---|---|
+| A follow-up never counts as a possible duplicate of the complaint that it follows up. Before, "Report it again" was always refused first when an admin had closed the complaint inside the reopen window | 02 §2.30, 03 §4.18, 09 §27.3 |
+| Candidates are shown as soon as the equipment is chosen, and again if the backend refuses | 10 §6.5 |
+| One way to build forms and dialogs. After a conflict, typed text is never lost | 10 §6 |
+| Customers see staff only as "Our team", also when they are an admin too | 10 §6.5 |
+
+## Revision 2.12 -- Phase 4, the admin screens
+
+No change to the API, the permissions, or the database.
+
+| Decision | Where |
+|---|---|
+| The admin area has Overview, Reviews, Complaints, and Profile. Work orders are part of the complaint screen | 10 §6.2 |
+| While the workflow has work to do, the screens ask for the new state every three seconds, until somebody has to act | 10 §6.2 |
+| Lists are tables on a large screen and cards on a phone, with their filters in the address | 10 §6.2 |
+| Each text field says who can read it: the customer, the technician, or only the team | 10 §6.5 |
+
+## Revision 2.13 -- Phase 4, the technician screens and the exit check
+
+No change to the API, the permissions, or the database.
+
+| Decision | Where |
+|---|---|
+| The technician area has My jobs and Profile. A job shows one clear next step | 10 §6.3 |
+| A report that came back is changed as a whole, so a wrong entry can be removed too | 10 §6.3 |
+| When a job is taken away, an open form keeps its text but cannot be sent | 10 §6.3 |
+| The exit criteria of Phase 4 are met, except evidence upload, which moved to Phase 4.5 | 12 Phase 4 |

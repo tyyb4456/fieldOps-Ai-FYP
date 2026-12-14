@@ -206,6 +206,14 @@ Never trust role claims from local UI state alone to authorize backend actions. 
 - Until their phases, there are no entries for conversations, assistant, schedule, or knowledge.
 - Every screen that loads something uses `QueryState`, which has the loading, empty, error, and "may be out of date" states.
 
+**Forms, dialogs, and changes (Phase 4)**
+
+- A form is a Zod schema, `useActionForm`, and one `useAction`. Fields come from `components/forms/`. Problems that the API names in `details.fields` are shown beside their fields, and the first one gets the focus. Other errors are shown above the buttons.
+- Which dialog is open does not depend on `allowed_actions`. After a conflict the new state is loaded, and the dialog stays open with the typed text. If the action is not possible any more, the dialog says so and cannot be sent, but the text can still be copied.
+- A tap beside a dialog does not close it, so no text is lost by accident.
+- A toast only says that something worked, or that a button without a form failed. Toasts disappear when the person signs out.
+- Dates are shown in the time zone of the device.
+
 ### 6.1 Customer navigation
 
 A compact mobile structure:
@@ -230,6 +238,15 @@ Phone: bottom navigation or a small role-aware navigation structure.
 
 Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritize responsive behavior and information hierarchy.
 
+**What Phase 4 has.** Overview, Reviews (the "Approvals" above, with all four kinds of decision), Complaints, and Profile. Work orders are part of the complaint screen, so there is no "Work" entry yet.
+
+- **Overview**: how many decisions of each kind wait, the next five, and the complaints by status. Each number opens its list, except the open safety risks, because the list has no severity filter.
+- **Lists** are tables on a large screen and cards on a phone. Their filters are kept in the address, so "back" and a copied link show the same list.
+- **Review**: what the decision needs to know, and the buttons from `allowed_actions`. After a decision, the screen says what happens next.
+- **The next step runs in the background.** While the workflow has work to do, the complaint and a decided review ask for the new state every three seconds. They stop as soon as somebody has to act.
+- **Choosing a technician**: every candidate with skills, region, and open jobs against the cap, and everybody who cannot do it with all reasons in plain words. Required skills are shown, and can be edited from Phase 4.5 (§6.4). When nobody is eligible, the screen says so and can check again. An admin can also take a job away from a technician who has too many.
+- **A report that says "not fixed"** cannot be accepted. The admin sends it back or gives the job to somebody else.
+
 ### 6.3 Technician navigation
 
 - **My Jobs**: actionable assigned work, prioritized by schedule/status.
@@ -239,6 +256,14 @@ Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritiz
 - **Profile**: settings and "My time off" (§6.4).
 
 A technician's job detail should make next action obvious, including start/resume, required checklist, evidence, blockers, parts, and submit completion.
+
+**What Phase 4 has.** My jobs and Profile. Schedule, assistant, and knowledge follow with their phases, photos in Phase 4.5, and "My time off" with §6.4.
+
+- **My jobs**: "Needs your attention" with new jobs and the questions to this technician, and below it the open or finished jobs. Both refresh by themselves every half minute.
+- **A job** has one clear next step at the top: start, finish and report, change a report that came back, or add what is missing. Below it: the instructions, the problem with the place and the equipment, what was done so far, also by an earlier technician, and the reports.
+- **The report** is one form. It asks for everything that a complete report needs, so most reports are complete the first time. A report that came back opens with the earlier content, and sending it again also closes the question. A report that is still incomplete, for example from the later chat, leads to a question for only what is missing.
+- **A measurement** is sent as it was typed, so no digit is lost.
+- **When the job is taken away or cancelled**, the backend no longer shows it to the technician. The page says so. An open form stays with its text, but cannot be sent. The notice "This job was cancelled" (§6.5) follows in Phase 9.
 
 ### 6.4 Admin setup screens
 
@@ -284,7 +309,9 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 - **Reopen** on a completed complaint, with "You can reopen until {date}" (from `reopen_deadline`). After that date the button changes to **Report it again**, which starts a new linked complaint (`follow_up_of_complaint_id`).
 - A cancelled complaint shows the reason and, for a duplicate, a link to the original ("Merged into FO-1042").
 
-**Customer: duplicate prompt.** When the app gets `POSSIBLE_DUPLICATE` (the fallback form) or the agent finds similar complaints (chat), it shows the candidates with a button each: **Add details** or **Reopen** (when allowed), and **It's a different problem**. The last one retries with `confirm_not_duplicate: true` and a new idempotency key (Doc 09 §27.3).
+**How the customer screens are built (Phase 4).** "Needs your attention" on Home lists the open questions and opens the complaint, where they are answered. Photos follow in Phase 4.5, and chat cards in Phase 6. The screens show staff only as "Our team", and never the priority, also to a person who is an admin too.
+
+**Customer: duplicate prompt.** The form asks `GET /complaints/similar` as soon as the equipment is chosen, so the person sees candidates before writing. The backend checks again when it is sent. When the app gets `POSSIBLE_DUPLICATE` (the fallback form) or the agent finds similar complaints (chat), it shows the candidates with a button each: **Add details**, **Reopen**, or **Follow up** (what `allowed_actions` has), and **No, it's a different problem**. Typed text is taken along into the note or the reason. The last one retries with `confirm_not_duplicate: true` and a new idempotency key (Doc 09 §27.3).
 
 **Chat cards** (§7.6). The "Is it fixed?" card is an information-request card with the two buttons. After it is answered it shows the result and stays readable. Status cards cover: completed (confirmed, or closed automatically with the reopen deadline), reopened, cancelled, and "cancellation requested".
 
@@ -292,7 +319,9 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 
 - **Complaint detail:** a Related panel (follow-ups, duplicates, reopen history); **Cancel complaint** and **Mark as duplicate of…** (pick from the same customer's open or recent complaints); shown only while `allowed_actions` allows them.
 - **Reopen review:** the review screen shows the customer's reason and photos, the earlier visits (technician, date, report), and the reopen count. Decisions: Approve, Reject (comment required; the earlier outcome stands), Request changes.
-- **Cancellation request:** a pinned card with the customer's reason and the work status. Decisions: Approve (cancels) or Reject (comment required; work continues).
+- **Cancellation request:** a pinned card with the customer's reason and the work status. Decisions: Approve (cancels) or Reject (comment required; work continues). It cannot be decided while a report is under review. In that case the screen links to the report.
+- **Who reads a text:** each field says whether the customer, the technician, or only the team can read it.
+- **Open questions** are shown on the complaint, and an admin can withdraw one when `allowed_actions` has `cancel_question`.
 
 **Technician.** A cancelled job shows a "This job was cancelled" card and a notification (Web Push where supported, otherwise in-app), and leaves "My jobs". Chat history for it stays readable.
 
@@ -627,6 +656,7 @@ Do not hardcode arbitrary colors and spacing in every feature. Tokens are CSS va
 
 ### End-to-end tests (Playwright, phone and desktop viewports)
 - Login and role bootstrap, with the local sign-in (ADR 0007). Tests never contact the real Clerk.
+- Each test follows one person on the screen. `e2e/others.ts` does what other people do in the meantime, through the API. Each test makes its own complaint and ends it, because a technician can only have a few open jobs.
 - Customer starts conversation and creates complaint through AI.
 - Admin general conversation queries pending approvals.
 - Admin approves a complaint from structured UI.

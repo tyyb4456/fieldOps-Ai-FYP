@@ -186,7 +186,9 @@ class CreateComplaint:
                         "This asset is no longer in use.", details={"field": "asset_id"}
                     )
                 if not new.confirm_not_duplicate:
-                    self._refuse_duplicate(uow, account_id, new.asset_id)
+                    self._refuse_duplicate(
+                        uow, account_id, new.asset_id, follow_up_of=new.follow_up_of_complaint_id
+                    )
             if new.follow_up_of_complaint_id is not None:
                 self._check_follow_up(uow, account_id, new.follow_up_of_complaint_id)
 
@@ -268,8 +270,15 @@ class CreateComplaint:
             )
         return next(iter(actor.account_ids))
 
-    def _refuse_duplicate(self, uow: UnitOfWork, account_id: UUID, asset_id: UUID) -> None:
-        candidates = find_similar(uow, account_id, asset_id, now=datetime.now(UTC))
+    def _refuse_duplicate(
+        self, uow: UnitOfWork, account_id: UUID, asset_id: UUID, *, follow_up_of: UUID | None
+    ) -> None:
+        candidates = [
+            candidate
+            for candidate in find_similar(uow, account_id, asset_id, now=datetime.now(UTC))
+            # The customer has named this one already.
+            if candidate.complaint_id != follow_up_of
+        ]
         if candidates:
             raise PossibleDuplicateError(
                 details={
