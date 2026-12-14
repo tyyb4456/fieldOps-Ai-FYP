@@ -40,6 +40,9 @@ class ErrorDetails(BaseModel):
         default=None, description="With `CANCELLATION_ALREADY_REQUESTED`."
     )
     completed_at: datetime | None = Field(default=None, description="With `REOPEN_WINDOW_CLOSED`.")
+    remaining: int | None = Field(
+        default=None, description="With `RATE_LIMITED`: how many more are possible now."
+    )
     window_days: int | None = Field(default=None, description="With `REOPEN_WINDOW_CLOSED`.")
     hint: Literal["follow_up"] | None = Field(
         default=None, description="A new complaint can follow up the finished one."
@@ -64,6 +67,7 @@ _MEANINGS = {
     404: "It does not exist, or this person may not see it.",
     409: "The record has changed, or its status does not allow this.",
     422: "Some of the information is not valid.",
+    429: "Too many requests in a short time. Try again later.",
     503: "Something that is needed cannot be reached. Try again.",
 }
 

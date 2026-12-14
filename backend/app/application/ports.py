@@ -6,6 +6,7 @@ are next to the use cases that need them.
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
@@ -13,6 +14,7 @@ from uuid import UUID
 from app.application.complaints.ports import ComplaintLifecycleRepository
 from app.application.context import ActorContext
 from app.application.information_requests.ports import InformationRequestRepository
+from app.application.invitations.views import InvitationViews
 from app.application.organizations.ports import (
     InvitationRepository,
     MemberRepository,
@@ -35,9 +37,28 @@ EventPayload = Mapping[str, str | int | bool | None]
 
 class Outbox(Protocol):
     def add(
-        self, *, event_type: str, aggregate_type: str, aggregate_id: UUID, payload: EventPayload
+        self,
+        *,
+        event_type: str,
+        aggregate_type: str,
+        aggregate_id: UUID,
+        payload: EventPayload,
+        delay: timedelta = timedelta(0),
     ) -> UUID:
-        """Record an event in the current transaction and return its ID."""
+        """Record an event in the current transaction and return its ID.
+
+        With a ``delay`` nobody handles it before that time has passed.
+        """
+        ...
+
+
+class EventReceipts(Protocol):
+    """An event can reach a worker twice. Its receipt is saved together with the work."""
+
+    def has(self, event_id: UUID, consumer: str) -> bool: ...
+
+    def add(self, event_id: UUID, consumer: str) -> bool:
+        """False when somebody else was faster. Do nothing for this event then."""
         ...
 
 
@@ -94,6 +115,8 @@ class UnitOfWork(Protocol):
     @property
     def outbox(self) -> Outbox: ...
     @property
+    def receipts(self) -> EventReceipts: ...
+    @property
     def audit(self) -> AuditLog: ...
     @property
     def idempotency(self) -> IdempotencyStore: ...
@@ -101,6 +124,8 @@ class UnitOfWork(Protocol):
     def members(self) -> MemberRepository: ...
     @property
     def invitations(self) -> InvitationRepository: ...
+    @property
+    def invitation_views(self) -> InvitationViews: ...
     @property
     def organization_setup(self) -> OrganizationSetup: ...
     @property

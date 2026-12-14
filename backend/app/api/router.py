@@ -9,7 +9,7 @@ from app.api.v1.errors import ERROR_RESPONSES
 from app.api.v1.information_requests import routes as information_requests
 from app.api.v1.me import routes as me
 from app.api.v1.reviews import routes as reviews
-from app.api.v1.setup import catalogs, customers, technicians
+from app.api.v1.setup import catalogs, customers, invitations, technicians
 from app.api.v1.work_orders import routes as work_orders
 
 api_router = APIRouter(prefix="/api/v1", responses=ERROR_RESPONSES)
@@ -25,3 +25,4 @@ api_router.include_router(catalogs.router)
 api_router.include_router(technicians.router)
 api_router.include_router(technicians.own_router)
 api_router.include_router(customers.router)
+api_router.include_router(invitations.router)

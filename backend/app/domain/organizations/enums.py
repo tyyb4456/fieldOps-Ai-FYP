@@ -29,6 +29,34 @@ class InvitationStatus(StrEnum):
     FAILED = "failed"
 
 
+class InvitationAction(StrEnum):
+    """What an admin can do now about the sign-in of one person."""
+
+    # Not invited yet, or not in time, or it failed. Also for several people at once.
+    INVITE = "invite"
+    # The same invitation once more. The old link stops working.
+    RESEND = "resend"
+    REVOKE = "revoke"
+
+
+class InviteOutcome(StrEnum):
+    """What happened to one of the people that an admin invited."""
+
+    QUEUED = "queued"
+    ALREADY_PENDING = "already_pending"
+    ALREADY_ACTIVE = "already_active"
+    SWITCHED_OFF = "switched_off"
+
+
+class InvitationProblem(StrEnum):
+    """Why an invitation was not sent, as far as an admin can do something with it."""
+
+    ADDRESS_REFUSED = "address_refused"
+    # No answer, also after several attempts.
+    SERVICE_UNAVAILABLE = "service_unavailable"
+    REFUSED = "refused"
+
+
 class StaffRole(StrEnum):
     """Roles stored on ``organization_members``. The customer role comes from
     ``customer_account_members`` instead (Doc 04 §6)."""

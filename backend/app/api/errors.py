@@ -16,6 +16,7 @@ from app.common.exceptions import (
     NotFoundError,
     OrganizationRequiredError,
     PermissionDeniedError,
+    RateLimitedError,
     ServiceUnavailableError,
 )
 from app.infrastructure.observability.context import current_request_id
@@ -30,6 +31,7 @@ _STATUS_BY_ERROR: tuple[tuple[type[AppError], int], ...] = (
     (PermissionDeniedError, 403),
     (NotFoundError, 404),
     (ConflictError, 409),
+    (RateLimitedError, 429),
     (ServiceUnavailableError, 503),
 )
 

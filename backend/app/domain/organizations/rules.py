@@ -12,6 +12,9 @@ from app.domain.organizations.enums import (
     UserStatus,
 )
 
+# New and resent invitations of one organization, unless the settings say otherwise.
+INVITATIONS_PER_HOUR = 500
+
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 

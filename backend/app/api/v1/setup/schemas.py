@@ -4,10 +4,19 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
+from app.application.invitations.manage import MAX_INVITED_TOGETHER
+from app.application.invitations.views import InvitationView
 from app.application.setup.common import Change, SetupResult
 from app.application.setup.views import TechnicianDetails, TimeOffList
 from app.domain.assets.enums import AssetStatus, SkillRequirement
-from app.domain.organizations.enums import CustomerAccountStatus, MembershipStatus
+from app.domain.organizations.enums import (
+    CustomerAccountStatus,
+    InvitationAction,
+    InvitationProblem,
+    InviteOutcome,
+    MembershipStatus,
+    Role,
+)
 from app.domain.setup.enums import InvitationState, SetupWarning
 from app.domain.setup.readiness import IssueCode, IssueSeverity, SetupScreen
 from app.domain.technicians.availability import WorkShift
@@ -181,6 +190,69 @@ class TechnicianUpdate(_ChangeWithReason):
     )
 
 
+class InvitationOut(_Out):
+    """One person in one place: as admin, as technician, or as contact of one customer."""
+
+    id: UUID = Field(description="Only for the list. Actions use `invitation_id`.")
+    user_id: UUID
+    name: str
+    email: str
+    role: Role
+    technician_id: UUID | None
+    customer_account_id: UUID | None
+    customer_name: str | None
+    status: InvitationState
+    invitation_id: UUID | None = Field(description="The latest one. Null: never invited.")
+    sent_at: datetime | None
+    expires_at: datetime | None
+    problem: InvitationProblem | None = Field(description="Why it failed.")
+    allowed_actions: list[InvitationAction] = Field(
+        description="What the signed-in person can do now."
+    )
+
+    @classmethod
+    def of(cls, view: InvitationView) -> Self:
+        access = view.access
+        return cls(
+            id=access.id,
+            user_id=access.user_id,
+            name=access.name,
+            email=access.email,
+            role=access.role,
+            technician_id=access.technician_id,
+            customer_account_id=access.customer_account_id,
+            customer_name=access.customer_name,
+            status=access.status,
+            invitation_id=access.invitation_id,
+            sent_at=access.sent_at,
+            expires_at=access.expires_at,
+            problem=view.problem,
+            allowed_actions=list(view.allowed_actions),
+        )
+
+
+class InvitationPage(BaseModel):
+    items: list[InvitationOut]
+    next_cursor: str | None
+
+
+class InviteBody(_Body):
+    user_ids: list[UUID] = Field(min_length=1, max_length=MAX_INVITED_TOGETHER)
+
+
+class InviteResult(BaseModel):
+    user_id: UUID
+    outcome: InviteOutcome
+
+
+class InviteResults(BaseModel):
+    results: list[InviteResult] = Field(description="One for each person, in the same order.")
+
+
+class InvitationSaved(BaseModel):
+    invitation_id: UUID
+
+
 class TechnicianOut(_Out):
     id: UUID
     user_id: UUID
@@ -230,6 +302,7 @@ class TechnicianDetailsOut(TechnicianOut):
     can_edit_person: bool = Field(
         description="Name and phone belong to the person once they have signed in."
     )
+    invitation: InvitationOut | None
 
     @classmethod
     def of(cls, details: TechnicianDetails) -> Self:
@@ -245,6 +318,7 @@ class TechnicianDetailsOut(TechnicianOut):
             effective_time_zone=details.effective_time_zone,
             open_work_orders=list(details.open_work_orders),
             can_edit_person=details.can_edit_person,
+            invitation=None if details.invitation is None else InvitationOut.of(details.invitation),
         )
 
 
@@ -405,6 +479,12 @@ class ContactOut(_Out):
         description="Not before the person has accepted the invitation."
     )
     version: int
+    invitation: InvitationOut | None
+
+    @field_validator("invitation", mode="before")
+    @classmethod
+    def _describe(cls, value: object) -> object:
+        return InvitationOut.of(value) if isinstance(value, InvitationView) else value
 
 
 class ContactPage(BaseModel):

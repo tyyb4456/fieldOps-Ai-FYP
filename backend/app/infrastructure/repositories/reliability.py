@@ -1,4 +1,4 @@
-"""Audit and idempotency persistence."""
+"""Audit, idempotency, and event receipts."""
 
 import hashlib
 import json
@@ -13,7 +13,7 @@ from app.application.context import ActorContext
 from app.application.ports import StoredResult
 from app.common.exceptions import IdempotencyKeyReusedError, OperationInProgressError
 from app.common.types import AuditOutcome, IdempotencyStatus
-from app.infrastructure.database.models import AuditEvent, IdempotencyRecord
+from app.infrastructure.database.models import AuditEvent, EventReceipt, IdempotencyRecord
 
 
 def _plain_json(value: Mapping[str, object]) -> dict[str, object]:
@@ -54,6 +54,39 @@ class SqlAuditLog:
                 request_id=self._actor.request_id,
             )
         )
+
+
+class SqlEventReceipts:
+    """Implements ``app.application.ports.EventReceipts``."""
+
+    def __init__(self, session: Session, organization_id: UUID) -> None:
+        self._session = session
+        self._organization_id = organization_id
+
+    def has(self, event_id: UUID, consumer: str) -> bool:
+        found = self._session.scalar(
+            select(EventReceipt.id).where(
+                EventReceipt.organization_id == self._organization_id,
+                EventReceipt.event_id == event_id,
+                EventReceipt.consumer == consumer,
+            )
+        )
+        return found is not None
+
+    def add(self, event_id: UUID, consumer: str) -> bool:
+        # Waits for another transaction that is adding the same one.
+        added = self._session.scalar(
+            insert(EventReceipt)
+            .values(
+                id=uuid4(),
+                organization_id=self._organization_id,
+                event_id=event_id,
+                consumer=consumer,
+            )
+            .on_conflict_do_nothing(constraint="uq_event_receipts_event_id_consumer")
+            .returning(EventReceipt.id)
+        )
+        return added is not None
 
 
 def request_fingerprint(request: Mapping[str, object]) -> str:

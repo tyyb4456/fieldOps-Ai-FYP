@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, func, select
+from sqlalchemy import ColumnElement, Select, exists, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.identity.ports import (
@@ -14,9 +14,12 @@ from app.application.identity.ports import (
     Membership,
     Person,
 )
-from app.application.organizations.ports import InvitationDelivery, Member
+from app.application.invitations.events import INVITATION, INVITATION_REQUESTED
+from app.application.organizations.ports import InvitationRecord, InvitationTarget, Member
 from app.common.exceptions import AccountDisabledError, NotFoundError
+from app.common.types import OutboxStatus
 from app.domain.organizations.enums import (
+    CustomerAccountStatus,
     InvitationStatus,
     MembershipStatus,
     OrganizationStatus,
@@ -25,13 +28,16 @@ from app.domain.organizations.enums import (
     UserStatus,
 )
 from app.domain.organizations.rules import ClaimState
+from app.domain.technicians.enums import TechnicianStatus
 from app.domain.work_orders.enums import AssignmentStatus
 from app.infrastructure.database.errors import translate_database_error
 from app.infrastructure.database.models import (
+    AuditEvent,
     CustomerAccount,
     CustomerAccountMember,
     Organization,
     OrganizationMember,
+    OutboxEvent,
     TechnicianAssignment,
     TechnicianProfile,
     User,
@@ -44,7 +50,8 @@ class SqlIdentityDirectory:
     """Implements ``app.application.identity.ports.IdentityDirectory``.
 
     The only code that reads tenant tables without an organization. Each query is limited
-    to one person, one email address, or one invitation instead.
+    to one person, one email address, or one invitation instead, or finds only the IDs of
+    invitations that a worker has to look at.
     """
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
@@ -86,6 +93,47 @@ class SqlIdentityDirectory:
         with self._read() as session:
             row = session.get(UserInvitation, invitation_id)
             return None if row is None else _reference(row)
+
+    def overdue_invitations(self, *, now: datetime, limit: int) -> Sequence[InvitationRef]:
+        with self._read() as session:
+            rows = session.scalars(
+                select(UserInvitation)
+                .where(
+                    UserInvitation.status == InvitationStatus.SENT,
+                    UserInvitation.expires_at <= now,
+                )
+                .order_by(UserInvitation.expires_at, UserInvitation.id)
+                .limit(limit)
+            )
+            return [_reference(row) for row in rows]
+
+    def forgotten_invitations(self, *, before: datetime, limit: int) -> Sequence[InvitationRef]:
+        has_event = exists().where(
+            OutboxEvent.organization_id == UserInvitation.organization_id,
+            OutboxEvent.aggregate_type == INVITATION,
+            OutboxEvent.aggregate_id == UserInvitation.id,
+            # Its task can still be waiting for a free worker.
+            or_(
+                OutboxEvent.status == OutboxStatus.PENDING,
+                OutboxEvent.dispatched_at > before,
+            ),
+        )
+        with self._read() as session:
+            rows = session.scalars(
+                select(UserInvitation)
+                .where(
+                    UserInvitation.status == InvitationStatus.PENDING_SEND,
+                    UserInvitation.updated_at < before,
+                    or_(
+                        UserInvitation.claimed_until.is_(None),
+                        UserInvitation.claimed_until < before,
+                    ),
+                    ~has_event,
+                )
+                .order_by(UserInvitation.updated_at, UserInvitation.id)
+                .limit(limit)
+            )
+            return [_reference(row) for row in rows]
 
     def _claimable(self, whose: ColumnElement[bool]) -> Sequence[InvitationRef]:
         with self._read() as session:
@@ -260,8 +308,9 @@ def _member(member: OrganizationMember, user: User) -> Member:
 class SqlInvitationRepository:
     """Implements ``app.application.organizations.ports.InvitationRepository``."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, organization_id: UUID) -> None:
         self._session = session
+        self._organization_id = organization_id
 
     def lock_for_claim(self, invitation_id: UUID) -> ClaimState:
         invitation = self._get(invitation_id)
@@ -295,24 +344,77 @@ class SqlInvitationRepository:
         invitation.accepted_at = now
         self._session.flush()
 
-    def delivery(self, invitation_id: UUID) -> InvitationDelivery:
-        invitation = self._get(invitation_id)
+    def lock(self, invitation_id: UUID) -> InvitationRecord:
+        invitation = self._get(invitation_id, lock=True)
         user = self._session.get_one(User, invitation.user_id)
-        return InvitationDelivery(
+        return InvitationRecord(
             id=invitation.id,
             email=invitation.email,
             status=invitation.status,
             expires_at=invitation.expires_at,
+            resend_count=invitation.resend_count,
+            claimed_by=invitation.claimed_by,
+            claimed_until=invitation.claimed_until,
             user_is_linked=user.clerk_user_id is not None,
+            is_wanted=user.status is not UserStatus.DISABLED and self._is_in_use(invitation),
         )
+
+    def requested_since(self, since: datetime) -> int:
+        # The same lock as for a membership change.
+        self._session.execute(
+            select(Organization.id)
+            .where(Organization.id == self._organization_id)
+            .with_for_update(key_share=True)
+        )
+        return (
+            self._session.scalar(
+                select(func.count())
+                .select_from(AuditEvent)
+                .where(
+                    AuditEvent.organization_id == self._organization_id,
+                    AuditEvent.created_at > since,
+                    AuditEvent.action == INVITATION_REQUESTED,
+                )
+            )
+            or 0
+        )
+
+    def add(self, target: InvitationTarget, *, invited_by: UUID | None) -> UUID:
+        invitation = UserInvitation(
+            organization_id=self._organization_id,
+            email=target.email,
+            role=target.role,
+            technician_profile_id=target.technician_id,
+            customer_account_id=target.customer_account_id,
+            user_id=target.user_id,
+            invited_by_user_id=invited_by,
+            status=InvitationStatus.PENDING_SEND,
+        )
+        self._session.add(invitation)
+        self._session.flush()
+        return invitation.id
 
     def mark_pending(self, invitation_id: UUID) -> None:
         invitation = self._get(invitation_id)
-        if invitation.sent_at is not None:
-            invitation.resend_count += 1
-        invitation.status = InvitationStatus.PENDING_SEND
+        invitation.resend_count += 1
         invitation.last_error_class = None
+        self._change(invitation, InvitationStatus.PENDING_SEND)
+
+    def start_sending(self, invitation_id: UUID, *, claim: str, until: datetime) -> None:
+        invitation = self._get(invitation_id)
+        invitation.claimed_by = claim
+        invitation.claimed_until = until
         self._session.flush()
+
+    def stop_sending(self, invitation_id: UUID) -> None:
+        invitation = self._get(invitation_id)
+        self._change(invitation, invitation.status)
+
+    def mark_revoked(self, invitation_id: UUID) -> None:
+        self._change(self._get(invitation_id), InvitationStatus.REVOKED)
+
+    def mark_expired(self, invitation_id: UUID) -> None:
+        self._change(self._get(invitation_id), InvitationStatus.EXPIRED)
 
     def mark_sent(
         self,
@@ -323,23 +425,32 @@ class SqlInvitationRepository:
         expires_at: datetime,
     ) -> None:
         invitation = self._get(invitation_id)
-        invitation.status = InvitationStatus.SENT
         invitation.clerk_invitation_id = clerk_invitation_id
         invitation.sent_at = sent_at
         invitation.expires_at = expires_at
         invitation.last_error_class = None
-        self._session.flush()
+        self._change(invitation, InvitationStatus.SENT)
 
     def mark_failed(self, invitation_id: UUID, *, error_class: str) -> None:
         invitation = self._get(invitation_id)
-        invitation.status = InvitationStatus.FAILED
         invitation.last_error_class = error_class
+        self._change(invitation, InvitationStatus.FAILED)
+
+    def _change(self, invitation: UserInvitation, status: InvitationStatus) -> None:
+        """Nobody is sending it after this."""
+        invitation.status = status
+        invitation.claimed_by = None
+        invitation.claimed_until = None
         self._session.flush()
 
-    def _get(self, invitation_id: UUID) -> UserInvitation:
-        invitation = self._session.scalars(
-            select(UserInvitation).where(UserInvitation.id == invitation_id)
-        ).one_or_none()
+    def _get(self, invitation_id: UUID, *, lock: bool = False) -> UserInvitation:
+        statement = select(UserInvitation).where(
+            UserInvitation.organization_id == self._organization_id,
+            UserInvitation.id == invitation_id,
+        )
+        if lock:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        invitation = self._session.scalars(statement).one_or_none()
         if invitation is None:
             raise NotFoundError()
         return invitation
@@ -358,6 +469,19 @@ class SqlInvitationRepository:
         return self._session.scalars(
             select(OrganizationMember).where(OrganizationMember.user_id == invitation.user_id)
         ).one_or_none()
+
+    def _is_in_use(self, invitation: UserInvitation) -> bool:
+        """Nobody has switched off what the invitation is for."""
+        access = self._access(invitation)
+        if access is None or access.status is MembershipStatus.INACTIVE:
+            return False
+        if invitation.technician_profile_id is not None:
+            technician = self._session.get_one(TechnicianProfile, invitation.technician_profile_id)
+            return technician.status is TechnicianStatus.ACTIVE
+        if invitation.customer_account_id is not None:
+            account = self._session.get_one(CustomerAccount, invitation.customer_account_id)
+            return account.status is CustomerAccountStatus.ACTIVE
+        return True
 
 
 class SqlOrganizationSetup:

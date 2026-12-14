@@ -7,12 +7,15 @@ work a second time.
 
 Only the database's clock is used. The clocks of two machines never agree exactly.
 
+A handler that cannot even try, because the message broker is down, raises ``PostponedError``.
+That is not a failure of the event, so it never uses up its attempts, however long it takes.
+
 Events without a handler stay where they are. They are not lost when the part that needs them
 is built later.
 """
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from uuid import UUID, uuid4
@@ -20,7 +23,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.common.exceptions import AppError
+from app.common.exceptions import AppError, PostponedError
 from app.common.types import OutboxStatus
 from app.infrastructure.database.base import JsonObject
 from app.infrastructure.database.models import OutboxEvent
@@ -53,6 +56,7 @@ class DispatchCounts:
     dispatched: int = 0
     to_retry: int = 0
     failed: int = 0
+    postponed: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,11 +77,15 @@ class OutboxDispatcher:
     def run_once(self, *, limit: int = 100) -> DispatchCounts:
         """Handles what is due now, oldest first, up to ``limit`` events."""
         counts = DispatchCounts()
+        # One event of a type was postponed, so the others of this type would be too. They are
+        # left alone in this run, so events of other types do not wait for them.
+        paused: set[str] = set()
         for _ in range(limit):
-            claim = self._claim()
+            claim = self._claim(paused)
             if claim is None:
                 break
-            self._handle(claim, counts)
+            if self._handle(claim, counts):
+                paused.add(claim.event.event_type)
         return counts
 
     def waiting(self) -> int:
@@ -115,7 +123,7 @@ class OutboxDispatcher:
                 or 0
             )
 
-    def _claim(self) -> _Claim | None:
+    def _claim(self, paused: Collection[str]) -> _Claim | None:
         # The start of this transaction.
         now = func.now()
         with self.session_factory.begin() as session:
@@ -123,7 +131,7 @@ class OutboxDispatcher:
                 select(OutboxEvent)
                 .where(
                     OutboxEvent.status == OutboxStatus.PENDING,
-                    OutboxEvent.event_type.in_(list(self.handlers)),
+                    OutboxEvent.event_type.in_([t for t in self.handlers if t not in paused]),
                     OutboxEvent.available_at <= now,
                     or_(OutboxEvent.claimed_until.is_(None), OutboxEvent.claimed_until < now),
                     *self._scope(),
@@ -151,14 +159,28 @@ class OutboxDispatcher:
                 row.attempt_count,
             )
 
-    def _handle(self, claim: _Claim, counts: DispatchCounts) -> None:
+    def _handle(self, claim: _Claim, counts: DispatchCounts) -> bool:
+        """True when it was postponed."""
         event = claim.event
         if claim.attempt > MAX_ATTEMPTS:
             self._finish(event, status=OutboxStatus.FAILED)
             counts.failed += 1
-            return
+            return False
         try:
             self.handlers[event.event_type](event)
+        except PostponedError as error:
+            logger.warning(
+                "outbox event was postponed",
+                extra={"event_id": str(event.id), "event_type": event.event_type},
+            )
+            self._finish(
+                event,
+                attempt_count=OutboxEvent.attempt_count - 1,
+                last_error=error.code,
+                available_at=func.now() + error.wait,
+            )
+            counts.postponed += 1
+            return True
         except Exception as error:  # One bad event must not stop the others.
             # Only the kind of error: a message could contain customer data.
             reason = error.code if isinstance(error, AppError) else type(error).__name__
@@ -181,6 +203,7 @@ class OutboxDispatcher:
         else:
             self._finish(event, status=OutboxStatus.DISPATCHED, dispatched_at=func.now())
             counts.dispatched += 1
+        return False
 
     def _finish(self, event: SavedEvent, **values: object) -> None:
         with self.session_factory.begin() as session:

@@ -3,8 +3,10 @@
 ``dispatcher.py`` gives them to their handlers afterwards.
 """
 
+from datetime import timedelta
 from uuid import UUID, uuid4
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.application.context import ActorContext
@@ -18,7 +20,13 @@ class SqlOutbox:
         self._actor = actor
 
     def add(
-        self, *, event_type: str, aggregate_type: str, aggregate_id: UUID, payload: EventPayload
+        self,
+        *,
+        event_type: str,
+        aggregate_type: str,
+        aggregate_id: UUID,
+        payload: EventPayload,
+        delay: timedelta = timedelta(0),
     ) -> UUID:
         event_id = uuid4()
         self._session.add(
@@ -29,6 +37,7 @@ class SqlOutbox:
                 aggregate_type=aggregate_type,
                 aggregate_id=aggregate_id,
                 payload=dict(payload),
+                available_at=func.now() + delay,
                 correlation_id=self._actor.request_id,
             )
         )

@@ -6,6 +6,7 @@ inside a transaction (Doc 02 §2.17).
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -28,21 +29,43 @@ class SessionVerifier(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OpenInvitation:
+    """An invitation that the provider has sent and that can still be used."""
+
+    id: str
+    # The same number that ``create_invitation`` was given.
+    send_number: int
+
+
 class IdentityProvider(Protocol):
-    """Every method raises ``ServiceUnavailableError`` when the outcome is unknown or temporary."""
+    """Every method raises ``ServiceUnavailableError`` when the outcome is unknown or temporary.
+
+    If the provider says when to come back, it is a ``PostponedError``.
+    """
 
     def verified_primary_email(self, clerk_user_id: str) -> str | None:
         """The person's primary email in normalized form, only if it is verified."""
         ...
 
-    def find_open_invitation(self, *, email: str, reference: UUID) -> str | None:
-        """The provider's ID of the invitation created for ``reference``, if it is still open."""
+    def open_invitations(self, *, email: str, reference: UUID) -> Sequence[OpenInvitation]:
+        """Those created for ``reference`` that are still open."""
         ...
 
     def create_invitation(
-        self, *, email: str, reference: UUID, redirect_url: str, expires_in_days: int
+        self,
+        *,
+        email: str,
+        reference: UUID,
+        send_number: int,
+        redirect_url: str,
+        expires_in_days: int,
     ) -> str:
         """Email an invitation. Raises ``IdentityProviderRejectedError`` if it can never work."""
+        ...
+
+    def revoke_invitation(self, provider_id: str) -> None:
+        """Its link stops working. Does nothing if it was used or revoked already."""
         ...
 
 
@@ -83,7 +106,7 @@ class InvitationRef:
 class IdentityDirectory(Protocol):
     """Reads across organizations, because the organization is not known yet.
 
-    Only sign-in and operator commands use it. Everything else goes through a unit
+    Only sign-in, operator commands, and workers use it. Everything else goes through a unit
     of work, which is bound to one organization.
     """
 
@@ -96,3 +119,11 @@ class IdentityDirectory(Protocol):
     def has_claimable_invitation(self, user_id: UUID) -> bool: ...
 
     def find_invitation(self, invitation_id: UUID) -> InvitationRef | None: ...
+
+    def overdue_invitations(self, *, now: datetime, limit: int) -> Sequence[InvitationRef]:
+        """Sent, but not used in time, and not marked as expired yet."""
+        ...
+
+    def forgotten_invitations(self, *, before: datetime, limit: int) -> Sequence[InvitationRef]:
+        """Waiting to be sent since ``before``, and no event will send them."""
+        ...

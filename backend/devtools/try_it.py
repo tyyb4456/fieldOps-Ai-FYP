@@ -4,14 +4,16 @@
 
 It uses the database ``fieldops_demo`` on this computer, never the development database, and
 creates and migrates it if necessary. The application is the real one and checks real signed
-tokens. Only the key is made here, at every start. The stand-in workflow runs too, so a
-complaint moves on by itself. Nothing contacts Clerk.
+tokens. Only the key is made here, at every start. The stand-in workflow and the code of the
+workers run too, without Celery, so a complaint moves on by itself. Nothing contacts Clerk or
+sends an email: whoever you invite appears in the list of people who can sign in.
 
 ``--fresh`` is for the end-to-end tests: an empty database ``fieldops_e2e`` at every start.
 """
 
 import argparse
 import threading
+import time
 from dataclasses import dataclass
 
 import uvicorn
@@ -23,7 +25,7 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.auth import MissingIdentityProvider, build_auth
+from app.api.auth import build_auth
 from app.application.identity.sign_in import roles_in
 from app.application.organizations.create import CreateOrganization
 from app.commands.demo import DEMO_EMAILS, seed_demo
@@ -42,6 +44,8 @@ from app.infrastructure.database.unit_of_work import SqlUnitOfWork, unit_of_work
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
 from app.main import create_app
+from app.workers.jobs import REGULAR_JOBS, Services, direct_handlers
+from devtools.local_clerk import LocalClerk, local_id
 from tests.clerk import FakeKeyServer, SigningKey, build_verifier, claims, key_server, sign
 
 DEMO_DATABASE = "fieldops_demo"
@@ -51,6 +55,8 @@ SECOND_ORGANIZATION = "FieldOps AI Demo Two"
 # An admin and a customer in the demo organization, and an admin in the second one.
 SEVERAL_ROLES = ("demo.maya@example.com", "Maya Lind")
 NO_ROLE = ("demo.noah@example.com", "Noah Berg")
+# More often than in production, where it is every hour.
+REGULAR_JOBS_SECONDS = 60
 PEOPLE = DEMO_EMAILS | {SEVERAL_ROLES[0], NO_ROLE[0]}
 
 
@@ -129,7 +135,7 @@ def prepare_people(session_factory: sessionmaker[Session]) -> None:
             uow.session.flush()
         for person in uow.session.scalars(select(User).where(User.email.in_(PEOPLE))):
             person.status = UserStatus.ACTIVE
-            person.clerk_user_id = _local_id(person.email)
+            person.clerk_user_id = local_id(person.email)
         uow.commit()
 
     with SqlUnitOfWork(session_factory, workflow_actor(organization_id)) as uow:
@@ -166,38 +172,35 @@ def prepare_people(session_factory: sessionmaker[Session]) -> None:
         uow.commit()
 
 
-def _local_id(email: str) -> str:
-    return f"local_{email.split('@')[0]}"
-
-
 @dataclass
 class LocalSignIn:
     """Stands where Clerk's forms would be."""
 
     session_factory: sessionmaker[Session]
     key: SigningKey
+    clerk: LocalClerk
 
     def people(self) -> list[LocalPerson]:
         directory = SqlIdentityDirectory(self.session_factory)
-        found = [directory.find_person(_local_id(email)) for email in PEOPLE]
-        shown = [
-            LocalPerson(
-                id=person.clerk_user_id,
-                name=person.display_name,
-                email=person.email,
-                about="; ".join(
+        shown = []
+        for user in self.clerk.people():
+            person = directory.find_person(local_id(user.email))
+            about = "invited, has not signed in yet"
+            if person is not None:
+                roles = (
                     f"{', '.join(sorted(roles_in(membership)))} in {membership.organization_name}"
                     for membership in person.memberships
                 )
-                or "no role",
+                about = "; ".join(roles) or "no role"
+            shown.append(
+                LocalPerson(
+                    id=local_id(user.email), name=user.display_name, email=user.email, about=about
+                )
             )
-            for person in found
-            if person is not None
-        ]
         return sorted(shown, key=lambda person: (person.about, person.name))
 
     def token(self, request: TokenRequest) -> LocalToken:
-        if request.person_id not in {_local_id(email) for email in PEOPLE}:
+        if request.person_id not in {local_id(user.email) for user in self.clerk.people()}:
             raise HTTPException(404)
         return LocalToken(token=sign(self.key, claims(request.person_id)))
 
@@ -218,15 +221,24 @@ def build_local_app(database_url: str, key: SigningKey, server: FakeKeyServer) -
         )
     )
     factory = app.state.session_factory
-    app.state.auth = build_auth(build_verifier(server), MissingIdentityProvider(), factory)
-    app.include_router(LocalSignIn(factory, key).router())
+    clerk = LocalClerk(factory)
+    app.state.auth = build_auth(build_verifier(server), clerk, factory)
+    app.state.workers = Services.build(app.state.settings, session_factory=factory, provider=clerk)
+    app.include_router(LocalSignIn(factory, key, clerk).router())
     return app
 
 
-def _run_workflow(session_factory: sessionmaker[Session], stop: threading.Event) -> None:
-    dispatcher = OutboxDispatcher(session_factory, event_handlers(session_factory))
+def _run_workers(services: Services, stop: threading.Event) -> None:
+    """What the dispatcher, the worker, and beat do in production."""
+    factory = services.session_factory
+    dispatcher = OutboxDispatcher(factory, event_handlers(factory) | direct_handlers(services))
+    regular_jobs_at = time.monotonic()
     while not stop.wait(0.5):
         dispatcher.run_once()
+        if time.monotonic() >= regular_jobs_at:
+            for job in REGULAR_JOBS:
+                job.run(services)
+            regular_jobs_at = time.monotonic() + REGULAR_JOBS_SECONDS
 
 
 def main() -> None:
@@ -245,7 +257,7 @@ def main() -> None:
         app = build_local_app(database_url, key, server)
         prepare_people(app.state.session_factory)
         stop = threading.Event()
-        worker = threading.Thread(target=_run_workflow, args=(app.state.session_factory, stop))
+        worker = threading.Thread(target=_run_workers, args=(app.state.workers, stop))
         worker.start()
         print(f"Database: {url.database}. Now start the web app: npm run dev:local")
         try:

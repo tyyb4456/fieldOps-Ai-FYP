@@ -1,7 +1,8 @@
 """``close-unconfirmed``: ends complaints whose customer did not answer in time (Doc 08 §14.3).
 
 It looks through all organizations, and closes each complaint in its own transaction as a
-system actor of that organization. It can run at any time, also twice at once.
+system actor of that organization. It can run at any time, also twice at once. A worker does the
+same every hour (``app.workers.jobs``).
 """
 
 import logging
@@ -38,24 +39,29 @@ class CloseCounts:
     failed: int = 0
 
 
-def closing_actor(organization_id: UUID) -> ActorContext:
+def closing_actor(
+    organization_id: UUID, source: ActionSource = ActionSource.COMMAND
+) -> ActorContext:
     return ActorContext(
         actor_type=ActorType.SYSTEM,
         organization_id=organization_id,
-        source=ActionSource.COMMAND,
+        source=source,
         permissions=AUTO_CLOSE_PERMISSIONS,
     )
 
 
 def close_unconfirmed(
-    session_factory: sessionmaker[Session], *, now: datetime | None = None
+    session_factory: sessionmaker[Session],
+    *,
+    now: datetime | None = None,
+    source: ActionSource = ActionSource.COMMAND,
 ) -> CloseCounts:
     now = now or datetime.now(UTC)
     close = CompleteComplaintByTimeout(unit_of_work_factory(session_factory))
     counts = CloseCounts()
     for request_id, organization_id in _overdue(session_factory, now):
         try:
-            closed = close.execute(closing_actor(organization_id), request_id, now=now)
+            closed = close.execute(closing_actor(organization_id, source), request_id, now=now)
         except Exception as error:  # One bad complaint must not stop the others.
             # Only the kind of error: a message could contain customer data.
             logger.warning(

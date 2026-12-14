@@ -6,6 +6,8 @@ from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
+from app.application.invitations.views import InvitationView
+from app.application.paging import Page as Page
 from app.domain.assets.enums import AssetStatus, SkillRequirement
 from app.domain.organizations.enums import CustomerAccountStatus, MembershipStatus
 from app.domain.setup.enums import CustomerGap, InvitationState, SetupWarning
@@ -18,14 +20,6 @@ from app.domain.technicians.enums import (
     TimeOffKind,
     TimeOffSource,
 )
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Page:
-    after_id: UUID | None = None
-    limit: int
-    # Finds a part of a name or of a reference.
-    text: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -102,6 +96,8 @@ class TechnicianDetails:
     open_work_orders: Sequence[str]
     # Name and phone belong to the person once they have signed in.
     can_edit_person: bool
+    # How far they are on the way to their first sign-in, and what the admin can do about it.
+    invitation: InvitationView | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -168,6 +164,7 @@ class ContactView:
     # Not before they have accepted their invitation.
     can_change_status: bool
     version: int
+    invitation: InvitationView | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -237,5 +234,3 @@ class SetupViews(Protocol):
     def technician_warnings(self, *, now: datetime) -> Mapping[SetupWarning, int]: ...
 
     def customer_gaps(self) -> Mapping[CustomerGap, int]: ...
-
-    def waiting_people(self, *, now: datetime) -> Mapping[InvitationState, int]: ...

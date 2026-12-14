@@ -1,43 +1,43 @@
-"""Asks Clerk to email an invitation (Doc 04 §5, Doc 08 §14.2).
-
-In Phase 2 only the operator commands use it. Phase 4.5 calls it from a worker.
-"""
+"""Asks Clerk to email an invitation (Doc 04 §5, Doc 08 §14.2)."""
 
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from app.application.context import ActorContext
 from app.application.identity.ports import IdentityDirectory, IdentityProvider
-from app.application.organizations.ports import InvitationDelivery
+from app.application.invitations.events import (
+    INVITATION,
+    REVOKE_EVENT,
+    ask_worker,
+    invitation_worker,
+)
+from app.application.organizations.ports import InvitationRecord
 from app.application.ports import UnitOfWorkFactory
 from app.common.exceptions import (
     IdentityProviderRejectedError,
     InvitationNotOpenError,
     NotFoundError,
+    OperationInProgressError,
+    ServiceUnavailableError,
 )
-from app.common.types import ActionSource, ActorType, AuditOutcome
+from app.common.types import ActionSource, AuditOutcome
 from app.domain.organizations.enums import InvitationStatus
+from app.domain.organizations.invitations import invitation_state
+from app.domain.setup.enums import InvitationState
 
-
-def _can_be_sent(invitation: InvitationDelivery, now: datetime) -> bool:
-    if invitation.status is InvitationStatus.SENT:
-        return invitation.expires_at is not None and invitation.expires_at <= now
-    return invitation.status in (
-        InvitationStatus.PENDING_SEND,
-        InvitationStatus.FAILED,
-        InvitationStatus.EXPIRED,
-    )
+# Longer than all calls to Clerk together can take.
+CLAIM_TIME = timedelta(minutes=2)
 
 
 class SendInvitation:
-    """Safe to run again after any failure.
+    """Safe to run again after any failure, and by two workers at once.
 
-    If the outcome of an earlier attempt is unknown, Clerk is asked first whether it already
-    has this invitation, so nobody gets two emails. The steps before and after the call to
-    Clerk are separate transactions.
+    Whoever sends it first claims it for a short time. If the outcome of an earlier attempt is
+    unknown, Clerk is asked first whether it already has this invitation, so nobody gets two
+    emails. The steps before and after the calls to Clerk are separate transactions. The result
+    is only saved while the claim still holds, so it never overwrites a revoke.
 
-    It needs no permission because only the system calls it. The use case that lets an admin
-    invite someone (Phase 4.5) checks ``user:manage``.
+    It needs no permission because only the system calls it. ``InviteUsers`` checks
+    ``user:manage``.
     """
 
     def __init__(
@@ -57,41 +57,70 @@ class SendInvitation:
         self._expiry_days = expiry_days
         self._source = source
 
-    def execute(self, invitation_id: UUID) -> None:
+    def execute(self, invitation_id: UUID, *, reopen: bool = True) -> None:
+        """``reopen`` also sends one that has failed or expired, as the operator command does."""
         reference = self._directory.find_invitation(invitation_id)
         if reference is None:
             raise NotFoundError()
-        actor = ActorContext(
-            actor_type=ActorType.SYSTEM,
-            organization_id=reference.organization_id,
-            source=self._source,
-        )
+        actor = invitation_worker(reference.organization_id, source=self._source)
+        claim = uuid4().hex
         with self._open_unit_of_work(actor) as uow:
-            invitation = uow.invitations.delivery(invitation_id)
-            if not _can_be_sent(invitation, datetime.now(UTC)):
-                raise InvitationNotOpenError(details={"current_status": invitation.status})
-            if invitation.status is not InvitationStatus.PENDING_SEND:
-                uow.invitations.mark_pending(invitation_id)
+            now = datetime.now(UTC)
+            invitation = uow.invitations.lock(invitation_id)
+            state = invitation_state(invitation.status, invitation.expires_at, now=now)
+            can_reopen = reopen and state in (InvitationState.FAILED, InvitationState.EXPIRED)
+            if state is not InvitationState.PENDING_SEND and not can_reopen:
+                raise InvitationNotOpenError(details={"current_status": state})
+            if not invitation.is_wanted:
+                uow.invitations.mark_revoked(invitation_id)
+                uow.audit.record(
+                    action="invitation.revoked",
+                    resource_type=INVITATION,
+                    resource_id=invitation_id,
+                    reason="switched_off",
+                )
                 uow.commit()
+                raise InvitationNotOpenError(details={"current_status": InvitationStatus.REVOKED})
+            if invitation.claimed_until is not None and invitation.claimed_until > now:
+                raise OperationInProgressError()
+            if can_reopen:
+                uow.invitations.mark_pending(invitation_id)
+                invitation = uow.invitations.lock(invitation_id)
+            uow.invitations.start_sending(invitation_id, claim=claim, until=now + CLAIM_TIME)
+            uow.commit()
 
         try:
             clerk_invitation_id = self._deliver(invitation)
         except IdentityProviderRejectedError as error:
             error_class = str(error.details.get("error_class", "rejected"))
             with self._open_unit_of_work(actor) as uow:
-                uow.invitations.mark_failed(invitation_id, error_class=error_class)
-                uow.audit.record(
-                    action="invitation.sent",
-                    resource_type="user_invitation",
-                    resource_id=invitation_id,
-                    outcome=AuditOutcome.FAILED,
-                    reason=error_class,
-                )
-                uow.commit()
+                if uow.invitations.lock(invitation_id).claimed_by == claim:
+                    uow.invitations.mark_failed(invitation_id, error_class=error_class)
+                    uow.audit.record(
+                        action="invitation.sent",
+                        resource_type=INVITATION,
+                        resource_id=invitation_id,
+                        outcome=AuditOutcome.FAILED,
+                        reason=error_class,
+                    )
+                    uow.commit()
+            raise
+        except ServiceUnavailableError:
+            with self._open_unit_of_work(actor) as uow:
+                if uow.invitations.lock(invitation_id).claimed_by == claim:
+                    uow.invitations.stop_sending(invitation_id)
+                    uow.commit()
             raise
 
         now = datetime.now(UTC)
         with self._open_unit_of_work(actor) as uow:
+            current = uow.invitations.lock(invitation_id)
+            if current.claimed_by != claim:
+                if current.status is InvitationStatus.REVOKED:
+                    # It was revoked while Clerk was creating it, so Clerk must hear it again.
+                    ask_worker(uow, REVOKE_EVENT, invitation_id)
+                    uow.commit()
+                raise InvitationNotOpenError(details={"current_status": current.status})
             uow.invitations.mark_sent(
                 invitation_id,
                 clerk_invitation_id=clerk_invitation_id,
@@ -99,21 +128,26 @@ class SendInvitation:
                 expires_at=now + timedelta(days=self._expiry_days),
             )
             uow.audit.record(
-                action="invitation.sent",
-                resource_type="user_invitation",
-                resource_id=invitation_id,
+                action="invitation.sent", resource_type=INVITATION, resource_id=invitation_id
             )
             uow.commit()
 
-    def _deliver(self, invitation: InvitationDelivery) -> str | None:
+    def _deliver(self, invitation: InvitationRecord) -> str | None:
         if invitation.user_is_linked:
             return None  # They already sign in, and accept it at their next ``GET /me``.
-        existing = self._provider.find_open_invitation(
+        found: str | None = None
+        for existing in self._provider.open_invitations(
             email=invitation.email, reference=invitation.id
-        )
-        return existing or self._provider.create_invitation(
+        ):
+            if existing.send_number == invitation.resend_count:
+                found = existing.id  # From an attempt whose answer was lost.
+            else:
+                # From before it was sent again. Two working links would confuse everybody.
+                self._provider.revoke_invitation(existing.id)
+        return found or self._provider.create_invitation(
             email=invitation.email,
             reference=invitation.id,
+            send_number=invitation.resend_count,
             redirect_url=self._redirect_url,
             expires_in_days=self._expiry_days,
         )

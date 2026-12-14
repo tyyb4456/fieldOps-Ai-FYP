@@ -18,7 +18,6 @@ from sqlalchemy import (
     or_,
     select,
     tuple_,
-    union_all,
 )
 from sqlalchemy.orm import Session
 
@@ -77,7 +76,7 @@ from app.infrastructure.repositories.technicians import SqlTechnicianRepository
 type _Rows = Select[*tuple[Any, ...]]
 
 
-def _next_rows(
+def next_rows(
     statement: _Rows, page: Page, order: Sequence[Any], *, newest_first: bool = False
 ) -> _Rows:
     """The rows after ``page.after_id``, in this order. Its last column is the ID of the row.
@@ -99,7 +98,7 @@ def _next_rows(
     return result.order_by(*ordered).limit(page.limit)
 
 
-def _contains(text: str | None, *columns: Any) -> list[ColumnElement[bool]]:
+def contains(text: str | None, *columns: Any) -> list[ColumnElement[bool]]:
     if text is None:
         return []
     return [or_(*(column.icontains(text, autoescape=True) for column in columns))]
@@ -136,8 +135,8 @@ class SqlSetupViews:
 
     def _catalog(self, model: type[Any], page: Page, active: bool | None) -> Sequence[Any]:
         statement = select(model).where(model.organization_id == self._organization_id)
-        statement = _next_rows(statement, page, (model.code, model.id))
-        statement = statement.where(*_contains(page.text, model.code, model.name))
+        statement = next_rows(statement, page, (model.code, model.id))
+        statement = statement.where(*contains(page.text, model.code, model.name))
         if active is not None:
             statement = statement.where(model.active == active)
         return self._session.scalars(statement).all()
@@ -161,11 +160,11 @@ class SqlSetupViews:
     def technicians(
         self, page: Page, wanted: TechnicianFilter, *, now: datetime
     ) -> Sequence[TechnicianView]:
-        statement = _next_rows(
+        statement = next_rows(
             self._technicians(now), page, (func.lower(User.display_name), TechnicianProfile.id)
         )
         statement = statement.where(
-            *_contains(page.text, User.display_name, User.email, TechnicianProfile.employee_ref)
+            *contains(page.text, User.display_name, User.email, TechnicianProfile.employee_ref)
         )
         if wanted.status is not None:
             statement = statement.where(TechnicianProfile.status == wanted.status)
@@ -243,7 +242,7 @@ class SqlSetupViews:
             TechnicianTimeOff.technician_profile_id == technician_id,
         )
         order = (TechnicianTimeOff.starts_at, TechnicianTimeOff.id)
-        rows = self._session.scalars(_next_rows(statement, page, order, newest_first=True))
+        rows = self._session.scalars(next_rows(statement, page, order, newest_first=True))
         return TimeOffList(
             time_zone=profile.time_zone or self._time_zone(),
             entries=[
@@ -359,11 +358,11 @@ class SqlSetupViews:
     # --- Customers ------------------------------------------------------------------------
 
     def customers(self, page: Page, wanted: CustomerFilter) -> Sequence[CustomerView]:
-        statement = _next_rows(
+        statement = next_rows(
             self._customers(), page, (func.lower(CustomerAccount.name), CustomerAccount.id)
         )
         statement = statement.where(
-            *_contains(page.text, CustomerAccount.name, CustomerAccount.account_ref)
+            *contains(page.text, CustomerAccount.name, CustomerAccount.account_ref)
         )
         if wanted.status is not None:
             statement = statement.where(CustomerAccount.status == wanted.status)
@@ -409,18 +408,18 @@ class SqlSetupViews:
                 can_change_status=member.status is not MembershipStatus.INVITED,
                 version=member.version,
             )
-            for member, user, state in self._session.execute(_next_rows(statement, page, order))
+            for member, user, state in self._session.execute(next_rows(statement, page, order))
         ]
 
     # --- Assets ---------------------------------------------------------------------------
 
     def assets(self, page: Page, wanted: AssetFilter) -> Sequence[AssetView]:
         reference = func.lower(func.coalesce(Asset.external_ref, ""))
-        statement = _next_rows(
+        statement = next_rows(
             self._assets(), page, (func.lower(CustomerAccount.name), reference, Asset.id)
         )
         statement = statement.where(
-            *_contains(
+            *contains(
                 page.text,
                 Asset.external_ref,
                 Asset.manufacturer,
@@ -517,25 +516,6 @@ class SqlSetupViews:
             )
         ).one()
         return dict(zip(CustomerGap, row, strict=True))
-
-    def waiting_people(self, *, now: datetime) -> Mapping[InvitationState, int]:
-        technicians = self._with_people(select(self._technician_state(now).label("state"))).where(
-            TechnicianProfile.status == TechnicianStatus.ACTIVE,
-            OrganizationMember.status == MembershipStatus.INVITED,
-        )
-        contacts = (
-            select(self._contact_state(now).label("state"))
-            .select_from(CustomerAccountMember)
-            .join(CustomerAccount, CustomerAccount.id == CustomerAccountMember.customer_account_id)
-            .where(
-                CustomerAccountMember.organization_id == self._organization_id,
-                CustomerAccountMember.status == MembershipStatus.INVITED,
-                CustomerAccount.status == CustomerAccountStatus.ACTIVE,
-            )
-        )
-        people = union_all(technicians, contacts).subquery()
-        rows = self._session.execute(select(people.c.state, func.count()).group_by(people.c.state))
-        return {InvitationState(state): count for state, count in rows}
 
 
 def _count(model: type[Any], *filters: ColumnElement[bool], of: type[Any]) -> ColumnElement[int]:

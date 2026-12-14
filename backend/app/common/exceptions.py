@@ -6,6 +6,7 @@ know nothing about HTTP: ``app/api/errors.py`` maps them to status codes
 """
 
 from collections.abc import Mapping
+from datetime import timedelta
 from typing import ClassVar
 
 
@@ -211,6 +212,24 @@ class OperationInProgressError(ConflictError):
 class ServiceUnavailableError(AppError):
     default_code = "SERVICE_UNAVAILABLE"
     default_message = "The service is temporarily unavailable. Try again shortly."
+
+
+class PostponedError(ServiceUnavailableError):
+    """It could not even be tried: a queue is down, or a provider says when to come back.
+
+    Nothing is wrong with the work itself, so this never counts as a failed attempt.
+    """
+
+    def __init__(self, wait: timedelta) -> None:
+        super().__init__()
+        self.wait = wait
+
+
+class RateLimitedError(AppError):
+    """``details.remaining`` is how many more are possible now."""
+
+    default_code = "RATE_LIMITED"
+    default_message = "Too many requests. Try again later."
 
 
 class IdentityProviderRejectedError(AppError):
