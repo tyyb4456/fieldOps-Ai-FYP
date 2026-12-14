@@ -6,45 +6,63 @@ of someone who signs in or whom another organization knows.
 """
 
 from app.application.ports import UnitOfWork
-from app.application.setup.common import required_text, text
+from app.application.setup.common import KEEP, Given, required_text, text
 from app.application.setup.ports import SetupPerson
 from app.common.exceptions import ConflictError, InvalidInputError
 from app.domain.organizations.rules import looks_like_email, normalize_email
+from app.domain.setup.rules import MAX_EMAIL, MAX_NAME, MAX_PHONE
 
 PERSON_DETAILS_KEPT = "person_details_kept"
 
 
-def clean_email(email: str) -> str:
-    email = normalize_email(email)
+def clean_email(value: str | None, field: str = "email") -> str:
+    email = normalize_email(required_text(value, "An email address", field, MAX_EMAIL))
     if not looks_like_email(email):
-        raise InvalidInputError("The email address is not valid.")
+        raise InvalidInputError("The email address is not valid.", details={"field": field})
     return email
 
 
-def find_or_add_person(uow: UnitOfWork, *, email: str, name: str, phone: str | None) -> SetupPerson:
+def _name(value: str | None) -> str:
+    return required_text(value, "A name", "name", MAX_NAME)
+
+
+def _phone(value: str | None) -> str | None:
+    return text(value, "phone", MAX_PHONE)
+
+
+def find_or_add_person(
+    uow: UnitOfWork, *, email: str, name: Given[str | None], phone: Given[str | None]
+) -> SetupPerson:
     """No email is sent. Sending an invitation is a separate step (Doc 04 §5)."""
-    name = required_text(name, "A name")
+    display_name = _name(None if name is KEEP else name)
     return uow.people.find_by_email(email) or uow.people.add_invited(
-        email=email, display_name=name, phone=text(phone)
+        email=email, display_name=display_name, phone=_phone(None if phone is KEEP else phone)
     )
 
 
 def update_person(
-    uow: UnitOfWork, person: SetupPerson, *, email: str, name: str, phone: str | None
+    uow: UnitOfWork,
+    person: SetupPerson,
+    *,
+    email: Given[str],
+    name: Given[str | None],
+    phone: Given[str | None],
 ) -> tuple[bool, tuple[str, ...]]:
     """(did something change, warnings)."""
-    if person.email != email:
+    if email is not KEEP and person.email != email:
         # The address decides who can sign in, so it is never swapped on a record.
         raise ConflictError(
             "The email address of an existing person cannot be changed.",
             code="EMAIL_CANNOT_CHANGE",
+            details={"field": "email"},
         )
-    name, phone = required_text(name, "A name"), text(phone)
-    if (person.display_name, person.phone) == (name, phone):
+    new_name = person.display_name if name is KEEP else _name(name)
+    new_phone = person.phone if phone is KEEP else _phone(phone)
+    if (person.display_name, person.phone) == (new_name, new_phone):
         return False, ()
     if not uow.people.may_be_edited(person.user_id):
         return False, (PERSON_DETAILS_KEPT,)
-    uow.people.update(person.user_id, display_name=name, phone=phone)
+    uow.people.update(person.user_id, display_name=new_name, phone=new_phone)
     uow.audit.record(
         action="user.details_changed",
         resource_type="user",
@@ -53,8 +71,8 @@ def update_person(
             "fields": [
                 field
                 for field, old, new in (
-                    ("display_name", person.display_name, name),
-                    ("phone", person.phone, phone),
+                    ("display_name", person.display_name, new_name),
+                    ("phone", person.phone, new_phone),
                 )
                 if old != new
             ]

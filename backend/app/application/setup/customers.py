@@ -1,26 +1,32 @@
 """Customer accounts, the people who may act for them, and their assets (Doc 02 §2.29)."""
 
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from uuid import UUID
 
 from app.application.context import ActorContext
+from app.application.ports import UnitOfWork
 from app.application.setup.common import (
     ANY_CHANGE,
+    KEEP,
     Change,
     Edit,
+    Given,
     SetupResult,
     SetupUseCase,
     check_links,
-    check_version,
+    combined,
     find_existing,
+    once,
     required_text,
     save,
     set_status,
     text,
+    unless_kept,
 )
 from app.application.setup.people import clean_email, find_or_add_person, update_person
 from app.common.exceptions import (
+    DuplicateResourceError,
     InvalidInputError,
     InvalidTransitionError,
     NotFoundError,
@@ -28,97 +34,97 @@ from app.common.exceptions import (
 )
 from app.domain.assets.enums import AssetStatus
 from app.domain.organizations.enums import CustomerAccountStatus, MembershipStatus
+from app.domain.setup.rules import (
+    MAX_ADDRESS,
+    MAX_NAME,
+    MAX_NOTE,
+    MAX_PHONE,
+    MAX_REASON,
+    MAX_REFERENCE,
+)
 
 DUPLICATE_SERIAL_NUMBER = "duplicate_serial_number"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CustomerAccountInput:
-    account_ref: str
-    name: str
-    contact_email: str | None = None
-    contact_phone: str | None = None
-    address: str | None = None
+    account_ref: Given[str | None] = KEEP
+    name: Given[str | None] = KEEP
+    contact_email: Given[str | None] = KEEP
+    contact_phone: Given[str | None] = KEEP
+    address: Given[str | None] = KEEP
+    # Inactive: nobody can report a new complaint for it. Open ones continue.
+    status: Given[CustomerAccountStatus] = KEEP
+
+
+def save_customer_account(
+    uow: UnitOfWork, account: CustomerAccountInput, edit: Edit = ANY_CHANGE
+) -> SetupResult:
+    reference = unless_kept(
+        account.account_ref,
+        lambda value: required_text(value, "An account reference", "account_ref", MAX_REFERENCE),
+    )
+    values: dict[str, object] = {
+        "account_ref": reference,
+        "name": unless_kept(
+            account.name, lambda value: required_text(value, "A name", "name", MAX_NAME)
+        ),
+        "contact_email": unless_kept(
+            account.contact_email,
+            lambda value: clean_email(value, "contact_email") if (value or "").strip() else None,
+        ),
+        "contact_phone": unless_kept(
+            account.contact_phone, lambda value: text(value, "contact_phone", MAX_PHONE)
+        ),
+        "address": unless_kept(account.address, lambda value: text(value, "address", MAX_ADDRESS)),
+    }
+    table = uow.setup.customer_accounts
+    existing = find_existing(table, None if reference is KEEP else reference, edit)
+    if existing is None:
+        values["status"] = account.status
+    result = save(
+        uow,
+        table,
+        "customer_account",
+        existing,
+        values,
+        required={"account_ref": "An account reference", "name": "A name"},
+        private=("contact_email", "contact_phone", "address"),
+    )
+    if existing is None:
+        return result
+    is_off = account.status is CustomerAccountStatus.INACTIVE
+    return combined(
+        result,
+        set_status(
+            uow,
+            table,
+            "customer_account",
+            existing,
+            account.status,
+            action="deactivated" if is_off else "reactivated",
+            reason=edit.reason,
+        ),
+    )
 
 
 class UpsertCustomerAccount(SetupUseCase):
     def execute(
-        self, actor: ActorContext, account: CustomerAccountInput, edit: Edit = ANY_CHANGE
-    ) -> SetupResult:
-        actor.require(self.required_permission)
-        reference = required_text(account.account_ref, "An account reference")
-        email = text(account.contact_email)
-        values = {
-            "account_ref": reference,
-            "name": required_text(account.name, "A name"),
-            "contact_email": None if email is None else clean_email(email),
-            "contact_phone": text(account.contact_phone),
-            "address": text(account.address),
-        }
-        with self._open_unit_of_work(actor) as uow:
-            table = uow.setup.customer_accounts
-            existing = find_existing(table, reference, edit)
-            result = save(
-                uow,
-                table,
-                "customer_account",
-                existing,
-                values,
-                private=("contact_email", "contact_phone", "address"),
-            )
-            uow.commit()
-            return result
-
-
-class DeactivateCustomerAccount(SetupUseCase):
-    """The account cannot report new complaints. Open ones continue."""
-
-    def execute(
         self,
         actor: ActorContext,
-        account_id: UUID,
+        account: CustomerAccountInput,
+        edit: Edit = ANY_CHANGE,
         *,
-        expected_version: int | None = None,
-        reason: str | None = None,
+        idempotency_key: str | None = None,
     ) -> SetupResult:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            account = uow.setup.customer_accounts.lock(account_id)
-            check_version(account, expected_version)
-            result = set_status(
+            result = once(
                 uow,
-                uow.setup.customer_accounts,
-                "customer_account",
-                account,
-                CustomerAccountStatus.INACTIVE,
-                action="deactivated",
-                reason=reason,
-            )
-            uow.commit()
-            return result
-
-
-class ReactivateCustomerAccount(SetupUseCase):
-    def execute(
-        self,
-        actor: ActorContext,
-        account_id: UUID,
-        *,
-        expected_version: int | None = None,
-        reason: str | None = None,
-    ) -> SetupResult:
-        actor.require(self.required_permission)
-        with self._open_unit_of_work(actor) as uow:
-            account = uow.setup.customer_accounts.lock(account_id)
-            check_version(account, expected_version)
-            result = set_status(
-                uow,
-                uow.setup.customer_accounts,
-                "customer_account",
-                account,
-                CustomerAccountStatus.ACTIVE,
-                action="reactivated",
-                reason=reason,
+                "customer_account.save",
+                idempotency_key,
+                asdict(account),
+                lambda: save_customer_account(uow, account, edit),
             )
             uow.commit()
             return result
@@ -126,41 +132,70 @@ class ReactivateCustomerAccount(SetupUseCase):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ContactInput:
-    name: str
+    name: Given[str | None] = KEEP
     email: str
-    phone: str | None = None
+    phone: Given[str | None] = KEEP
+
+
+def save_contact(
+    uow: UnitOfWork, account_id: UUID, contact: ContactInput, edit: Edit = ANY_CHANGE
+) -> SetupResult:
+    """The result's ID is the person's user ID."""
+    email = clean_email(contact.email)
+    # Also makes two requests for the same contact wait for each other.
+    uow.setup.customer_accounts.lock(account_id)
+    known = uow.people.find_by_email(email)
+    access = None if known is None else uow.people.lock_contact(account_id, known.user_id)
+    if known is None or access is None:
+        person = known or find_or_add_person(
+            uow, email=email, name=contact.name, phone=contact.phone
+        )
+        access = uow.people.add_contact(account_id, person.user_id)
+        uow.audit.record(
+            action="customer_account.contact_added",
+            resource_type="customer_account",
+            resource_id=account_id,
+            changes={"user_id": person.user_id},
+        )
+        return SetupResult(id=person.user_id, version=access.version, change=Change.CREATED)
+    if edit.create_only:
+        raise DuplicateResourceError(
+            "This person is already a contact of this customer.", details={"field": "email"}
+        )
+    changed, warnings = update_person(
+        uow, known, email=email, name=contact.name, phone=contact.phone
+    )
+    return SetupResult(
+        id=known.user_id,
+        version=access.version,
+        change=Change.UPDATED if changed else Change.UNCHANGED,
+        warnings=warnings,
+    )
 
 
 class UpsertContact(SetupUseCase):
     """Adds a person to a customer account as ``invited``. The result's ID is their user ID."""
 
-    def execute(self, actor: ActorContext, account_id: UUID, contact: ContactInput) -> SetupResult:
+    def execute(
+        self,
+        actor: ActorContext,
+        account_id: UUID,
+        contact: ContactInput,
+        edit: Edit = ANY_CHANGE,
+        *,
+        idempotency_key: str | None = None,
+    ) -> SetupResult:
         actor.require(self.required_permission)
-        email = clean_email(contact.email)
         with self._open_unit_of_work(actor) as uow:
-            # Also makes two requests for the same contact wait for each other.
-            uow.setup.customer_accounts.lock(account_id)
-            person = find_or_add_person(uow, email=email, name=contact.name, phone=contact.phone)
-            access = uow.people.lock_contact(account_id, person.user_id)
-            change = Change.CREATED
-            warnings: tuple[str, ...] = ()
-            if access is None:
-                access = uow.people.add_contact(account_id, person.user_id)
-                uow.audit.record(
-                    action="customer_account.contact_added",
-                    resource_type="customer_account",
-                    resource_id=account_id,
-                    changes={"user_id": person.user_id},
-                )
-            else:
-                changed, warnings = update_person(
-                    uow, person, email=email, name=contact.name, phone=contact.phone
-                )
-                change = Change.UPDATED if changed else Change.UNCHANGED
-            uow.commit()
-            return SetupResult(
-                id=person.user_id, version=access.version, change=change, warnings=warnings
+            result = once(
+                uow,
+                "contact.save",
+                idempotency_key,
+                {"account_id": account_id, **asdict(contact)},
+                lambda: save_contact(uow, account_id, contact, edit),
             )
+            uow.commit()
+            return result
 
 
 class ChangeContactStatus(SetupUseCase):
@@ -177,7 +212,7 @@ class ChangeContactStatus(SetupUseCase):
         reason: str,
     ) -> SetupResult:
         actor.require(self.required_permission)
-        reason = required_text(reason, "A reason")
+        reason = required_text(reason, "A reason", "reason", MAX_REASON)
         with self._open_unit_of_work(actor) as uow:
             uow.setup.customer_accounts.lock(account_id)
             access = uow.people.lock_contact(account_id, user_id)
@@ -204,17 +239,97 @@ class ChangeContactStatus(SetupUseCase):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AssetInput:
-    customer_account_id: UUID
-    asset_type_id: UUID
-    service_region_id: UUID | None = None
-    external_ref: str | None = None
-    manufacturer: str | None = None
-    model: str | None = None
-    serial_number: str | None = None
-    site_address: str | None = None
-    location: str | None = None
-    install_date: date | None = None
-    notes: str | None = None
+    customer_account_id: Given[UUID] = KEEP
+    asset_type_id: Given[UUID] = KEEP
+    service_region_id: Given[UUID | None] = KEEP
+    external_ref: Given[str | None] = KEEP
+    manufacturer: Given[str | None] = KEEP
+    model: Given[str | None] = KEEP
+    serial_number: Given[str | None] = KEEP
+    site_address: Given[str | None] = KEEP
+    location: Given[str | None] = KEEP
+    install_date: Given[date | None] = KEEP
+    notes: Given[str | None] = KEEP
+    # Retired: it cannot be chosen for a new complaint. Its history stays.
+    status: Given[AssetStatus] = KEEP
+
+
+_ASSET_TEXTS = {
+    "external_ref": MAX_REFERENCE,
+    "manufacturer": MAX_NAME,
+    "model": MAX_NAME,
+    "serial_number": MAX_REFERENCE,
+    "site_address": MAX_ADDRESS,
+    "location": MAX_ADDRESS,
+    "notes": MAX_NOTE,
+}
+
+
+def save_asset(uow: UnitOfWork, asset: AssetInput, edit: Edit = ANY_CHANGE) -> SetupResult:
+    texts = {
+        field: value if (value := getattr(asset, field)) is KEEP else text(value, field, limit)
+        for field, limit in _ASSET_TEXTS.items()
+    }
+    values: dict[str, object] = {
+        **texts,
+        "customer_account_id": asset.customer_account_id,
+        "asset_type_id": asset.asset_type_id,
+        "service_region_id": asset.service_region_id,
+        "install_date": asset.install_date,
+    }
+    if asset.customer_account_id is not KEEP:
+        uow.setup.customer_accounts.lock(asset.customer_account_id)
+    table = uow.setup.assets
+    reference = texts["external_ref"]
+    existing = find_existing(table, None if reference is KEEP else reference, edit)
+    in_use = existing.values if existing else {}
+    for catalog, field, link, what in (
+        (uow.setup.asset_types, "asset_type_id", asset.asset_type_id, "asset type"),
+        (uow.setup.regions, "service_region_id", asset.service_region_id, "region"),
+    ):
+        if link is not None and link is not KEEP:
+            linked = {link} if in_use.get(field) == link else set[UUID]()
+            check_links(catalog, [link], already_linked=linked, what=what, field=field)
+    if existing is None:
+        values["status"] = asset.status
+    result = save(
+        uow,
+        table,
+        "asset",
+        existing,
+        values,
+        required={"customer_account_id": "A customer", "asset_type_id": "An asset type"},
+        # Moving it would show its complaints to another customer.
+        fixed=("customer_account_id",),
+        private=("site_address", "location", "notes"),
+    )
+    if existing is not None:
+        is_off = asset.status is AssetStatus.RETIRED
+        result = combined(
+            result,
+            set_status(
+                uow,
+                table,
+                "asset",
+                existing,
+                asset.status,
+                action="retired" if is_off else "reactivated",
+                reason=edit.reason,
+            ),
+        )
+    manufacturer, serial_number = (
+        in_use.get(field) if texts[field] is KEEP else texts[field]
+        for field in ("manufacturer", "serial_number")
+    )
+    if (
+        manufacturer is not None
+        and serial_number is not None
+        and uow.setup.has_asset_with_serial(
+            manufacturer=str(manufacturer), serial_number=str(serial_number), except_id=result.id
+        )
+    ):
+        result = replace(result, warnings=(DUPLICATE_SERIAL_NUMBER,))
+    return result
 
 
 class UpsertAsset(SetupUseCase):
@@ -230,106 +345,19 @@ class UpsertAsset(SetupUseCase):
         idempotency_key: str | None = None,
     ) -> SetupResult:
         actor.require(self.required_permission)
-        reference = text(asset.external_ref)
-        manufacturer, serial_number = text(asset.manufacturer), text(asset.serial_number)
-        if reference is None and edit.record_id is None and idempotency_key is None:
+        if (
+            asset.external_ref in (None, KEEP)
+            and edit.record_id is None
+            and idempotency_key is None
+        ):
             raise InvalidInputError("An asset needs a reference or an idempotency key.")
-        values: dict[str, object] = {
-            "customer_account_id": asset.customer_account_id,
-            "asset_type_id": asset.asset_type_id,
-            "service_region_id": asset.service_region_id,
-            "external_ref": reference,
-            "manufacturer": manufacturer,
-            "model": text(asset.model),
-            "serial_number": serial_number,
-            "site_address": text(asset.site_address),
-            "location": text(asset.location),
-            "install_date": asset.install_date,
-            "notes": text(asset.notes),
-        }
-        operation = "asset.save"
         with self._open_unit_of_work(actor) as uow:
-            if idempotency_key is not None:
-                earlier = uow.idempotency.begin(
-                    operation=operation,
-                    key=idempotency_key,
-                    request={**values, "record_id": edit.record_id},
-                )
-                if earlier is not None and earlier.resource_id is not None:
-                    return SetupResult(
-                        id=earlier.resource_id,
-                        version=int(str(earlier.result["version"])),
-                        change=Change(str(earlier.result["change"])),
-                        warnings=tuple(str(earlier.result["warnings"]).split()),
-                    )
-
-            uow.setup.customer_accounts.lock(asset.customer_account_id)
-            table = uow.setup.assets
-            existing = find_existing(table, reference, edit)
-            in_use = existing.values if existing else {}
-            for catalog, field, link, what in (
-                (uow.setup.asset_types, "asset_type_id", asset.asset_type_id, "asset type"),
-                (uow.setup.regions, "service_region_id", asset.service_region_id, "region"),
-            ):
-                if link is not None:
-                    linked = {link} if in_use.get(field) == link else set[UUID]()
-                    check_links(catalog, [link], already_linked=linked, what=what)
-            result = save(
+            result = once(
                 uow,
-                table,
-                "asset",
-                existing,
-                values,
-                # Moving it would show its complaints to another customer.
-                fixed=("customer_account_id",),
-                private=("site_address", "location", "notes"),
-            )
-            if (
-                manufacturer is not None
-                and serial_number is not None
-                and uow.setup.has_asset_with_serial(
-                    manufacturer=manufacturer, serial_number=serial_number, except_id=result.id
-                )
-            ):
-                result = replace(result, warnings=(DUPLICATE_SERIAL_NUMBER,))
-            if idempotency_key is not None:
-                uow.idempotency.complete(
-                    operation=operation,
-                    key=idempotency_key,
-                    resource_id=result.id,
-                    result={
-                        "version": result.version,
-                        "change": result.change,
-                        "warnings": " ".join(result.warnings),
-                    },
-                )
-            uow.commit()
-            return result
-
-
-class RetireAsset(SetupUseCase):
-    """It can no longer be chosen for a new complaint. Its history stays."""
-
-    def execute(
-        self,
-        actor: ActorContext,
-        asset_id: UUID,
-        *,
-        expected_version: int | None = None,
-        reason: str | None = None,
-    ) -> SetupResult:
-        actor.require(self.required_permission)
-        with self._open_unit_of_work(actor) as uow:
-            asset = uow.setup.assets.lock(asset_id)
-            check_version(asset, expected_version)
-            result = set_status(
-                uow,
-                uow.setup.assets,
-                "asset",
-                asset,
-                AssetStatus.RETIRED,
-                action="retired",
-                reason=reason,
+                "asset.save",
+                idempotency_key,
+                {**asdict(asset), "record_id": edit.record_id},
+                lambda: save_asset(uow, asset, edit),
             )
             uow.commit()
             return result

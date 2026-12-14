@@ -14,7 +14,7 @@ from app.application.work_orders.technician import check_work_order_version
 from app.common.exceptions import WorkOrderStateError
 from app.domain.assets.enums import SkillRequirement
 from app.domain.technicians.eligibility import JobSkill
-from app.domain.work_orders.enums import WorkOrderStatus
+from app.domain.work_orders.rules import can_edit_required_skills
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -74,7 +74,7 @@ class SetWorkOrderRequiredSkills:
             uow.lifecycle.get(uow.work.get(work_order_id).complaint_id, lock=True)
             work_order = uow.work.get(work_order_id, lock=True)
             check_work_order_version(work_order, expected_version)
-            if work_order.status is not WorkOrderStatus.CREATED:
+            if not can_edit_required_skills(work_order.status):
                 raise WorkOrderStateError(details={"current_status": work_order.status})
             current = uow.work.required_skills(work_order_id)
             old = {skill.skill_id: skill.requirement for skill in current}
@@ -83,6 +83,7 @@ class SetWorkOrderRequiredSkills:
                 [skill.skill_id for skill in skills],
                 already_linked=old.keys(),
                 what="skill",
+                field="skills",
             )
             new = {skill.skill_id: skill.requirement for skill in skills}
             if new == old:

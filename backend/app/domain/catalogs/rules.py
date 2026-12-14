@@ -11,5 +11,7 @@ def normalize_code(code: str) -> str:
     """Upper case, so that ``hvac`` and ``HVAC`` cannot become two skills."""
     code = code.strip().upper()
     if _CODE.fullmatch(code) is None:
-        raise InvalidInputError("A code has 2 to 40 letters, digits, '_' or '-'.")
+        raise InvalidInputError(
+            "A code has 2 to 40 letters, digits, '_' or '-'.", details={"field": "code"}
+        )
     return code

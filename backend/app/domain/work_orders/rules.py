@@ -28,6 +28,7 @@ class WorkOrderAction(StrEnum):
     SUBMIT_COMPLETION = "submit_completion"
     # For admins.
     RELEASE = "release"
+    EDIT_REQUIRED_SKILLS = "edit_required_skills"
 
 
 def technician_actions(status: WorkOrderStatus) -> list[WorkOrderAction]:
@@ -70,6 +71,11 @@ def admin_actions(status: WorkOrderStatus, *, not_fixed: bool) -> list[WorkOrder
         conditions=(Condition.OUTCOME_NOT_FIXED,) if not_fixed else (),
     )
     return [WorkOrderAction.RELEASE] if can_release else []
+
+
+def can_edit_required_skills(status: WorkOrderStatus) -> bool:
+    """Until a technician is assigned. After that the list says why they were chosen."""
+    return status is WorkOrderStatus.CREATED
 
 
 def check_update(
