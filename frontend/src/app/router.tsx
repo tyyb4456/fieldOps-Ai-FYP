@@ -32,7 +32,6 @@ export function AppRoutes() {
           <Route path="/admin/*" element={<AdminRoutes />} />
         </Route>
         <Route element={<RequireRole role="technician" />}>
-          <Route path="/technician/profile" element={<ProfileRoute />} />
           <Route path="/technician/*" element={<TechnicianRoutes />} />
         </Route>
         <Route path="*" element={<NotFoundRoute />} />
