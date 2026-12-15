@@ -18,7 +18,7 @@ from app.domain.work_orders.rules import (
 W = WorkOrderStatus
 T = ApprovalType
 APPROVE, REJECT, CHANGES = DecisionOutcome
-WORKING = [WorkOrderAction.ADD_UPDATE, WorkOrderAction.SUBMIT_COMPLETION]
+WORKING = [WorkOrderAction.ADD_UPDATE, WorkOrderAction.ADD_FILES, WorkOrderAction.SUBMIT_COMPLETION]
 
 
 @pytest.mark.parametrize("status", W)

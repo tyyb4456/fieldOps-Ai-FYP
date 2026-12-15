@@ -235,6 +235,20 @@ class InvalidReferenceError(ConflictError):
     default_message = "A linked item does not exist or is still in use."
 
 
+class FileLimitReachedError(ConflictError):
+    """A complaint has as many photos and files as it may have. ``details.limit`` is how many."""
+
+    default_code = "FILE_LIMIT_REACHED"
+    default_message = "There are already as many photos and files as possible."
+
+
+class UploadExpiredError(ConflictError):
+    """An upload broke off and was deleted since. The file has to be sent again, with a new key."""
+
+    default_code = "UPLOAD_EXPIRED"
+    default_message = "This upload took too long. Choose the file again."
+
+
 class IdempotencyKeyReusedError(ConflictError):
     default_code = "IDEMPOTENCY_KEY_REUSED"
     default_message = "This idempotency key was already used with different input."

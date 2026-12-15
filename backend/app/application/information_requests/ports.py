@@ -82,6 +82,7 @@ class InformationRequestRepository(Protocol):
         *,
         answers: Mapping[str, object],
         submitted_via: SubmittedVia,
+        evidence_ids: Sequence[UUID] = (),
     ) -> UUID:
         """The person who answers is the actor of the unit of work."""
         ...

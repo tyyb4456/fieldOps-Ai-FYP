@@ -202,7 +202,14 @@ class ComplaintLifecycleRepository(Protocol):
         reason: str | None,
     ) -> None: ...
 
-    def add_note(self, complaint_id: UUID, body: str, *, author_role: Role) -> NoteRecord:
+    def add_note(
+        self,
+        complaint_id: UUID,
+        body: str,
+        *,
+        author_role: Role,
+        evidence_ids: Sequence[UUID] = (),
+    ) -> NoteRecord:
         """The author is the actor of the unit of work."""
         ...
 

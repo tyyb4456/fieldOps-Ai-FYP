@@ -148,6 +148,7 @@ class SqlInformationRequestRepository:
         *,
         answers: Mapping[str, object],
         submitted_via: SubmittedVia,
+        evidence_ids: Sequence[UUID] = (),
     ) -> UUID:
         if self._actor.user_id is None:
             raise RuntimeError("only a person answers")
@@ -158,7 +159,7 @@ class SqlInformationRequestRepository:
                 submitted_by_user_id=self._actor.user_id,
                 submitted_via=submitted_via,
                 answers=dict(answers),
-                evidence_item_ids=[],
+                evidence_item_ids=[str(evidence_id) for evidence_id in evidence_ids],
             )
         ).id
 

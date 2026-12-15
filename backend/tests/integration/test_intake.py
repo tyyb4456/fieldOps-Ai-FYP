@@ -967,7 +967,7 @@ def test_the_whole_intake_over_http(http: Http, intake: Intake) -> None:
     assert decided.json()["complaint_status"] == "awaiting_customer_info"
 
     details = http(Role.CUSTOMER, complaint).json()
-    assert details["allowed_actions"] == ["add_note", "cancel"]
+    assert details["allowed_actions"] == ["add_note", "add_files", "cancel"]
     assert details["priority"] is None
     (question,) = details["information_requests"]
     assert question["prompt"] == "Which room?"

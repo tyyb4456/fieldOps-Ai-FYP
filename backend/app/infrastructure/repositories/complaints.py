@@ -217,7 +217,14 @@ class SqlComplaintLifecycleRepository:
             )
         )
 
-    def add_note(self, complaint_id: UUID, body: str, *, author_role: Role) -> NoteRecord:
+    def add_note(
+        self,
+        complaint_id: UUID,
+        body: str,
+        *,
+        author_role: Role,
+        evidence_ids: Sequence[UUID] = (),
+    ) -> NoteRecord:
         if self._actor.user_id is None:
             raise RuntimeError("only a person writes a note")
         row = self._rows(ComplaintNote).add(
@@ -226,7 +233,7 @@ class SqlComplaintLifecycleRepository:
                 author_user_id=self._actor.user_id,
                 author_role=author_role,
                 body=body,
-                evidence_item_ids=[],
+                evidence_item_ids=[str(evidence_id) for evidence_id in evidence_ids],
             )
         )
         return self.note(row.id)

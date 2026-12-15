@@ -14,6 +14,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.auth import build_identity_provider
+from app.application.evidence.cleanup import DiscardUnusedFiles
 from app.application.files import FileStorage
 from app.application.identity.ports import IdentityProvider
 from app.application.imports.background import (
@@ -38,6 +39,7 @@ from app.config import Settings
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
+from app.infrastructure.repositories.evidence import SqlEvidenceDirectory
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
 from app.infrastructure.repositories.imports import SqlImportDirectory
 from app.infrastructure.storage.local import LocalFileStorage
@@ -64,6 +66,7 @@ class Services:
     storage: FileStorage
     import_expiry_days: int
     import_retention_days: int
+    unused_file_hours: int
 
     @classmethod
     def build(
@@ -81,6 +84,7 @@ class Services:
             storage=LocalFileStorage(settings.storage_folder),
             import_expiry_days=settings.import_expiry_days,
             import_retention_days=settings.import_retention_days,
+            unused_file_hours=settings.unused_file_hours,
         )
 
     def send_invitation(self, source: ActionSource) -> SendInvitation:
@@ -242,6 +246,15 @@ def purge_import_data(services: Services) -> None:
     ).execute()
 
 
+def discard_unused_files(services: Services) -> None:
+    DiscardUnusedFiles(
+        SqlEvidenceDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+        services.storage,
+        unused_hours=services.unused_file_hours,
+    ).execute()
+
+
 @dataclass(frozen=True, slots=True)
 class RegularJob:
     """Repeating it does no harm: each looks for records that still need it."""
@@ -264,6 +277,7 @@ REGULAR_JOBS = (
     RegularJob(expire_imports, "35", 3000),
     RegularJob(resume_imports, "*/10", 500),
     RegularJob(purge_import_data, "50", 3000),
+    RegularJob(discard_unused_files, "40", 3000),
 )
 
 

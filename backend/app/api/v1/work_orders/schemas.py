@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.v1.complaints.schemas import ComplaintInfo
+from app.api.v1.files.schemas import EvidenceIds
 from app.api.v1.information_requests.schemas import InformationRequestDetails
 from app.application.reviews.decisions import MAX_COMMENT
 from app.application.work_orders.ports import (
@@ -266,9 +267,7 @@ class CompletionBody(_Body):
         default=None, description="Required for `not_fixed`."
     )
     technician_notes: Annotated[str, Field(max_length=MAX_TEXT)] | None = None
-    evidence_ids: list[UUID] = Field(
-        default_factory=list, description="Must be empty until files can be uploaded."
-    )
+    evidence_ids: EvidenceIds
     expected_version: ExpectedVersion
 
 

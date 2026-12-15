@@ -265,7 +265,12 @@ class SqlWorkRepository:
     # --- Reports --------------------------------------------------------------------------
 
     def add_submission(
-        self, work_order_id: UUID, content: CompletionContent, *, missing_fields: Sequence[str]
+        self,
+        work_order_id: UUID,
+        content: CompletionContent,
+        *,
+        missing_fields: Sequence[str],
+        evidence_ids: Sequence[UUID] = (),
     ) -> SubmissionRecord:
         # The caller holds the lock on the complaint.
         last = self._session.scalar(
@@ -285,7 +290,7 @@ class SqlWorkRepository:
                 outcome=content.outcome,
                 outcome_explanation=content.outcome_explanation,
                 technician_notes=content.technician_notes,
-                evidence_item_ids=[],
+                evidence_item_ids=[str(evidence_id) for evidence_id in evidence_ids],
                 validation_result=ValidationResult.INCOMPLETE
                 if missing_fields
                 else ValidationResult.COMPLETE,

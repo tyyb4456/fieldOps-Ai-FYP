@@ -474,6 +474,7 @@ def test_from_approval_to_the_question_whether_it_is_fixed(work: Work) -> None:
     assert customer_view.view.confirmation_due_at == question.due_at
     assert customer_view.allowed_actions == [
         ComplaintAction.ADD_NOTE,
+        ComplaintAction.ADD_FILES,
         ComplaintAction.CONFIRM_RESOLUTION,
     ]
 
@@ -954,7 +955,7 @@ def test_the_question_whether_it_is_fixed_cannot_be_cancelled(work: Work) -> Non
     assert work.question(complaint_id).status is InformationRequestStatus.OPEN
 
 
-def test_files_wait_for_a_storage_provider(work: Work) -> None:
+def test_a_report_cannot_name_a_file_that_does_not_exist(work: Work) -> None:
     complaint_id = work.started()
     order = work.order(complaint_id)
 

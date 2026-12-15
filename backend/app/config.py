@@ -13,6 +13,7 @@ from typing import Literal
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.domain.evidence.rules import FILES_PER_HOUR, UNUSED_FILE_HOURS
 from app.domain.organizations.rules import INVITATIONS_PER_HOUR
 from app.domain.setup.imports import IMPORTS_PER_HOUR
 
@@ -86,6 +87,11 @@ class Settings(BaseSettings):
     import_expiry_days: int = Field(default=7, ge=1, le=90)
     # How long the file and its rows are kept after an import has ended (Doc 11 §17.2).
     import_retention_days: int = Field(default=30, ge=1, le=365)
+
+    # Photos and files, for each person in an organization (ADR 0008).
+    files_per_hour: int = Field(default=FILES_PER_HOUR, ge=1)
+    # Drafts that no form used are deleted after this.
+    unused_file_hours: int = Field(default=UNUSED_FILE_HOURS, ge=1, le=24 * 30)
 
     llm_trace_mode: LlmTraceMode = LlmTraceMode.OFF
 

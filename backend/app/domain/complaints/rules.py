@@ -19,6 +19,9 @@ class ComplaintAction(StrEnum):
     """Customers and admins have different names, because one person can be both."""
 
     ADD_NOTE = "add_note"
+    # Photos and files for the complaint itself. Forms for notes, answers, and a reopening
+    # take them too, whenever the form is offered.
+    ADD_FILES = "add_files"
     CANCEL = "cancel"
     ASK_TO_CANCEL = "ask_to_cancel"
     CONFIRM_RESOLUTION = "confirm_resolution"
@@ -110,7 +113,7 @@ def allowed_actions(
         return []
     actions = []
     if status not in FINISHED:
-        actions.append(ComplaintAction.ADD_NOTE)
+        actions += [ComplaintAction.ADD_NOTE, ComplaintAction.ADD_FILES]
     cancellation = customer_cancellation(status, work_started=work_started)
     if cancellation is not None:
         actions.append(cancellation)

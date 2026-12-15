@@ -51,15 +51,15 @@ def _actions(
 def test_what_a_customer_may_do(status: ComplaintStatus) -> None:
     """The table in Doc 03 §4.18."""
     if status in BEFORE_WORK:
-        assert _actions(status) == [A.ADD_NOTE, A.CANCEL]
+        assert _actions(status) == [A.ADD_NOTE, A.ADD_FILES, A.CANCEL]
         # After a release the status goes back, but work has started (ADR 0006, decision 31).
-        assert _actions(status, work_started=True) == [A.ADD_NOTE, A.ASK_TO_CANCEL]
+        assert _actions(status, work_started=True) == [A.ADD_NOTE, A.ADD_FILES, A.ASK_TO_CANCEL]
     elif status in (S.IN_PROGRESS, S.AWAITING_COMPLETION_DETAILS):
-        assert _actions(status) == [A.ADD_NOTE, A.ASK_TO_CANCEL]
+        assert _actions(status) == [A.ADD_NOTE, A.ADD_FILES, A.ASK_TO_CANCEL]
     elif status is S.PENDING_REPORT_REVIEW:
-        assert _actions(status) == [A.ADD_NOTE]
+        assert _actions(status) == [A.ADD_NOTE, A.ADD_FILES]
     elif status is S.AWAITING_CUSTOMER_CONFIRMATION:
-        assert _actions(status) == [A.ADD_NOTE, A.CONFIRM_RESOLUTION]
+        assert _actions(status) == [A.ADD_NOTE, A.ADD_FILES, A.CONFIRM_RESOLUTION]
     elif status is S.COMPLETED:
         assert _actions(status) == [A.REPORT_AGAIN]
     else:

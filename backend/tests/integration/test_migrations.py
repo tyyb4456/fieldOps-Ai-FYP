@@ -290,3 +290,41 @@ def test_work_migration_keeps_existing_assignment_reviews(
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT count(*) FROM complaints")) == 1
     command.upgrade(config, "head")
+
+
+def test_files_migration_keeps_existing_rows(database_url: str, engine: Engine) -> None:
+    """0014 gives files from before a name and a side. Links are not checked here."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0013")
+    with engine.begin() as connection:
+        connection.execute(text("SET session_replication_role = replica"))
+        connection.execute(
+            text(
+                """
+                INSERT INTO evidence_items (id, organization_id, complaint_id, work_order_id,
+                    submitted_by_user_id, evidence_type, storage_key, content_type, size_bytes,
+                    checksum_sha256, status)
+                SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), job,
+                       gen_random_uuid(), 'photo', 'evidence/' || n, 'image/jpeg', 10,
+                       repeat('0', 64), 'available'
+                FROM (VALUES (1, NULL::uuid), (2, gen_random_uuid())) AS rows(n, job)
+                """
+            )
+        )
+
+    command.upgrade(config, "0014")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT original_file_name, submitted_role, used_for FROM evidence_items"
+                " ORDER BY storage_key"
+            )
+        ).all()
+    assert [tuple(row) for row in rows] == [
+        ("file", "customer", None),
+        ("file", "technician", None),
+    ]
+    command.downgrade(config, "0013")
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM evidence_items")) == 2
