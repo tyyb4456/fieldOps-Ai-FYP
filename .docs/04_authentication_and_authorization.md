@@ -450,6 +450,32 @@ reassignment, or disabling users should be audited. If the organization
 later needs separation of duties, enforce it (for example, preventing an
 actor from approving their own request).
 
+### Conversations
+
+A conversation belongs to the person who opened it, in one of their roles
+(`conversation:read_own`, ADR 0009). These rules apply to the list, the
+details, the messages, and every change, on every request:
+
+- Only this person can read it. Colleagues of the same customer account,
+  other admins, and other organizations get the same `404` as for a
+  conversation that does not exist.
+- The person must still have the role of the conversation. A customer must
+  still belong to the customer account that it is about.
+- Opening one about a complaint or a job needs access to that complaint or
+  job at that moment. In the conversation the person has only the rights of
+  its role, also when they have more roles.
+- A technician who lost the job can still read the conversation about it.
+  They can no longer write in it or rename it. After finishing a job, the
+  technician keeps it.
+
+| Role | Scopes that it can open |
+|---|---|
+| Customer | `complaint`, also for a new problem |
+| Technician | `work_order`, `general` |
+| Admin | `complaint`, `general` |
+
+Nobody can open `knowledge` before Phase 10.
+
 ## 8. Authorization in Application Use Cases
 
 Authorization should be enforced in the backend application layer, not

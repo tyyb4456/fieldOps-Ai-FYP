@@ -555,3 +555,20 @@ New migration 0014 (columns of `evidence_items`). New package: `Pillow`. No chan
 | `useAction` keeps a key per input, so files sent one after the other each keep theirs | 10 §12 |
 | No virus scanner in the MVP, as an open point | 03 §15, 11 §9.4 |
 | The exit check of Phase 4.5, with a fresh organization from the bootstrap command | 12 Phase 4.5 |
+
+## Revision 2.19 -- Phase 5, conversations in the backend
+
+Decisions for Phase 5 (ADR 0009), and Part A. New migration 0015 (columns and indexes of `conversations`). No new package, and no change to the permissions.
+
+| Decision | Where |
+|---|---|
+| Phase 5 is built in four parts: A, B, C, D | 12 Phase 5, ADR 0009 |
+| Only the person who opened a conversation can read it, in a role that they still have. Everybody else gets a 404 | 04 §7, ADR 0009 |
+| One active conversation for each person, role, and complaint or job; a request names the `area` | 03 §4.4, 09 §8.1 |
+| In a conversation the person has only the rights of its role | 04 §7, ADR 0009 |
+| After losing a job, the technician can read the conversation but not change it (`CONVERSATION_READ_ONLY`) | 04 §7, 09 §8.2 |
+| New endpoints: the list of conversations, and giving one a name | 09 §8.2 |
+| Pages of messages go backwards from the end; `after_message_id` returns only newer ones | 09 §8.3 |
+| `last_activity_at` orders the list; `agent_thread_id` is separate from every other ID and never shown | 03 §4.4, §10 |
+| `knowledge` conversations are refused until Phase 10 | 04 §7, 09 §8.1 |
+| No Zustand and no virtualized lists until something needs them | 10 §3, §8.3, §17 |

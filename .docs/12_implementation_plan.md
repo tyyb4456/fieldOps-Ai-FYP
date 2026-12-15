@@ -630,6 +630,17 @@ Implement conversations as first-class records before adding complex agent behav
 14. Store agent checkpoint/thread identifiers separately from business IDs.
 15. Add conversation retention and access policy.
 
+### Parts
+
+ADR 0009 has the decisions. Each part has its own branch and pull request.
+
+- **A. Conversations:** open, list, read, rename, the message history, and the access rules (tasks 1 to 3, 5, 13, 14). Migration 0015. No screens.
+- **B. Runs and streaming:** send a message, runs, events, cancel, reconnect, and try again, with a stand-in that answers (tasks 4, 6 to 10). Migration 0016.
+- **C. Chat screens** for all roles (tasks 11 and 12).
+- **D. Cards** (migration 0017), and the check of the exit criteria.
+
+Part A is built.
+
 ### Event contract
 
 Event names are owned by Document 09 §9 and are implemented exactly as defined there: `message_started`, `text_delta`, `tool_call_started`, `tool_result`, `confirmation_required`, `operation_confirmed`, `operation_failed`, `approval_pending`, `workflow_status`, `agent_status`, `message_completed`, `card_posted`, `stream_error`.
