@@ -6265,6 +6265,7 @@
           "conversations"
         ],
         "summary": "Get Conversation",
+        "description": "With the newest run. After a reload, the app sees here if an answer is being written.",
         "operationId": "get_conversation",
         "security": [
           {
@@ -6307,7 +6308,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConversationOut"
+                  "$ref": "#/components/schemas/ConversationDetails"
                 }
               }
             }
@@ -6636,6 +6637,1149 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MessagePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Send Message",
+        "description": "Saves the message and streams the answer. The answer goes on when the connection breaks:\nfollow it again with the events of the run. The same key sends the same stream again.",
+        "operationId": "send_message",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "description": "Send the same key again to repeat a request safely.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Send the same key again to repeat a request safely."
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageSend"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Server-Sent Events. Each property here is the name of an event, with the JSON of its `data`. The `id` is the number of the event.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message_started": {
+                      "additionalProperties": false,
+                      "description": "Always the first one.",
+                      "properties": {
+                        "message_id": {
+                          "description": "The ID that the answer will have.",
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "conversation_id": {
+                          "format": "uuid",
+                          "title": "Conversation Id",
+                          "type": "string"
+                        },
+                        "run_id": {
+                          "format": "uuid",
+                          "title": "Run Id",
+                          "type": "string"
+                        },
+                        "user_message_id": {
+                          "format": "uuid",
+                          "title": "User Message Id",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "conversation_id",
+                        "run_id",
+                        "user_message_id"
+                      ],
+                      "title": "MessageStarted",
+                      "type": "object"
+                    },
+                    "text_delta": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "delta": {
+                          "description": "Plain text. Add it to what came before.",
+                          "title": "Delta",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "delta"
+                      ],
+                      "title": "TextDelta",
+                      "type": "object"
+                    },
+                    "tool_call_started": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "tool_call_id": {
+                          "format": "uuid",
+                          "title": "Tool Call Id",
+                          "type": "string"
+                        },
+                        "tool_name": {
+                          "title": "Tool Name",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tool_call_id",
+                        "tool_name"
+                      ],
+                      "title": "ToolCallStarted",
+                      "type": "object"
+                    },
+                    "tool_result": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "tool_call_id": {
+                          "format": "uuid",
+                          "title": "Tool Call Id",
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "succeeded",
+                            "failed"
+                          ],
+                          "title": "Status",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tool_call_id",
+                        "status"
+                      ],
+                      "title": "ToolResult",
+                      "type": "object"
+                    },
+                    "message_completed": {
+                      "additionalProperties": false,
+                      "description": "The last one, when the answer is complete or the person stopped it.",
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "finish_reason": {
+                          "enum": [
+                            "completed",
+                            "cancelled"
+                          ],
+                          "title": "Finish Reason",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "finish_reason"
+                      ],
+                      "title": "MessageCompleted",
+                      "type": "object"
+                    },
+                    "stream_error": {
+                      "additionalProperties": false,
+                      "description": "The last one, when there is no complete answer. The text so far stays.",
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "code": {
+                          "description": "Why there is no complete answer. Safe to show, and nothing about the cause inside.",
+                          "enum": [
+                            "ANSWER_FAILED",
+                            "ANSWER_TOO_LONG",
+                            "ANSWER_INTERRUPTED"
+                          ],
+                          "title": "RunError",
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Safe to show to a person.",
+                          "title": "Message",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "code",
+                        "message"
+                      ],
+                      "title": "StreamError",
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "message_started",
+                    "text_delta",
+                    "tool_call_started",
+                    "tool_result",
+                    "message_completed",
+                    "stream_error"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/runs/{run_id}/events": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Follow Run",
+        "description": "The events of an answer, from the beginning or after `Last-Event-ID`. They are kept for a\nday after the answer has ended (`RUN_EVENTS_EXPIRED`).",
+        "operationId": "follow_run",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "description": "The number of the last event that arrived. The stream continues after it.",
+              "default": 0,
+              "title": "Last-Event-Id"
+            },
+            "description": "The number of the last event that arrived. The stream continues after it."
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-Sent Events. Each property here is the name of an event, with the JSON of its `data`. The `id` is the number of the event.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message_started": {
+                      "additionalProperties": false,
+                      "description": "Always the first one.",
+                      "properties": {
+                        "message_id": {
+                          "description": "The ID that the answer will have.",
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "conversation_id": {
+                          "format": "uuid",
+                          "title": "Conversation Id",
+                          "type": "string"
+                        },
+                        "run_id": {
+                          "format": "uuid",
+                          "title": "Run Id",
+                          "type": "string"
+                        },
+                        "user_message_id": {
+                          "format": "uuid",
+                          "title": "User Message Id",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "conversation_id",
+                        "run_id",
+                        "user_message_id"
+                      ],
+                      "title": "MessageStarted",
+                      "type": "object"
+                    },
+                    "text_delta": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "delta": {
+                          "description": "Plain text. Add it to what came before.",
+                          "title": "Delta",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "delta"
+                      ],
+                      "title": "TextDelta",
+                      "type": "object"
+                    },
+                    "tool_call_started": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "tool_call_id": {
+                          "format": "uuid",
+                          "title": "Tool Call Id",
+                          "type": "string"
+                        },
+                        "tool_name": {
+                          "title": "Tool Name",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tool_call_id",
+                        "tool_name"
+                      ],
+                      "title": "ToolCallStarted",
+                      "type": "object"
+                    },
+                    "tool_result": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "tool_call_id": {
+                          "format": "uuid",
+                          "title": "Tool Call Id",
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "succeeded",
+                            "failed"
+                          ],
+                          "title": "Status",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tool_call_id",
+                        "status"
+                      ],
+                      "title": "ToolResult",
+                      "type": "object"
+                    },
+                    "message_completed": {
+                      "additionalProperties": false,
+                      "description": "The last one, when the answer is complete or the person stopped it.",
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "finish_reason": {
+                          "enum": [
+                            "completed",
+                            "cancelled"
+                          ],
+                          "title": "Finish Reason",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "finish_reason"
+                      ],
+                      "title": "MessageCompleted",
+                      "type": "object"
+                    },
+                    "stream_error": {
+                      "additionalProperties": false,
+                      "description": "The last one, when there is no complete answer. The text so far stays.",
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "code": {
+                          "description": "Why there is no complete answer. Safe to show, and nothing about the cause inside.",
+                          "enum": [
+                            "ANSWER_FAILED",
+                            "ANSWER_TOO_LONG",
+                            "ANSWER_INTERRUPTED"
+                          ],
+                          "title": "RunError",
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Safe to show to a person.",
+                          "title": "Message",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "code",
+                        "message"
+                      ],
+                      "title": "StreamError",
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "message_started",
+                    "text_delta",
+                    "tool_call_started",
+                    "tool_result",
+                    "message_completed",
+                    "stream_error"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/runs/{run_id}/cancel": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Cancel Run",
+        "description": "Stops the answer at once. What was written so far stays. If it was already finished,\nnothing changes.",
+        "operationId": "cancel_run",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "description": "Send the same key again to repeat a request safely.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Send the same key again to repeat a request safely."
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/runs/{run_id}/retry": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Retry Run",
+        "description": "Answers the same message again, with a new run, and streams it. Only for the newest\nanswer, and only if it is not complete.",
+        "operationId": "retry_run",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "description": "Send the same key again to repeat a request safely.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Send the same key again to repeat a request safely."
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-Sent Events. Each property here is the name of an event, with the JSON of its `data`. The `id` is the number of the event.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message_started": {
+                      "additionalProperties": false,
+                      "description": "Always the first one.",
+                      "properties": {
+                        "message_id": {
+                          "description": "The ID that the answer will have.",
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "conversation_id": {
+                          "format": "uuid",
+                          "title": "Conversation Id",
+                          "type": "string"
+                        },
+                        "run_id": {
+                          "format": "uuid",
+                          "title": "Run Id",
+                          "type": "string"
+                        },
+                        "user_message_id": {
+                          "format": "uuid",
+                          "title": "User Message Id",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "conversation_id",
+                        "run_id",
+                        "user_message_id"
+                      ],
+                      "title": "MessageStarted",
+                      "type": "object"
+                    },
+                    "text_delta": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "delta": {
+                          "description": "Plain text. Add it to what came before.",
+                          "title": "Delta",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "delta"
+                      ],
+                      "title": "TextDelta",
+                      "type": "object"
+                    },
+                    "tool_call_started": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "tool_call_id": {
+                          "format": "uuid",
+                          "title": "Tool Call Id",
+                          "type": "string"
+                        },
+                        "tool_name": {
+                          "title": "Tool Name",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tool_call_id",
+                        "tool_name"
+                      ],
+                      "title": "ToolCallStarted",
+                      "type": "object"
+                    },
+                    "tool_result": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "tool_call_id": {
+                          "format": "uuid",
+                          "title": "Tool Call Id",
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "succeeded",
+                            "failed"
+                          ],
+                          "title": "Status",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tool_call_id",
+                        "status"
+                      ],
+                      "title": "ToolResult",
+                      "type": "object"
+                    },
+                    "message_completed": {
+                      "additionalProperties": false,
+                      "description": "The last one, when the answer is complete or the person stopped it.",
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "finish_reason": {
+                          "enum": [
+                            "completed",
+                            "cancelled"
+                          ],
+                          "title": "Finish Reason",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "finish_reason"
+                      ],
+                      "title": "MessageCompleted",
+                      "type": "object"
+                    },
+                    "stream_error": {
+                      "additionalProperties": false,
+                      "description": "The last one, when there is no complete answer. The text so far stays.",
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "code": {
+                          "description": "Why there is no complete answer. Safe to show, and nothing about the cause inside.",
+                          "enum": [
+                            "ANSWER_FAILED",
+                            "ANSWER_TOO_LONG",
+                            "ANSWER_INTERRUPTED"
+                          ],
+                          "title": "RunError",
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "Safe to show to a person.",
+                          "title": "Message",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "code",
+                        "message"
+                      ],
+                      "title": "StreamError",
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "message_started",
+                    "text_delta",
+                    "tool_call_started",
+                    "tool_result",
+                    "message_completed",
+                    "stream_error"
+                  ]
                 }
               }
             }
@@ -16860,9 +18004,166 @@
       "ConversationAction": {
         "type": "string",
         "enum": [
-          "rename"
+          "rename",
+          "send_message"
         ],
         "title": "ConversationAction"
+      },
+      "ConversationDetails": {
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Conversation Id"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ConversationScope"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationPurpose"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "area": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role in which the person opened it."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConversationStatus"
+          },
+          "linked_complaint_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Complaint Id"
+          },
+          "linked_complaint_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Complaint Reference"
+          },
+          "linked_work_order_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Work Order Id"
+          },
+          "linked_work_order_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Work Order Reference"
+          },
+          "linked_asset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Asset Id"
+          },
+          "last_message_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Message Preview"
+          },
+          "last_activity_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Activity At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "allowed_actions": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationAction"
+            },
+            "type": "array",
+            "title": "Allowed Actions",
+            "description": "What this person can do now. Empty when it can only be read, because the job is no longer the technician's."
+          },
+          "newest_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it is `queued` or `running`, an answer is being written: follow its events. Until then `send_message` is not among the allowed actions."
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversation_id",
+          "scope",
+          "purpose",
+          "area",
+          "title",
+          "status",
+          "linked_complaint_id",
+          "linked_complaint_reference",
+          "linked_work_order_id",
+          "linked_work_order_reference",
+          "linked_asset_id",
+          "last_message_preview",
+          "last_activity_at",
+          "created_at",
+          "version",
+          "allowed_actions",
+          "newest_run"
+        ],
+        "title": "ConversationDetails"
       },
       "ConversationOpen": {
         "properties": {
@@ -17843,6 +19144,19 @@
             ],
             "title": "Remaining",
             "description": "With `RATE_LIMITED`: how many more are possible now."
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id",
+            "description": "With `RUN_IN_PROGRESS`: the answer that is being written."
           },
           "window_days": {
             "anyOf": [
@@ -19229,6 +20543,11 @@
               }
             ],
             "title": "Technician Profile Id"
+          },
+          "chat_available": {
+            "type": "boolean",
+            "title": "Chat Available",
+            "description": "False: nobody answers on this server, so the app hides the chat."
           }
         },
         "type": "object",
@@ -19239,7 +20558,8 @@
           "roles",
           "permissions",
           "customer_accounts",
-          "technician_profile_id"
+          "technician_profile_id",
+          "chat_available"
         ],
         "title": "Me",
         "description": "``permissions`` are hints for the UI. The backend checks every request again."
@@ -19385,12 +20705,44 @@
           },
           "content": {
             "type": "string",
-            "title": "Content"
+            "title": "Content",
+            "description": "Plain text. Empty when an answer ended before its first word."
           },
           "created_at": {
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id",
+            "description": "Only for an answer."
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the answer ended. Only `completed` is a whole answer."
+          },
+          "tool_calls": {
+            "items": {
+              "$ref": "#/components/schemas/ToolCallOut"
+            },
+            "type": "array",
+            "title": "Tool Calls"
           }
         },
         "type": "object",
@@ -19398,7 +20750,10 @@
           "message_id",
           "type",
           "content",
-          "created_at"
+          "created_at",
+          "run_id",
+          "outcome",
+          "tool_calls"
         ],
         "title": "MessageOut"
       },
@@ -19437,6 +20792,23 @@
           "has_newer"
         ],
         "title": "MessagePage"
+      },
+      "MessageSend": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 20000,
+            "title": "Message",
+            "description": "At most 4,000 characters, as plain text."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "MessageSend",
+        "description": "Only the text. Who is writing, and with which rights, is known from the session."
       },
       "MessageType": {
         "type": "string",
@@ -20786,6 +22158,107 @@
           "message"
         ],
         "title": "RowProblemOut"
+      },
+      "RunAction": {
+        "type": "string",
+        "enum": [
+          "cancel",
+          "retry"
+        ],
+        "title": "RunAction"
+      },
+      "RunError": {
+        "type": "string",
+        "enum": [
+          "ANSWER_FAILED",
+          "ANSWER_TOO_LONG",
+          "ANSWER_INTERRUPTED"
+        ],
+        "title": "RunError",
+        "description": "Why there is no complete answer. Safe to show, and nothing about the cause inside."
+      },
+      "RunOut": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "user_message_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Message Id",
+            "description": "The message that it answers."
+          },
+          "message_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Message Id",
+            "description": "The ID that the answer has, or will have."
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "allowed_actions": {
+            "items": {
+              "$ref": "#/components/schemas/RunAction"
+            },
+            "type": "array",
+            "title": "Allowed Actions",
+            "description": "`cancel` while it is active. `retry` when the answer is not complete."
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "user_message_id",
+          "message_id",
+          "status",
+          "error_code",
+          "created_at",
+          "allowed_actions"
+        ],
+        "title": "RunOut",
+        "description": "One try to answer a message."
+      },
+      "RunOutcome": {
+        "type": "string",
+        "enum": [
+          "completed",
+          "cancelled",
+          "failed",
+          "interrupted"
+        ],
+        "title": "RunOutcome",
+        "description": "How an answer ended. The same words as the final values of ``RunStatus``."
+      },
+      "RunStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "completed",
+          "cancelled",
+          "failed",
+          "interrupted"
+        ],
+        "title": "RunStatus",
+        "description": "One answer to one message (ADR 0009). The last four are final."
       },
       "SetupCountsOut": {
         "properties": {
@@ -22239,6 +23712,39 @@
           "next_cursor"
         ],
         "title": "TimelinePage"
+      },
+      "ToolCallOut": {
+        "properties": {
+          "tool_call_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tool Call Id"
+          },
+          "tool_name": {
+            "type": "string",
+            "title": "Tool Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ToolStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tool_call_id",
+          "tool_name",
+          "status"
+        ],
+        "title": "ToolCallOut"
+      },
+      "ToolStatus": {
+        "type": "string",
+        "enum": [
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ],
+        "title": "ToolStatus"
       },
       "UserProfile": {
         "properties": {

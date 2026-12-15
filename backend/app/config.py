@@ -13,6 +13,7 @@ from typing import Literal
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.domain.conversations.runs import MESSAGES_PER_HOUR
 from app.domain.evidence.rules import FILES_PER_HOUR, UNUSED_FILE_HOURS
 from app.domain.organizations.rules import INVITATIONS_PER_HOUR
 from app.domain.setup.imports import IMPORTS_PER_HOUR
@@ -32,6 +33,14 @@ class LlmTraceMode(StrEnum):
     METADATA_ONLY = "metadata_only"
     MASKED = "masked"
     FULL = "full"
+
+
+class ChatResponder(StrEnum):
+    """Who answers in the chat. With ``off`` the app hides the chat."""
+
+    OFF = "off"
+    # Says that it is one, and only looks things up (ADR 0009). Production refuses it.
+    STAND_IN = "stand_in"
 
 
 _LOCAL_DATABASE_URL = "postgresql+psycopg://fieldops:fieldops@localhost:5432/fieldops"
@@ -93,12 +102,18 @@ class Settings(BaseSettings):
     # Drafts that no form used are deleted after this.
     unused_file_hours: int = Field(default=UNUSED_FILE_HOURS, ge=1, le=24 * 30)
 
+    chat_responder: ChatResponder = ChatResponder.OFF
+    # For each person in an organization (ADR 0009).
+    messages_per_hour: int = Field(default=MESSAGES_PER_HOUR, ge=1)
+
     llm_trace_mode: LlmTraceMode = LlmTraceMode.OFF
 
     @model_validator(mode="after")
     def _deployment_guards(self) -> "Settings":
         if self.app_env is AppEnv.PRODUCTION and self.llm_trace_mode is LlmTraceMode.FULL:
             raise ValueError("LLM_TRACE_MODE=full is not allowed in production (Doc 11 §16.6)")
+        if self.app_env is AppEnv.PRODUCTION and self.chat_responder is ChatResponder.STAND_IN:
+            raise ValueError("CHAT_RESPONDER=stand_in is not allowed in production (ADR 0009)")
         if self.is_deployed:
             if self.database_url.get_secret_value() == _LOCAL_DATABASE_URL:
                 raise ValueError("DATABASE_URL must be set outside local development")

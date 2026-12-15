@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from app.config import BACKEND, AppEnv, LlmTraceMode, Settings
+from app.config import BACKEND, AppEnv, ChatResponder, LlmTraceMode, Settings
 
 
 def test_production_refuses_full_tracing() -> None:
@@ -88,3 +88,9 @@ def test_empty_clerk_values_count_as_missing(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("CLERK_ISSUER", "")
 
     assert Settings(_env_file=None).clerk_issuer is None
+
+
+def test_the_stand_in_never_answers_real_customers() -> None:
+    assert Settings(_env_file=None).chat_responder is ChatResponder.OFF
+    with pytest.raises(ValidationError, match="CHAT_RESPONDER"):
+        _deployed(chat_responder=ChatResponder.STAND_IN)

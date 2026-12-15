@@ -32,7 +32,7 @@ from app.application.identity.sign_in import roles_in
 from app.application.organizations.create import CreateOrganization
 from app.commands.demo import DEMO_EMAILS, seed_demo
 from app.commands.workflow import event_handlers, workflow_actor
-from app.config import BACKEND, AppEnv, Settings, get_settings
+from app.config import BACKEND, AppEnv, ChatResponder, Settings, get_settings
 from app.domain.organizations.enums import InvitationStatus, MembershipStatus, StaffRole, UserStatus
 from app.infrastructure.database.models import (
     CustomerAccount,
@@ -224,6 +224,7 @@ def build_local_app(
             database_url=SecretStr(database_url),
             cors_allowed_origins=[],
             storage_folder=storage,
+            chat_responder=ChatResponder.STAND_IN,
             _env_file=None,
         )
     )

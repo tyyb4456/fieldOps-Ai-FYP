@@ -29,6 +29,7 @@ function person(organizations: Record<string, Role[]>) {
       permissions: [],
       customer_accounts: roles.includes('customer') ? [{ id: 'a1', name: 'Green Hotel' }] : [],
       technician_profile_id: null,
+      chat_available: false,
     }
     return Response.json(me)
   })

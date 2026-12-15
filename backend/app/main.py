@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import health
 from app.api.auth import build_auth, build_identity_provider, build_session_verifier
@@ -13,16 +14,30 @@ from app.api.errors import register_error_handlers
 from app.api.middleware.body_limit import BodyLimitMiddleware
 from app.api.middleware.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
 from app.api.router import api_router
-from app.config import Settings, get_settings
+from app.application.conversations.run_ports import Responder
+from app.application.conversations.stand_in import StandInResponder
+from app.config import ChatResponder, Settings, get_settings
 from app.infrastructure.database.engine import build_engine, build_session_factory
+from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.observability.logging import configure_logging
+from app.infrastructure.runs import RunPool
 from app.infrastructure.storage.local import LocalFileStorage
 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    app.state.runs.start()
     yield
+    app.state.runs.stop()
     app.state.engine.dispose()
+
+
+def _build_responder(
+    settings: Settings, session_factory: sessionmaker[Session]
+) -> Responder | None:
+    if settings.chat_responder is ChatResponder.OFF:
+        return None
+    return StandInResponder(unit_of_work_factory(session_factory))
 
 
 def _operation_id(route: APIRoute) -> str:
@@ -53,6 +68,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = build_engine(settings)
     app.state.session_factory = build_session_factory(app.state.engine)
     app.state.storage = LocalFileStorage(settings.storage_folder)
+    app.state.runs = RunPool(
+        app.state.session_factory, _build_responder(settings, app.state.session_factory)
+    )
     # Neither does this: Clerk is first contacted when a token arrives.
     app.state.auth = build_auth(
         build_session_verifier(settings),

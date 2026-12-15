@@ -62,6 +62,18 @@ Each decision names the part that builds it.
 15. **Until Phase 6 a stand-in answers.** It says that it is one, only looks things up, and is refused in production. (B)
 16. **Only the `Idempotency-Key` protects a repeated message.** There is no second `client_message_id`. (B)
 
+Details that were settled while Part B was built:
+
+- Sending and trying again answer with the stream itself. Every error comes before it, as normal JSON.
+- There is one way to end a run, for all reasons. It puts the message together from the saved events, so the
+  history cannot differ from the stream. It also works while the thread hangs, so stopping is immediate.
+- An answer always becomes a message, also an empty or broken one. The history then shows that there was a try.
+- When the API stops in the normal way, its runs are `interrupted` at once and not after 30 seconds.
+- The limit per hour counts runs. Trying again costs as much as a new message.
+- A general conversation without a name shows the beginning of its first message. It is made when it is read, like
+  the other titles.
+- The chat is off by default (`CHAT_RESPONDER`), and `/me` says whether it is on.
+
 ### Screens
 
 17. **No package for shared state or for long lists.** Pages of messages are enough, and nothing needs Zustand yet. (C)
@@ -96,4 +108,6 @@ Each decision names the part that builds it.
 ## Documents updated
 
 - With Part A: Doc 03 §4.4, §10; Doc 04 §7; Doc 09 §8.1 to §8.3; Doc 10 §3, §8.3, §17; Doc 12 Phase 5.
-- `00_changelog.md` — revision 2.19.
+- With Part B: Doc 03 §4.4, §14; Doc 08 §15; Doc 09 §4.1, §8.1 to §8.4, §9, §24; Doc 10 §7.5; Doc 11 §14.3, §17.2;
+  Doc 12 Phase 5.
+- `00_changelog.md` — revisions 2.19 and 2.20.

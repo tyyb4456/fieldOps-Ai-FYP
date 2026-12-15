@@ -3,26 +3,54 @@
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 
-from app.api.dependencies.context import CurrentActor, IdempotencyKey, UnitOfWorkFactoryDep
+from app.api.dependencies.context import (
+    CurrentActor,
+    IdempotencyKey,
+    RunLauncherDep,
+    UnitOfWorkFactoryDep,
+)
 from app.api.pagination import decode_cursor, encode_cursor, next_cursor
 from app.api.v1.complaints.routes import Limit, SearchText
 from app.api.v1.conversations.schemas import (
+    ConversationDetails,
     ConversationOpen,
     ConversationOut,
     ConversationPage,
     ConversationRename,
     MessageOut,
     MessagePage,
+    MessageSend,
 )
+from app.api.v1.conversations.stream import STREAM_RESPONSE, EventStream, stream_run
 from app.application.conversations.read import GetConversation, ListConversations, ListMessages
 from app.application.conversations.rename import RenameConversation
 from app.application.conversations.resolve import ConversationRequest, ResolveConversation
+from app.application.conversations.run_ports import StartedRun
+from app.application.conversations.runs import CancelRun
+from app.application.conversations.send import RetryRun, SendMessage
 from app.domain.conversations.enums import ConversationScope
 from app.domain.organizations.enums import Role
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
+
+
+def _per_hour(request: Request) -> int:
+    limit: int = request.app.state.settings.messages_per_hour
+    return limit
+
+
+PerHour = Annotated[int, Depends(_per_hour)]
+LastEventId = Annotated[
+    int,
+    Header(
+        alias="Last-Event-ID",
+        ge=0,
+        le=2**31 - 1,
+        description="The number of the last event that arrived. The stream continues after it.",
+    ),
+]
 
 _OPENED: dict[int | str, dict[str, Any]] = {
     200: {"description": "The conversation that the person already had about it."},
@@ -71,8 +99,9 @@ def list_conversations(
 @router.get("/{conversation_id}")
 def get_conversation(
     conversation_id: UUID, actor: CurrentActor, uow: UnitOfWorkFactoryDep
-) -> ConversationOut:
-    return ConversationOut.of(GetConversation(uow).execute(actor, conversation_id))
+) -> ConversationDetails:
+    """With the newest run. After a reload, the app sees here if an answer is being written."""
+    return ConversationDetails.opened(GetConversation(uow).execute(actor, conversation_id))
 
 
 @router.patch("/{conversation_id}")
@@ -114,3 +143,75 @@ def list_messages(
         next_cursor=None if earlier is None else encode_cursor(earlier),
         has_newer=history.has_newer,
     )
+
+
+@router.post("/{conversation_id}/messages", response_class=EventStream, responses=STREAM_RESPONSE)
+def send_message(
+    conversation_id: UUID,
+    body: MessageSend,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    launcher: RunLauncherDep,
+    per_hour: PerHour,
+    idempotency_key: IdempotencyKey,
+) -> Response:
+    """Saves the message and streams the answer. The answer goes on when the connection breaks:
+    follow it again with the events of the run. The same key sends the same stream again."""
+    run = SendMessage(uow, launcher, per_hour=per_hour).execute(
+        actor, conversation_id, body.message, idempotency_key=idempotency_key
+    )
+    return stream_run(uow, actor, run)
+
+
+@router.get(
+    "/{conversation_id}/runs/{run_id}/events",
+    response_class=EventStream,
+    responses=STREAM_RESPONSE,
+)
+def follow_run(
+    conversation_id: UUID,
+    run_id: UUID,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    last_event_id: LastEventId = 0,
+) -> Response:
+    """The events of an answer, from the beginning or after `Last-Event-ID`. They are kept for a
+    day after the answer has ended (`RUN_EVENTS_EXPIRED`)."""
+    run = StartedRun(run_id=run_id, conversation_id=conversation_id)
+    return stream_run(uow, actor, run, after=last_event_id)
+
+
+@router.post("/{conversation_id}/runs/{run_id}/cancel")
+def cancel_run(
+    conversation_id: UUID,
+    run_id: UUID,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> ConversationDetails:
+    """Stops the answer at once. What was written so far stays. If it was already finished,
+    nothing changes."""
+    opened = CancelRun(uow).execute(actor, conversation_id, run_id, idempotency_key=idempotency_key)
+    return ConversationDetails.opened(opened)
+
+
+@router.post(
+    "/{conversation_id}/runs/{run_id}/retry",
+    response_class=EventStream,
+    responses=STREAM_RESPONSE,
+)
+def retry_run(
+    conversation_id: UUID,
+    run_id: UUID,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    launcher: RunLauncherDep,
+    per_hour: PerHour,
+    idempotency_key: IdempotencyKey,
+) -> Response:
+    """Answers the same message again, with a new run, and streams it. Only for the newest
+    answer, and only if it is not complete."""
+    run = RetryRun(uow, launcher, per_hour=per_hour).execute(
+        actor, conversation_id, run_id, idempotency_key=idempotency_key
+    )
+    return stream_run(uow, actor, run)

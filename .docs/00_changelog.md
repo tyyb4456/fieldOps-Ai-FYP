@@ -572,3 +572,21 @@ Decisions for Phase 5 (ADR 0009), and Part A. New migration 0015 (columns and in
 | `last_activity_at` orders the list; `agent_thread_id` is separate from every other ID and never shown | 03 §4.4, §10 |
 | `knowledge` conversations are refused until Phase 10 | 04 §7, 09 §8.1 |
 | No Zustand and no virtualized lists until something needs them | 10 §3, §8.3, §17 |
+
+## Revision 2.20 -- Phase 5, answers and their stream
+
+Part B of Phase 5 (ADR 0009). New migration 0016 (`agent_runs`, `agent_run_events`, `tool_executions`, and how an answer ended in `messages`). No new package, and no change to the permissions.
+
+| Decision | Where |
+|---|---|
+| Sending a message answers with the stream. New endpoints to follow, stop, and try again | 09 §8.4 |
+| `client_message_id` is gone; the `Idempotency-Key` is enough | 09 §8.4, §9 |
+| Events have numbers without gaps, and `Last-Event-ID` continues after a broken connection | 09 §8.4, §9 |
+| The first event is always `message_started`, and there is exactly one last event | 09 §9 |
+| `tool_result` shows only whether it worked, not the result | 09 §9 |
+| New errors: `RUN_IN_PROGRESS`, `RUN_NOT_RETRYABLE`, `RUN_EVENTS_EXPIRED`, `CHAT_UNAVAILABLE` | 09 §8.4 |
+| Messages show how an answer ended and what was looked up; a conversation shows its newest run | 09 §8.3, §8.4 |
+| Answers work in threads of the API, not in Celery; a new hourly job deletes events after 24 hours | 08 §15, 03 §4.4 |
+| Limits of the chat | 11 §14.3 |
+| The beginning of the first message is the title of a general conversation | 09 §8.1 |
+| `/me` says whether the chat is available | 09 §4.1 |

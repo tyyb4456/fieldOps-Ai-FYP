@@ -1,19 +1,27 @@
 """The contract of Doc 09 §8."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.application.conversations.ports import ConversationRecord, MessageRecord
+from app.application.conversations.ports import ConversationRecord, MessageRecord, ToolCall
+from app.application.conversations.read import OpenedConversation
+from app.application.conversations.run_ports import RunRecord
 from app.domain.conversations.enums import (
     ConversationPurpose,
     ConversationScope,
     ConversationStatus,
     MessageType,
+    RunError,
+    RunOutcome,
+    RunStatus,
+    ToolStatus,
 )
 from app.domain.conversations.rules import ConversationAction
+from app.domain.conversations.runs import RunAction
 from app.domain.organizations.enums import Role
 
 
@@ -100,16 +108,86 @@ class ConversationOut(BaseModel):
         )
 
 
+class RunOut(BaseModel):
+    """One try to answer a message."""
+
+    run_id: UUID
+    user_message_id: UUID = Field(description="The message that it answers.")
+    message_id: UUID = Field(description="The ID that the answer has, or will have.")
+    status: RunStatus
+    error_code: RunError | None
+    created_at: datetime
+    allowed_actions: list[RunAction] = Field(
+        description="`cancel` while it is active. `retry` when the answer is not complete."
+    )
+
+    @classmethod
+    def of(cls, record: RunRecord, actions: Sequence[RunAction]) -> Self:
+        return cls(
+            run_id=record.id,
+            user_message_id=record.user_message_id,
+            message_id=record.answer_message_id,
+            status=record.status,
+            error_code=record.error_code,
+            created_at=record.created_at,
+            allowed_actions=list(actions),
+        )
+
+
+class ConversationDetails(ConversationOut):
+    newest_run: RunOut | None = Field(
+        description="While it is `queued` or `running`, an answer is being written: follow its"
+        " events. Until then `send_message` is not among the allowed actions."
+    )
+
+    @classmethod
+    def opened(cls, opened: OpenedConversation) -> Self:
+        run = opened.newest_run
+        shown = ConversationOut.of(opened.conversation).model_dump(exclude={"allowed_actions"})
+        return cls(
+            **shown,
+            allowed_actions=list(opened.allowed_actions),
+            newest_run=None if run is None else RunOut.of(run, opened.run_actions),
+        )
+
+
+class MessageSend(BaseModel):
+    """Only the text. Who is writing, and with which rights, is known from the session."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message: Annotated[str, Field(max_length=20_000)] = Field(
+        description="At most 4,000 characters, as plain text."
+    )
+
+
 class ConversationPage(BaseModel):
     items: list[ConversationOut]
     next_cursor: str | None
 
 
+class ToolCallOut(BaseModel):
+    tool_call_id: UUID
+    tool_name: str
+    status: ToolStatus
+
+    @classmethod
+    def of(cls, record: ToolCall) -> Self:
+        return cls(tool_call_id=record.id, tool_name=record.name, status=record.status)
+
+
 class MessageOut(BaseModel):
     message_id: UUID
     type: MessageType
-    content: str
+    content: str = Field(
+        description="Plain text. Empty when an answer ended before its first word."
+    )
     created_at: datetime
+    run_id: UUID | None = Field(description="Only for an answer.")
+    outcome: RunOutcome | None = Field(
+        description="How the answer ended. Only `completed` is a whole answer."
+    )
+    tool_calls: list[ToolCallOut]
 
     @classmethod
     def of(cls, record: MessageRecord) -> Self:
@@ -118,6 +196,9 @@ class MessageOut(BaseModel):
             type=record.type,
             content=record.content,
             created_at=record.created_at,
+            run_id=record.run_id,
+            outcome=record.outcome,
+            tool_calls=[ToolCallOut.of(tool) for tool in record.tool_calls],
         )
 
 

@@ -149,7 +149,7 @@ Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits 
 |---|---|---|
 | Dispatcher | Gives saved events to the code that reacts to them | Complaints stop at `approved`, and no invitation is sent |
 | Worker | Sends and cancels invitations through Clerk, checks and applies CSV imports, and does the regular jobs | Invitations stay "not sent yet", and imports wait |
-| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, and deletes unused photos and files, and every 10 minutes it looks for forgotten invitations and imports | These jobs do not run |
+| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, and deletes the saved stream of old chat answers, and every 10 minutes it looks for forgotten invitations and imports | These jobs do not run |
 
 Several dispatchers and workers can run at the same time, but only one beat. The worker sends **real emails** if `.env` has a Clerk key. Clerk sends at most 100 invitations per hour for the whole application. The others wait and go out later.
 
@@ -164,6 +164,12 @@ Uploaded files are in the folder `backend/storage/`, which Git ignores. The API 
 Customers and technicians can add photos and PDF files: up to 10 MB each and 20 per complaint. Each person can send 60 files an hour (`FILES_PER_HOUR`). A photo is saved upright and without its location. A file that was chosen for a form but never sent with it is deleted after a day (`UNUSED_FILE_HOURS`). Files are only downloaded through the API, by people who may see them. They are not scanned for viruses yet (Doc 11 §9.4).
 
 How admins import their data is in [Set up your organization](guides/set-up-your-organization.md).
+
+### The chat
+
+The chat has no AI yet (Phase 6). With `CHAT_RESPONDER=stand_in` in `backend/.env`, a simple stand-in answers: it says that it is one, and it only looks up what fits the conversation. Without this line the chat is off. Production refuses the stand-in. `devtools.try_it` switches it on by itself.
+
+Each person can send 60 messages an hour (`MESSAGES_PER_HOUR`). Answers are written by the API itself, so the worker is not needed for them. If you restart the API during an answer, the answer stops, and you can try again.
 
 ### Close complaints by hand
 

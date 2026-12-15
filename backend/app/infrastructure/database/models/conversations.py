@@ -1,4 +1,4 @@
-"""Conversations and messages (Doc 03 §4.4). Runs and cards follow."""
+"""Conversations, messages, and the runs that answer them (Doc 03 §4.4). Cards follow."""
 
 from datetime import datetime
 from uuid import UUID, uuid4
@@ -11,6 +11,11 @@ from app.domain.conversations.enums import (
     ConversationScope,
     ConversationStatus,
     MessageType,
+    RunError,
+    RunEventType,
+    RunOutcome,
+    RunStatus,
+    ToolStatus,
 )
 from app.domain.organizations.enums import Role
 from app.infrastructure.database.base import (
@@ -96,17 +101,124 @@ class Conversation(VersionMixin, TimestampMixin, TenantBase):
 class Message(CreatedAtMixin, TenantBase):
     __tablename__ = "messages"
     __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
         UniqueConstraint("conversation_id", "sequence"),
+        # A run has one answer.
+        UniqueConstraint("run_id"),
         tenant_fk("messages", "conversation_id", "conversations"),
+        # Runs point to the message that they answer, so this key is added after both tables.
+        tenant_fk("messages", "run_id", "agent_runs", use_alter=True),
         CheckConstraint("sequence > 0", name="sequence_positive"),
         CheckConstraint(
             "(message_type = 'user') = (sender_user_id IS NOT NULL)", name="user_message_has_sender"
         ),
+        CheckConstraint(
+            "run_id IS NULL OR message_type = 'assistant'", name="only_answers_have_a_run"
+        ),
+        CheckConstraint("(run_id IS NULL) = (outcome IS NULL)", name="answer_has_outcome"),
     )
 
     conversation_id: Mapped[UUID]
     sequence: Mapped[int]
     message_type: Mapped[MessageType] = mapped_column(enum_type(MessageType, "message_type"))
     sender_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    # Can be empty when an answer ended before its first word.
     content: Mapped[str]
     structured_content: Mapped[JsonObject | None]
+    # Only for answers: which run wrote it, and how that ended.
+    run_id: Mapped[UUID | None]
+    outcome: Mapped[RunOutcome | None] = mapped_column(enum_type(RunOutcome, "outcome"))
+
+
+_ACTIVE = "status IN ('queued', 'running')"
+
+
+class AgentRun(CreatedAtMixin, TenantBase):
+    """One try to answer one message (ADR 0009). Trying again makes another row."""
+
+    __tablename__ = "agent_runs"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
+        UniqueConstraint("answer_message_id"),
+        tenant_fk("agent_runs", "conversation_id", "conversations"),
+        tenant_fk("agent_runs", "user_message_id", "messages"),
+        CheckConstraint(f"({_ACTIVE}) = (finished_at IS NULL)", name="ended_run_has_time"),
+        CheckConstraint(
+            "(status IN ('failed', 'interrupted')) = (error_code IS NOT NULL)",
+            name="broken_run_has_error",
+        ),
+        CheckConstraint("event_count >= 0", name="event_count_not_negative"),
+        # A conversation has at most one answer at a time. Also finds the lost ones.
+        Index(
+            "uq_agent_runs_active", "conversation_id", unique=True, postgresql_where=text(_ACTIVE)
+        ),
+        Index(None, "organization_id", "conversation_id", "created_at"),
+        Index(None, "organization_id", "created_by_user_id", "created_at"),
+        Index(
+            "ix_agent_runs_with_events",
+            "finished_at",
+            postgresql_where=text("finished_at IS NOT NULL AND events_deleted_at IS NULL"),
+        ),
+    )
+
+    conversation_id: Mapped[UUID]
+    user_message_id: Mapped[UUID]
+    # The ID that the answer gets. The message itself is saved at the end, so there is no key.
+    answer_message_id: Mapped[UUID]
+    created_by_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    # Who answers: the stand-in, and later an agent.
+    responder: Mapped[str]
+    status: Mapped[RunStatus] = mapped_column(
+        enum_type(RunStatus, "status"), default=RunStatus.QUEUED
+    )
+    error_code: Mapped[RunError | None] = mapped_column(enum_type(RunError, "error_code"))
+    # The number of the last event. Raising it also locks the row, so numbers have no gaps.
+    event_count: Mapped[int] = mapped_column(default=0)
+    heartbeat_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+    events_deleted_at: Mapped[datetime | None]
+    request_id: Mapped[str | None]
+
+
+class AgentRunEvent(CreatedAtMixin, TenantBase):
+    """What the stream sends, in this order. Deleted a day after the end of the run."""
+
+    __tablename__ = "agent_run_events"
+    __table_args__ = (
+        UniqueConstraint("run_id", "sequence"),
+        tenant_fk("agent_run_events", "run_id", "agent_runs"),
+        CheckConstraint("sequence > 0", name="sequence_positive"),
+        Index(
+            "uq_agent_run_events_last",
+            "run_id",
+            unique=True,
+            postgresql_where=text("event_type IN ('message_completed', 'stream_error')"),
+        ),
+    )
+
+    run_id: Mapped[UUID]
+    sequence: Mapped[int]
+    event_type: Mapped[RunEventType] = mapped_column(enum_type(RunEventType, "event_type"))
+    payload: Mapped[JsonObject]
+
+
+class ToolExecution(CreatedAtMixin, TenantBase):
+    """What an answer looked up or did. No secrets, and no copy of what was found."""
+
+    __tablename__ = "tool_executions"
+    __table_args__ = (
+        tenant_fk("tool_executions", "run_id", "agent_runs"),
+        CheckConstraint("(status = 'running') = (finished_at IS NULL)", name="ended_tool_has_time"),
+        Index(None, "organization_id", "run_id"),
+    )
+
+    run_id: Mapped[UUID]
+    tool_name: Mapped[str]
+    arguments: Mapped[JsonObject]
+    status: Mapped[ToolStatus] = mapped_column(
+        enum_type(ToolStatus, "status"), default=ToolStatus.RUNNING
+    )
+    # The stable code of an error, never its text.
+    error_code: Mapped[str | None]
+    finished_at: Mapped[datetime | None]

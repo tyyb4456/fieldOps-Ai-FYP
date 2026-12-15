@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api.v1.complaints.schemas import AssetDetails
 from app.application.permissions import Permission
@@ -36,6 +36,9 @@ class Me(BaseModel):
     permissions: list[Permission]
     customer_accounts: list[CustomerAccountSummary]
     technician_profile_id: UUID | None
+    chat_available: bool = Field(
+        description="False: nobody answers on this server, so the app hides the chat."
+    )
 
 
 class OwnAssetOut(AssetDetails):

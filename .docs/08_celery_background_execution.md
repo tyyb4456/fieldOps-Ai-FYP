@@ -680,6 +680,13 @@ every hour, and `resume_invitations` and `resume_imports` every 10 minutes. The 
 `app/workers/jobs.py`. Beat keeps no file, because each task looks for records
 that still need it, so a missed or doubled run does no harm.
 
+Built in Phase 5: `delete_old_run_events` every hour. It deletes the events of
+answers that ended more than 24 hours ago (Doc 03 §4.4).
+
+**Answers in the chat are not Celery tasks** (ADR 0009). They work in threads of
+the API process, 8 at once, because a person waits for each word. When the API
+stops, its runs become `interrupted`, and the person can try again.
+
 **Workflow reconciler** (Phase 7). It finds runs whose
 lease expired while the checkpoint still has a next step, and writes a
 `WorkflowRecover` outbox event. The executor continues them through its

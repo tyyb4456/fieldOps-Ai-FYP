@@ -12,7 +12,14 @@ from app.common.types import ActionSource, ActorType
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome, ReviewKind
 from app.domain.assets.enums import SkillRequirement
 from app.domain.complaints.enums import ComplaintStatus
-from app.domain.conversations.enums import ConversationPurpose, ConversationScope, MessageType
+from app.domain.conversations.enums import (
+    ConversationPurpose,
+    ConversationScope,
+    MessageType,
+    RunEventType,
+    RunStatus,
+    ToolStatus,
+)
 from app.domain.evidence.enums import EvidenceType
 from app.domain.information_requests.enums import (
     InformationRequestKind,
@@ -33,6 +40,8 @@ from app.domain.work_orders.enums import ValidationResult, WorkUpdateType
 from app.domain.workflows.enums import WorkflowRunKind
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.models import (
+    AgentRun,
+    AgentRunEvent,
     ApprovalDecision,
     ApprovalRequest,
     Asset,
@@ -66,6 +75,7 @@ from app.infrastructure.database.models import (
     TechnicianSkill,
     TechnicianTimeOff,
     TechnicianWorkHours,
+    ToolExecution,
     User,
     UserInvitation,
     WorkflowRun,
@@ -236,13 +246,44 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 linked_asset_id=asset.id,
             )
         )
-        add(
+        message = add(
             Message(
                 conversation_id=conversation.id,
                 sequence=1,
                 message_type=MessageType.USER,
                 sender_user_id=customer.id,
                 content="The pump stops after ten minutes.",
+            )
+        )
+        # Stopped before it said anything, and two hours ago, so no limit counts it.
+        run = add(
+            AgentRun(
+                conversation_id=conversation.id,
+                user_message_id=message.id,
+                answer_message_id=uuid4(),
+                created_by_user_id=customer.id,
+                responder="scripted",
+                status=RunStatus.CANCELLED,
+                event_count=1,
+                created_at=datetime.now(UTC) - timedelta(hours=2),
+                finished_at=datetime.now(UTC) - timedelta(hours=2),
+            )
+        )
+        add(
+            AgentRunEvent(
+                run_id=run.id,
+                sequence=1,
+                event_type=RunEventType.MESSAGE_COMPLETED,
+                payload={"finish_reason": "cancelled"},
+            )
+        )
+        add(
+            ToolExecution(
+                run_id=run.id,
+                tool_name="get_complaint_status",
+                arguments={},
+                status=ToolStatus.CANCELLED,
+                finished_at=datetime.now(UTC) - timedelta(hours=2),
             )
         )
         complaint = add(

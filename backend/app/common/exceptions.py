@@ -256,6 +256,27 @@ class ConversationReadOnlyError(ConflictError):
     default_message = "You can read this conversation, but not change it any more."
 
 
+class RunInProgressError(ConflictError):
+    """``details.run_id`` is the answer that is still being written."""
+
+    default_code = "RUN_IN_PROGRESS"
+    default_message = "Wait until the answer is finished, or stop it."
+
+
+class RunNotRetryableError(ConflictError):
+    """Only the newest answer can be tried again, and only if it is not complete."""
+
+    default_code = "RUN_NOT_RETRYABLE"
+    default_message = "This answer cannot be tried again."
+
+
+class RunEventsExpiredError(ConflictError):
+    """The steps of an old answer are deleted. The message itself is still there."""
+
+    default_code = "RUN_EVENTS_EXPIRED"
+    default_message = "This answer is older. Load the messages instead."
+
+
 class IdempotencyKeyReusedError(ConflictError):
     default_code = "IDEMPOTENCY_KEY_REUSED"
     default_message = "This idempotency key was already used with different input."
@@ -269,6 +290,13 @@ class OperationInProgressError(ConflictError):
 class ServiceUnavailableError(AppError):
     default_code = "SERVICE_UNAVAILABLE"
     default_message = "The service is temporarily unavailable. Try again shortly."
+
+
+class ChatUnavailableError(ServiceUnavailableError):
+    """Nobody answers on this server. The app hides the chat then (``GET /me``)."""
+
+    default_code = "CHAT_UNAVAILABLE"
+    default_message = "The chat is not available now."
 
 
 class PostponedError(ServiceUnavailableError):

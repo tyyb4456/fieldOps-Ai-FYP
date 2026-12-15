@@ -6,6 +6,7 @@ from app.api.dependencies.context import (
     CurrentActor,
     OrganizationHeader,
     PersonAtSignIn,
+    RunLauncherDep,
     UnitOfWorkFactoryDep,
 )
 from app.api.pagination import decode_cursor, encode_cursor
@@ -27,7 +28,9 @@ router = APIRouter(prefix="/me", tags=["me"])
 
 
 @router.get("")
-def read_me(person: PersonAtSignIn, organization_id: OrganizationHeader = None) -> Me:
+def read_me(
+    person: PersonAtSignIn, launcher: RunLauncherDep, organization_id: OrganizationHeader = None
+) -> Me:
     """Returns only the caller's own data, so it needs a session but no permission."""
     active = choose_membership(person, organization_id)
     roles = roles_in(active) if active else frozenset[Role]()
@@ -49,6 +52,7 @@ def read_me(person: PersonAtSignIn, organization_id: OrganizationHeader = None) 
             for account in (active.customer_accounts if active else ())
         ],
         technician_profile_id=active.technician_profile_id if active else None,
+        chat_available=launcher.responder_name is not None,
     )
 
 

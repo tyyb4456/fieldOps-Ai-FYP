@@ -30,6 +30,7 @@ from app.infrastructure.repositories.reliability import (
     SqlIdempotencyStore,
 )
 from app.infrastructure.repositories.reviews import SqlReviewRepository
+from app.infrastructure.repositories.runs import SqlRunRepository
 from app.infrastructure.repositories.setup import SqlPeopleRepository, SqlSetupRepository
 from app.infrastructure.repositories.setup_views import SqlSetupViews
 from app.infrastructure.repositories.technicians import SqlTechnicianRepository
@@ -71,6 +72,7 @@ class SqlUnitOfWork:
         self.technicians = SqlTechnicianRepository(self._session, self._actor.organization_id)
         self.reviews = SqlReviewRepository(self._session, self._actor)
         self.workflow_runs = SqlWorkflowRunRepository(self._session, self._actor.organization_id)
+        self.runs = SqlRunRepository(self._session, self._actor.organization_id)
         # The rest return only what this actor may see, not the whole organization.
         self.complaints = ComplaintRepository(self._session, self._actor)
         self.work_orders = WorkOrderRepository(self._session, self._actor)

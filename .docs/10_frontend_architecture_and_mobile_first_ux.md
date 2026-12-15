@@ -423,7 +423,7 @@ Never optimistically label a business mutation as completed before the backend c
 Document 09 defines the event contract. Frontend streaming client should:
 - Send the authenticated POST request.
 - Parse server-sent event framing (including partial chunks, CRLF/LF, multiple data lines if supported).
-- Track event IDs and resume only where backend contract supports replay.
+- Track event IDs and continue after a broken connection with `Last-Event-ID` (Doc 09 §8.4).
 - Render text deltas incrementally.
 - Render tool events separately from message text.
 - Handle final completion, failure, cancellation, and disconnect.

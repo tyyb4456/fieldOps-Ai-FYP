@@ -820,6 +820,10 @@ If a worker is unavailable:
 
 ### 14.3 Timeouts and resource limits
 
+The chat has these limits (Doc 09 §8.4): 4,000 characters per message, 60 messages per
+person and hour (`MESSAGES_PER_HOUR`), one answer at a time per conversation, 2 minutes
+per answer, and 8 answers at once per API process. An open stream occupies no thread.
+
 Configure timeouts for:
 
 - LLM requests.
@@ -1107,6 +1111,7 @@ Define retention periods for:
 - Workflow checkpoints.
 - Setup import files and all their rows (deleted 30 days after the import ends; counts and audit events stay).
 - Invitation records (keep status history; do not keep invitation tokens).
+- Events of chat answers: 24 hours after the end of the answer. The messages stay.
 - LLM traces in the tracing vendor: base tier (14 days) for production and staging, extended retention not used.
 
 Retention should reflect legal, contractual, and operational requirements. Do not assume that every conversation or trace should be retained indefinitely.

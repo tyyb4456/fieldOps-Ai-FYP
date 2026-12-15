@@ -85,8 +85,9 @@ GET /api/v1/me
 Returns the internal user ID, display profile, organization memberships,
 the active organization, effective roles, permission hints for the UI
 (never authoritative), customer accounts the user may act for, and the
-technician profile ID if any. The client calls it after sign-in and when
-the active organization changes. Authorization is still enforced
+technician profile ID if any. `chat_available` says whether somebody answers in
+the chat; if not, the app does not show it. The client calls it after sign-in and
+when the active organization changes. Authorization is still enforced
 server-side on every request.
 
 On the first request with an unknown Clerk subject, the backend links a
@@ -272,12 +273,13 @@ Example response:
   "last_activity_at": "2026-11-29T08:30:00Z",
   "created_at": "2026-11-29T08:30:00Z",
   "version": 1,
-  "allowed_actions": ["rename"]
+  "allowed_actions": ["rename", "send_message"]
 }
 ```
 
 Every endpoint that returns a conversation uses this shape. `title` is the name
-that the person gave, or an automatic one. `allowed_actions` is empty when the
+that the person gave, or an automatic one: the complaint or the job, or else the
+beginning of the first message (60 characters). `allowed_actions` is empty when the
 conversation can only be read.
 
 The server determines which configuration and tool set can be used.
@@ -311,8 +313,9 @@ PATCH /api/v1/conversations/{conversation_id}
 All three reach only the person's own conversations. Any other one is a `404`
 (Doc 04 §7).
 
-- The list has the last used first. `q` searches the names that the person gave
-  and the references of the complaint and the job. `area` and `scope` are
+- The list has the last used first. `q` searches the names that the person gave,
+  the references of the complaint and the job, and the first message where it is
+  the title. `area` and `scope` are
   filters and give no access.
 - `PATCH` takes `title` and `expected_version`. The title has at most 100
   characters and becomes one line. `null` or blank text brings the automatic
@@ -335,13 +338,37 @@ because they share a complaint.
       "message_id": "msg_01...",
       "type": "user",
       "content": "The pump stops after ten minutes.",
-      "created_at": "2026-11-29T08:31:00Z"
+      "created_at": "2026-11-29T08:31:00Z",
+      "run_id": null,
+      "outcome": null,
+      "tool_calls": []
+    },
+    {
+      "message_id": "msg_02...",
+      "type": "assistant",
+      "content": "Your complaint FO-12 waits for a review.",
+      "created_at": "2026-11-29T08:31:04Z",
+      "run_id": "run_01...",
+      "outcome": "completed",
+      "tool_calls": [
+        {
+          "tool_call_id": "tc_01...",
+          "tool_name": "get_complaint_status",
+          "status": "succeeded"
+        }
+      ]
     }
   ],
   "next_cursor": null,
   "has_newer": false
 }
 ```
+
+An answer has the `run_id` that wrote it, and `outcome` says how it ended:
+`completed`, `cancelled`, `failed`, or `interrupted`. Its `content` is exactly the
+text that the stream has shown, also when it is only a part or empty. `tool_calls`
+shows what was looked up, without arguments and results. An answer that is still
+on its way is not in the list yet; it is the `newest_run` of §8.4.
 
 The first page has the last messages, and `next_cursor` leads to the ones before
 them. In every page the oldest message is first. With `after_message_id` the page
@@ -373,35 +400,89 @@ Card buttons call the same endpoints as the agent tools (for example
 `POST /api/v1/reviews/{review_id}/decision`), so a tap and a typed "approve"
 produce the same result and are idempotent.
 
-### 8.4 Send a message and stream the agent response
+### 8.4 Send a message and stream the answer
 
 ``` http
 POST /api/v1/conversations/{conversation_id}/messages
-Accept: text/event-stream
-Content-Type: application/json
+Idempotency-Key: <key>
 ```
 
-Request:
+``` json
+{ "message": "My AC in room 204 is leaking water." }
+```
+
+The text has 1 to 4,000 characters and is plain text. Unknown fields are refused.
+The answer to this request is the stream of §9 (`text/event-stream`).
+
+Each message starts one **run**: one try to answer it. In one transaction the
+backend checks the access, saves the message, and saves the run with its first
+event. Then the run works in the background, whether or not somebody reads the
+stream. Closing the app does not stop it. The run uses the rights of the
+conversation's role and checks them again for each thing that it looks up.
+
+All errors come before the stream starts, in the normal shape of §7:
+
+| Code | Status | When |
+|---|---|---|
+| `RUN_IN_PROGRESS` | 409 | An answer is still on its way. `details.run_id` names its run |
+| `CONVERSATION_READ_ONLY` | 409 | The conversation can only be read (§8.2) |
+| `RATE_LIMITED` | 429 | More than 60 messages in an hour (`MESSAGES_PER_HOUR`). Trying again counts too |
+| `CHAT_UNAVAILABLE` | 503 | Nobody answers here. `/me` says so before: `chat_available` is `false` |
+
+The same request with the same `Idempotency-Key` gets the stream of the same run
+from its beginning, and no second message. There is no other client ID.
+
+**Follow, stop, and try again**
+
+``` http
+GET  /api/v1/conversations/{conversation_id}/runs/{run_id}/events
+POST /api/v1/conversations/{conversation_id}/runs/{run_id}/cancel
+POST /api/v1/conversations/{conversation_id}/runs/{run_id}/retry
+```
+
+- `events` is the same stream again. The header `Last-Event-ID` names the last
+  event that the app has, and the stream continues after it. Without the header
+  it starts at the beginning. It also works after the end of the run, for 24
+  hours. Then it is a `409 RUN_EVENTS_EXPIRED`, and the app reads the messages
+  (§8.3), which stay.
+- `cancel` stops the answer at once and returns the conversation as in §8.2. The
+  text so far stays as a message. Stopping a run that already ended changes
+  nothing and is no error.
+- `retry` starts a new run for the same message of the person and returns its
+  stream. Only the newest run can be tried again, when it failed, was
+  interrupted, or was stopped. Otherwise it is a `409 RUN_NOT_RETRYABLE`. The
+  earlier answer stays in the history.
+
+Both `POST` need an `Idempotency-Key`. A run of another person, or one under the
+address of another conversation, is a `404`.
+
+**How a run ends**
+
+| `status` | Meaning | `error_code` |
+|---|---|---|
+| `queued`, `running` | On its way. A process answers 8 at once, the others wait in line | |
+| `completed` | The whole answer is there | |
+| `cancelled` | The person stopped it | |
+| `failed` | Something went wrong, or it took more than 2 minutes | `ANSWER_FAILED`, `ANSWER_TOO_LONG` |
+| `interrupted` | The server stopped while it worked | `ANSWER_INTERRUPTED` |
+
+A run never starts again by itself. `GET /conversations/{conversation_id}`,
+`PATCH`, and `cancel` show the last one, so the app can continue after a restart:
 
 ``` json
-{
-  "message": "My AC in room 204 is leaking water.",
-  "client_message_id": "msg_client_001"
+"newest_run": {
+  "run_id": "run_01...",
+  "user_message_id": "msg_01...",
+  "message_id": "msg_02...",
+  "status": "running",
+  "error_code": null,
+  "created_at": "2026-12-15T08:31:00Z",
+  "allowed_actions": ["cancel"]
 }
 ```
 
-Recommended initial implementation: HTTP streaming using Server-Sent
-Events (SSE), unless the frontend's requirements justify WebSockets. SSE
-is sufficient for server-to-client token/event streaming while the
-client sends turns through HTTP.
-
-The API: 1. Authenticates actor. 2. Authorizes access to the
-conversation and linked entities. 3. Validates the message and client
-idempotency identifier. 4. Persists the user message. 5. Resolves
-trusted conversation context and agent configuration. 6. Executes the
-conversational agent with the allowed tools. 7. Streams response events.
-8. Persists assistant/tool events and final response. 9. Returns/ends
-stream.
+`allowed_actions` is `cancel` or `retry` or empty. While an answer is on its way,
+the `allowed_actions` of the conversation do not have `send_message`.
 
 The conversation API must not directly change a lifecycle stage. Tool
 operations may persist business changes and generate events that trigger
@@ -409,32 +490,40 @@ lifecycle execution.
 
 ## 9. Chat streaming event contract
 
-SSE uses `event:` and `data:` fields. Each data payload is JSON. Event
-names should be stable and documented.
+SSE uses `event:`, `data:`, and `id:` fields. Each data payload is JSON in one
+line. The `id` is the number of the event in its run: 1, 2, 3, and so on without
+gaps. Event names are stable.
 
 Illustrative event stream:
 
 ``` text
 event: message_started
-data: {"message_id":"msg_01","conversation_id":"conv_01"}
+data: {"message_id":"msg_01","conversation_id":"conv_01","run_id":"run_01","user_message_id":"msg_00"}
+id: 1
 
 event: text_delta
 data: {"message_id":"msg_01","delta":"I can help "}
+id: 2
 
 event: text_delta
 data: {"message_id":"msg_01","delta":"with that issue."}
+id: 3
 
 event: tool_call_started
 data: {"tool_call_id":"tc_01","tool_name":"create_complaint"}
+id: 4
 
 event: tool_result
-data: {"tool_call_id":"tc_01","status":"succeeded","result":{"complaint_id":"cmp_01","status":"pending_admin_review"}}
+data: {"tool_call_id":"tc_01","status":"succeeded"}
+id: 5
 
 event: operation_confirmed
 data: {"operation":"create_complaint","complaint_id":"cmp_01","status":"pending_admin_review"}
+id: 6
 
 event: message_completed
 data: {"message_id":"msg_01","finish_reason":"completed"}
+id: 7
 ```
 
 Canonical event types (this document owns the list; Docs 05, 10, and 12
@@ -445,18 +534,37 @@ confirm/cancel) - `operation_confirmed` - `operation_failed` -
 `workflow_status` (user-visible workflow status change) - `agent_status`
 (optional, constrained status values) - `message_completed` - `card_posted` (a backend card was added to this conversation during the stream) - `stream_error`
 
+Built in Phase 5 are `message_started`, `text_delta`, `tool_call_started`,
+`tool_result`, `message_completed`, and `stream_error`, with these fields. The
+OpenAPI document shows them. The others follow with the agents and the cards.
+
+| Event | Data |
+|---|---|
+| `message_started` | `message_id` (the ID that the answer will have), `conversation_id`, `run_id`, `user_message_id` |
+| `text_delta` | `message_id`, `delta` (plain text to add) |
+| `tool_call_started` | `tool_call_id`, `tool_name` (§15) |
+| `tool_result` | `tool_call_id`, `status` (`succeeded`, `failed`) |
+| `message_completed` | `message_id`, `finish_reason` (`completed`, `cancelled`) |
+| `stream_error` | `message_id`, `code` (the `error_code` of §8.4), `message` (safe to show) |
+
 ### Event rules
 
+-   `message_started` is always the first event. The last one is always exactly
+    one `message_completed` or `stream_error`, and then the stream closes.
+-   Every event is saved before it is sent, and the stream only reads what is
+    saved. So several readers see the same, and nothing is lost or doubled.
+-   A stream that closes without a last event is a broken connection, not a
+    failed answer. The app asks for the rest with `Last-Event-ID` (§8.4).
+-   A line that starts with `:` is a sign of life. Clients ignore it. Clients
+    also ignore events that they do not know.
 -   Tool arguments should not be exposed unless the UI explicitly needs
     a safe, user-visible representation.
 -   Tool results should be sanitized for the current actor.
 -   `operation_confirmed` is emitted only after the backend confirms the
     mutation.
 -   Generated text alone is not proof of successful operation.
--   If the stream disconnects, the client retrieves persisted
-    messages/operation status rather than assuming failure.
--   The client message ID prevents accidental duplicate message
-    submission when reconnecting/retrying.
+-   The `Idempotency-Key` prevents a second message when the app sends the
+    request again.
 -   Streaming should not expose internal reasoning or hidden
     chain-of-thought. Only user-facing text and safe execution
     status/events are streamed.
@@ -1324,7 +1432,7 @@ pretending they are HTTP clients.
 
 Established: - Versioned FastAPI REST API. - Clerk authentication;
 backend authorization. - Chat-first complaint intake. - SSE is the
-proposed chat streaming transport. - Separate conversations for
+chat streaming transport. - Separate conversations for
 customer/admin/technician purposes. - Agent tools are internal contracts
 and share application use cases with public APIs. - Decisions and
 technician updates persist before workflow resumption. - Workflow is not
@@ -1332,7 +1440,7 @@ controlled by public graph endpoints. - PostgreSQL business state is
 authoritative. - Idempotency and concurrency controls for mutations.
 
 Still to finalize: - Exact endpoint inventory based on frontend screens
-and use cases. - SSE event schema and reconnect behavior. - Conversation lifecycle (archive/delete deferred until a retention policy exists). - Upload provider and direct-upload mechanism. -
+and use cases. - Conversation lifecycle (archive/delete deferred until a retention policy exists). - Upload provider and direct-upload mechanism. -
 Confirmation UX. - DTOs and exact pagination
 strategy. - Rate limits and request-size limits. - Internal tool schemas
 and error mapping. - API versioning policy for future breaking changes.

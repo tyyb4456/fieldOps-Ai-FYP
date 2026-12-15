@@ -8,7 +8,13 @@ from app.infrastructure.database.models.complaints import (
     ComplaintStatusHistory,
     ReferenceCounter,
 )
-from app.infrastructure.database.models.conversations import Conversation, Message
+from app.infrastructure.database.models.conversations import (
+    AgentRun,
+    AgentRunEvent,
+    Conversation,
+    Message,
+    ToolExecution,
+)
 from app.infrastructure.database.models.identity import (
     CustomerAccount,
     CustomerAccountMember,
@@ -48,6 +54,8 @@ from app.infrastructure.database.models.work_orders import (
 )
 
 __all__ = [
+    "AgentRun",
+    "AgentRunEvent",
     "ApprovalDecision",
     "ApprovalRequest",
     "Asset",
@@ -81,6 +89,7 @@ __all__ = [
     "TechnicianSkill",
     "TechnicianTimeOff",
     "TechnicianWorkHours",
+    "ToolExecution",
     "User",
     "UserInvitation",
     "WorkOrder",

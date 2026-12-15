@@ -89,7 +89,7 @@ class Chats:
         return [one.id for one in found]
 
     def get(self, actor: ActorContext, conversation_id: UUID) -> Any:
-        return GetConversation(self.uow).execute(actor, conversation_id)
+        return GetConversation(self.uow).execute(actor, conversation_id).conversation
 
     def rename(
         self,
@@ -128,7 +128,7 @@ class Chats:
             )
 
     def say(self, conversation_id: UUID, *texts: str, start: int = 1) -> list[UUID]:
-        """Saves messages. Sending them follows in Part B."""
+        """Saves messages. How they are sent is in ``test_runs.py``."""
         rows = [
             Message(
                 organization_id=self.world.organization_id,
@@ -182,7 +182,7 @@ def test_the_conversation_about_a_complaint_comes_back(chats: Chats) -> None:
     assert conversation.title == "Complaint FO-1"
     assert conversation.purpose is ConversationPurpose.REVIEW
     assert conversation.role is Role.ADMIN
-    assert conversation.allowed_actions == (ConversationAction.RENAME,)
+    assert conversation.allowed_actions == tuple(ConversationAction)
     row = chats.row(conversation.id)
     # The account only matters in a customer's conversation.
     assert row.customer_account_id is None
@@ -443,7 +443,7 @@ def test_after_finishing_a_job_the_conversation_stays(chats: Chats) -> None:
     again = chats.open(chats.technician, S.WORK_ORDER, work_order_id=job.id)
 
     assert again.conversation.id == opened.conversation.id
-    assert again.conversation.allowed_actions == (ConversationAction.RENAME,)
+    assert again.conversation.allowed_actions == tuple(ConversationAction)
 
 
 # --- The list -------------------------------------------------------------------------------
@@ -594,13 +594,13 @@ def test_the_endpoints_work_together(http: Http, chats: Chats) -> None:
             "linked_work_order_id": None,
             "last_message_preview": None,
             "version": 1,
-            "allowed_actions": ["rename"],
+            "allowed_actions": ["rename", "send_message"],
         }.items()
     )
     # The agent's own ID is never shown.
     assert not [name for name in conversation if "thread" in name]
     path = f"/conversations/{conversation['conversation_id']}"
-    assert http(Role.ADMIN, path).json() == conversation
+    assert http(Role.ADMIN, path).json() == {**conversation, "newest_run": None}
 
     rename = {"title": "Cellar", "expected_version": 1}
     renamed = http(Role.ADMIN, path, rename, method="PATCH")

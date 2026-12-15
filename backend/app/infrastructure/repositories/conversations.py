@@ -4,11 +4,11 @@ A colleague of the same customer account does not see them, and neither does an 
 of the conversation must be one that the person still has.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, Select, and_, false, func, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, and_, case, false, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -18,20 +18,22 @@ from app.application.conversations.ports import (
     ConversationRecord,
     MessageRecord,
     NewConversation,
+    NewMessage,
+    ToolCall,
 )
 from app.common.exceptions import NotFoundError, StaleVersionError
-from app.domain.conversations.enums import ConversationScope, ConversationStatus
+from app.domain.conversations.enums import ConversationScope, ConversationStatus, MessageType
 from app.domain.conversations.rules import PREVIEW_LENGTH
 from app.domain.organizations.enums import Role
-from app.infrastructure.database.models import Complaint, Conversation, Message, WorkOrder
+from app.infrastructure.database.models import (
+    Complaint,
+    Conversation,
+    Message,
+    ToolExecution,
+    WorkOrder,
+)
 from app.infrastructure.repositories.base import TenantRepository
 from app.infrastructure.repositories.operations import assigned_to
-
-
-def _message(row: Message) -> MessageRecord:
-    return MessageRecord(
-        id=row.id, type=row.message_type, content=row.content, created_at=row.created_at
-    )
 
 
 class SqlConversationRepository:
@@ -62,23 +64,32 @@ class SqlConversationRepository:
             Conversation.created_by_user_id == self._actor.user_id, or_(*in_role)
         )
 
-    def _records(self) -> Select[Any]:
-        """With the references and the last message that a list shows."""
-        organization_id = self._actor.organization_id
-        own_jobs = select(WorkOrder.id).where(
-            WorkOrder.organization_id == organization_id, assigned_to(self._actor)
-        )
-        last_message = (
+    def _message_start(self, *conditions: ColumnElement[bool], order: Any) -> Any:
+        """Of one message of each conversation. An answer that ended before its first word has
+        no text to show."""
+        return (
             # More than is shown, because line breaks and spaces are taken out later.
             select(func.substr(Message.content, 1, PREVIEW_LENGTH * 2))
             .where(
-                Message.organization_id == organization_id,
+                Message.organization_id == self._actor.organization_id,
                 Message.conversation_id == Conversation.id,
+                Message.content != "",
+                *conditions,
             )
-            .order_by(Message.sequence.desc())
+            .order_by(order)
             .limit(1)
             .correlate(Conversation)
             .scalar_subquery()
+        )
+
+    def _first_message(self) -> Any:
+        return self._message_start(Message.message_type == MessageType.USER, order=Message.sequence)
+
+    def _records(self) -> Select[Any]:
+        """With the references, and the first and the last message that a list shows."""
+        organization_id = self._actor.organization_id
+        own_jobs = select(WorkOrder.id).where(
+            WorkOrder.organization_id == organization_id, assigned_to(self._actor)
         )
         writable = or_(
             Conversation.linked_work_order_id.is_(None),
@@ -87,7 +98,12 @@ class SqlConversationRepository:
         return (
             self._visible()
             .with_only_columns(
-                Conversation, Complaint.reference, WorkOrder.reference, last_message, writable
+                Conversation,
+                Complaint.reference,
+                WorkOrder.reference,
+                self._first_message(),
+                self._message_start(order=Message.sequence.desc()),
+                writable,
             )
             .outerjoin(
                 Complaint,
@@ -122,12 +138,18 @@ class SqlConversationRepository:
                 version=row.version,
                 created_at=row.created_at,
                 last_activity_at=row.last_activity_at,
+                first_message=first_message,
                 last_message=last_message,
                 writable=writable,
             )
-            for row, complaint_reference, work_order_reference, last_message, writable in (
-                self._session.execute(statement)
-            )
+            for (
+                row,
+                complaint_reference,
+                work_order_reference,
+                first_message,
+                last_message,
+                writable,
+            ) in self._session.execute(statement)
         ]
 
     def get(self, conversation_id: UUID) -> ConversationRecord:
@@ -145,7 +167,19 @@ class SqlConversationRepository:
         if wanted.scope is not None:
             statement = statement.where(Conversation.scope == wanted.scope)
         if wanted.text is not None:
-            searched = (Conversation.title, Complaint.reference, WorkOrder.reference)
+            # Without a name and a reference, the first message is the title.
+            untitled = and_(
+                Conversation.title.is_(None),
+                Conversation.linked_complaint_id.is_(None),
+                Conversation.linked_work_order_id.is_(None),
+            )
+            first_message = case((untitled, self._first_message()))
+            searched = (
+                Conversation.title,
+                Complaint.reference,
+                WorkOrder.reference,
+                first_message,
+            )
             statement = statement.where(
                 or_(*(column.icontains(wanted.text, autoescape=True) for column in searched))
             )
@@ -227,6 +261,84 @@ class SqlConversationRepository:
         self._session.flush()
         return self.get(conversation_id)
 
+    def lock(self, conversation_id: UUID) -> None:
+        # "NO KEY UPDATE" does not block rows elsewhere that point to the conversation.
+        self._session.execute(
+            self._rows.query()
+            .with_only_columns(Conversation.id)
+            .where(Conversation.id == conversation_id)
+            .with_for_update(key_share=True)
+        )
+
+    def add_message(self, conversation_id: UUID, new: NewMessage) -> None:
+        last = self._session.scalar(
+            self._messages.query()
+            .with_only_columns(func.max(Message.sequence))
+            .where(Message.conversation_id == conversation_id)
+        )
+        self._messages.add(
+            Message(
+                id=new.id,
+                conversation_id=conversation_id,
+                sequence=(last or 0) + 1,
+                message_type=new.type,
+                sender_user_id=new.sender_user_id,
+                content=new.content,
+                run_id=new.run_id,
+                outcome=new.outcome,
+            )
+        )
+        # Not through the row: that would raise its version, and a rename would fail.
+        self._session.execute(
+            update(Conversation)
+            .where(
+                Conversation.organization_id == self._actor.organization_id,
+                Conversation.id == conversation_id,
+            )
+            .values(last_activity_at=func.clock_timestamp())
+            .execution_options(synchronize_session=False)
+        )
+
+    def message(self, conversation_id: UUID, message_id: UUID) -> MessageRecord:
+        rows = self._session.scalars(
+            self._messages.query().where(
+                Message.conversation_id == conversation_id, Message.id == message_id
+            )
+        )
+        found = self._with_tools(rows)
+        if not found:
+            raise NotFoundError()
+        return found[0]
+
+    def _with_tools(self, messages: Iterable[Message]) -> Sequence[MessageRecord]:
+        rows = list(messages)
+        tools: dict[UUID, list[ToolCall]] = {}
+        run_ids = [row.run_id for row in rows if row.run_id is not None]
+        if run_ids:
+            for tool in self._session.scalars(
+                select(ToolExecution)
+                .where(
+                    ToolExecution.organization_id == self._actor.organization_id,
+                    ToolExecution.run_id.in_(run_ids),
+                )
+                .order_by(ToolExecution.created_at)
+            ):
+                tools.setdefault(tool.run_id, []).append(
+                    ToolCall(id=tool.id, name=tool.tool_name, status=tool.status)
+                )
+        return [
+            MessageRecord(
+                id=row.id,
+                type=row.message_type,
+                content=row.content,
+                created_at=row.created_at,
+                run_id=row.run_id,
+                outcome=row.outcome,
+                tool_calls=tools.get(row.run_id, ()) if row.run_id is not None else (),
+            )
+            for row in rows
+        ]
+
     def _position(self, conversation_id: UUID, message_id: UUID) -> int:
         sequence = self._session.scalar(
             self._messages.query()
@@ -246,7 +358,7 @@ class SqlConversationRepository:
                 Message.sequence < self._position(conversation_id, before_id)
             )
         rows = self._session.scalars(statement.order_by(Message.sequence.desc()).limit(limit))
-        return [_message(row) for row in rows]
+        return self._with_tools(rows)
 
     def messages_after(
         self, conversation_id: UUID, after_id: UUID, *, limit: int
@@ -260,4 +372,4 @@ class SqlConversationRepository:
             .order_by(Message.sequence)
             .limit(limit)
         )
-        return [_message(row) for row in rows]
+        return self._with_tools(rows)

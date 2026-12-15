@@ -149,6 +149,7 @@ export function openAs(
     permissions,
     customer_accounts: accounts,
     technician_profile_id: null,
+    chat_available: false,
   }
   answerGet('/me', () => Response.json(me))
   window.history.replaceState(null, '', path)

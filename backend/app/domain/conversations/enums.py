@@ -30,3 +30,57 @@ class MessageType(StrEnum):
 
     USER = "user"
     ASSISTANT = "assistant"
+
+
+class RunStatus(StrEnum):
+    """One answer to one message (ADR 0009). The last four are final."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    FAILED = "failed"
+    INTERRUPTED = "interrupted"
+
+
+class RunOutcome(StrEnum):
+    """How an answer ended. The same words as the final values of ``RunStatus``."""
+
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    FAILED = "failed"
+    INTERRUPTED = "interrupted"
+
+
+class RunError(StrEnum):
+    """Why there is no complete answer. Safe to show, and nothing about the cause inside."""
+
+    ANSWER_FAILED = "ANSWER_FAILED"
+    ANSWER_TOO_LONG = "ANSWER_TOO_LONG"
+    ANSWER_INTERRUPTED = "ANSWER_INTERRUPTED"
+
+
+class RunEventType(StrEnum):
+    """Doc 09 §9 owns these names."""
+
+    MESSAGE_STARTED = "message_started"
+    TEXT_DELTA = "text_delta"
+    TOOL_CALL_STARTED = "tool_call_started"
+    TOOL_RESULT = "tool_result"
+    CONFIRMATION_REQUIRED = "confirmation_required"
+    OPERATION_CONFIRMED = "operation_confirmed"
+    OPERATION_FAILED = "operation_failed"
+    APPROVAL_PENDING = "approval_pending"
+    WORKFLOW_STATUS = "workflow_status"
+    AGENT_STATUS = "agent_status"
+    MESSAGE_COMPLETED = "message_completed"
+    CARD_POSTED = "card_posted"
+    STREAM_ERROR = "stream_error"
+
+
+class ToolStatus(StrEnum):
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    # The answer ended before the tool did.
+    CANCELLED = "cancelled"
