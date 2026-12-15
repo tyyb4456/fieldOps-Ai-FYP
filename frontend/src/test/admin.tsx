@@ -1,7 +1,7 @@
 import type { PendingReview, Review } from '@/features/admin/queries'
 import type { WorkOrder } from '@/features/work-orders/queries'
 import type { Schemas } from '@/lib/api/client'
-import { complaint, ID, openAs } from './customer'
+import { complaint, ID, noFiles, openAs } from './customer'
 import { answerGet, page } from './server'
 
 /** Made-up records as an admin gets them. */
@@ -150,4 +150,5 @@ export function emptyAdmin() {
     ),
   )
   answerGet('/work-orders/:id', () => Response.json(workOrder()))
+  noFiles()
 }

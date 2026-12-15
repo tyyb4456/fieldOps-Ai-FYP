@@ -365,6 +365,8 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 content_type="image/jpeg",
                 size_bytes=1024,
                 checksum_sha256="0" * 64,
+                original_file_name="pump.jpg",
+                submitted_role=Role.TECHNICIAN,
             )
         )
         add(

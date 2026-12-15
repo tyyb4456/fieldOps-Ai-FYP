@@ -556,7 +556,7 @@ ADR 0008 has the decisions. Each part has its own branch and pull request. The p
 - **E. Import:** file storage, CSV import, the wizard, the templates, and the admin guide.
 - **F. Photo and file upload,** and the check of the exit criteria.
 
-Parts A, B, C, and E are built. Only task 10 (photos and files) and the check of the exit criteria are left. `POST /admin/administrators` is not built (ADR 0008).
+All five parts are built. `POST /admin/administrators` is not built (ADR 0008).
 
 ### Deliverables
 
@@ -578,6 +578,31 @@ An admin of a fresh organization, created by the bootstrap command, can do all o
 - See eligibility results that match the rules in Doc 02 §2.29.
 
 Non-admins and other organizations cannot use any of it, and an import can never cross tenants.
+
+### Exit check
+
+Checked on 2026-12-15 with Part F, on a phone and a desktop width. "Fresh organization" means one that `create-organization` made in the test, with no other data.
+
+| Point | Result | Shown by |
+|---|---|---|
+| A fresh organization from the bootstrap command, and its first admin signs in | Met | `test_fresh_organization.py`, `test_commands.py` |
+| Add skills, regions, and equipment types with their skills | Met | `e2e/setup.spec.ts`, `test_setup_api.py` |
+| Import technicians, customers, contacts, and equipment, with a preview and errors, and apply the valid rows | Met | `test_fresh_organization.py` (all seven files into the fresh organization), `e2e/import.spec.ts`, `test_imports.py` |
+| The same file again changes nothing | Met | `test_fresh_organization.py`, `test_imports.py` |
+| An import of 5,000 rows | Met | `test_imports.py::test_5000_rows` |
+| Invite technicians and a contact; they sign in and reach their screens | Met | `test_fresh_organization.py` and `test_invitations.py` with the fake Clerk, `e2e/invitations.spec.ts` with the local sign-in. No test contacts the real Clerk |
+| "Ready for assignments" on the setup home | Met | `test_fresh_organization.py` (from not ready to ready), `test_setup_api.py`, `e2e/setup.spec.ts` |
+| Eligibility follows the rules of Doc 02 §2.29 | Met | `test_fresh_organization.py` (the imported technician is eligible for a real complaint, with the matched and preferred skills and the region), `test_eligibility.py`, `test_setup.py` |
+| Non-admins and other organizations cannot use any of it; an import never crosses tenants | Met | `test_fresh_organization.py`, `test_setup_api.py`, `test_imports.py`, `test_invitations.py`, `test_tenant_isolation.py` |
+| Photos and files (task 10): upload, limits, clean copies, who sees what, cleanup | Met | `test_files.py`, `test_evidence_files.py`, `e2e/files.spec.ts`, `src/routes/*/files.test.tsx` |
+| The import wizard and long lists at tablet width (task 13) | Met | Screenshots at 768 pixels; the browser tests run at phone and desktop width only |
+
+Not met, or not part of Phase 4.5:
+
+- The email of an invited person cannot be corrected, and `POST /admin/administrators` is not built (ADR 0008). A second admin is invited from the setup screens like everybody else.
+- Files are not scanned for viruses (Doc 11 §9.4), and they stay in a local folder. A cloud store and a retention time are open (Doc 03 §15).
+- The exit check ran with the fake Clerk and the local sign-in. A real invitation email through Clerk was not part of the automatic tests.
+- The accessibility check is automatic and finds only a part of all problems. The app was not tried on real phones, with a real camera, or with a screen reader.
 
 ---
 

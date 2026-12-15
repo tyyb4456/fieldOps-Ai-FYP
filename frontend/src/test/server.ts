@@ -75,3 +75,33 @@ export function answerGet(
   )
   return requests
 }
+
+export interface Uploaded {
+  path: string
+  key: string | null
+  name: string
+  draft: string | null
+}
+
+/** Answers every upload of one file to this path, and keeps what was sent. */
+export function answerUpload(
+  path: string,
+  answer: (sent: Uploaded) => Response | Promise<Response>,
+) {
+  const sent: Uploaded[] = []
+  server.use(
+    http.post(url(path), async ({ request }) => {
+      // Node's own form parser does not take the File of the test browser, so read the text.
+      const text = await request.text()
+      const one = {
+        path: new URL(request.url).pathname,
+        key: request.headers.get('Idempotency-Key'),
+        name: /name="file"; filename="([^"]*)"/.exec(text)?.[1] ?? '',
+        draft: /name="draft"\r\n\r\n([^\r]*)/.exec(text)?.[1] ?? null,
+      }
+      sent.push(one)
+      return answer(one)
+    }),
+  )
+  return sent
+}

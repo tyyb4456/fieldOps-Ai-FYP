@@ -225,6 +225,7 @@ describe('is it fixed?', () => {
       outcome: 'not_fixed',
       comment: 'It still drips.',
       expected_version: 3,
+      evidence_ids: [],
     })
   })
 
@@ -428,7 +429,11 @@ describe('reopening', () => {
     await send('Reopen')
 
     expect(await screen.findByText('FO-7 is open again. Our team looks at it.')).toBeInTheDocument()
-    expect(sent[0]!.body).toEqual({ reason: 'It is back.', expected_version: 3 })
+    expect(sent[0]!.body).toEqual({
+      reason: 'It is back.',
+      expected_version: 3,
+      evidence_ids: [],
+    })
   })
 
   it('too late: keeps the text and offers to report it again', async () => {
@@ -466,7 +471,9 @@ describe('answering a question', () => {
     await send('Send answer')
 
     expect(await screen.findByText('Thank you. Our team has your answer.')).toBeInTheDocument()
-    expect(sent.map(({ body }) => body)).toEqual([{ answers: { details: 'The third.' } }])
+    expect(sent.map(({ body }) => body)).toEqual([
+      { answers: { details: 'The third.' }, evidence_ids: [] },
+    ])
   })
 
   it('keeps the question and the text when a colleague was faster', async () => {
@@ -521,6 +528,9 @@ describe('answering a question', () => {
 
     const more = dialog().getByRole('textbox', { name: /Anything else/ })
     await waitFor(() => expect(more).toHaveAccessibleDescription('This is required.'))
-    expect(sent[0]!.body).toEqual({ answers: { count: 2, runs: false, place: 'ground_floor' } })
+    expect(sent[0]!.body).toEqual({
+      answers: { count: 2, runs: false, place: 'ground_floor' },
+      evidence_ids: [],
+    })
   })
 })

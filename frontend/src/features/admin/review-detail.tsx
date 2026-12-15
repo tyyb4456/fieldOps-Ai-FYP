@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Notes, Problem } from '@/features/complaints/problem'
 import { staffFacts } from '@/features/complaints/staff-facts'
 import { symptomName, symptomValue } from '@/features/complaints/words'
+import { FilesSection } from '@/features/files/saved-files'
 import { useWorkOrder } from '@/features/work-orders/queries'
 import { Report, RequiredSkills, WorkUpdates } from '@/features/work-orders/report'
 import type { Schemas } from '@/lib/api/client'
@@ -18,8 +19,8 @@ import { wordsFor } from './decisions'
 import { NextStep } from './next-step'
 import { complaintPath, reviewPath } from './paths'
 import { useFollowedComplaint, type Review } from './queries'
-import { EditSkillsButton, ReleaseButton } from './work-order'
 import { DECIDED } from './words'
+import { EditSkillsButton, ReleaseButton } from './work-order'
 
 type Open = Schemas['Decision'] | Schemas['TechnicianAssessment'] | null
 
@@ -70,6 +71,7 @@ export function ReviewDetail({ review, onCheckAgain, isChecking }: ReviewDetailP
         <Problem complaint={complaint} more={staffFacts(complaint)} />
         <Answers answers={review.customer_answers} />
         <Notes notes={complaint.notes} />
+        <FilesSection complaintId={complaint.complaint_id} />
         {review.earlier_work.map((earlier) => (
           <Section key={earlier.work_order_id} title={`Earlier work ${earlier.display_reference}`}>
             {earlier.report ? <Report report={earlier.report} /> : <p>There is no report.</p>}

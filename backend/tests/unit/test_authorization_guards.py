@@ -37,6 +37,7 @@ WITHOUT_PERMISSION = {
     "ExpireImports": "only the scheduler calls it",
     "ResumeImports": "only the scheduler calls it",
     "PurgeImports": "only the scheduler calls it",
+    "DiscardUnusedFiles": "only the scheduler calls it",
 }
 
 

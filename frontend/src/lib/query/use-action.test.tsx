@@ -107,6 +107,20 @@ describe('useAction', () => {
     expect(new Set(keys).size).toBe(2)
   })
 
+  it('keeps the key of a file that failed while another one is sent', async () => {
+    const { result } = renderNote([broken, broken, broken, saved, saved])
+    const file = (text: string) => ({ file: new File([text], 'a.jpg') }) as unknown as string
+    const [first, second] = [file('one'), file('two')]
+
+    await act(() => result.current.mutateAsync(first).catch(() => {}))
+    await act(() => result.current.mutateAsync(second))
+    await act(() => result.current.mutateAsync(first))
+
+    expect(keys).toHaveLength(5)
+    expect(keys[4]).toBe(keys[0])
+    expect(keys[3]).not.toBe(keys[0])
+  })
+
   it('does not repeat a refusal, and the next try is a new action', async () => {
     const { result } = renderNote([() => refusal(422, 'VALIDATION_FAILED'), saved])
 

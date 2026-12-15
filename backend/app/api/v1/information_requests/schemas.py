@@ -13,6 +13,7 @@ from pydantic import (
     StringConstraints,
 )
 
+from app.api.v1.files.schemas import EvidenceIds
 from app.application.information_requests.ports import InformationRequestRecord
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.information_requests.enums import (
@@ -77,9 +78,7 @@ class AnswerSubmission(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     answers: dict[str, AnswerValue | None] = Field(max_length=50)
-    evidence_ids: list[UUID] = Field(
-        default_factory=list, description="Must be empty until files can be uploaded."
-    )
+    evidence_ids: EvidenceIds
 
 
 class AnswerAccepted(BaseModel):

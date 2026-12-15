@@ -235,6 +235,7 @@ describe('the report', () => {
       parts_used: [],
       technician_notes: null,
       expected_version: 8,
+      evidence_ids: [],
     })
     expect(screen.getByText(/Our team checks the report/)).toBeInTheDocument()
   })
@@ -364,6 +365,7 @@ describe('missing details', () => {
     expect(await screen.findByText('Your report was sent. Our team checks it.')).toBeInTheDocument()
     expect(sent.at(-1)!.body).toEqual({
       answers: { outcome: 'not_fixed', outcome_explanation: 'The motor is broken.' },
+      evidence_ids: [],
     })
     expect(sent[0]!.key).not.toBe(sent[1]!.key)
   })

@@ -5,6 +5,8 @@ import { Choice, ChoiceField, Field } from '@/components/forms/field'
 import { FormDialog } from '@/components/forms/form-dialog'
 import { useActionForm } from '@/components/forms/use-action-form'
 import { Textarea } from '@/components/ui/textarea'
+import { FilePicker } from '@/features/files/file-picker'
+import { useUploads, waitFor } from '@/features/files/use-uploads'
 import type { Question } from '@/features/questions/use-answer'
 import type { WorkOrder } from '@/features/work-orders/queries'
 import { useSendReport } from './queries'
@@ -24,11 +26,17 @@ const LINES = 'One entry per line.'
 export function ReportDialog({ job, question, allowed, onClose }: ReportDialogProps) {
   // As it was when the person opened it.
   const [last] = useState(() => job.reports.at(-1))
+  const [target] = useState(() => ({ workOrderId: job.work_order_id }))
+  const uploads = useUploads({ target, draft: true })
   const { form, submit, error, isPending } = useActionForm({
     schema: reportSchema,
     defaultValues: startValues(last),
     action: useSendReport(job.work_order_id),
-    input: (values) => ({ ...toReport(values), expected_version: job.version }),
+    input: (values) => ({
+      ...toReport(values),
+      expected_version: job.version,
+      evidence_ids: uploads.ids,
+    }),
     // "work_performed.3" is a line of that field.
     fieldNames: {
       work_performed: 'work_performed',
@@ -50,6 +58,7 @@ export function ReportDialog({ job, question, allowed, onClose }: ReportDialogPr
       submitLabel="Send report"
       allowed={allowed}
       error={error}
+      wait={waitFor(uploads)}
       isPending={isPending}
       onSubmit={submit}
       onClose={onClose}
@@ -84,6 +93,7 @@ export function ReportDialog({ job, question, allowed, onClose }: ReportDialogPr
       <Field label="Anything else?" optional error={errors.technician_notes?.message}>
         {(control) => <Textarea {...control} {...form.register('technician_notes')} />}
       </Field>
+      <FilePicker uploads={uploads} label="Photos and files of the work" />
     </FormDialog>
   )
 }

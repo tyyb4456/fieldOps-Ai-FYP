@@ -149,7 +149,12 @@ class WorkRepository(Protocol):
         ...
 
     def add_submission(
-        self, work_order_id: UUID, content: CompletionContent, *, missing_fields: Sequence[str]
+        self,
+        work_order_id: UUID,
+        content: CompletionContent,
+        *,
+        missing_fields: Sequence[str],
+        evidence_ids: Sequence[UUID] = (),
     ) -> SubmissionRecord:
         """The next version. Complete when no field is missing."""
         ...

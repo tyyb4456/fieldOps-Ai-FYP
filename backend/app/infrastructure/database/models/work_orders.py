@@ -10,7 +10,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.common.types import ActorType
 from app.domain.assets.enums import SkillRequirement
-from app.domain.evidence.enums import EvidenceStatus, EvidenceType
+from app.domain.evidence.enums import EvidenceStatus, EvidenceType, FileUse
+from app.domain.organizations.enums import Role
 from app.domain.work_orders.enums import (
     AssignmentStatus,
     CompletionOutcome,
@@ -179,7 +180,11 @@ class CompletionSubmission(CreatedAtMixin, TenantBase):
 
 
 class EvidenceItem(TimestampMixin, TenantBase):
-    """Metadata only. The file itself is in object storage."""
+    """Metadata only. The file itself is in the file storage (ADR 0008).
+
+    The row is saved before the file, so a stored file always has a row. A row without
+    ``used_for`` is a draft that only its uploader can use.
+    """
 
     __tablename__ = "evidence_items"
     __table_args__ = (
@@ -188,8 +193,25 @@ class EvidenceItem(TimestampMixin, TenantBase):
         tenant_fk("evidence_items", "work_order_id", "work_orders"),
         CheckConstraint("size_bytes > 0", name="size_positive"),
         CheckConstraint("checksum_sha256 ~ '^[0-9a-f]{64}$'", name="checksum_format"),
+        CheckConstraint(
+            "char_length(original_file_name) BETWEEN 1 AND 200", name="file_name_length"
+        ),
+        CheckConstraint("(used_for IS NULL) = (used_by_id IS NULL)", name="use_is_complete"),
+        # A technician works on a job, and their files belong to it.
+        CheckConstraint(
+            "submitted_role <> 'technician' OR work_order_id IS NOT NULL",
+            name="technician_file_has_work_order",
+        ),
         Index(None, "organization_id", "complaint_id", "created_at"),
         Index(None, "organization_id", "work_order_id", "created_at"),
+        # The limit for each person and hour.
+        Index(None, "organization_id", "submitted_by_user_id", "created_at"),
+        # What the cleanup looks for, in every organization.
+        Index(
+            "ix_evidence_items_unused",
+            "created_at",
+            postgresql_where=text("used_for IS NULL OR status <> 'available'"),
+        ),
     )
 
     complaint_id: Mapped[UUID]
@@ -206,3 +228,10 @@ class EvidenceItem(TimestampMixin, TenantBase):
     status: Mapped[EvidenceStatus] = mapped_column(
         enum_type(EvidenceStatus, "status"), default=EvidenceStatus.PENDING
     )
+    # As the person named it, for the screens. Never part of a storage key.
+    original_file_name: Mapped[str]
+    # Whether it came from the customer's side or from the technician's job.
+    submitted_role: Mapped[Role] = mapped_column(enum_type(Role, "submitted_role"))
+    used_for: Mapped[FileUse | None] = mapped_column(enum_type(FileUse, "used_for"))
+    # The complaint, job, note, answer, review, or report it belongs to.
+    used_by_id: Mapped[UUID | None]

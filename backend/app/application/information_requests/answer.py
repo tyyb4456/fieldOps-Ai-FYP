@@ -8,6 +8,7 @@ from uuid import UUID
 from app.application.complaints.closing import complete_complaint, reopen_complaint
 from app.application.complaints.ports import ComplaintRecord
 from app.application.context import ActorContext
+from app.application.evidence.attach import unique_ids, use_files
 from app.application.information_requests.actions import for_reader, is_addressee
 from app.application.information_requests.ports import InformationRequestRecord
 from app.application.lifecycle import move_complaint, open_review
@@ -24,6 +25,7 @@ from app.common.exceptions import (
 )
 from app.domain.approvals.enums import ApprovalType
 from app.domain.complaints.enums import ClosedBy, ComplaintStatus
+from app.domain.evidence.enums import FileUse
 from app.domain.information_requests.enums import (
     InformationRequestKind,
     InformationRequestStatus,
@@ -185,12 +187,25 @@ def save_answer(
     answers: Mapping[str, object],
     *,
     submitted_via: SubmittedVia,
+    evidence_ids: Sequence[UUID] = (),
 ) -> SavedAnswer:
     """The answer and everything that follows from it. The caller has locked both rows, has
-    checked that this person may answer, and commits."""
+    checked that this person may answer, and commits. ``evidence_ids`` are drafts of the person
+    who answers, from their side: the customer's, or the technician's job."""
     accepted = check_answers(request.fields, answers)
     response_id = uow.information_requests.add_response(
-        request, answers=accepted, submitted_via=submitted_via
+        request, answers=accepted, submitted_via=submitted_via, evidence_ids=evidence_ids
+    )
+    not_fixed = accepted.get("outcome") == CompletionOutcome.NOT_FIXED
+    use_files(
+        uow,
+        actor,
+        evidence_ids,
+        complaint_id=complaint.id,
+        role=request.addressee_role,
+        work_order_id=request.work_order_id if request.addressee_role is Role.TECHNICIAN else None,
+        used_for=FileUse.NOT_FIXED if not_fixed else FileUse.ANSWER,
+        used_by_id=response_id,
     )
     uow.information_requests.change_status(request.id, InformationRequestStatus.ANSWERED)
     review_id: UUID | None = None
@@ -251,13 +266,12 @@ class SubmitInformationResponse:
         idempotency_key: str,
     ) -> AnswerResult:
         actor.require(self.required_permission)
-        if evidence_ids:
-            raise InvalidInputError("Files cannot be added yet.", details={"field": "evidence_ids"})
+        files = unique_ids(evidence_ids)
         with self._open_unit_of_work(actor) as uow:
             stored = uow.idempotency.begin(
                 operation=self._operation,
                 key=idempotency_key,
-                request={"request_id": request_id, "answers": dict(answers)},
+                request={"request_id": request_id, "answers": dict(answers), "evidence_ids": files},
             )
             if stored is not None and stored.resource_id is not None:
                 return AnswerResult(
@@ -275,7 +289,13 @@ class SubmitInformationResponse:
             if request.kind is InformationRequestKind.RESOLUTION_CONFIRMATION:
                 actor.require(Permission.COMPLAINT_RESOLVE_OWN)
             saved = save_answer(
-                uow, actor, complaint, request, answers, submitted_via=submitted_via
+                uow,
+                actor,
+                complaint,
+                request,
+                answers,
+                submitted_via=submitted_via,
+                evidence_ids=files,
             )
             uow.idempotency.complete(
                 operation=self._operation,

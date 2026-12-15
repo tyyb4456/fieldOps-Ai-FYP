@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Choice, ChoiceField, Field } from '@/components/forms/field'
@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { Complaint } from '@/features/complaints/queries'
+import { FilePicker } from '@/features/files/file-picker'
+import { useUploads, type Uploads } from '@/features/files/use-uploads'
 import { useSession } from '@/features/identity/session'
 import { AssetPicker } from './asset-picker'
 import { complaintPath } from './paths'
@@ -24,6 +26,14 @@ export function ReportForm({ followUpOf }: { followUpOf: Complaint | null }) {
   const accounts = me.customer_accounts
   const [earlier, setEarlier] = useState<Earlier | null>(followUpOf)
   const [refused, setRefused] = useState<Similar[] | null>(null)
+  // The complaint is saved first. Its photos go afterwards, each one by itself.
+  const [saved, setSaved] = useState<Earlier | null>(null)
+  const uploads = useUploads({
+    target: saved && { complaintId: saved.complaint_id },
+    draft: false,
+  })
+  const open = ({ complaint_id }: Earlier) =>
+    void navigate(complaintPath(complaint_id), { replace: true })
 
   const { form, submit, error, isPending } = useActionForm({
     schema: reportSchema(accounts.length),
@@ -36,9 +46,10 @@ export function ReportForm({ followUpOf }: { followUpOf: Complaint | null }) {
       setRefused(details.candidates ?? [])
       return true
     },
-    onDone: ({ complaint_id, display_reference }) => {
-      toast.success(`Your report was sent as ${display_reference}.`)
-      void navigate(complaintPath(complaint_id), { replace: true })
+    onDone: (complaint) => {
+      toast.success(`Your report was sent as ${complaint.display_reference}.`)
+      if (uploads.total === 0) open(complaint)
+      else setSaved(complaint)
     },
   })
   const { errors } = form.formState
@@ -51,6 +62,8 @@ export function ReportForm({ followUpOf }: { followUpOf: Complaint | null }) {
   const candidates = (similar.data ?? refused ?? []).filter(
     ({ complaint_id }) => !isPending && !isDifferent && complaint_id !== earlier?.complaint_id,
   )
+
+  if (saved) return <SendingFiles complaint={saved} uploads={uploads} onOpen={() => open(saved)} />
 
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-8">
@@ -124,11 +137,53 @@ export function ReportForm({ followUpOf }: { followUpOf: Complaint | null }) {
           />
         )}
       </Field>
+      <FilePicker
+        uploads={uploads}
+        waitsFor="They are sent after your report."
+        disabled={isPending}
+      />
       <FormError>{error}</FormError>
       <Button type="submit" size="lg" className="sm:self-start" disabled={isPending}>
         {isPending ? 'Sending…' : 'Send report'}
       </Button>
     </form>
+  )
+}
+
+interface SendingFilesProps {
+  complaint: Earlier
+  uploads: Uploads
+  onOpen: () => void
+}
+
+/** The report is saved. A photo that failed can be sent again, without the report. */
+function SendingFiles({ complaint, uploads, onOpen }: SendingFilesProps) {
+  const { busy, chosen } = uploads
+  const failed = chosen.some(({ status }) => status === 'failed')
+  const done = !busy && !failed
+  useEffect(() => {
+    if (done) onOpen()
+  }, [done, onOpen])
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="rounded-lg bg-muted px-4 py-3">
+        Your report was sent as <strong>{complaint.display_reference}</strong>.{' '}
+        {failed
+          ? 'Some photos or files were not sent. Try them again, or go on without them.'
+          : 'Now your photos and files are sent.'}
+      </p>
+      <FilePicker uploads={uploads} label="Photos and files of your report" />
+      <Button
+        type="button"
+        size="lg"
+        variant={failed ? 'outline' : 'default'}
+        className="sm:self-start"
+        disabled={busy}
+        onClick={onOpen}
+      >
+        {busy ? 'Sending…' : 'Go to the complaint'}
+      </Button>
+    </div>
   )
 }
 

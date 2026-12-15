@@ -537,3 +537,21 @@ New migration 0013 (`import_jobs` and `import_rows`). No change to the permissio
 | A known person gets the new name and phone, if they may be edited | 02 §2.29, ADR 0008 |
 | No request body is larger than the largest file | 11 §9.3 |
 | The import screens, and the admin guide `guides/set-up-your-organization.md` | 10 §6.4 |
+
+## Revision 2.18 -- Phase 4.5, photos and files, and the exit check
+
+New migration 0014 (columns of `evidence_items`). New package: `Pillow`. No change to the permissions, and no new package for the frontend.
+
+| Decision | Where |
+|---|---|
+| One request uploads one file, as a form. No upload target, no signed links: files are read only through the API | 09 §12.4, ADR 0008 |
+| JPEG, PNG, WebP, PDF; 10 MB each, 20 per complaint, 60 per hour and person (`FILES_PER_HOUR`); no video | 03 §4.10, 09 §12.4, 11 §9.4 |
+| A photo is saved upright and without metadata; a preview is made; huge and damaged photos are refused | 09 §12.4, 11 §9.4 |
+| A file for a form is a draft until the form uses it in its own transaction | 02 §2.29, 09 §12.4, ADR 0008 |
+| The row is written first, then the file; a repeat with the same key finishes it | 09 §12.4, ADR 0008 |
+| Who sees a file is decided by the side that sent it (`submitted_role`) | 03 §4.10, 04 §6, 04 §8, 09 §12.4 |
+| `discard_unused_files` deletes unused drafts and unfinished uploads every hour (`UNUSED_FILE_HOURS`) | 08 §13.2, §15 |
+| The new complaint is saved before its photos; each file can be tried again or removed | 10 §12 |
+| `useAction` keeps a key per input, so files sent one after the other each keep theirs | 10 §12 |
+| No virus scanner in the MVP, as an open point | 03 §15, 11 §9.4 |
+| The exit check of Phase 4.5, with a fresh organization from the bootstrap command | 12 Phase 4.5 |

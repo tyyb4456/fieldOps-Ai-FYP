@@ -12,6 +12,7 @@ from uuid import UUID
 
 from app.application.complaints.ports import ComplaintRecord
 from app.application.context import ActorContext
+from app.application.evidence.attach import unique_ids, use_files
 from app.application.lifecycle import (
     move_assignment,
     move_complaint,
@@ -29,7 +30,6 @@ from app.application.work_orders.ports import (
     WorkUpdateRecord,
 )
 from app.common.exceptions import (
-    InvalidInputError,
     MissingFieldsError,
     NotFoundError,
     StaleVersionError,
@@ -37,8 +37,10 @@ from app.common.exceptions import (
 )
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType
 from app.domain.complaints.enums import ComplaintStatus
+from app.domain.evidence.enums import FileUse
 from app.domain.information_requests.enums import InformationRequestStatus
 from app.domain.lifecycle import Condition, Operation, Party
+from app.domain.organizations.enums import Role
 from app.domain.work_orders.completion import (
     CompletionContent,
     as_facts,
@@ -267,7 +269,11 @@ class CompletionResult:
 
 
 def save_report(
-    uow: UnitOfWork, work: OwnWork, content: CompletionContent
+    uow: UnitOfWork,
+    work: OwnWork,
+    content: CompletionContent,
+    *,
+    evidence_ids: Sequence[UUID] = (),
 ) -> tuple[SubmissionRecord, ComplaintRecord, WorkOrderRecord]:
     """A new version of the report, and what follows from it. The caller commits.
 
@@ -277,7 +283,9 @@ def save_report(
     missing = missing_fields(content)
     if missing and work.work_order.status is WorkOrderStatus.AWAITING_COMPLETION_DETAILS:
         raise MissingFieldsError(details={"missing_fields": list(missing)})
-    submission = uow.work.add_submission(work.work_order.id, content, missing_fields=missing)
+    submission = uow.work.add_submission(
+        work.work_order.id, content, missing_fields=missing, evidence_ids=evidence_ids
+    )
 
     conditions: Collection[Condition]
     if missing:
@@ -381,9 +389,8 @@ class SubmitCompletion(_TechnicianUseCase):
         idempotency_key: str,
     ) -> CompletionResult:
         actor.require(self.required_permission)
-        if evidence_ids:
-            raise InvalidInputError("Files cannot be added yet.", details={"field": "evidence_ids"})
         content = clean_content(content)
+        files = unique_ids(evidence_ids)
         with self._open_unit_of_work(actor) as uow:
             stored = uow.idempotency.begin(
                 operation=self._operation,
@@ -391,6 +398,7 @@ class SubmitCompletion(_TechnicianUseCase):
                 request={
                     "work_order_id": work_order_id,
                     "expected_version": expected_version,
+                    "evidence_ids": files,
                     **as_facts(content),
                 },
             )
@@ -402,7 +410,17 @@ class SubmitCompletion(_TechnicianUseCase):
                 )
             work = lock_own_work(uow, actor, work_order_id)
             check_work_order_version(work.work_order, expected_version)
-            submission, _, work_order = save_report(uow, work, content)
+            submission, _, work_order = save_report(uow, work, content, evidence_ids=files)
+            use_files(
+                uow,
+                actor,
+                files,
+                complaint_id=work.complaint.id,
+                role=Role.TECHNICIAN,
+                work_order_id=work_order_id,
+                used_for=FileUse.REPORT,
+                used_by_id=submission.id,
+            )
             # This report answers what was asked, without going through the question.
             end_questions(uow, work_order_id, InformationRequestStatus.CLOSED)
             uow.idempotency.complete(

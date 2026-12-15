@@ -7,6 +7,8 @@ import { FormDialog } from '@/components/forms/form-dialog'
 import { requiredText, useActionForm } from '@/components/forms/use-action-form'
 import { Textarea } from '@/components/ui/textarea'
 import type { Complaint } from '@/features/complaints/queries'
+import { FilePicker } from '@/features/files/file-picker'
+import { useUploads, waitFor } from '@/features/files/use-uploads'
 import { useAddNote, useCancelComplaint, useReopen, useResolve } from './queries'
 
 const MAX_NOTE = 4000
@@ -28,11 +30,15 @@ interface NoteDialogProps extends Omit<DialogProps, 'complaint'> {
 const noteSchema = z.object({ body: requiredText(MAX_NOTE, 'Write something first.') })
 
 export function NoteDialog({ complaint, startWith = '', onClose, onDone }: NoteDialogProps) {
+  const uploads = useOwnDrafts(complaint.complaint_id)
   const { form, submit, error, isPending } = useActionForm({
     schema: noteSchema,
     defaultValues: { body: startWith },
     action: useAddNote(),
-    input: ({ body }) => ({ complaintId: complaint.complaint_id, body: { body } }),
+    input: ({ body }) => ({
+      complaintId: complaint.complaint_id,
+      body: { body, evidence_ids: uploads.ids },
+    }),
     onDone: () => {
       toast.success(`Your details were added to ${complaint.display_reference}.`)
       onClose()
@@ -46,6 +52,7 @@ export function NoteDialog({ complaint, startWith = '', onClose, onDone }: NoteD
       submitLabel="Add details"
       allowed={complaint.allowed_actions.includes('add_note')}
       error={error}
+      wait={waitFor(uploads)}
       isPending={isPending}
       onSubmit={submit}
       onClose={onClose}
@@ -53,6 +60,7 @@ export function NoteDialog({ complaint, startWith = '', onClose, onDone }: NoteD
       <Field label="What else should we know?" error={form.formState.errors.body?.message}>
         {(control) => <Textarea {...control} {...form.register('body')} />}
       </Field>
+      <FilePicker uploads={uploads} />
     </FormDialog>
   )
 }
@@ -62,13 +70,19 @@ const notFixedSchema = z.object({
 })
 
 export function NotFixedDialog({ complaint, onClose }: DialogProps) {
+  const uploads = useOwnDrafts(complaint.complaint_id)
   const { form, submit, error, isPending } = useActionForm({
     schema: notFixedSchema,
     defaultValues: { comment: '' },
     action: useResolve(),
     input: ({ comment }) => ({
       complaintId: complaint.complaint_id,
-      body: { outcome: 'not_fixed' as const, comment, expected_version: complaint.version },
+      body: {
+        outcome: 'not_fixed' as const,
+        comment,
+        expected_version: complaint.version,
+        evidence_ids: uploads.ids,
+      },
     }),
     onDone: () => {
       toast.success('Thank you. Our team looks at it again.')
@@ -82,6 +96,7 @@ export function NotFixedDialog({ complaint, onClose }: DialogProps) {
       submitLabel="Send"
       allowed={complaint.allowed_actions.includes('confirm_resolution')}
       error={error}
+      wait={waitFor(uploads)}
       isPending={isPending}
       onSubmit={submit}
       onClose={onClose}
@@ -89,6 +104,7 @@ export function NotFixedDialog({ complaint, onClose }: DialogProps) {
       <Field label="What is still wrong?" error={form.formState.errors.comment?.message}>
         {(control) => <Textarea {...control} {...form.register('comment')} />}
       </Field>
+      <FilePicker uploads={uploads} label="Photos and files of what is wrong" />
     </FormDialog>
   )
 }
@@ -98,13 +114,14 @@ const reopenSchema = z.object({
 })
 
 export function ReopenDialog({ complaint, startWith = '', onClose, onDone }: DialogProps) {
+  const uploads = useOwnDrafts(complaint.complaint_id)
   const { form, submit, error, isPending } = useActionForm({
     schema: reopenSchema,
     defaultValues: { reason: startWith },
     action: useReopen(),
     input: ({ reason }) => ({
       complaintId: complaint.complaint_id,
-      body: { reason, expected_version: complaint.version },
+      body: { reason, expected_version: complaint.version, evidence_ids: uploads.ids },
     }),
     onDone: () => {
       toast.success(`${complaint.display_reference} is open again. Our team looks at it.`)
@@ -119,6 +136,7 @@ export function ReopenDialog({ complaint, startWith = '', onClose, onDone }: Dia
       submitLabel="Reopen"
       allowed={complaint.allowed_actions.includes('reopen')}
       error={error}
+      wait={waitFor(uploads)}
       isPending={isPending}
       onSubmit={submit}
       onClose={onClose}
@@ -126,9 +144,13 @@ export function ReopenDialog({ complaint, startWith = '', onClose, onDone }: Dia
       <Field label="What is wrong now?" error={form.formState.errors.reason?.message}>
         {(control) => <Textarea {...control} {...form.register('reason')} />}
       </Field>
+      <FilePicker uploads={uploads} />
     </FormDialog>
   )
 }
+
+/** Saved for this form only. They are part of the complaint once the form is sent. */
+const useOwnDrafts = (complaintId: string) => useUploads({ target: { complaintId }, draft: true })
 
 const cancelSchema = z.object({
   reason_text: requiredText(MAX_REASON, 'Tell us why you want to cancel.'),

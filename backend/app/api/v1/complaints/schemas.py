@@ -14,6 +14,7 @@ from pydantic import (
     StringConstraints,
 )
 
+from app.api.v1.files.schemas import EvidenceIds
 from app.api.v1.information_requests.schemas import InformationRequestDetails
 from app.application.complaints.cancel import CancelOutcome, CancelResult
 from app.application.complaints.create import SimilarComplaint
@@ -51,10 +52,6 @@ Comment = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_COMMENT)
 ]
 ComplaintVersion = Annotated[int, Field(ge=1, description="The complaint's `version`.")]
-NoEvidence = Annotated[
-    list[UUID],
-    Field(default_factory=list, description="Must be empty until files can be uploaded."),
-]
 
 
 class ComplaintState(StrEnum):
@@ -343,7 +340,7 @@ class NoteCreate(_Body):
     body: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NOTE)
     ]
-    evidence_ids: NoEvidence
+    evidence_ids: EvidenceIds
 
 
 class CancelBody(_Body):
@@ -368,13 +365,13 @@ class ResolutionBody(_Body):
     comment: Annotated[str, Field(max_length=MAX_COMMENT)] | None = Field(
         default=None, description="Required for `not_fixed`."
     )
-    evidence_ids: NoEvidence
+    evidence_ids: EvidenceIds
     expected_version: ComplaintVersion
 
 
 class ReopenBody(_Body):
     reason: Comment
-    evidence_ids: NoEvidence
+    evidence_ids: EvidenceIds
     expected_version: ComplaintVersion
 
 

@@ -9,6 +9,7 @@ dependencies = [
     "fastapi[standard]>=0.165.0",
     "httpx>=0.29.0",
     "langchain-google-genai>=4.6.0",
+    "pillow>=12",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
     "pyjwt[crypto]>=2.15.1",

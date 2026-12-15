@@ -184,7 +184,7 @@ Tenant isolation is a critical security property. Tenant = organization (Doc 03 
 - Apply tenant filters to all reads, writes, searches, exports, and background jobs.
 - Require tenant context when executing tenant-scoped use cases.
 - Do not accept arbitrary tenant IDs from clients or model tool arguments as authority.
-- Ensure object storage paths and signed URLs are tenant- and resource-scoped.
+- Ensure storage keys are tenant- and resource-scoped. Files are read only through the API after an access check (§9.4).
 - Include tenant scope in cache keys.
 - Include tenant scope in queued task payloads, then validate it when the worker executes.
 - Ensure RAG retrieval filters by tenant and access policy before returning context.
@@ -490,6 +490,30 @@ Evidence may contain sensitive facility information, people, location details, o
 - Support controlled deletion according to retention policy.
 - Audit access to sensitive evidence where required.
 - Protect generated reports with the same access policy as their source records.
+
+### 9.4 Photos and files as built (Phase 4.5, Part F)
+
+How §9.1 and §9.2 are met today. The contract is Doc 09 §12.4, the decisions ADR 0008.
+
+| Control | As built |
+|---|---|
+| Who may upload | The customer of the account while the complaint is open, the responsible technician while the work is under way. Every use case checks the permission first, then the record (Doc 04 §6) |
+| Type | Read from the first bytes: JPEG, PNG, WebP, PDF. The name and the declared type do not count. No video |
+| Size and count | 10 MB a file, checked while the body is read (the request limit for these two paths is 10 MB and 100 KB, for all other requests it stays smaller). 20 files per complaint, 60 per hour and person |
+| Damaged and huge photos | Pillow opens only the four types. More than 50 million pixels is refused before the pixels are read, and a decompression bomb warning is an error. A PDF must end with `%%EOF` |
+| Metadata | A photo is decoded and saved again: upright, without EXIF, GPS, XMP, or comments. The colour profile stays |
+| Names | Storage keys are made by the server (`evidence/{organization}/{id}.{ext}`). The original name is cleaned for the screen and again for `Content-Disposition` |
+| Download | Only `GET /files/{id}/content`, after the same visibility rule as the list. Real type, `attachment`, `nosniff`, `sandbox` CSP, `no-store`. No signed links, so §9.1 "short-lived signed URLs" is not needed |
+| Other organizations and roles | A file of another organization, another account, or the other side is `404`. Customers never see the technician's files |
+| Repeats and crashes | The row is written as `pending` with the idempotency record, then the file is stored, then the row becomes `available`. A repeat with the same key finishes it |
+| Orphans | Drafts unused for 24 hours, uploads unfinished after an hour, and refused rows are deleted with their files by the hourly job (Doc 08 §13.2) |
+| Audit | `evidence.uploaded` and `evidence.discarded`, without the file name |
+
+**Open point: no virus scanner.** Files are not scanned for malware (§9.1 "where feasible"). Photos
+are decoded and written again, so what is stored is a new image. A PDF is kept as sent and only
+downloaded, never shown inline in our pages, but it can still harm the device that opens it. A
+scanner such as ClamAV needs a service that runs beside the API and its own updates; it is not
+part of the MVP and is decided before the first real customer.
 
 ### 9.3 Setup data, CSV imports, and invitations
 

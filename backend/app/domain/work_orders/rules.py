@@ -25,6 +25,8 @@ class WorkOrderAction(StrEnum):
     # For the technician who is responsible now.
     START = "start"
     ADD_UPDATE = "add_update"
+    # Photos and files for the job. The report and answers take them too.
+    ADD_FILES = "add_files"
     SUBMIT_COMPLETION = "submit_completion"
     # For admins.
     RELEASE = "release"
@@ -50,7 +52,7 @@ def technician_actions(status: WorkOrderStatus) -> list[WorkOrderAction]:
     if allowed(WorkOrderStatus.IN_PROGRESS, Operation.START_WORK):
         actions.append(WorkOrderAction.START)
     if status in WORK_UNDER_WAY:
-        actions.append(WorkOrderAction.ADD_UPDATE)
+        actions += [WorkOrderAction.ADD_UPDATE, WorkOrderAction.ADD_FILES]
     if allowed(
         WorkOrderStatus.PENDING_REPORT_REVIEW,
         Operation.SUBMIT_COMPLETION,

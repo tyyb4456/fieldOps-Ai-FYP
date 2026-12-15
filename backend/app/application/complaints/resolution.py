@@ -15,24 +15,23 @@ from app.application.complaints.closing import (
 )
 from app.application.complaints.ports import ComplaintRecord
 from app.application.context import ActorContext
+from app.application.evidence.attach import unique_ids, use_files
 from app.application.information_requests.answer import save_answer
 from app.application.information_requests.ports import InformationRequestRecord
 from app.application.permissions import Permission
 from app.application.ports import StoredResult, UnitOfWork, UnitOfWorkFactory
 from app.application.reviews.decisions import clean_comment
-from app.common.exceptions import (
-    ComplaintStateError,
-    InvalidInputError,
-    ReopenWindowClosedError,
-)
+from app.common.exceptions import ComplaintStateError, ReopenWindowClosedError
 from app.domain.complaints.enums import ClosedBy, ComplaintStatus
 from app.domain.complaints.rules import reopen_deadline
+from app.domain.evidence.enums import FileUse
 from app.domain.information_requests.enums import (
     InformationRequestKind,
     InformationRequestStatus,
     SubmittedVia,
 )
 from app.domain.lifecycle import Condition, Operation, Party
+from app.domain.organizations.enums import Role
 from app.domain.work_orders.enums import CompletionOutcome
 
 
@@ -79,6 +78,7 @@ class _CustomerAnswer:
         outcome: CompletionOutcome,
         comment: str | None,
         key: str,
+        files: Sequence[UUID],
     ) -> ResolutionResult:
         saved = save_answer(
             uow,
@@ -87,6 +87,7 @@ class _CustomerAnswer:
             _confirmation(uow, complaint),
             {"outcome": outcome.value, "comment": comment},
             submitted_via=SubmittedVia.FORM,
+            evidence_ids=files,
         )
         return self._finish(uow, key, saved.complaint, saved.review_id)
 
@@ -121,8 +122,7 @@ class ConfirmResolution(_CustomerAnswer):
         idempotency_key: str,
     ) -> ResolutionResult:
         actor.require(self.required_permission)
-        if evidence_ids:
-            raise InvalidInputError("Files cannot be added yet.", details={"field": "evidence_ids"})
+        files = unique_ids(evidence_ids)
         with self._open_unit_of_work(actor) as uow:
             stored = uow.idempotency.begin(
                 operation=self._operation,
@@ -131,6 +131,7 @@ class ConfirmResolution(_CustomerAnswer):
                     "complaint_id": complaint_id,
                     "outcome": outcome,
                     "comment": comment,
+                    "evidence_ids": files,
                     "expected_version": expected_version,
                 },
             )
@@ -138,7 +139,7 @@ class ConfirmResolution(_CustomerAnswer):
                 return ResolutionResult.replay(complaint_id, stored)
             complaint = lock_own_complaint(uow, actor, complaint_id)
             check_version(complaint, expected_version)
-            return self._answer(uow, actor, complaint, outcome, comment, idempotency_key)
+            return self._answer(uow, actor, complaint, outcome, comment, idempotency_key, files)
 
 
 class ReopenComplaint(_CustomerAnswer):
@@ -159,9 +160,8 @@ class ReopenComplaint(_CustomerAnswer):
         idempotency_key: str,
     ) -> ResolutionResult:
         actor.require(self.required_permission)
-        if evidence_ids:
-            raise InvalidInputError("Files cannot be added yet.", details={"field": "evidence_ids"})
         reason = clean_comment(reason, required=True) or ""
+        files = unique_ids(evidence_ids)
         with self._open_unit_of_work(actor) as uow:
             stored = uow.idempotency.begin(
                 operation=self._operation,
@@ -169,6 +169,7 @@ class ReopenComplaint(_CustomerAnswer):
                 request={
                     "complaint_id": complaint_id,
                     "reason": reason,
+                    "evidence_ids": files,
                     "expected_version": expected_version,
                 },
             )
@@ -179,11 +180,27 @@ class ReopenComplaint(_CustomerAnswer):
             if complaint.status is ComplaintStatus.AWAITING_CUSTOMER_CONFIRMATION:
                 # It is not completed yet, so this is the answer to the open question.
                 return self._answer(
-                    uow, actor, complaint, CompletionOutcome.NOT_FIXED, reason, idempotency_key
+                    uow,
+                    actor,
+                    complaint,
+                    CompletionOutcome.NOT_FIXED,
+                    reason,
+                    idempotency_key,
+                    files,
                 )
             self._check_window(uow, complaint)
             moved, review = reopen_complaint(
                 uow, complaint, reason=reason, conditions=(Condition.INSIDE_REOPEN_WINDOW,)
+            )
+            # They belong to the review, which carries the reason too (Doc 03 §4.18).
+            use_files(
+                uow,
+                actor,
+                files,
+                complaint_id=complaint.id,
+                role=Role.CUSTOMER,
+                used_for=FileUse.REOPEN,
+                used_by_id=review.id,
             )
             return self._finish(uow, idempotency_key, moved, review.id)
 

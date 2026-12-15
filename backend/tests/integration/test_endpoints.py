@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.v1.errors import ErrorResponse
 from app.application.complaints.update import ComplaintCorrection, UpdateComplaint
+from app.application.evidence.upload import FileUpload, UploadComplaintFile
 from app.application.reviews.complaint_decisions import RejectComplaint
 from app.application.work_orders.skills import SetWorkOrderRequiredSkills
 from app.common.exceptions import AppError
@@ -37,6 +39,8 @@ from app.infrastructure.database.models import (
     OrganizationMember,
     User,
 )
+from app.infrastructure.storage.local import LocalFileStorage
+from tests.images import photo
 from tests.integration.signin import error_code
 from tests.integration.test_closing import Closing
 from tests.integration.test_intake import Http, key, make_intake
@@ -533,8 +537,15 @@ def test_a_person_who_is_also_an_admin_can_look_at_their_own(http: Http, closing
     nobody = both(Role.ADMIN, "/information-requests?addressee=admin")
     assert _wrong_fields(nobody) == {"query.addressee"}
     actions = both(Role.ADMIN, f"/complaints/{own}").json()["allowed_actions"]
-    assert actions == ["add_note", "cancel", "update", "cancel_as_admin", "mark_duplicate"]
-    assert both(Role.ADMIN, f"/complaints/{foreign}").json()["allowed_actions"] == actions[2:]
+    assert actions == [
+        "add_note",
+        "add_files",
+        "cancel",
+        "update",
+        "cancel_as_admin",
+        "mark_duplicate",
+    ]
+    assert both(Role.ADMIN, f"/complaints/{foreign}").json()["allowed_actions"] == actions[3:]
 
 
 def test_the_numbers_of_the_overview(http: Http, closing: Closing, org_b: World) -> None:
@@ -576,10 +587,19 @@ def test_the_numbers_of_the_overview(http: Http, closing: Closing, org_b: World)
 WORK_STEPS = {"start", "add_update", "submit_completion", "release", "edit_required_skills"}
 
 
-def _steps(closing: Closing) -> dict[str, Callable[[UUID], object]]:
+def _steps(closing: Closing, folder: Path) -> dict[str, Callable[[UUID], object]]:
     other = closing.at(C.PENDING_ADMIN_REVIEW)
+    upload = UploadComplaintFile(closing.uow, LocalFileStorage(folder))
     return {
         "add_note": closing.add_note,
+        # The customer's side. A technician can add files only while the work is under way,
+        # and then the complaint is open, so the customer can too.
+        "add_files": lambda complaint_id: upload.execute(
+            closing.customer,
+            complaint_id,
+            FileUpload(name="pump.jpg", content=photo()),
+            idempotency_key=key(),
+        ),
         "cancel": closing.cancel,
         "ask_to_cancel": closing.cancel,
         "confirm_resolution": closing.confirm,
@@ -626,10 +646,10 @@ def _offered(http: Http, closing: Closing, complaint_id: UUID) -> set[str]:
 
 @pytest.mark.parametrize("status", C)
 def test_exactly_the_offered_actions_work(
-    http: Http, closing: Closing, status: ComplaintStatus
+    http: Http, closing: Closing, status: ComplaintStatus, tmp_path: Path
 ) -> None:
     """The app offers nothing that the backend refuses, and hides nothing that it allows."""
-    steps = _steps(closing)
+    steps = _steps(closing, tmp_path)
     closing.play()
     complaint_id = closing.at(status)
     has_order = bool(closing.orders(complaint_id))
@@ -686,4 +706,4 @@ def test_what_a_question_offers_to_each_role(http: Http, closing: Closing) -> No
     ).json()["items"]
     assert (listed["id"], listed["allowed_actions"]) == (str(to_technician), ["answer"])
     (job,) = http(Role.TECHNICIAN, "/work-orders/assigned?status=active").json()["items"]
-    assert job["allowed_actions"] == ["add_update", "submit_completion"]
+    assert job["allowed_actions"] == ["add_update", "add_files", "submit_completion"]

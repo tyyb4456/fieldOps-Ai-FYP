@@ -580,21 +580,51 @@ The job workflow screen should be optimized for field use:
 
 Avoid requiring long text entry in the field when structured observations, voice input (platform support), or concise notes are more practical. Voice transcription can be an optional input capability, not an assumed backend feature.
 
-## 12. Evidence and upload handling
+## 12. Photos and files
 
-Evidence uploads may be images, documents, or other supported types, subject to backend policy.
+The screens say "photos and files", never "evidence". The contract is Doc 09 §12.4. The code is in
+`src/features/files`.
 
-Frontend upload flow:
-1. Validate allowed file types, size, and count using API-defined constraints.
-2. Request upload initiation from backend.
-3. Upload using the authorized destination/strategy returned by backend.
-4. Report progress and retry failures safely.
-5. Finalize upload if the API requires it.
-6. Refresh evidence list and display server-confirmed metadata.
+**Choosing.** `FilePicker` has two buttons: "Take a photo" (`accept` the three photo types and
+`capture="environment"`, so a phone opens its camera; a computer shows its file chooser) and
+"Choose files" (photos and PDF, several at once). The browser asks for the camera only when the
+person presses the button. Each file is checked at once against the same limits as the backend
+(type, 10 MB, 20 files): one that cannot be sent is shown with the reason and is never sent. The
+backend decides in the end, and its refusal is shown beside the file.
 
-Use a file input with `accept="image/*"` and `capture="environment"` on phones (opens the camera directly), or the MediaDevices API for an in-app camera if needed. Ask for device permissions only when the user initiates the feature. Provide a clear explanation and graceful fallback if permission is denied.
+**Sending.** One file per request, one after the other, so a weak connection carries one at a
+time. The request goes through `XMLHttpRequest`, because `fetch` cannot report how much has gone;
+the API client still adds the sign-in and the organization. Each file shows a small picture made
+on the device, its state ("Waits to be sent", "Sending…" with a progress bar, "Sent", "Not sent"
+with the reason), and the buttons "Try again" and "Remove". A file keeps its Idempotency-Key until
+it gets an answer, also while other files are sent (`useAction` keeps a key per input), so a retry
+never saves it twice. Nothing is lost when a file fails: the rest goes on.
 
-Do not treat a local URI as persisted evidence. Uploaded evidence is only considered attached after backend confirmation.
+**A new complaint.** The report is saved first, then its photos, with `draft=false` to the new
+complaint. So a bad connection never loses the text, and the report is never sent twice. While
+the photos go, the screen says that the report was sent. When all are sent it opens the complaint;
+when one failed, the person can try it again, remove it, or go on without it.
+
+**Forms.** Notes, answers, "still a problem", reopening, and the technician's report send their
+files first as drafts (`draft=true`) and then name them in `evidence_ids`. The send button waits
+while a file is on its way, and while a failed one is neither sent nor removed. After a refusal or
+a conflict the dialog stays open with the text and the files, which are still drafts and go with
+the next try.
+
+**Adding to a complaint or job.** "Add photos and files" appears only when `allowed_actions` has
+`add_files` (the customer's open complaint, the technician's job while the work is under way). Each
+file is part of the complaint as soon as it is sent.
+
+**Showing.** "Photos and files" on the complaint (customer, admin, review) and on the job lists what
+the backend allows this person to see. A photo is shown from its server-made preview, loaded with
+the sign-in, because an `<img>` cannot carry it; its address is freed when the picture goes. The alt
+text is "Photo" with the name and the description. A PDF is never shown in our pages: "Save"
+downloads it with a name that has the ending of its real type. Staff see who sent each file; a
+customer sees only their own side, so it says nothing about who. A saved file's content is never
+loaded again after a change, because it does not change.
+
+A local picture of a chosen file is not a saved file. A file counts as attached only after the
+backend has answered.
 
 ## 13. Offline and unreliable connectivity
 
