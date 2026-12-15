@@ -6,9 +6,15 @@ from app.application.context import ActorContext
 from app.application.permissions import Permission, permissions_for
 from app.common.exceptions import InvalidInputError, PermissionDeniedError
 from app.common.types import ActionSource, ActorType
-from app.domain.conversations.enums import ConversationPurpose, ConversationScope
+from app.domain.conversations.enums import (
+    ConversationPurpose,
+    ConversationScope,
+    RunError,
+    RunStatus,
+)
 from app.domain.conversations.rules import (
     MAX_TITLE,
+    NEW_CHAT,
     PREVIEW_LENGTH,
     SCOPES,
     check_purpose,
@@ -16,6 +22,7 @@ from app.domain.conversations.rules import (
     preview,
     shown_title,
 )
+from app.domain.conversations.runs import ERROR_MESSAGES, RunAction, check_message, run_actions
 from app.domain.organizations.enums import Role
 
 S = ConversationScope
@@ -70,6 +77,42 @@ def test_a_title_is_one_clean_line() -> None:
     for wrong in ("x" * (MAX_TITLE + 1), "a\x00b"):
         with pytest.raises(InvalidInputError):
             check_title(wrong)
+
+
+def test_without_a_reference_the_first_message_is_the_title() -> None:
+    def title(first: str | None, complaint: str | None = None) -> str:
+        return shown_title(
+            None, complaint_reference=complaint, work_order_reference=None, first_message=first
+        )
+
+    assert title(None) == NEW_CHAT
+    assert title(" Who is\n free? ") == "Who is free?"
+    assert title("x" * 60) == "x" * 60
+    assert title("x" * 61) == "x" * 59 + "…"
+    assert title("Who is free?", "FO-1") == "Complaint FO-1"
+
+
+def test_what_can_be_done_with_the_newest_run() -> None:
+    for status in RunStatus:
+        expected = {
+            RunStatus.QUEUED: (RunAction.CANCEL,),
+            RunStatus.RUNNING: (RunAction.CANCEL,),
+            RunStatus.COMPLETED: (),
+        }.get(status, (RunAction.RETRY,))
+        assert run_actions(status, writable=True) == expected
+    # Reading only: an answer can be stopped, but nothing new starts.
+    assert run_actions(RunStatus.RUNNING, writable=False) == (RunAction.CANCEL,)
+    assert run_actions(RunStatus.FAILED, writable=False) == ()
+
+
+def test_every_error_of_a_run_has_a_text_for_people() -> None:
+    assert set(ERROR_MESSAGES) == set(RunError)
+
+
+def test_a_message_keeps_its_line_breaks() -> None:
+    assert check_message("  a\n\n b  ") == "a\n\n b"
+    with pytest.raises(InvalidInputError, match="4,000"):
+        check_message("x" * 4001)
 
 
 def test_the_automatic_title() -> None:

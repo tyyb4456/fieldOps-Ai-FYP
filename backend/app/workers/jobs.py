@@ -14,6 +14,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.auth import build_identity_provider
+from app.application.conversations.ending import DeleteOldRunEvents
 from app.application.evidence.cleanup import DiscardUnusedFiles
 from app.application.files import FileStorage
 from app.application.identity.ports import IdentityProvider
@@ -42,6 +43,7 @@ from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
 from app.infrastructure.repositories.evidence import SqlEvidenceDirectory
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
 from app.infrastructure.repositories.imports import SqlImportDirectory
+from app.infrastructure.repositories.runs import SqlRunDirectory
 from app.infrastructure.storage.local import LocalFileStorage
 
 # 2: ``record_id`` instead of ``invitation_id``, because imports have events too.
@@ -255,6 +257,13 @@ def discard_unused_files(services: Services) -> None:
     ).execute()
 
 
+def delete_old_run_events(services: Services) -> None:
+    DeleteOldRunEvents(
+        SqlRunDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+    ).execute()
+
+
 @dataclass(frozen=True, slots=True)
 class RegularJob:
     """Repeating it does no harm: each looks for records that still need it."""
@@ -278,6 +287,7 @@ REGULAR_JOBS = (
     RegularJob(resume_imports, "*/10", 500),
     RegularJob(purge_import_data, "50", 3000),
     RegularJob(discard_unused_files, "40", 3000),
+    RegularJob(delete_old_run_events, "25", 3000),
 )
 
 

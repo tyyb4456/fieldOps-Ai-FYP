@@ -11,10 +11,13 @@ from app.application.conversations.ports import (
     ConversationRecord,
     MessageRecord,
 )
+from app.application.conversations.run_ports import RunRecord
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWorkFactory
 from app.common.exceptions import InvalidInputError
 from app.domain.conversations.enums import ConversationScope
+from app.domain.conversations.rules import ConversationAction
+from app.domain.conversations.runs import RunAction, run_actions
 from app.domain.organizations.enums import Role
 
 
@@ -46,16 +49,42 @@ class ListConversations:
             return uow.conversations.page(wanted, after_id=after_id, limit=limit)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OpenedConversation:
+    conversation: ConversationRecord
+    newest_run: RunRecord | None
+
+    @property
+    def allowed_actions(self) -> tuple[ConversationAction, ...]:
+        """No second message while an answer is being written."""
+        writing = self.newest_run is not None and self.newest_run.active
+        return tuple(
+            action
+            for action in self.conversation.allowed_actions
+            if not (writing and action is ConversationAction.SEND_MESSAGE)
+        )
+
+    @property
+    def run_actions(self) -> tuple[RunAction, ...]:
+        if self.newest_run is None:
+            return ()
+        may_send = ConversationAction.SEND_MESSAGE in self.conversation.allowed_actions
+        return run_actions(self.newest_run.status, writable=may_send)
+
+
 class GetConversation:
     required_permission: ClassVar[Permission] = Permission.CONVERSATION_READ_OWN
 
     def __init__(self, open_unit_of_work: UnitOfWorkFactory) -> None:
         self._open_unit_of_work = open_unit_of_work
 
-    def execute(self, actor: ActorContext, conversation_id: UUID) -> ConversationRecord:
+    def execute(self, actor: ActorContext, conversation_id: UUID) -> OpenedConversation:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.conversations.get(conversation_id)
+            return OpenedConversation(
+                conversation=uow.conversations.get(conversation_id),
+                newest_run=uow.runs.latest(conversation_id),
+            )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

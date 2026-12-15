@@ -11,6 +11,8 @@ from app.domain.conversations.enums import (
     ConversationScope,
     ConversationStatus,
     MessageType,
+    RunOutcome,
+    ToolStatus,
 )
 from app.domain.conversations.rules import (
     ConversationAction,
@@ -40,7 +42,8 @@ class ConversationRecord:
     version: int
     created_at: datetime
     last_activity_at: datetime
-    # At least as much as a list shows of it.
+    # The start of the first and of the last message, at least as much as is shown of them.
+    first_message: str | None
     last_message: str | None
     # False when the person can no longer reach what it is about.
     writable: bool
@@ -51,6 +54,7 @@ class ConversationRecord:
             self.own_title,
             complaint_reference=self.complaint_reference,
             work_order_reference=self.work_order_reference,
+            first_message=self.first_message,
         )
 
     @property
@@ -59,7 +63,7 @@ class ConversationRecord:
 
     @property
     def allowed_actions(self) -> tuple[ConversationAction, ...]:
-        return conversation_actions(writable=self.writable)
+        return conversation_actions(self.status, writable=self.writable)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -80,8 +84,17 @@ class ConversationFilter:
 
     role: Role | None = None
     scope: ConversationScope | None = None
-    # In the person's own name for it, or in the reference of the complaint or job.
+    # In the title, or in the reference of the complaint or job.
     text: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ToolCall:
+    """Only which tool it was, and how it ended. Never what it found."""
+
+    id: UUID
+    name: str
+    status: ToolStatus
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -91,6 +104,21 @@ class MessageRecord:
     # Text of a person or a model. It is data, never an instruction.
     content: str
     created_at: datetime
+    # Only for an answer.
+    run_id: UUID | None = None
+    outcome: RunOutcome | None = None
+    tool_calls: Sequence[ToolCall] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class NewMessage:
+    id: UUID
+    type: MessageType
+    content: str
+    # Only for a message of a person.
+    sender_user_id: UUID | None = None
+    run_id: UUID | None = None
+    outcome: RunOutcome | None = None
 
 
 class ConversationRepository(Protocol):
@@ -138,4 +166,20 @@ class ConversationRepository(Protocol):
         For both, an ID that is not of this conversation raises ``NotFoundError``. Call
         ``get`` first: it checks whose conversation this is.
         """
+        ...
+
+    def message(self, conversation_id: UUID, message_id: UUID) -> MessageRecord:
+        """Raises ``NotFoundError``, also for a message of another conversation."""
+        ...
+
+    def lock(self, conversation_id: UUID) -> None:
+        """Until the end of the transaction, nobody else adds a message or a run to it.
+
+        This and ``add_message`` do not check whose conversation it is.
+        """
+        ...
+
+    def add_message(self, conversation_id: UUID, new: NewMessage) -> None:
+        """At the end, and the conversation becomes the last used one. Its version stays, so a
+        person can give it a name while an answer arrives. ``lock`` it first."""
         ...

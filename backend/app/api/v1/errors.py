@@ -43,6 +43,9 @@ class ErrorDetails(BaseModel):
     remaining: int | None = Field(
         default=None, description="With `RATE_LIMITED`: how many more are possible now."
     )
+    run_id: UUID | None = Field(
+        default=None, description="With `RUN_IN_PROGRESS`: the answer that is being written."
+    )
     window_days: int | None = Field(default=None, description="With `REOPEN_WINDOW_CLOSED`.")
     hint: Literal["follow_up"] | None = Field(
         default=None, description="A new complaint can follow up the finished one."

@@ -11,6 +11,7 @@ from app.application.context import ActorContext
 from app.application.permissions import Permission
 from app.common.exceptions import PermissionDeniedError
 from app.common.types import ActionSource, ActorType
+from app.domain.conversations.enums import RunEventType
 
 BACKEND = Path(__file__).resolve().parents[2]
 DOCS = BACKEND.parent / ".docs"
@@ -57,6 +58,56 @@ def test_nothing_imports_the_spikes() -> None:
     for folder in ("app", "migrations", "tests"):
         for path in (BACKEND / folder).rglob("*.py"):
             assert not {m for m in _imports(path) if m.split(".")[0] in ("spike", "spikes")}, path
+
+
+# Everything else is synchronous and runs in threads (ADR 0003). Whatever is added here must
+# never touch the database or wait for another service by itself.
+ASYNC_FUNCTIONS = {
+    "app/main.py": {"_lifespan"},
+    "app/api/errors.py": {
+        "_handle_app_error",
+        "_handle_validation_error",
+        "_handle_http_exception",
+    },
+    "app/api/middleware/body_limit.py": {"__call__", "receive_within_limit"},
+    "app/api/middleware/request_context.py": {"__call__", "send_with_request_id"},
+    # The stream of an answer (ADR 0009). It reads in the thread pool.
+    "app/api/v1/conversations/stream.py": {"follow"},
+}
+
+
+def test_only_known_functions_are_async() -> None:
+    found: dict[str, set[str]] = {}
+    for path in (BACKEND / "app").rglob("*.py"):
+        names = {
+            node.name
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            if isinstance(node, ast.AsyncFunctionDef)
+        }
+        if names:
+            found[path.relative_to(BACKEND).as_posix()] = names
+
+    assert found == ASYNC_FUNCTIONS
+
+
+def test_event_names_match_doc_09() -> None:
+    text = (DOCS / "09_api_contracts.md").read_text(encoding="utf-8")
+    section = text[text.index("Canonical event types") : text.index("Built in Phase 5 are")]
+
+    documented = set(re.findall(r"`([a-z]+_[a-z_]+)`", section))
+
+    assert documented == {type_.value for type_ in RunEventType}
+
+
+def test_the_stand_in_uses_tool_names_of_doc_09() -> None:
+    text = (DOCS / "09_api_contracts.md").read_text(encoding="utf-8")
+    section = text[text.index("Canonical tool inventory") : text.index("### Knowledge tool")]
+    source = (BACKEND / "app/application/conversations/stand_in.py").read_text(encoding="utf-8")
+
+    used = set(re.findall(r'"(get_[a-z_]+)"', source))
+
+    assert used
+    assert used <= set(re.findall(r"`([a-z_]+)`", section))
 
 
 def test_permission_catalog_matches_doc_04() -> None:

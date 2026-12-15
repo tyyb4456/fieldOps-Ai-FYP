@@ -749,7 +749,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Conversation */
+        /**
+         * Get Conversation
+         * @description With the newest run. After a reload, the app sees here if an answer is being written.
+         */
         get: operations["get_conversation"];
         put?: never;
         post?: never;
@@ -773,7 +776,75 @@ export interface paths {
          */
         get: operations["list_messages"];
         put?: never;
+        /**
+         * Send Message
+         * @description Saves the message and streams the answer. The answer goes on when the connection breaks:
+         *     follow it again with the events of the run. The same key sends the same stream again.
+         */
+        post: operations["send_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversation_id}/runs/{run_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow Run
+         * @description The events of an answer, from the beginning or after `Last-Event-ID`. They are kept for a
+         *     day after the answer has ended (`RUN_EVENTS_EXPIRED`).
+         */
+        get: operations["follow_run"];
+        put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversation_id}/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Run
+         * @description Stops the answer at once. What was written so far stays. If it was already finished,
+         *     nothing changes.
+         */
+        post: operations["cancel_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversation_id}/runs/{run_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Run
+         * @description Answers the same message again, with a new run, and streams it. Only for the newest
+         *     answer, and only if it is not complete.
+         */
+        post: operations["retry_run"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2328,7 +2399,53 @@ export interface components {
          * ConversationAction
          * @enum {string}
          */
-        ConversationAction: "rename";
+        ConversationAction: "rename" | "send_message";
+        /** ConversationDetails */
+        ConversationDetails: {
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            scope: components["schemas"]["ConversationScope"];
+            purpose: components["schemas"]["ConversationPurpose"] | null;
+            /** @description The role in which the person opened it. */
+            area: components["schemas"]["Role"];
+            /** Title */
+            title: string;
+            status: components["schemas"]["ConversationStatus"];
+            /** Linked Complaint Id */
+            linked_complaint_id: string | null;
+            /** Linked Complaint Reference */
+            linked_complaint_reference: string | null;
+            /** Linked Work Order Id */
+            linked_work_order_id: string | null;
+            /** Linked Work Order Reference */
+            linked_work_order_reference: string | null;
+            /** Linked Asset Id */
+            linked_asset_id: string | null;
+            /** Last Message Preview */
+            last_message_preview: string | null;
+            /**
+             * Last Activity At
+             * Format: date-time
+             */
+            last_activity_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Version */
+            version: number;
+            /**
+             * Allowed Actions
+             * @description What this person can do now. Empty when it can only be read, because the job is no longer the technician's.
+             */
+            allowed_actions: components["schemas"]["ConversationAction"][];
+            /** @description While it is `queued` or `running`, an answer is being written: follow its events. Until then `send_message` is not among the allowed actions. */
+            newest_run: components["schemas"]["RunOut"] | null;
+        };
         /**
          * ConversationOpen
          * @description Unknown fields are refused, so nobody can believe that a sent organization, owner, or
@@ -2689,6 +2806,11 @@ export interface components {
              * @description With `RATE_LIMITED`: how many more are possible now.
              */
             remaining?: number | null;
+            /**
+             * Run Id
+             * @description With `RUN_IN_PROGRESS`: the answer that is being written.
+             */
+            run_id?: string | null;
             /**
              * Window Days
              * @description With `REOPEN_WINDOW_CLOSED`.
@@ -3247,6 +3369,11 @@ export interface components {
             customer_accounts: components["schemas"]["CustomerAccountSummary"][];
             /** Technician Profile Id */
             technician_profile_id: string | null;
+            /**
+             * Chat Available
+             * @description False: nobody answers on this server, so the app hides the chat.
+             */
+            chat_available: boolean;
         };
         /** MemberDetails */
         MemberDetails: {
@@ -3306,13 +3433,25 @@ export interface components {
              */
             message_id: string;
             type: components["schemas"]["MessageType"];
-            /** Content */
+            /**
+             * Content
+             * @description Plain text. Empty when an answer ended before its first word.
+             */
             content: string;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Run Id
+             * @description Only for an answer.
+             */
+            run_id: string | null;
+            /** @description How the answer ended. Only `completed` is a whole answer. */
+            outcome: components["schemas"]["RunOutcome"] | null;
+            /** Tool Calls */
+            tool_calls: components["schemas"]["ToolCallOut"][];
         };
         /** MessagePage */
         MessagePage: {
@@ -3331,6 +3470,17 @@ export interface components {
              * @description Only with `after_message_id`: ask again with the last message of this page.
              */
             has_newer: boolean;
+        };
+        /**
+         * MessageSend
+         * @description Only the text. Who is writing, and with which rights, is known from the session.
+         */
+        MessageSend: {
+            /**
+             * Message
+             * @description At most 4,000 characters, as plain text.
+             */
+            message: string;
         };
         /**
          * MessageType
@@ -3840,6 +3990,64 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * RunAction
+         * @enum {string}
+         */
+        RunAction: "cancel" | "retry";
+        /**
+         * RunError
+         * @description Why there is no complete answer. Safe to show, and nothing about the cause inside.
+         * @enum {string}
+         */
+        RunError: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED";
+        /**
+         * RunOut
+         * @description One try to answer a message.
+         */
+        RunOut: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * User Message Id
+             * Format: uuid
+             * @description The message that it answers.
+             */
+            user_message_id: string;
+            /**
+             * Message Id
+             * Format: uuid
+             * @description The ID that the answer has, or will have.
+             */
+            message_id: string;
+            status: components["schemas"]["RunStatus"];
+            error_code: components["schemas"]["RunError"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Allowed Actions
+             * @description `cancel` while it is active. `retry` when the answer is not complete.
+             */
+            allowed_actions: components["schemas"]["RunAction"][];
+        };
+        /**
+         * RunOutcome
+         * @description How an answer ended. The same words as the final values of ``RunStatus``.
+         * @enum {string}
+         */
+        RunOutcome: "completed" | "cancelled" | "failed" | "interrupted";
+        /**
+         * RunStatus
+         * @description One answer to one message (ADR 0009). The last four are final.
+         * @enum {string}
+         */
+        RunStatus: "queued" | "running" | "completed" | "cancelled" | "failed" | "interrupted";
         /**
          * SetupCountsOut
          * @description Switched-off records are not counted.
@@ -4414,6 +4622,22 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** ToolCallOut */
+        ToolCallOut: {
+            /**
+             * Tool Call Id
+             * Format: uuid
+             */
+            tool_call_id: string;
+            /** Tool Name */
+            tool_name: string;
+            status: components["schemas"]["ToolStatus"];
+        };
+        /**
+         * ToolStatus
+         * @enum {string}
+         */
+        ToolStatus: "running" | "succeeded" | "failed" | "cancelled";
         /** UserProfile */
         UserProfile: {
             /**
@@ -8623,7 +8847,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationOut"];
+                    "application/json": components["schemas"]["ConversationDetails"];
                 };
             };
             /** @description The request could not be read, has an unknown field, or needs an organization. */
@@ -8827,6 +9051,715 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessagePage"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    send_message: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageSend"];
+            };
+        };
+        responses: {
+            /** @description Server-Sent Events. Each property here is the name of an event, with the JSON of its `data`. The `id` is the number of the event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": {
+                        /**
+                         * MessageStarted
+                         * @description Always the first one.
+                         */
+                        message_started: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             * @description The ID that the answer will have.
+                             */
+                            message_id: string;
+                            /**
+                             * Conversation Id
+                             * Format: uuid
+                             */
+                            conversation_id: string;
+                            /**
+                             * Run Id
+                             * Format: uuid
+                             */
+                            run_id: string;
+                            /**
+                             * User Message Id
+                             * Format: uuid
+                             */
+                            user_message_id: string;
+                        };
+                        /** TextDelta */
+                        text_delta: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * Delta
+                             * @description Plain text. Add it to what came before.
+                             */
+                            delta: string;
+                        };
+                        /** ToolCallStarted */
+                        tool_call_started: {
+                            /**
+                             * Tool Call Id
+                             * Format: uuid
+                             */
+                            tool_call_id: string;
+                            /** Tool Name */
+                            tool_name: string;
+                        };
+                        /** ToolResult */
+                        tool_result: {
+                            /**
+                             * Tool Call Id
+                             * Format: uuid
+                             */
+                            tool_call_id: string;
+                            /**
+                             * Status
+                             * @enum {string}
+                             */
+                            status: "succeeded" | "failed";
+                        };
+                        /**
+                         * MessageCompleted
+                         * @description The last one, when the answer is complete or the person stopped it.
+                         */
+                        message_completed: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * Finish Reason
+                             * @enum {string}
+                             */
+                            finish_reason: "completed" | "cancelled";
+                        };
+                        /**
+                         * StreamError
+                         * @description The last one, when there is no complete answer. The text so far stays.
+                         */
+                        stream_error: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * RunError
+                             * @description Why there is no complete answer. Safe to show, and nothing about the cause inside.
+                             * @enum {string}
+                             */
+                            code: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED";
+                            /**
+                             * Message
+                             * @description Safe to show to a person.
+                             */
+                            message: string;
+                        };
+                    };
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    follow_run: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The number of the last event that arrived. The stream continues after it. */
+                "Last-Event-ID"?: number;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-Sent Events. Each property here is the name of an event, with the JSON of its `data`. The `id` is the number of the event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": {
+                        /**
+                         * MessageStarted
+                         * @description Always the first one.
+                         */
+                        message_started: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             * @description The ID that the answer will have.
+                             */
+                            message_id: string;
+                            /**
+                             * Conversation Id
+                             * Format: uuid
+                             */
+                            conversation_id: string;
+                            /**
+                             * Run Id
+                             * Format: uuid
+                             */
+                            run_id: string;
+                            /**
+                             * User Message Id
+                             * Format: uuid
+                             */
+                            user_message_id: string;
+                        };
+                        /** TextDelta */
+                        text_delta: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * Delta
+                             * @description Plain text. Add it to what came before.
+                             */
+                            delta: string;
+                        };
+                        /** ToolCallStarted */
+                        tool_call_started: {
+                            /**
+                             * Tool Call Id
+                             * Format: uuid
+                             */
+                            tool_call_id: string;
+                            /** Tool Name */
+                            tool_name: string;
+                        };
+                        /** ToolResult */
+                        tool_result: {
+                            /**
+                             * Tool Call Id
+                             * Format: uuid
+                             */
+                            tool_call_id: string;
+                            /**
+                             * Status
+                             * @enum {string}
+                             */
+                            status: "succeeded" | "failed";
+                        };
+                        /**
+                         * MessageCompleted
+                         * @description The last one, when the answer is complete or the person stopped it.
+                         */
+                        message_completed: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * Finish Reason
+                             * @enum {string}
+                             */
+                            finish_reason: "completed" | "cancelled";
+                        };
+                        /**
+                         * StreamError
+                         * @description The last one, when there is no complete answer. The text so far stays.
+                         */
+                        stream_error: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * RunError
+                             * @description Why there is no complete answer. Safe to show, and nothing about the cause inside.
+                             * @enum {string}
+                             */
+                            code: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED";
+                            /**
+                             * Message
+                             * @description Safe to show to a person.
+                             */
+                            message: string;
+                        };
+                    };
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_run: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationDetails"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_run: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-Sent Events. Each property here is the name of an event, with the JSON of its `data`. The `id` is the number of the event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": {
+                        /**
+                         * MessageStarted
+                         * @description Always the first one.
+                         */
+                        message_started: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             * @description The ID that the answer will have.
+                             */
+                            message_id: string;
+                            /**
+                             * Conversation Id
+                             * Format: uuid
+                             */
+                            conversation_id: string;
+                            /**
+                             * Run Id
+                             * Format: uuid
+                             */
+                            run_id: string;
+                            /**
+                             * User Message Id
+                             * Format: uuid
+                             */
+                            user_message_id: string;
+                        };
+                        /** TextDelta */
+                        text_delta: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * Delta
+                             * @description Plain text. Add it to what came before.
+                             */
+                            delta: string;
+                        };
+                        /** ToolCallStarted */
+                        tool_call_started: {
+                            /**
+                             * Tool Call Id
+                             * Format: uuid
+                             */
+                            tool_call_id: string;
+                            /** Tool Name */
+                            tool_name: string;
+                        };
+                        /** ToolResult */
+                        tool_result: {
+                            /**
+                             * Tool Call Id
+                             * Format: uuid
+                             */
+                            tool_call_id: string;
+                            /**
+                             * Status
+                             * @enum {string}
+                             */
+                            status: "succeeded" | "failed";
+                        };
+                        /**
+                         * MessageCompleted
+                         * @description The last one, when the answer is complete or the person stopped it.
+                         */
+                        message_completed: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * Finish Reason
+                             * @enum {string}
+                             */
+                            finish_reason: "completed" | "cancelled";
+                        };
+                        /**
+                         * StreamError
+                         * @description The last one, when there is no complete answer. The text so far stays.
+                         */
+                        stream_error: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * RunError
+                             * @description Why there is no complete answer. Safe to show, and nothing about the cause inside.
+                             * @enum {string}
+                             */
+                            code: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED";
+                            /**
+                             * Message
+                             * @description Safe to show to a person.
+                             */
+                            message: string;
+                        };
+                    };
                 };
             };
             /** @description The request could not be read, has an unknown field, or needs an organization. */

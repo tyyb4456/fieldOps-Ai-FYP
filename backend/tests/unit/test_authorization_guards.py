@@ -38,6 +38,8 @@ WITHOUT_PERMISSION = {
     "ResumeImports": "only the scheduler calls it",
     "PurgeImports": "only the scheduler calls it",
     "DiscardUnusedFiles": "only the scheduler calls it",
+    "InterruptLostRuns": "only the running processes call it",
+    "DeleteOldRunEvents": "only the scheduler calls it",
 }
 
 

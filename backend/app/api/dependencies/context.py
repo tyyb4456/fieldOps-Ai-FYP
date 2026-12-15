@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.auth import AuthServices
 from app.application.context import ActorContext
+from app.application.conversations.run_ports import RunLauncher
 from app.application.identity.ports import Person, VerifiedSession
 from app.application.identity.sign_in import build_actor
 from app.application.ports import UnitOfWorkFactory
@@ -77,6 +78,11 @@ def get_unit_of_work_factory(request: Request) -> UnitOfWorkFactory:
     return unit_of_work_factory(request.app.state.session_factory)
 
 
+def get_run_launcher(request: Request) -> RunLauncher:
+    launcher: RunLauncher = request.app.state.runs
+    return launcher
+
+
 CurrentActor = Annotated[ActorContext, Depends(get_actor_context)]
 IdempotencyKey = Annotated[
     str,
@@ -88,4 +94,5 @@ IdempotencyKey = Annotated[
     ),
 ]
 PersonAtSignIn = Annotated[Person, Depends(get_person_at_sign_in)]
+RunLauncherDep = Annotated[RunLauncher, Depends(get_run_launcher)]
 UnitOfWorkFactoryDep = Annotated[UnitOfWorkFactory, Depends(get_unit_of_work_factory)]

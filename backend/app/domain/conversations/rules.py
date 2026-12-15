@@ -5,12 +5,18 @@ from enum import StrEnum
 from types import MappingProxyType
 
 from app.common.exceptions import InvalidInputError
-from app.domain.conversations.enums import ConversationPurpose, ConversationScope
+from app.domain.conversations.enums import (
+    ConversationPurpose,
+    ConversationScope,
+    ConversationStatus,
+)
 from app.domain.organizations.enums import Role
 
 MAX_TITLE = 100
 # How much of the last message a list shows.
 PREVIEW_LENGTH = 120
+# How much of the first message becomes the automatic title.
+TITLE_FROM_MESSAGE = 60
 NEW_CHAT = "New chat"
 
 # ``knowledge`` follows with the knowledge base (Phase 10), so nobody has it yet.
@@ -39,6 +45,7 @@ _PURPOSES: Mapping[tuple[Role, ConversationScope], tuple[ConversationPurpose, ..
 
 class ConversationAction(StrEnum):
     RENAME = "rename"
+    SEND_MESSAGE = "send_message"
 
 
 def check_purpose(
@@ -55,9 +62,15 @@ def check_purpose(
     return purpose
 
 
-def conversation_actions(*, writable: bool) -> tuple[ConversationAction, ...]:
+def conversation_actions(
+    status: ConversationStatus, *, writable: bool
+) -> tuple[ConversationAction, ...]:
     """Nothing in a conversation about a job that the technician lost: it can only be read."""
-    return (ConversationAction.RENAME,) if writable else ()
+    if not writable:
+        return ()
+    if status is not ConversationStatus.ACTIVE:
+        return (ConversationAction.RENAME,)
+    return (ConversationAction.RENAME, ConversationAction.SEND_MESSAGE)
 
 
 def check_title(title: str | None) -> str | None:
@@ -74,8 +87,18 @@ def check_title(title: str | None) -> str | None:
     return cleaned
 
 
+def _start_of(content: str, length: int) -> str:
+    """On one line."""
+    line = " ".join(content.split())
+    return line if len(line) <= length else f"{line[: length - 1].rstrip()}…"
+
+
 def shown_title(
-    title: str | None, *, complaint_reference: str | None, work_order_reference: str | None
+    title: str | None,
+    *,
+    complaint_reference: str | None,
+    work_order_reference: str | None,
+    first_message: str | None = None,
 ) -> str:
     if title is not None:
         return title
@@ -83,12 +106,9 @@ def shown_title(
         return f"Job {work_order_reference}"
     if complaint_reference is not None:
         return f"Complaint {complaint_reference}"
-    return NEW_CHAT
+    return _start_of(first_message or "", TITLE_FROM_MESSAGE) or NEW_CHAT
 
 
 def preview(content: str | None) -> str | None:
     """The start of a message, on one line."""
-    if content is None:
-        return None
-    line = " ".join(content.split())
-    return line if len(line) <= PREVIEW_LENGTH else f"{line[: PREVIEW_LENGTH - 1].rstrip()}…"
+    return None if content is None else _start_of(content, PREVIEW_LENGTH)
