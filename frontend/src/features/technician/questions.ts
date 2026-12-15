@@ -5,6 +5,7 @@ import { QUESTIONS } from './words'
 /** Which dialog is open on a job, and for which question. */
 export type JobDialog =
   | { kind: 'update' }
+  | { kind: 'files' }
   | { kind: 'report'; question?: Question }
   | { kind: 'answer'; question: Question }
 

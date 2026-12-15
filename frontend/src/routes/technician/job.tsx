@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Page } from '@/components/layout/page'
 import { EmptyState, QueryState } from '@/components/states'
 import { Button } from '@/components/ui/button'
+import { AddFilesDialog } from '@/features/files/add-files-dialog'
 import { AnswerDialog } from '@/features/questions/answer-dialog'
 import { JobDetail } from '@/features/technician/job-detail'
 import { questionsOf, type JobDialog } from '@/features/technician/questions'
@@ -65,6 +66,16 @@ function OpenDialog({ dialog, job, onClose }: OpenDialogProps) {
   switch (dialog.kind) {
     case 'update':
       return <UpdateDialog {...shared} allowed={!!job?.allowed_actions.includes('add_update')} />
+    case 'files':
+      return (
+        <AddFilesDialog
+          target={{ workOrderId: shared.job.work_order_id }}
+          title={`Photos and files for ${shared.job.display_reference}`}
+          description="Our team can see them. The customer cannot."
+          allowed={!!job?.allowed_actions.includes('add_files')}
+          onClose={onClose}
+        />
+      )
     case 'report':
       return (
         <ReportDialog

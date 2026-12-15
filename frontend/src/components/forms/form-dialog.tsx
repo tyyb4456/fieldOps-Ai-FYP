@@ -11,6 +11,8 @@ interface FormDialogProps {
   /** False: somebody was faster, and the backend no longer offers this. */
   allowed?: boolean
   error: string | null
+  /** Why it cannot be sent yet, for example while files are on their way. */
+  wait?: string | null
   isPending: boolean
   onSubmit: FormEventHandler<HTMLFormElement>
   onClose: () => void
@@ -30,6 +32,7 @@ export function FormDialog({
   destructive = false,
   allowed = true,
   error,
+  wait = null,
   isPending,
   onSubmit,
   onClose,
@@ -65,6 +68,11 @@ export function FormDialog({
         >
           {children}
           <FormError>{error}</FormError>
+          {wait && !tooLate && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {wait}
+            </p>
+          )}
           {tooLate && (
             <p role="status" className="rounded-lg bg-muted px-4 py-3">
               This is not possible any more, because something has changed. Your text is still here,
@@ -78,7 +86,7 @@ export function FormDialog({
             <Button
               type="submit"
               variant={destructive ? 'destructive' : 'default'}
-              disabled={isPending || tooLate}
+              disabled={isPending || tooLate || wait !== null}
             >
               {isPending ? 'Sending…' : submitLabel}
             </Button>

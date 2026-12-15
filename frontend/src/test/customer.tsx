@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { App } from '@/app/App'
 import type { Complaint, ListedComplaint } from '@/features/complaints/queries'
 import type { OwnAsset, Similar } from '@/features/customer/queries'
+import type { SavedFile } from '@/features/files/queries'
 import type { Me, Role } from '@/features/identity/use-me'
 import type { Question } from '@/features/questions/use-answer'
 import type { Schemas } from '@/lib/api/client'
@@ -158,6 +159,26 @@ export function emptyLists() {
   const paths = ['/complaints', '/information-requests', '/me/assets', '/complaints/:id/timeline']
   for (const path of paths) answerGet(path, () => page([]))
   answerGet('/complaints/similar', () => Response.json({ items: [] }))
+  noFiles()
 }
+
+/** No photos or files on any complaint. */
+export const noFiles = () => answerGet('/complaints/:id/files', () => Response.json({ items: [] }))
+
+export const savedFile = (change: Partial<SavedFile> = {}): SavedFile => ({
+  id: 'f0000000-0000-4000-8000-000000000001',
+  type: 'photo',
+  content_type: 'image/jpeg',
+  size_bytes: 120_000,
+  file_name: 'leak.jpg',
+  description: null,
+  by: 'customer',
+  used_for: 'complaint',
+  used_by_id: null,
+  work_order_id: null,
+  has_preview: true,
+  created_at: AT,
+  ...change,
+})
 
 export const heading = (name: string | RegExp) => screen.findByRole('heading', { level: 1, name })

@@ -1,8 +1,10 @@
 import { DateTime } from '@/components/date-time'
 import { Facts, type Fact } from '@/components/facts'
 import { Section } from '@/components/section'
+import { Button } from '@/components/ui/button'
 import { Notes, Problem } from '@/features/complaints/problem'
 import { staffFacts } from '@/features/complaints/staff-facts'
+import { FilesSection } from '@/features/files/saved-files'
 import type { WorkOrder } from '@/features/work-orders/queries'
 import { Reports, RequiredSkills, WorkUpdates } from '@/features/work-orders/report'
 import { NextStep } from './next-step'
@@ -38,6 +40,16 @@ export function JobDetail({ job, onOpen }: JobDetailProps) {
       )}
       <Problem complaint={complaint} more={staffFacts(complaint)} />
       <Notes notes={complaint.notes} />
+      <FilesSection
+        complaintId={complaint.complaint_id}
+        action={
+          job.allowed_actions.includes('add_files') && (
+            <Button variant="outline" onClick={() => onOpen({ kind: 'files' })}>
+              Add photos and files
+            </Button>
+          )
+        }
+      />
       {updates.length > 0 && (
         <Section title="During the work">
           <WorkUpdates updates={updates} />

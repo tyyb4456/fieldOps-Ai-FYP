@@ -165,7 +165,7 @@ describe('a problem that may be known already', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Add details' }))
 
     await heading('FO-2')
-    expect(notes.map(({ body }) => body)).toEqual([{ body: 'It drips.' }])
+    expect(notes.map(({ body }) => body)).toEqual([{ body: 'It drips.', evidence_ids: [] }])
     // The form around the dialog was not sent with it.
     expect(reports).toHaveLength(0)
   })
@@ -192,7 +192,7 @@ describe('a problem that may be known already', () => {
 
     await heading('FO-2')
     expect(sent.map(({ body }) => body)).toEqual([
-      { reason: 'It drips again.', expected_version: 9 },
+      { reason: 'It drips again.', expected_version: 9, evidence_ids: [] },
     ])
   })
 

@@ -8,13 +8,14 @@ import { Notes, Problem } from '@/features/complaints/problem'
 import type { Complaint } from '@/features/complaints/queries'
 import { Related } from '@/features/complaints/related'
 import { staffFacts } from '@/features/complaints/staff-facts'
+import { FilesSection } from '@/features/files/saved-files'
 import type { Question } from '@/features/questions/use-answer'
 import type { Schemas } from '@/lib/api/client'
 import { CancelDialog, DuplicateDialog, UpdateDialog, WithdrawDialog } from './dialogs'
 import { NextStep } from './next-step'
 import { complaintPath } from './paths'
-import { WorkOrderPanel } from './work-order'
 import { happened, STATUS, who } from './words'
+import { WorkOrderPanel } from './work-order'
 
 type Open = 'update' | 'cancel' | 'duplicate' | Question | null
 
@@ -100,6 +101,7 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
           </div>
         </div>
         <Notes notes={complaint.notes} />
+        <FilesSection complaintId={complaint.complaint_id} />
         {complaint.work_orders.toReversed().map(({ work_order_id, display_reference }) => (
           <WorkOrderPanel key={work_order_id} id={work_order_id} reference={display_reference} />
         ))}

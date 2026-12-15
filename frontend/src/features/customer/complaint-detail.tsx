@@ -9,6 +9,8 @@ import { History } from '@/features/complaints/history'
 import { Notes, Problem } from '@/features/complaints/problem'
 import type { Complaint } from '@/features/complaints/queries'
 import { Related } from '@/features/complaints/related'
+import { AddFilesDialog } from '@/features/files/add-files-dialog'
+import { FilesSection } from '@/features/files/saved-files'
 import { AnswerDialog } from '@/features/questions/answer-dialog'
 import type { Question } from '@/features/questions/use-answer'
 import type { Schemas } from '@/lib/api/client'
@@ -18,7 +20,7 @@ import { CancelDialog, NoteDialog, NotFixedDialog, ReopenDialog } from './dialog
 import { useResolve } from './queries'
 import { CLOSED_BY, happened, STATUS, who } from './words'
 
-type Open = 'note' | 'cancel' | 'reopen' | 'not_fixed' | Question | null
+type Open = 'note' | 'files' | 'cancel' | 'reopen' | 'not_fixed' | Question | null
 
 /** Someone can have other roles too. Here they only answer as a customer. */
 const questionsOf = (complaint: Complaint) =>
@@ -69,12 +71,18 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
       <Problem complaint={complaint} />
       <Related related={complaint.related} pathTo={complaintPath} statuses={STATUS} />
       <Notes notes={complaint.notes} />
+      <FilesSection complaintId={complaint.complaint_id} showBy={false} />
 
       <div className="flex flex-col gap-3 not-has-[button,a]:hidden">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {can('add_note') && (
             <Button variant="outline" onClick={() => setOpen('note')}>
               Add details
+            </Button>
+          )}
+          {can('add_files') && (
+            <Button variant="outline" onClick={() => setOpen('files')}>
+              Add photos and files
             </Button>
           )}
           {can('reopen') && <Button onClick={() => setOpen('reopen')}>Reopen</Button>}
@@ -101,6 +109,15 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
       <History complaintId={complaint.complaint_id} happened={happened} who={who} />
 
       {open === 'note' && <NoteDialog complaint={complaint} onClose={close} />}
+      {open === 'files' && (
+        <AddFilesDialog
+          target={{ complaintId: complaint.complaint_id }}
+          title={`Photos and files for ${complaint.display_reference}`}
+          description="Our team and the technician can see them."
+          allowed={can('add_files')}
+          onClose={close}
+        />
+      )}
       {open === 'cancel' && <CancelDialog complaint={complaint} onClose={close} />}
       {open === 'reopen' && <ReopenDialog complaint={complaint} onClose={close} />}
       {open === 'not_fixed' && <NotFixedDialog complaint={complaint} onClose={close} />}

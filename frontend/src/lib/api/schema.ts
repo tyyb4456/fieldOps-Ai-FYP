@@ -650,6 +650,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/complaints/{complaint_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Complaint Files
+         * @description What the reader may see: admins all, technicians the customer's and their own job's,
+         *     customers those from their own side. The oldest first, at most 20.
+         */
+        get: operations["list_complaint_files"];
+        put?: never;
+        /**
+         * Upload Complaint File
+         * @description A customer adds one photo or file. Send the complaint first: a bad connection then
+         *     never loses its text, and each file can be sent again by itself.
+         */
+        post: operations["upload_complaint_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{work_order_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Job File
+         * @description The technician of the job adds one photo or file while the work is under way.
+         */
+        post: operations["upload_job_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get File Content
+         * @description Only through this route, after the same check as the list. There is no public link.
+         */
+        get: operations["get_file_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/setup/status": {
         parameters: {
             query?: never;
@@ -1385,7 +1451,7 @@ export interface components {
             };
             /**
              * Evidence Ids
-             * @description Must be empty until files can be uploaded.
+             * @description Drafts that the sender uploaded for this form (`draft=true`), from their own side and of the same complaint. Each can be used once.
              */
             evidence_ids?: string[];
         };
@@ -1833,7 +1899,7 @@ export interface components {
          * @description Customers and admins have different names, because one person can be both.
          * @enum {string}
          */
-        ComplaintAction: "add_note" | "cancel" | "ask_to_cancel" | "confirm_resolution" | "reopen" | "report_again" | "update" | "cancel_as_admin" | "mark_duplicate";
+        ComplaintAction: "add_note" | "add_files" | "cancel" | "ask_to_cancel" | "confirm_resolution" | "reopen" | "report_again" | "update" | "cancel_as_admin" | "mark_duplicate";
         /**
          * ComplaintCreate
          * @description Unknown fields are refused, so nobody can believe that a sent organization or priority
@@ -2102,7 +2168,7 @@ export interface components {
             technician_notes?: string | null;
             /**
              * Evidence Ids
-             * @description Must be empty until files can be uploaded.
+             * @description Drafts that the sender uploaded for this form (`draft=true`), from their own side and of the same complaint. Each can be used once.
              */
             evidence_ids?: string[];
             /**
@@ -2495,6 +2561,89 @@ export interface components {
          * @enum {string}
          */
         FieldType: "string" | "number" | "boolean" | "choice";
+        /**
+         * FileForm
+         * @description A form, because it carries a file. Unknown fields are refused.
+         */
+        FileForm: {
+            /**
+             * File
+             * @description JPEG, PNG, WebP, or PDF, up to 10 MB. The content decides, not the name.
+             */
+            file: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Draft
+             * @description For a form that is sent later, which names it in `evidence_ids`. Nobody else sees a draft, and it is deleted after a day if no form uses it.
+             * @default false
+             */
+            draft: boolean;
+        };
+        /** FileList */
+        FileList: {
+            /** Items */
+            items: components["schemas"]["FileOut"][];
+        };
+        /** FileOut */
+        FileOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "photo" | "document";
+            /**
+             * Content Type
+             * @description Of the stored file, found from its content.
+             */
+            content_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * File Name
+             * @description As the person named it. Text, never a path.
+             */
+            file_name: string;
+            /** Description */
+            description: string | null;
+            /**
+             * By
+             * @description Whose side it came from.
+             * @enum {string}
+             */
+            by: "customer" | "technician";
+            /** @description Empty for a draft. */
+            used_for: components["schemas"]["FileUse"] | null;
+            /**
+             * Used By Id
+             * @description The complaint, job, note, answer, reopen review, or report version it belongs to.
+             */
+            used_by_id: string | null;
+            /** Work Order Id */
+            work_order_id: string | null;
+            /**
+             * Has Preview
+             * @description Photos have a small preview for lists.
+             */
+            has_preview: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * FileUse
+         * @description What a file belongs to. A file without one is a draft: uploaded while somebody fills
+         *     in a form, and seen by nobody until the form is sent.
+         * @enum {string}
+         */
+        FileUse: "complaint" | "job" | "note" | "answer" | "not_fixed" | "reopen" | "report";
         /** HeldSkillOut */
         HeldSkillOut: {
             /** Code */
@@ -3006,7 +3155,7 @@ export interface components {
             body: string;
             /**
              * Evidence Ids
-             * @description Must be empty until files can be uploaded.
+             * @description Drafts that the sender uploaded for this form (`draft=true`), from their own side and of the same complaint. Each can be used once.
              */
             evidence_ids?: string[];
         };
@@ -3266,7 +3415,7 @@ export interface components {
             reason: string;
             /**
              * Evidence Ids
-             * @description Must be empty until files can be uploaded.
+             * @description Drafts that the sender uploaded for this form (`draft=true`), from their own side and of the same complaint. Each can be used once.
              */
             evidence_ids?: string[];
             /**
@@ -3378,7 +3527,7 @@ export interface components {
             comment?: string | null;
             /**
              * Evidence Ids
-             * @description Must be empty until files can be uploaded.
+             * @description Drafts that the sender uploaded for this form (`draft=true`), from their own side and of the same complaint. Each can be used once.
              */
             evidence_ids?: string[];
             /**
@@ -4092,7 +4241,7 @@ export interface components {
          * WorkOrderAction
          * @enum {string}
          */
-        WorkOrderAction: "start" | "add_update" | "submit_completion" | "release" | "edit_required_skills";
+        WorkOrderAction: "start" | "add_update" | "add_files" | "submit_completion" | "release" | "edit_required_skills";
         /** WorkOrderOut */
         WorkOrderOut: {
             /**
@@ -7512,6 +7661,447 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InformationRequestDetails"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_complaint_files: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                complaint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileList"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upload_complaint_file: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                complaint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FileForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileOut"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The file is larger than 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a JPEG, PNG, WebP, or PDF file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upload_job_file: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                work_order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FileForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileOut"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The file is larger than 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not a JPEG, PNG, WebP, or PDF file. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_file_content: {
+        parameters: {
+            query?: {
+                preview?: boolean;
+            };
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, always as a download. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                    "application/pdf": string;
                 };
             };
             /** @description The request could not be read, has an unknown field, or needs an organization. */

@@ -2,7 +2,7 @@ import type { Question } from '@/features/questions/use-answer'
 import type { Job } from '@/features/technician/queries'
 import type { WorkOrder } from '@/features/work-orders/queries'
 import { JOB_ID, workOrder } from './admin'
-import { openAs, question } from './customer'
+import { noFiles, openAs, question } from './customer'
 import { answerGet, page } from './server'
 
 /** Made-up records as a technician gets them. */
@@ -60,4 +60,5 @@ export function emptyTechnician() {
   for (const path of ['/information-requests', '/work-orders/assigned']) {
     answerGet(path, () => page([]))
   }
+  noFiles()
 }
