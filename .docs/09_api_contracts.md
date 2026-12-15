@@ -758,33 +758,90 @@ them.
 may be sent as text, which keeps `280.10` as it is, and is returned as text.
 Returns `201`.
 
-### 12.4 Evidence upload
+### 12.4 Photos and files
 
-Prefer a controlled upload flow rather than sending large binary
-evidence through chat JSON.
-
-Possible contract:
-
-``` http
-POST /api/v1/uploads/initiate
-```
-
-Request contains intended entity linkage and file metadata. The backend
-validates authorization and returns a controlled upload target or upload
-token.
-
-Then:
+One request uploads one file, as `multipart/form-data` (ADR 0008 §15). Nothing goes to a
+storage service directly, and there are no signed links: every download is a request to
+the API, with the same checks as every other read.
 
 ``` http
-POST /api/v1/work-orders/{work_order_id}/evidence
+POST /api/v1/complaints/{complaint_id}/files
+POST /api/v1/work-orders/{work_order_id}/files
+Idempotency-Key: <unique-key>
+Content-Type: multipart/form-data
 ```
 
-Request references the uploaded object and provides evidence metadata.
-The backend verifies object ownership, content validation, linkage, and
-work-order access before persisting evidence.
+| Part | Meaning |
+|---|---|
+| `file` | JPEG, PNG, WebP, or PDF, up to 10 MB. The type is read from the content, not from the name |
+| `description` | Optional, at most 500 characters |
+| `draft` | `true`: for a form that is sent later and names the file in `evidence_ids`. Default `false` |
 
-Exact direct-upload/storage mechanism is deployment-specific and should
-be finalized during implementation.
+- **Complaint:** the customer of the account, while the complaint is open (`allowed_actions`
+  has `add_files`). After the end, only a draft for a reopening, within the reopen window.
+- **Job:** the technician who is responsible now, while the work is under way (`in_progress`,
+  `awaiting_completion_details`; `allowed_actions` of the work order has `add_files`). The
+  customer never sees these files.
+- **Limits:** 20 files per complaint (`409 FILE_LIMIT_REACHED`, `details.limit`), 60 files per
+  hour and person (`FILES_PER_HOUR`, `429 RATE_LIMITED`). Another type is
+  `422 FILE_TYPE_NOT_ALLOWED`, more than 10 MB is `413 FILE_TOO_LARGE`, a damaged file or a
+  photo with more than 50 million pixels is `422 VALIDATION_ERROR`.
+- **What is kept:** a clean copy. A photo is turned upright and loses its location and all
+  other metadata. A preview of 640 pixels is made of each photo. The original name is kept
+  for the screen and the download (at most 200 characters, only printable ones).
+- **Repeating:** the same key with the same file gives the saved file again. When the first
+  request broke off after the row was written, the repeat finishes it. A key that is used
+  for another file is `409 IDEMPOTENCY_KEY_REUSED`. A file whose upload was given up is
+  `409 UPLOAD_EXPIRED`: choose it again.
+
+Response `201`, `FileOut`:
+
+``` json
+{
+  "id": "uuid",
+  "type": "photo",
+  "content_type": "image/jpeg",
+  "size_bytes": 182311,
+  "file_name": "leak.jpg",
+  "description": null,
+  "by": "customer",
+  "used_for": "complaint",
+  "used_by_id": null,
+  "work_order_id": null,
+  "has_preview": true,
+  "created_at": "2026-12-15T09:00:00Z"
+}
+```
+
+`used_for` is `complaint`, `job`, `note`, `answer`, `not_fixed`, `reopen`, `report`, or
+`null` for a draft. `used_by_id` is the note, answer, review, or report that names it.
+
+**Forms that take files.** `evidence_ids` (at most 20) is part of a note (§27.4), an answer
+(§10.5), "not fixed" and the reopening (§27.6), and the report (§12.5). Each id must be a
+draft of the same person, the same complaint, and the same side, and of the same job for a
+technician. It is used in the transaction of the form: after a refusal or a conflict it is
+still a draft, and the form can be sent again with it. A wrong id is `422` with
+`details.field = "evidence_ids"`.
+
+**Lists and downloads.**
+
+``` http
+GET /api/v1/complaints/{complaint_id}/files
+GET /api/v1/files/{file_id}/content?preview=false
+```
+
+The list has `items` of `FileOut`, oldest first, and only what this person may see: admins
+all, technicians the customer's files and those of their own job, customers only the files
+of their own side. A draft is seen by nobody until a form uses it. A file that is not
+visible is `404 NOT_FOUND`, also in another organization.
+
+The content is sent with its real type, `Content-Disposition: attachment` with a safe
+name, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`,
+and `Cache-Control: private, no-store`. A PDF is never shown inline. `preview=true` gives
+the JPEG preview of a photo, and `404` for a PDF.
+
+**Unused files.** A draft that no form used within `UNUSED_FILE_HOURS` (24) and an upload
+that never finished within an hour are deleted by the hourly job (Doc 08 §13.2).
 
 ### 12.5 Submit completion details
 
@@ -818,8 +875,8 @@ The response has `submission_id`, `submission_version`, `validation_result`,
 `missing_fields`, and the new `status`. The first report may be incomplete:
 the work order becomes `awaiting_completion_details` and the technician gets
 a `completion_details` question. After that, an incomplete report returns
-`422 MISSING_FIELDS` and is not saved. `evidence_ids` must be empty until a
-storage provider is chosen.
+`422 MISSING_FIELDS` and is not saved. `evidence_ids` names drafts of the
+technician for this job (§12.4).
 
 This records submitted completion information. The backend validates
 completeness and persists it. A workflow event may trigger completion
@@ -1460,7 +1517,7 @@ The fallback endpoint and the `create_complaint` tool accept two more fields:
 POST /api/v1/complaints/{complaint_id}/notes
 ```
 
-Needs `complaint:update_own`. Body: `{ "body": "...", "evidence_ids": [] }`. Returns `201` with the note. `evidence_ids` must be empty until files can be uploaded; the same holds in §27.6. Allowed from `pending_admin_review` to `awaiting_customer_confirmation`; otherwise `COMPLAINT_STATE_CONFLICT`.
+Needs `complaint:update_own`. Body: `{ "body": "...", "evidence_ids": [] }`. Returns `201` with the note. `evidence_ids` names drafts of the customer for this complaint (§12.4); the same holds in §27.6. Allowed from `pending_admin_review` to `awaiting_customer_confirmation`; otherwise `COMPLAINT_STATE_CONFLICT`.
 
 ### 27.5 Cancel
 

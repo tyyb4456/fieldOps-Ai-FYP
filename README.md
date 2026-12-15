@@ -149,7 +149,7 @@ Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits 
 |---|---|---|
 | Dispatcher | Gives saved events to the code that reacts to them | Complaints stop at `approved`, and no invitation is sent |
 | Worker | Sends and cancels invitations through Clerk, checks and applies CSV imports, and does the regular jobs | Invitations stay "not sent yet", and imports wait |
-| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, and deletes old import files, and every 10 minutes it looks for forgotten invitations and imports | These jobs do not run |
+| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, and deletes unused photos and files, and every 10 minutes it looks for forgotten invitations and imports | These jobs do not run |
 
 Several dispatchers and workers can run at the same time, but only one beat. The worker sends **real emails** if `.env` has a Clerk key. Clerk sends at most 100 invitations per hour for the whole application. The others wait and go out later.
 
@@ -160,6 +160,8 @@ Every business change saves an event with it. This command gives the events to t
 ### Uploaded files
 
 Uploaded files are in the folder `backend/storage/`, which Git ignores. The API and every worker need the same folder. Set `STORAGE_FOLDER` to move it. Outside local development it must be an absolute path outside the code. `devtools.try_it` uses `backend/storage-local/` instead.
+
+Customers and technicians can add photos and PDF files: up to 10 MB each and 20 per complaint. Each person can send 60 files an hour (`FILES_PER_HOUR`). A photo is saved upright and without its location. A file that was chosen for a form but never sent with it is deleted after a day (`UNUSED_FILE_HOURS`). Files are only downloaded through the API, by people who may see them. They are not scanned for viruses yet (Doc 11 §9.4).
 
 How admins import their data is in [Set up your organization](guides/set-up-your-organization.md).
 

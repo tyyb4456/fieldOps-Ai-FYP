@@ -98,6 +98,26 @@ Found while building Part E:
     see the files that came from their own account, not those of the technician. (F)
 18. `evidence_ids` can be attached to a complaint, a job, notes, answers, "not fixed", a reopening, and the report. (F)
 
+As built in Part F (contract: Doc 09 §12.4; controls: Doc 11 §9.4):
+
+- **A file for a form is a draft first.** The person uploads it with `draft=true`, and the form names it in `evidence_ids`.
+  The form uses it in its own transaction, so a refused or conflicting form leaves the draft for the next try, and a file
+  is never part of a form that was not saved. A draft is seen by nobody. Each id must belong to the same person,
+  complaint, side, and job.
+- **The row comes first.** The upload writes the row as `pending` with its idempotency record, then stores the file, then
+  marks it `available`. A repeat with the same key finishes a broken upload. No file is stored that has no row.
+- **The side of a file is saved** (`submitted_role`), so the visibility rule does not depend on roles that change later.
+  A technician's file always names its job.
+- **Downloads go through the API** with an access check. There are no signed links, because the files are in a local
+  folder and the API is in front of it anyway. A PDF is always an `attachment`; a photo is shown from its preview.
+- **What is kept is a clean copy.** A photo is decoded and saved again: upright, without location or any other metadata.
+  The checksum is of the original, for the idempotency check.
+- **Unused files are deleted by the hourly job**: drafts after 24 hours (`UNUSED_FILE_HOURS`), unfinished uploads after
+  one. A form that comes later is refused with a clear message.
+- **No virus scanner in the MVP.** Doc 11 §9.4 says why, and when it is decided.
+- **Migration 0014 holds more than the file name:** `submitted_role`, `used_for`, `used_by_id`, their checks, and two
+  indexes. Old rows get `file` and the side of their job. The project owner was told before.
+
 ### Limits, packages, migrations, tests
 
 19. **Limits are settings:** 500 invitations and 20 imports per hour and organization, 60 files per hour and person. (C, E, F)
@@ -122,7 +142,8 @@ Found while building Part E:
 - **Positive:** the screens and the import cannot drift apart, because they run the same functions.
 - **Negative / risks:** the setup status reads all technicians of an organization. That is fine for hundreds, and it has
   to be measured before an organization with many thousands.
-- **Follow-up work:** correcting the email of an invited person.
+- **Follow-up work:** correcting the email of an invited person; a cloud store, a retention time, and a virus scanner
+  for files (Doc 11 §9.4).
 
 ## Documents updated
 
@@ -134,4 +155,6 @@ Found while building Part E:
   Doc 09 §26.1, §26.5; Doc 10 §6.4; Doc 11 §9.3; Doc 12 Phase 4.5.
 - With Part E: Doc 02 §2.29; Doc 03 §4.17; Doc 08 §13.1, §15; Doc 09 §26.1, §26.6; Doc 10 §6.4; Doc 11 §9.3, §17.2;
   Doc 12 Phase 4.5; `guides/set-up-your-organization.md`.
-- `00_changelog.md` — revisions 2.14 to 2.17.
+- With Part F: Doc 02 §2.29; Doc 03 §4.10, §15; Doc 04 §6, §8; Doc 08 §13.2, §15; Doc 09 §12.4, §12.5, §27.4; Doc 10 §12; Doc 11
+  §5.1, §9.4; Doc 12 Phase 4.5; `README.md`; `guides/set-up-your-organization.md`.
+- `00_changelog.md` — revisions 2.14 to 2.18.

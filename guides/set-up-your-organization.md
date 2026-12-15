@@ -84,3 +84,7 @@ Check the email addresses first: the address of a person cannot be corrected lat
 ## Are you done?
 
 **Setup** shows **Ready for assignments** as soon as one technician can really take a job. That person has signed in, has work hours, has the skills that an equipment type needs, and has a region if you use regions. Until then, the page lists what is missing, with a link to each place.
+
+## Photos and files
+
+Customers can add photos and PDF files to their complaints, and technicians to their jobs. You see all of them on the complaint and on the review, under **Photos and files**, with who sent them. Customers never see the files of the technician. Press **Save** to download one. Nothing needs to be set up for this.

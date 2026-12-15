@@ -421,15 +421,24 @@ stay after a release, and the next technician sees them.
 
 **evidence_items** - ID, organization ID, complaint ID (required),
 work-order ID (nullable: customers attach evidence before any work order
-exists), submitted-by user - evidence type (`photo`, `video`, `document`),
-object-storage key - file size, content type, checksum, description -
-upload/capture timestamp and validation status (`pending`, `available`,
-`rejected`). Evidence is usable only when `available` (Doc 11 §9.2).
+exists; required for a technician's file), submitted-by user and the side
+they sent it as (`submitted_role`: `customer`, `technician`, `admin`) -
+evidence type (`photo`, `document`; `video` is in the type list but never
+accepted) - storage key made by the server - file size, content type,
+SHA-256 checksum of the original, description, original file name (1 to 200
+characters, cleaned) - status (`pending`, `available`, `rejected`) - what
+uses it (`used_for`: `complaint`, `job`, `note`, `answer`, `not_fixed`,
+`reopen`, `report`, and `used_by_id`; both empty for a draft) - timestamps.
 
-Store file bytes in object storage or a managed file service; PostgreSQL
-holds metadata and controlled references. Validate file size/type,
-authorization, and scanning requirements. Avoid public permanent links
-for private evidence.
+A file is shown only when it is `available` and used (Doc 11 §9.2). A draft
+is a file for a form that is sent later; the form uses it in its own
+transaction. Two indexes serve the limit per hour and person and the cleanup
+of unused files (migration 0014, Doc 09 §12.4).
+
+File bytes and previews are kept by the `FileStorage` port (Doc 02 §2.29),
+today a private local folder; PostgreSQL holds metadata and the key. Files
+are read only through the API after an access check. There is no public or
+signed link.
 
 ### 4.11 Completion Reports
 
@@ -914,7 +923,7 @@ immediately.
 **Still open** (business or domain decisions, not details to guess in migrations)
 
 1.  Audit data requirements and retention periods.
-2.  Attachment storage provider and its retention and security controls.
+2.  A cloud storage provider, how long files are kept, and a virus scanner (Doc 11 §9.4). Today files stay in a local folder until the complaint data is deleted.
 
 ## 16. Summary
 

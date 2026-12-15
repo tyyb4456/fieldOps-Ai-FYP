@@ -268,8 +268,10 @@ Define permissions as explicit application capabilities, for example:
 
   `work_order:update_assigned`       Update an assigned work order
 
-  `evidence:upload_assigned`         Upload evidence for an authorized
-                                     work order
+  `evidence:upload_assigned`         Upload photos and files for the
+                                     work order that the technician is
+                                     responsible for, while the work is
+                                     under way
 
   `report:review`                    Review completion report
 
@@ -316,8 +318,10 @@ Define permissions as explicit application capabilities, for example:
   `availability:update_own`          Record or cancel the technician's
                                      own time off
 
-  `complaint:update_own`             Add notes and evidence to an open
-                                     complaint of the customer's account
+  `complaint:update_own`             Add notes, photos, and files to an
+                                     open complaint of the customer's
+                                     account; after the end, only a draft
+                                     for a reopening within the window
 
   `complaint:cancel_own`             Cancel, or ask to cancel, a complaint
                                      of the customer's account, within
@@ -478,8 +482,14 @@ Use cases should make authorization explicit. For example: -
 customer-account context. - `ApproveComplaint` requires approval
 permission, access to the approval, and a pending state. -
 `SubmitWorkUpdate` requires technician identity, assignment access, and
-a valid work-order state. - `UploadEvidence` requires work-order access
-and upload permission, then validates the file.
+a valid work-order state. - `UploadJobFile` requires `evidence:upload_assigned`, the
+work order that the technician is responsible for, and a state where the
+work is under way, then checks the file (`UploadComplaintFile` does the
+same with `complaint:update_own` and the customer's own complaint). Reads
+of files need `complaint:read_*` and the same record rule, and in addition
+a customer sees only the files of the customer side (Doc 09 §12.4). A form
+that names files checks that each one is a draft of the same person,
+complaint, side, and job.
 
 Do not rely on a route having checked permission if the use case is also
 invoked from an agent tool, background task, or another internal entry

@@ -568,6 +568,18 @@ CSV imports of setup data (Doc 03 §4.17) run as two background tasks on the `ge
 
 **Expiry and purge.** `expire_imports` (hourly) marks checked imports that nobody committed within 7 days (`IMPORT_EXPIRY_DAYS`) as `expired`. The API says so even before. `purge_import_data` (hourly) deletes the uploaded file and the rows 30 days after the end (`IMPORT_RETENTION_DAYS`). Counts and audit events stay (Doc 11 §17.2). Imports never send invitations.
 
+### 13.2 Unused photos and files
+
+Uploads run in the request, not in Celery (Doc 09 §12.4). Only the cleanup is a task.
+
+`discard_unused_files` (hourly, at minute 40) finds, 200 at a time until none are left:
+
+- drafts that no form used within `UNUSED_FILE_HOURS` (24),
+- uploads that stayed `pending` for more than an hour, because the request broke off and was not repeated,
+- rows that an earlier run marked `rejected` but could not finish.
+
+For each one it locks the row and checks again, because a form may have used the draft a moment before. It marks the row `rejected`, deletes the file and its preview, and then deletes the row, with the audit event `evidence.discarded`. A run that dies in between leaves a `rejected` row, which the next run finishes. Deleting a file that is gone already is no error, so two runs at once do no harm. A repeat of the upload with the same key after that is `409 UPLOAD_EXPIRED`.
+
 ## 14. Notifications
 
 Notification tasks should be decoupled from the business transaction.
@@ -663,7 +675,7 @@ Operational metrics aggregation. - Invitation expiry (`expire_invitations`).
 unconfirmed complaints (`close_unconfirmed_complaints`).
 
 Built in Phase 4.5: `close_unconfirmed_complaints`, `expire_invitations`,
-`expire_imports`, and `purge_import_data`
+`expire_imports`, `purge_import_data`, and `discard_unused_files` (§13.2)
 every hour, and `resume_invitations` and `resume_imports` every 10 minutes. The schedule is in
 `app/workers/jobs.py`. Beat keeps no file, because each task looks for records
 that still need it, so a missed or doubled run does no harm.
