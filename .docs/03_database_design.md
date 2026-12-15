@@ -151,7 +151,7 @@ invent an asset ID.
 
 ### 4.4 Conversations and Messages
 
-**conversations** - ID, organization ID (FK, required; tenant scope), `scope` (enum: `general`, `complaint`, `work_order`, `knowledge`), optional `purpose` UX tag (`intake`, `support`, `review`, `assignment_review`, `technician_work`), `role_context` (the role and agent configuration, selected by the server; the client and the model never assign the authorization role), customer account (nullable), `created_by_user_id`, channel, status (`active`, `closed`), optional title, timestamps, and optional links: `linked_complaint_id`, `linked_work_order_id`, `linked_asset_id` (nullable FKs; the asset link gives knowledge and troubleshooting context)
+**conversations** - ID, organization ID (FK, required; tenant scope), `scope` (enum: `general`, `complaint`, `work_order`, `knowledge`), optional `purpose` UX tag (`intake`, `support`, `review`, `assignment_review`, `technician_work`), `role_context` (the role and agent configuration, selected by the server; the client and the model never assign the authorization role), customer account (nullable), `created_by_user_id`, channel, status (`active`, `closed`), optional title (only a name that the person gave; the automatic one is made when it is read), version, `last_activity_at` (the last message; it orders the list, and a new message does not raise the version), `agent_thread_id` (the key of the agent's own memory, made by the server and never shown), timestamps, and optional links: `linked_complaint_id`, `linked_work_order_id`, `linked_asset_id` (nullable FKs; the asset link gives knowledge and troubleshooting context)
 
 **messages** - ID, conversation ID (FK), `message_type` (`user`,
 `assistant`, `card`), sender type/identity, content or structured
@@ -171,8 +171,9 @@ card for each pending item that admin can act on, computed at read time
 (Doc 09 §8.3).
 
 **Resolution rule.** For `complaint` and `work_order`
-scopes, there is at most one active conversation per (actor, scope,
-linked entity), enforced by a partial unique index. `general` scope can
+scopes, there is at most one active conversation per (actor, role, scope,
+linked entity), enforced by partial unique indexes (migration 0015). A person
+with two roles has one for each (ADR 0009). `general` scope can
 have any number of conversations. Intake starts a new, unlinked
 conversation; after `create_complaint` succeeds the backend links it to
 the complaint (set once, immutable). One conversation links to at most one
@@ -799,6 +800,7 @@ Add indexes based on query patterns and confirm them with query plans.
 Likely initial indexes: - primary keys and unique complaint reference; -
 complaints by account + created time; - complaints by status + created
 time (admin queue); - messages by conversation + sequence/time; -
+conversations by person + last activity; -
 approval requests by status + created time and approver + status; - work
 orders by complaint + status; - assignments by technician + status and
 work-order ID; - evidence by work-order + created time; - outbox by

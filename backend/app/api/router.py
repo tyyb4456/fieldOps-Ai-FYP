@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.v1.admin import complaints as admin_complaints
 from app.api.v1.admin import members, operations
 from app.api.v1.complaints import routes as complaints
+from app.api.v1.conversations import routes as conversations
 from app.api.v1.errors import ERROR_RESPONSES
 from app.api.v1.files import routes as files
 from app.api.v1.information_requests import routes as information_requests
@@ -23,6 +24,7 @@ api_router.include_router(reviews.router)
 api_router.include_router(work_orders.router)
 api_router.include_router(information_requests.router)
 api_router.include_router(files.router)
+api_router.include_router(conversations.router)
 api_router.include_router(catalogs.router)
 api_router.include_router(technicians.router)
 api_router.include_router(technicians.own_router)

@@ -219,6 +219,7 @@ scope. Entity links are optional unless the scope requires them.
 
 ``` http
 POST /api/v1/conversations
+Idempotency-Key: <key>
 ```
 
 Request:
@@ -226,6 +227,7 @@ Request:
 ``` json
 {
   "scope": "complaint",
+  "area": "customer",
   "purpose": "intake",
   "complaint_id": null,
   "work_order_id": null,
@@ -241,7 +243,15 @@ actor: customers use `complaint` scope (intake, status, support);
 `general` scope is available to admins and technicians. For complaint
 intake, a complaint may not yet exist; the backend links the conversation
 after `create_complaint` succeeds. The client never submits an authoritative role,
-organization ID, technician ID, or tool allowlist.
+organization ID, technician ID, or tool allowlist. Unknown fields are refused.
+
+`area` says in which of their own roles the person is working (`customer`,
+`technician`, `admin`). It can be left out by a person with one role. With
+several roles it is required (`422`), and a role that the person does not have
+gets a `403`. `knowledge` is refused with `422` until Phase 10. A scope that the
+role cannot open gets a `403` (Doc 04 §7), and a purpose that does not fit a
+`422`. `asset_id` is only for a customer's new problem, and it must be equipment
+in use of one of their accounts.
 
 Example response:
 
@@ -250,12 +260,25 @@ Example response:
   "conversation_id": "conv_01...",
   "scope": "complaint",
   "purpose": "intake",
-  "linked_complaint_id": null,
-  "linked_work_order_id": null,
+  "area": "customer",
+  "title": "New chat",
   "status": "active",
-  "created_at": "2026-11-29T08:30:00Z"
+  "linked_complaint_id": null,
+  "linked_complaint_reference": null,
+  "linked_work_order_id": null,
+  "linked_work_order_reference": null,
+  "linked_asset_id": null,
+  "last_message_preview": null,
+  "last_activity_at": "2026-11-29T08:30:00Z",
+  "created_at": "2026-11-29T08:30:00Z",
+  "version": 1,
+  "allowed_actions": ["rename"]
 }
 ```
+
+Every endpoint that returns a conversation uses this shape. `title` is the name
+that the person gave, or an automatic one. `allowed_actions` is empty when the
+conversation can only be read.
 
 The server determines which configuration and tool set can be used.
 
@@ -263,7 +286,8 @@ The server determines which configuration and tool set can be used.
 get-or-create:
 
 - A request with `complaint_id` or `work_order_id` returns the actor's
-  existing active conversation for that entity (200) or creates one (201).
+  existing active conversation for that entity and role (200) or creates one
+  (201). Two requests at the same time get the same one.
   This is how a customer resumes the intake conversation after submitting,
   how an admin opens the chat for a complaint, and how a technician opens
   the chat for a job.
@@ -276,14 +300,24 @@ get-or-create:
   IDs and a route (Doc 08 §14.1): the app calls this endpoint and then
   opens the returned conversation.
 
-### 8.2 Retrieve conversation
+### 8.2 List, retrieve, and rename conversations
 
 ``` http
+GET /api/v1/conversations?area=...&scope=...&q=...&cursor=...&limit=...
 GET /api/v1/conversations/{conversation_id}
+PATCH /api/v1/conversations/{conversation_id}
 ```
 
-Returns authorized conversation metadata, linked entities, status, and
-any message-history representation permitted to the actor.
+All three reach only the person's own conversations. Any other one is a `404`
+(Doc 04 §7).
+
+- The list has the last used first. `q` searches the names that the person gave
+  and the references of the complaint and the job. `area` and `scope` are
+  filters and give no access.
+- `PATCH` takes `title` and `expected_version`. The title has at most 100
+  characters and becomes one line. `null` or blank text brings the automatic
+  name back. Errors: `STALE_VERSION`, and `CONVERSATION_READ_ONLY` (`409`) after
+  the technician lost the job.
 
 ### 8.3 Retrieve conversation messages
 
@@ -293,6 +327,28 @@ GET /api/v1/conversations/{conversation_id}/messages?cursor=...&limit=...
 
 Use pagination. Do not return messages from other conversations merely
 because they share a complaint.
+
+``` json
+{
+  "items": [
+    {
+      "message_id": "msg_01...",
+      "type": "user",
+      "content": "The pump stops after ten minutes.",
+      "created_at": "2026-11-29T08:31:00Z"
+    }
+  ],
+  "next_cursor": null,
+  "has_newer": false
+}
+```
+
+The first page has the last messages, and `next_cursor` leads to the ones before
+them. In every page the oldest message is first. With `after_message_id` the page
+has only what came after that message. `has_newer` then says that there is more:
+ask again with the last message of the page. The two cannot be used together
+(`422`), and a message of another conversation is a `404`. Cards and
+`pinned_cards` below follow with Part D of Phase 5.
 
 #### Message types and cards
 

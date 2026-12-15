@@ -5,10 +5,11 @@ system and workflow actors. Request bodies, query strings, and model output
 never contribute to it.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Self
 from uuid import UUID
 
-from app.application.permissions import Permission
+from app.application.permissions import Permission, permissions_for
 from app.common.exceptions import PermissionDeniedError
 from app.common.types import ActionSource, ActorType
 from app.domain.organizations.enums import Role
@@ -40,3 +41,14 @@ class ActorContext:
         """For reads that several roles share. The query decides which records each one sees."""
         if self.permissions.isdisjoint(permissions):
             raise PermissionDeniedError()
+
+    def in_role(self, role: Role) -> Self:
+        """The same person, limited to one of their roles. It never adds anything."""
+        if role not in self.roles:
+            raise PermissionDeniedError()
+        return replace(
+            self,
+            roles=frozenset({role}),
+            permissions=self.permissions & permissions_for([role]),
+            account_ids=self.account_ids if role is Role.CUSTOMER else frozenset(),
+        )

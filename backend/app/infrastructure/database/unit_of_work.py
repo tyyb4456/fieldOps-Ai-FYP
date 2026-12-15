@@ -13,6 +13,7 @@ from app.infrastructure.database.tenancy import scope_session
 from app.infrastructure.outbox.writer import SqlOutbox
 from app.infrastructure.repositories.base import TenantRepository
 from app.infrastructure.repositories.complaints import SqlComplaintLifecycleRepository
+from app.infrastructure.repositories.conversations import SqlConversationRepository
 from app.infrastructure.repositories.evidence import SqlEvidenceRepository
 from app.infrastructure.repositories.identity import (
     SqlInvitationRepository,
@@ -77,6 +78,7 @@ class SqlUnitOfWork:
         self.work = SqlWorkRepository(self._session, self._actor)
         self.information_requests = SqlInformationRequestRepository(self._session, self._actor)
         self.evidence = SqlEvidenceRepository(self._session, self._actor)
+        self.conversations = SqlConversationRepository(self._session, self._actor)
         return self
 
     def __exit__(

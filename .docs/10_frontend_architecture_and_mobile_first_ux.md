@@ -40,7 +40,7 @@ Use a TypeScript-first React ecosystem, delivered as a responsive, mobile-first 
 | Toasts | Sonner (shadcn/ui `sonner` component) | Non-blocking feedback for mutations and failures |
 | Forms | React Hook Form + Zod | Validation and reliable form state |
 | Server state | TanStack Query | Caching, query invalidation, retries, pagination, mutations |
-| Local/UI state | Zustand (only for shared client state) + React state | Lightweight state; do not duplicate server data |
+| Local/UI state | React state, and context for the few shared values | Zustand only when something really needs it; nothing does so far (ADR 0009) |
 | API client | Typed client generated from OpenAPI where practical (e.g. `openapi-typescript` + `openapi-fetch`); thin fetch wrapper | Keep API contract aligned with backend |
 | Chat transport | Fetch streaming/SSE-compatible parser | Handle streaming POST requests and event contracts |
 | Authentication | Clerk React SDK | Hosted identity, session/token management |
@@ -495,15 +495,15 @@ Examples:
 - Expanded section
 - Temporary form state
 
-### 8.3 Shared client state: Zustand, sparingly
+### 8.3 Shared client state, sparingly
 
-Only state that genuinely spans screens and isn't server-owned:
+No package is used for it so far. Zustand is added only when React state and context are not enough (ADR 0009). Only state that genuinely spans screens and isn't server-owned:
 - Active organization selection (validated against server)
 - UI preferences
 - Temporary navigation intent
 - Composer/session state if it must persist across route transitions
 
-Do not mirror complaint status, work-order assignment, approvals, or conversation messages in Zustand as a second source of truth.
+Do not mirror complaint status, work-order assignment, approvals, or conversation messages there as a second source of truth.
 
 ### 8.4 Cache invalidation
 
@@ -686,7 +686,7 @@ Do not hardcode arbitrary colors and spacing in every feature. Tokens are CSS va
 ## 17. Performance
 
 - Paginate conversation history and large lists.
-- Use virtualized lists for messages and operational data.
+- Load messages and operational data in pages. Add a virtualized list only when measurements show a need (ADR 0009).
 - Avoid unnecessary rerenders during streaming; batch text updates where practical.
 - Optimize image previews and evidence thumbnails.
 - Lazy-load route modules (React Router `lazy` / dynamic `import()`), so customers and technicians do not download admin code.
@@ -798,6 +798,6 @@ Resolve during implementation:
 
 Start with:
 
-**React + Vite + TypeScript (strict) + React Router + Tailwind CSS v4 + shadcn/ui + Clerk + TanStack Query + React Hook Form + Zod + Zustand (limited use) + Vitest/Testing Library + Playwright.**
+**React + Vite + TypeScript (strict) + React Router + Tailwind CSS v4 + shadcn/ui + Clerk + TanStack Query + React Hook Form + Zod + Vitest/Testing Library + Playwright.**
 
 Keep the architecture feature-oriented and API-first. Build a chat-first experience with structured operational screens where they are more effective. The frontend remains a client of backend use cases; the backend owns authorization, business state, and lifecycle orchestration.

@@ -13,6 +13,7 @@ from uuid import UUID
 
 from app.application.complaints.ports import ComplaintLifecycleRepository
 from app.application.context import ActorContext
+from app.application.conversations.ports import ConversationRepository
 from app.application.evidence.ports import EvidenceRepository
 from app.application.imports.ports import ImportRepository
 from app.application.information_requests.ports import InformationRequestRepository
@@ -152,6 +153,8 @@ class UnitOfWork(Protocol):
     def workflow_runs(self) -> WorkflowRunRepository: ...
     @property
     def evidence(self) -> EvidenceRepository: ...
+    @property
+    def conversations(self) -> ConversationRepository: ...
 
     def commit(self) -> None: ...
 

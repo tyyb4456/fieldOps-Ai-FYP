@@ -1,8 +1,9 @@
-"""Conversations and messages (Doc 03 §4.4). Cards arrive in Phase 5."""
+"""Conversations and messages (Doc 03 §4.4). Runs and cards follow."""
 
-from uuid import UUID
+from datetime import datetime
+from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.domain.conversations.enums import (
@@ -17,15 +18,17 @@ from app.infrastructure.database.base import (
     JsonObject,
     TenantBase,
     TimestampMixin,
+    VersionMixin,
     enum_type,
     tenant_fk,
 )
 
 
-class Conversation(TimestampMixin, TenantBase):
+class Conversation(VersionMixin, TimestampMixin, TenantBase):
     __tablename__ = "conversations"
     __table_args__ = (
         UniqueConstraint("organization_id", "id"),
+        UniqueConstraint("agent_thread_id"),
         tenant_fk("conversations", "customer_account_id", "customer_accounts"),
         tenant_fk("conversations", "linked_asset_id", "assets"),
         # Complaints and work orders point back here, so these keys are added after both tables.
@@ -35,11 +38,13 @@ class Conversation(TimestampMixin, TenantBase):
             "scope <> 'work_order' OR linked_work_order_id IS NOT NULL",
             name="work_order_scope_has_link",
         ),
-        # One active conversation per person and linked item, so reopening a chat resumes it.
+        # One active conversation per person, role, and linked item, so reopening a chat
+        # resumes it. A person can be an admin and a customer.
         Index(
             "uq_conversations_active_complaint",
             "organization_id",
             "created_by_user_id",
+            "role_context",
             "linked_complaint_id",
             unique=True,
             postgresql_where=text(
@@ -50,11 +55,17 @@ class Conversation(TimestampMixin, TenantBase):
             "uq_conversations_active_work_order",
             "organization_id",
             "created_by_user_id",
+            "role_context",
             "linked_work_order_id",
             unique=True,
             postgresql_where=text("scope = 'work_order' AND status = 'active'"),
         ),
-        Index(None, "organization_id", "created_by_user_id", "updated_at"),
+        Index(
+            "ix_conversations_by_activity",
+            "organization_id",
+            "created_by_user_id",
+            "last_activity_at",
+        ),
         Index(None, "organization_id", "linked_complaint_id"),
     )
 
@@ -74,6 +85,12 @@ class Conversation(TimestampMixin, TenantBase):
     linked_complaint_id: Mapped[UUID | None]
     linked_work_order_id: Mapped[UUID | None]
     linked_asset_id: Mapped[UUID | None]
+    # The last message, or the start. ``updated_at`` also changes with a new name.
+    last_activity_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # The key of the agent's own memory (Phase 6). Never the ID of this row, never shown.
+    agent_thread_id: Mapped[UUID] = mapped_column(
+        default=uuid4, server_default=func.gen_random_uuid()
+    )
 
 
 class Message(CreatedAtMixin, TenantBase):
