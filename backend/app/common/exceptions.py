@@ -249,6 +249,13 @@ class UploadExpiredError(ConflictError):
     default_message = "This upload took too long. Choose the file again."
 
 
+class ConversationReadOnlyError(ConflictError):
+    """What it is about can no longer be reached, for example a job that was taken away."""
+
+    default_code = "CONVERSATION_READ_ONLY"
+    default_message = "You can read this conversation, but not change it any more."
+
+
 class IdempotencyKeyReusedError(ConflictError):
     default_code = "IDEMPOTENCY_KEY_REUSED"
     default_message = "This idempotency key was already used with different input."

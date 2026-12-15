@@ -328,3 +328,58 @@ def test_files_migration_keeps_existing_rows(database_url: str, engine: Engine) 
     command.downgrade(config, "0013")
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT count(*) FROM evidence_items")) == 2
+
+
+def test_conversations_migration_keeps_existing_rows(database_url: str, engine: Engine) -> None:
+    """0015 allows one chat for each role. Going back closes all but the last used one."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0014")
+    insert = """
+        INSERT INTO conversations (id, organization_id, scope, role_context, created_by_user_id,
+            channel, status, {link}, updated_at {more})
+        SELECT gen_random_uuid(), md5('org')::uuid, scope, role, md5('person')::uuid, 'web',
+               'active', md5('item')::uuid, now() - hours * interval '1 hour' {value}
+        FROM (VALUES {rows}) AS rows(scope, role, hours)
+    """
+    with engine.begin() as connection:
+        connection.execute(text("SET session_replication_role = replica"))
+        for link, values in (
+            ("linked_complaint_id", "('complaint', 'customer', 2)"),
+            ("linked_work_order_id", "('work_order', 'technician', 2)"),
+        ):
+            connection.execute(text(insert.format(link=link, rows=values, more="", value="")))
+
+    command.upgrade(config, "0015")
+
+    with engine.begin() as connection:
+        connection.execute(text("SET session_replication_role = replica"))
+        kept = connection.execute(
+            text(
+                "SELECT count(*), count(DISTINCT agent_thread_id), min(version), max(version),"
+                " bool_and(last_activity_at = updated_at) FROM conversations"
+            )
+        ).one()
+        assert tuple(kept) == (2, 2, 1, 1, True)
+        connection.execute(
+            text(
+                insert.format(
+                    link="linked_complaint_id",
+                    rows="('complaint', 'admin', 1)",
+                    more=", version, last_activity_at",
+                    value=", 1, now() - hours * interval '1 hour'",
+                )
+            )
+        )
+
+    command.downgrade(config, "0014")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text("SELECT role_context, status FROM conversations ORDER BY role_context")
+        ).all()
+    assert [tuple(row) for row in rows] == [
+        ("admin", "active"),
+        ("customer", "closed"),
+        ("technician", "active"),
+    ]
+    command.upgrade(config, "head")

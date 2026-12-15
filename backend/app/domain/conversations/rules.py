@@ -1,0 +1,94 @@
+"""Which conversations each role can open, and how they are named (Doc 01 §1.15, Doc 09 §8.1)."""
+
+from collections.abc import Mapping
+from enum import StrEnum
+from types import MappingProxyType
+
+from app.common.exceptions import InvalidInputError
+from app.domain.conversations.enums import ConversationPurpose, ConversationScope
+from app.domain.organizations.enums import Role
+
+MAX_TITLE = 100
+# How much of the last message a list shows.
+PREVIEW_LENGTH = 120
+NEW_CHAT = "New chat"
+
+# ``knowledge`` follows with the knowledge base (Phase 10), so nobody has it yet.
+SCOPES: Mapping[Role, frozenset[ConversationScope]] = MappingProxyType(
+    {
+        Role.CUSTOMER: frozenset({ConversationScope.COMPLAINT}),
+        Role.TECHNICIAN: frozenset({ConversationScope.GENERAL, ConversationScope.WORK_ORDER}),
+        Role.ADMIN: frozenset({ConversationScope.GENERAL, ConversationScope.COMPLAINT}),
+    }
+)
+
+# The first one is used when the app names none. A general conversation has no purpose.
+_PURPOSES: Mapping[tuple[Role, ConversationScope], tuple[ConversationPurpose, ...]] = (
+    MappingProxyType(
+        {
+            (Role.CUSTOMER, ConversationScope.COMPLAINT): (ConversationPurpose.SUPPORT,),
+            (Role.ADMIN, ConversationScope.COMPLAINT): (
+                ConversationPurpose.REVIEW,
+                ConversationPurpose.ASSIGNMENT_REVIEW,
+            ),
+            (Role.TECHNICIAN, ConversationScope.WORK_ORDER): (ConversationPurpose.TECHNICIAN_WORK,),
+        }
+    )
+)
+
+
+class ConversationAction(StrEnum):
+    RENAME = "rename"
+
+
+def check_purpose(
+    role: Role, scope: ConversationScope, purpose: ConversationPurpose | None, *, is_intake: bool
+) -> ConversationPurpose | None:
+    """It is only a label and gives no access. One that does not fit is refused."""
+    possible = (ConversationPurpose.INTAKE,) if is_intake else _PURPOSES.get((role, scope), ())
+    if purpose is None:
+        return possible[0] if possible else None
+    if purpose not in possible:
+        raise InvalidInputError(
+            "This purpose does not fit the conversation.", details={"field": "purpose"}
+        )
+    return purpose
+
+
+def conversation_actions(*, writable: bool) -> tuple[ConversationAction, ...]:
+    """Nothing in a conversation about a job that the technician lost: it can only be read."""
+    return (ConversationAction.RENAME,) if writable else ()
+
+
+def check_title(title: str | None) -> str | None:
+    """On one line. Blank text means no name of its own, so the automatic one is shown."""
+    cleaned = " ".join((title or "").split()) or None
+    if cleaned is not None and len(cleaned) > MAX_TITLE:
+        raise InvalidInputError(
+            f"This is too long. Use at most {MAX_TITLE} characters.", details={"field": "title"}
+        )
+    if cleaned is not None and "\x00" in cleaned:
+        raise InvalidInputError(
+            "This text has a character that is not allowed.", details={"field": "title"}
+        )
+    return cleaned
+
+
+def shown_title(
+    title: str | None, *, complaint_reference: str | None, work_order_reference: str | None
+) -> str:
+    if title is not None:
+        return title
+    if work_order_reference is not None:
+        return f"Job {work_order_reference}"
+    if complaint_reference is not None:
+        return f"Complaint {complaint_reference}"
+    return NEW_CHAT
+
+
+def preview(content: str | None) -> str | None:
+    """The start of a message, on one line."""
+    if content is None:
+        return None
+    line = " ".join(content.split())
+    return line if len(line) <= PREVIEW_LENGTH else f"{line[: PREVIEW_LENGTH - 1].rstrip()}…"
