@@ -155,7 +155,8 @@ invent an asset ID.
 
 **messages** - ID, conversation ID (FK), `message_type` (`user`,
 `assistant`, `card`), sender type/identity, content or structured
-content, sequence/order, timestamp, delivery/processing metadata. A
+content, sequence/order, timestamp. An answer also has its `run_id` and the
+`outcome` of that run (`completed`, `cancelled`, `failed`, `interrupted`). A
 `card` message also has `card_type` (`approval_request`,
 `assignment_review`, `information_request`, `status_update`), an entity
 reference (type and ID), and a role-filtered payload snapshot for
@@ -194,10 +195,15 @@ Persist original messages and support pagination. Store uploaded files
 in object storage; keep metadata and access-controlled references in
 PostgreSQL.
 
-**tool_executions** (if needed for audit/observability) -
-conversation/message linkage, tool name, validated input, status,
-result/error summary, timestamps, correlation ID - exclude secrets and
-unnecessary personal data
+**agent_runs** (migration 0016) - ID, organization ID, conversation ID, `user_message_id` (what is answered), `answer_message_id` (the ID that the answer gets; unique), `created_by_user_id`, `responder` (who answers), `status` (`queued`, `running`, `completed`, `cancelled`, `failed`, `interrupted`), `error_code`, `event_count`, `heartbeat_at`, start and end times, `events_deleted_at`, request ID
+
+One try to answer one message. It is not a workflow run (§4.6). A partial unique index allows one active run per conversation. The process that answers renews `heartbeat_at` every 5 seconds. After 30 seconds without it any other process marks the run `interrupted`. Whoever changes a run locks the conversation first and then the run.
+
+**agent_run_events** (migration 0016) - ID, organization ID, run ID, `sequence` (unique in the run; the ID of the event in the stream), `event_type` (Doc 09 §9), payload
+
+The stream reads this table. A partial unique index allows only one last event. The answer in `messages` is put together from these events when the run ends, in the same transaction, so the history is what the stream has shown. The events are deleted 24 hours after the end of the run, and the messages stay.
+
+**tool_executions** (migration 0016) - ID, organization ID, run ID, tool name, checked arguments (only IDs and filters), `status` (`running`, `succeeded`, `failed`, `cancelled`), error code, timestamps - no results, no secrets, and no personal data
 
 ### 4.5 Complaints
 
@@ -877,7 +883,9 @@ immediately.
   assets                     Customer equipment
   conversations              Chat sessions
   messages                   Conversation history
-  tool_executions            Tool-call audit/observability
+  agent_runs                 Tries to answer a message
+  agent_run_events           What the stream of a run shows (24 hours)
+  tool_executions            What a run looked up or did
   complaints                 Core complaint
   complaint_details          Optional structured details
   complaint_status_history   Lifecycle audit
