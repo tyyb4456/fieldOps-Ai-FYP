@@ -203,7 +203,7 @@ Never trust role claims from local UI state alone to authorize backend actions. 
 - A person with several organizations chooses one first, and switches on the profile page. The choice (only the ID) is kept in `sessionStorage` for the tab, belongs to one person, and is deleted on sign-out.
 - The data cache belongs to one person in one organization. A change of either starts with an empty one.
 - Phones have the navigation at the bottom, and screens from 768px a sidebar.
-- Until their phases, there are no entries for conversations, assistant, schedule, or knowledge.
+- Until their phases, there are no entries for schedule or knowledge. The chat has one while somebody answers there (`chat_available` in `/me`): "Conversations" for customers, "Assistant" for admins and technicians.
 - Every screen that loads something uses `QueryState`, which has the loading, empty, error, and "may be out of date" states.
 
 **Forms, dialogs, and changes (Phase 4)**
@@ -237,6 +237,8 @@ Phone: bottom navigation or a small role-aware navigation structure.
 - Additional screens accessible through menus if needed: **Setup** (§6.4), technicians, reports, knowledge, settings.
 
 Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritize responsive behavior and information hierarchy.
+
+**On a phone**, the profile of an admin is in the bar on top, because five entries are the most that fit at the bottom (Phase 5).
 
 **What Phase 4 has.** Overview, Reviews (the "Approvals" above, with all four kinds of decision), Complaints, and Profile. Phase 4.5 adds Setup (§6.4). Work orders are part of the complaint screen, so there is no "Work" entry yet.
 
@@ -433,6 +435,23 @@ Document 09 defines the event contract. Frontend streaming client should:
 
 Streaming implementation should be isolated behind a transport abstraction. React components should consume a typed event stream/state, not parse raw bytes.
 
+**How it is built (Phase 5, ADR 0009)**
+
+- `src/lib/streaming/sse.ts` reads the framing. `features/conversations/answer-stream.ts` is the transport: it gives typed events, each one once and in order, and repairs a broken connection by itself. It asks for the rest after 0.5, 1, 2, 4, and 8 seconds. 40 seconds of silence also count as broken, because the server gives a sign of life every 15 seconds.
+- `features/conversations/chats.ts` keeps what is only in memory: the text that is not sent yet, and the answer that is being written. It belongs to one person in one organization, and stays while they look at other pages. Messages are not kept there. When the answer has ended, the messages from the server replace it, under the same key, so nothing jumps.
+- The text stays in the field until `message_started` arrives. If sending fails, it is still there. Sending the same text again uses the same `Idempotency-Key` as long as nobody knows whether it arrived.
+- After five tries the screen says that the connection was lost, and that the answer is not. It tries again when the server can be reached, and with a button.
+- While a chat is open, the app looks every 10 seconds for what another tab or device has done. It loads only the newer messages.
+
+**The screens**
+
+- Addresses are the same in each area: `/{area}/conversations` and `/{area}/conversations/{id}`. While the chat is off, they do not exist, and no link leads there.
+- On a phone and a tablet, the list and the chat are two pages. From 1024px they are beside each other. An open chat fills the screen, and on a phone the navigation at the bottom is hidden.
+- The chat is opened with a button on a complaint ("Chat about this complaint") and on a job ("Ask about this job"). Admins and technicians also have "New chat". Customers do not: they report a new problem with the form (ADR 0009).
+- While an answer comes, the person can write on, but not send. Enter sends where there is a mouse or trackpad, and makes a new line on a phone.
+- A chat that can only be read says so. Text that was not sent is shown so that it can be copied.
+- A screen reader hears the finished answer once. The messages themselves are not a live region.
+
 ### 7.6 Cards, deep links, and resuming conversations
 
 **Cards.** The chat renders backend cards (approval, assignment review,
@@ -497,7 +516,7 @@ Examples:
 
 ### 8.3 Shared client state, sparingly
 
-No package is used for it so far. Zustand is added only when React state and context are not enough (ADR 0009). Only state that genuinely spans screens and isn't server-owned:
+No package is used for it so far. Drafts and running answers of the chat are in a small class that React reads with `useSyncExternalStore` (§7.5). Zustand is added only when React state and context are not enough (ADR 0009). Only state that genuinely spans screens and isn't server-owned:
 - Active organization selection (validated against server)
 - UI preferences
 - Temporary navigation intent
@@ -529,7 +548,7 @@ Use OpenAPI as the source for generated types and, where beneficial, generated e
 
 How it is built (ADR 0007): `openapi.json` and the generated `schema.ts` are committed, and CI fails when one is out of date. `openapi-fetch` uses these types, so a wrong path, field, or a missing `Idempotency-Key` does not compile.
 
-Every change goes through `useAction` (`src/lib/query/use-action.ts`):
+Every change goes through `useAction` (`src/lib/query/use-action.ts`). The only exceptions are sending a message and trying an answer again, because a stream answers them (§7.5). They follow the same rules for the key.
 
 - The key belongs to one action with one input. While no answer has come (no connection, `5xx`, `OPERATION_IN_PROGRESS`), sending the same input again uses the same key. After an answer, or with other input, a new key is used.
 - It tries a temporary problem again twice by itself. It never repeats a refusal.

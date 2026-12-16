@@ -8,14 +8,16 @@ interface PageProps {
   back?: { to: string; label: string }
   /** The main action of the page. */
   action?: ReactNode
+  /** False: something else on the page names the browser tab. */
+  hasOwnTitle?: boolean
   children?: ReactNode
 }
 
 /** The title is also the name of the browser tab, so people hear and see where they are. */
-export function Page({ title, back, action, children }: PageProps) {
+export function Page({ title, back, action, hasOwnTitle = true, children }: PageProps) {
   return (
     <>
-      <title>{`${title} – FieldOps AI`}</title>
+      {hasOwnTitle && <title>{`${title} – FieldOps AI`}</title>}
       {back && (
         <Link
           to={back.to}

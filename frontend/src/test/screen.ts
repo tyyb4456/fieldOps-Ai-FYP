@@ -3,7 +3,7 @@ export function setWide(wide: boolean) {
   window.matchMedia = (media) =>
     ({
       media,
-      matches: wide && media.includes('min-width'),
+      matches: wide && /min-width|pointer: fine/.test(media),
       addEventListener: () => {},
       removeEventListener: () => {},
       // Sonner still uses the old names.

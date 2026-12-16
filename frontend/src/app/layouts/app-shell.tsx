@@ -4,19 +4,32 @@ import { Link, Outlet, useLocation } from 'react-router'
 import { areaPath, isCurrent, NAVIGATION } from '@/app/areas'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { LoadingState } from '@/components/states'
+import { chatPlace } from '@/features/conversations/paths'
 import { inOrder, ROLE_NAMES } from '@/features/identity/roles'
 import { useSession } from '@/features/identity/session'
 import type { Role } from '@/features/identity/use-me'
+import { useIsWide } from '@/lib/use-is-wide'
 import { cn } from '@/lib/utils'
 import { OfflineBanner } from './offline-banner'
 
 /** Phone: a bar on top and the navigation at the bottom. From 768px: a sidebar. */
 export function AppShell({ area }: { area: Role }) {
   const { pathname } = useLocation()
+  const { me } = useSession()
   const main = useFocusAfterNavigation(pathname)
+  const isWide = useIsWide()
+  const chat = me.chat_available ? chatPlace(area, pathname) : null
+  const isChatOpen = chat === 'chat'
+  // A chat fills the screen and scrolls inside, so the field to write in is always there.
+  const isFull = isChatOpen || (chat === 'list' && isWide)
 
   return (
-    <div className="min-h-svh md:grid md:grid-cols-[15rem_1fr]">
+    <div
+      className={cn(
+        'md:grid md:grid-cols-[15rem_1fr]',
+        isFull ? 'flex h-dvh flex-col md:grid-rows-[minmax(0,1fr)]' : 'min-h-svh',
+      )}
+    >
       <a
         href="#content"
         className="sr-only z-50 rounded-lg bg-background px-4 py-3 text-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -25,28 +38,33 @@ export function AppShell({ area }: { area: Role }) {
       </a>
       <header className="bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:flex md:h-svh md:flex-col md:gap-6 md:p-4">
         <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-2 md:flex-col md:items-stretch md:p-0">
-          <p className="min-w-0 md:px-3 md:pt-2">
-            <span className="block font-semibold">FieldOps AI</span>
+          <p className="min-w-0 flex-1 md:flex-none md:px-3 md:pt-2">
+            <span className="block truncate font-semibold">FieldOps AI</span>
             <OrganizationName />
           </p>
           <AreaSwitch area={area} />
+          <TopLinks area={area} />
         </div>
-        <Navigation area={area} />
+        <Navigation area={area} isHiddenOnPhone={isChatOpen} />
         <Person area={area} />
       </header>
-      <div className="min-w-0">
+      <div className={cn('min-w-0', isFull && 'flex min-h-0 flex-1 flex-col')}>
         <OfflineBanner />
         <main
           id="content"
           ref={main}
           tabIndex={-1}
           className={cn(
-            // Room for the navigation at the bottom of a phone.
-            'mx-auto px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none md:px-8 md:py-8',
-            area === 'admin' ? 'max-w-7xl' : 'max-w-3xl',
+            'outline-none',
+            isFull
+              ? 'flex min-h-0 flex-1 flex-col'
+              : // Room for the navigation at the bottom of a phone.
+                'mx-auto px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:py-8',
+            !isFull && (area === 'admin' ? 'max-w-7xl' : 'max-w-3xl'),
           )}
         >
-          <ErrorBoundary key={pathname}>
+          {/* The list beside a chat stays when another one is opened. */}
+          <ErrorBoundary key={chat && isWide ? 'chats' : pathname}>
             <Suspense fallback={<LoadingState />}>
               <Outlet />
             </Suspense>
@@ -65,7 +83,8 @@ function useFocusAfterNavigation(pathname: string) {
     if (last.current === pathname) return
     last.current = pathname
     window.scrollTo(0, 0)
-    main.current?.focus({ preventScroll: true })
+    const start = document.getElementById('chat') ?? main.current
+    start?.focus({ preventScroll: true })
   }, [pathname])
   return main
 }
@@ -95,16 +114,47 @@ function AreaSwitch({ area }: { area: Role }) {
   )
 }
 
-function Navigation({ area }: { area: Role }) {
+/** On a phone, what has no room at the bottom. */
+function TopLinks({ area }: { area: Role }) {
   const { pathname } = useLocation()
+  return NAVIGATION[area]
+    .filter(({ onTop }) => onTop)
+    .map(({ icon: Icon, ...item }) => (
+      <Link
+        key={item.to}
+        to={item.to}
+        aria-label={item.label}
+        aria-current={isCurrent(item, pathname) ? 'page' : undefined}
+        className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-lg ring-sidebar-ring outline-none focus-visible:ring-3 aria-[current=page]:bg-sidebar-accent md:hidden"
+      >
+        <Icon aria-hidden className="size-5" />
+      </Link>
+    ))
+}
+
+interface NavigationProps {
+  area: Role
+  isHiddenOnPhone: boolean
+}
+
+function Navigation({ area, isHiddenOnPhone }: NavigationProps) {
+  const { pathname } = useLocation()
+  const { me } = useSession()
+  const items = NAVIGATION[area].filter(({ needsChat }) => !needsChat || me.chat_available)
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:static md:flex-1 md:border-0 md:pb-0"
+      className={cn(
+        'fixed inset-x-0 bottom-0 z-40 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:static md:flex-1 md:border-0 md:pb-0',
+        isHiddenOnPhone && 'max-md:hidden',
+      )}
     >
       <ul className="flex md:flex-col md:gap-1">
-        {NAVIGATION[area].map(({ icon: Icon, ...item }) => (
-          <li key={item.to} className="min-w-0 flex-1 md:flex-none">
+        {items.map(({ icon: Icon, ...item }) => (
+          <li
+            key={item.to}
+            className={cn('min-w-0 flex-1 md:flex-none', item.onTop && 'max-md:hidden')}
+          >
             <Link
               to={item.to}
               aria-current={isCurrent(item, pathname) ? 'page' : undefined}

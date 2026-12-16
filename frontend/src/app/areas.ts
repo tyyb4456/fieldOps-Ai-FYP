@@ -3,11 +3,14 @@ import {
   ClipboardList,
   House,
   LayoutDashboard,
+  MessagesSquare,
   Settings2,
   UserRound,
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
+import { conversationsPath } from '@/features/conversations/paths'
+import { PAGE_NAMES } from '@/features/conversations/words'
 import type { Role } from '@/features/identity/use-me'
 
 interface NavigationItem {
@@ -18,9 +21,23 @@ interface NavigationItem {
   exact?: boolean
   /** Pages at another address that belong to it too. */
   below?: string
+  /** Only while somebody answers in the chat. */
+  needsChat?: boolean
+  /** On a phone, it is in the bar on top: there is no room for more at the bottom. */
+  onTop?: boolean
 }
 
-export function isCurrent({ to, exact, below }: Omit<NavigationItem, 'icon'>, pathname: string) {
+const chats = (area: Role): NavigationItem => ({
+  label: PAGE_NAMES[area],
+  to: conversationsPath(area),
+  icon: MessagesSquare,
+  needsChat: true,
+})
+
+export function isCurrent(
+  { to, exact, below }: Pick<NavigationItem, 'to' | 'exact' | 'below'>,
+  pathname: string,
+) {
   const path = pathname.replace(/\/$/, '')
   const isBelow = (parent: string) => path.startsWith(`${parent}/`)
   return path === to || (!exact && isBelow(to)) || (below !== undefined && isBelow(below))
@@ -29,12 +46,13 @@ export function isCurrent({ to, exact, below }: Omit<NavigationItem, 'icon'>, pa
 export const areaPath = (role: Role) => `/${role}`
 
 /**
- * One area for each role. Conversations, schedule, knowledge, and notifications follow with
- * the phases that build them (ADR 0007, decision 6).
+ * One area for each role. Schedule, knowledge, and notifications follow with the phases that
+ * build them (ADR 0007, decision 6).
  */
 export const NAVIGATION: Record<Role, NavigationItem[]> = {
   customer: [
     { label: 'Home', to: '/customer', icon: House, exact: true },
+    chats('customer'),
     { label: 'Complaints', to: '/customer/complaints', icon: ClipboardList },
     { label: 'Profile', to: '/customer/profile', icon: UserRound },
   ],
@@ -42,8 +60,9 @@ export const NAVIGATION: Record<Role, NavigationItem[]> = {
     { label: 'Overview', to: '/admin', icon: LayoutDashboard, exact: true },
     { label: 'Reviews', to: '/admin/reviews', icon: ClipboardCheck },
     { label: 'Complaints', to: '/admin/complaints', icon: ClipboardList },
+    chats('admin'),
     { label: 'Setup', to: '/admin/setup', icon: Settings2 },
-    { label: 'Profile', to: '/admin/profile', icon: UserRound },
+    { label: 'Profile', to: '/admin/profile', icon: UserRound, onTop: true },
   ],
   technician: [
     {
@@ -53,6 +72,7 @@ export const NAVIGATION: Record<Role, NavigationItem[]> = {
       exact: true,
       below: '/technician/jobs',
     },
+    chats('technician'),
     { label: 'Profile', to: '/technician/profile', icon: UserRound },
   ],
 }

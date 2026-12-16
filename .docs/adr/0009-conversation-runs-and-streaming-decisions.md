@@ -80,6 +80,15 @@ Details that were settled while Part B was built:
 18. **The report form stays the main way to report a problem** until the Customer Agent exists. The API can already open a
     conversation about a new problem, but no button leads there. (A, C)
 
+Details that were settled while Part C was built:
+
+- The text stays in the field until the server has the message. It is not shown as sent before that.
+- Drafts and running answers stay in memory while the person looks at other pages. A reload, signing out, and another
+  organization clear them. An answer goes on at the server.
+- The app follows an answer that was started in another tab or before a reload, from its first event.
+- On a tablet the list and the chat are two pages, as on a phone. Beside the navigation there is no room for both.
+- Profile is in the top bar for admins on a phone, also while the chat is off, so that it does not move.
+
 ### Cards
 
 19. **A card is saved in the same transaction as the change that it shows,** and only in conversations that exist. (D)
@@ -110,4 +119,5 @@ Details that were settled while Part B was built:
 - With Part A: Doc 03 §4.4, §10; Doc 04 §7; Doc 09 §8.1 to §8.3; Doc 10 §3, §8.3, §17; Doc 12 Phase 5.
 - With Part B: Doc 03 §4.4, §14; Doc 08 §15; Doc 09 §4.1, §8.1 to §8.4, §9, §24; Doc 10 §7.5; Doc 11 §14.3, §17.2;
   Doc 12 Phase 5.
-- `00_changelog.md` — revisions 2.19 and 2.20.
+- With Part C: Doc 10 §6, §6.2, §7.5, §8.3, §9; Doc 12 Phase 5.
+- `00_changelog.md` — revisions 2.19 to 2.21.

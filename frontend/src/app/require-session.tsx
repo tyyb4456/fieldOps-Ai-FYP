@@ -5,6 +5,7 @@ import { Navigate, Outlet, useNavigate } from 'react-router'
 import { LoadingPage, Notice } from '@/components/layout/notice'
 import { Toaster } from '@/components/toaster'
 import { Button } from '@/components/ui/button'
+import { ChatsProvider } from '@/features/conversations/chats-provider'
 import type { Role } from '@/features/identity/use-me'
 import { ApiContext } from '@/lib/api/api-context'
 import { createApi } from '@/lib/api/client'
@@ -100,7 +101,9 @@ function OrganizationData({ organizationId, children }: OrganizationDataProps) {
   const api = useMemo(() => createApi({ getToken, organizationId }), [getToken, organizationId])
   return (
     <QueryClientProvider client={client}>
-      <ApiContext value={api}>{children}</ApiContext>
+      <ApiContext value={api}>
+        <ChatsProvider>{children}</ChatsProvider>
+      </ApiContext>
     </QueryClientProvider>
   )
 }

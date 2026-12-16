@@ -12,7 +12,7 @@ const ACME = 'org-acme'
 const GLOBEX = 'org-globex'
 
 /** Like the backend: the header chooses one of the person's organizations. */
-function person(organizations: Record<string, Role[]>) {
+function person(organizations: Record<string, Role[]>, chat_available = false) {
   const ids = Object.keys(organizations)
   return answerGet('/me', (request) => {
     const wanted = request.headers.get('X-Organization-Id')
@@ -29,7 +29,7 @@ function person(organizations: Record<string, Role[]>) {
       permissions: [],
       customer_accounts: roles.includes('customer') ? [{ id: 'a1', name: 'Green Hotel' }] : [],
       technician_profile_id: null,
-      chat_available: false,
+      chat_available,
     }
     return Response.json(me)
   })
@@ -71,6 +71,30 @@ describe('one role', () => {
     expect(links('Main')).toEqual(navigation)
     expect(screen.getByRole('link', { name: title })).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('navigation', { name: 'Switch role' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['customer', ['Home', 'Conversations', 'Complaints', 'Profile']],
+    ['admin', ['Overview', 'Reviews', 'Complaints', 'Assistant', 'Setup', 'Profile']],
+    ['technician', ['My jobs', 'Assistant', 'Profile']],
+  ] as const)('%s also has the chat when somebody answers there', async (role, navigation) => {
+    person({ [ACME]: [role] }, true)
+    open('/')
+
+    await screen.findByRole('navigation', { name: 'Main' })
+    expect(links('Main')).toEqual(navigation)
+  })
+
+  it('has the profile of an admin on top of a phone, where the bottom has no room', async () => {
+    person({ [ACME]: ['admin'] }, true)
+    open('/admin')
+    await heading('Overview')
+
+    const [onTop, below] = screen.getAllByRole('link', { name: 'Profile' })
+    expect(onTop).toHaveClass('md:hidden')
+    expect(below!.closest('li')).toHaveClass('max-md:hidden')
+    await userEvent.click(onTop!)
+    await heading('Profile')
   })
 
   it.each([

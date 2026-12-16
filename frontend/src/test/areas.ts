@@ -4,5 +4,6 @@
  */
 import '@/routes/admin'
 import '@/routes/admin/setup'
+import '@/routes/conversations'
 import '@/routes/customer'
 import '@/routes/technician'
