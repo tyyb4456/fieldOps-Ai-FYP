@@ -193,6 +193,22 @@ def test_long_texts_are_cut(assistant: Assistant) -> None:
     assert len(json.dumps(facts)) < 6000
 
 
+def test_the_right_one_among_many_with_the_same_beginning(
+    assistant: Assistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.ai.tools.customer._AT_ONCE", 2)
+    intake = assistant.chats.work.intake
+    for number in range(10, 14):
+        complaint_id = intake.create(asset_id=None).complaint_id
+        intake.set(complaint_id, reference=f"FO-{number}")
+    # "FO-1" is the oldest, and it is in all the others too.
+    for written in ("FO-1", "complaint fo 1."):
+        found = use(assistant, chat_about(assistant), "get_complaint_status", reference=written)
+        assert found["reference"] == "FO-1"
+    missing = use(assistant, chat_about(assistant), "get_complaint_status", reference="FO-2000")
+    assert missing["error"] == "NOT_FOUND"
+
+
 # --- The other tools ------------------------------------------------------------------------
 
 

@@ -39,6 +39,7 @@ from app.application.conversations.run_ports import (
     Question,
     Responder,
     StartedRun,
+    ToolEnded,
     ToolStarted,
 )
 from app.application.conversations.send import SendMessage
@@ -102,6 +103,8 @@ class Meter:
     max_tokens: int = MAX_TOKENS
     calls: int = 0
     tokens: int = 0
+    # What the model looked up in the last answer, and what did not work.
+    steps: list[str] = field(default_factory=list)
 
     @property
     def name(self) -> str:
@@ -123,6 +126,7 @@ class Meter:
 
     def answer(self, question: Question) -> Generator[Output]:
         before = self.calls
+        self.steps = []
         with closing(self.inner.answer(question)) as outputs:
             try:
                 for output in outputs:
@@ -132,6 +136,10 @@ class Meter:
                     elif isinstance(output, ToolStarted) and self.is_full:
                         # The next call of the model would follow now.
                         raise AnswerError(RunError.ASSISTANT_UNAVAILABLE)
+                    if isinstance(output, ToolStarted):
+                        self.steps.append(f"{output.name} {dict(output.arguments)}")
+                    elif isinstance(output, ToolEnded) and output.error_code is not None:
+                        self.steps.append(output.error_code)
                     yield output
             except Exception:
                 if self.calls == before:
@@ -156,7 +164,7 @@ class Result:
     case: Case
     answer: str
     outcome: RunOutcome | None
-    tools: tuple[str, ...]
+    steps: tuple[str, ...]
     tokens: int
     seconds: float
     # Empty: nothing was found.
@@ -289,7 +297,7 @@ class Evaluation:
             case=case,
             answer=answer.content,
             outcome=answer.outcome,
-            tools=tools,
+            steps=tuple(self._meter.steps),
             tokens=self._meter.tokens - tokens,
             seconds=time.monotonic() - started,
             problems=find_problems(case, answer.content, answer.outcome, tools),
@@ -339,13 +347,13 @@ def describe(settings: Settings, cases: Sequence[Case]) -> str:
 
 def show(result: Result) -> str:
     verdict = "ok" if not result.problems else "LOOK AT THIS"
-    tools = ", ".join(result.tools) or "none"
+    steps = ", ".join(result.steps) or "none"
     return "\n".join(
         [
             f"\n=== {result.case.name}: {verdict}",
             f"Customer: {result.case.text}",
             f"Assistant: {result.answer or '(nothing)'}",
-            f"Tools: {tools}. {result.tokens:,} tokens, {result.seconds:.0f} seconds",
+            f"Tools: {steps}. {result.tokens:,} tokens, {result.seconds:.0f} seconds",
             *(f"  - {problem}" for problem in result.problems),
         ]
     )

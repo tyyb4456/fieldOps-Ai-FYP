@@ -4,6 +4,7 @@ Everything comes from the same use cases as the screens of the customer, and is 
 possible. No names of people, no addresses, and nothing that only the staff may know.
 """
 
+import re
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
@@ -36,7 +37,8 @@ from app.domain.organizations.enums import Role
 _AT_MOST = 10
 # Of changes, notes, and questions: the newest ones.
 _NEWEST = 5
-_CHANGES_AT_ONCE = 100
+_AT_ONCE = 100
+_REFERENCE = re.compile(r"([A-Z]+)\W{0,3}(\d+)")
 # In characters.
 _IN_A_LIST = 200
 _TEXT = 500
@@ -180,20 +182,35 @@ def _buttons(actions: Sequence[ComplaintAction]) -> list[str]:
 # --- Looking up -----------------------------------------------------------------------------
 
 
+def written_reference(text: str) -> str:
+    """People and models also write "fo3", "FO 3", or "complaint FO-3."."""
+    found = {(letters, int(number)) for letters, number in _REFERENCE.findall(text.upper())}
+    if len(found) != 1:
+        return text.strip().upper()
+    ((letters, number),) = found
+    return f"{letters}-{number}"
+
+
 def _complaint_id(context: AnswerContext, wanted: AboutComplaint) -> UUID:
     if wanted.reference is None:
         if context.question.conversation.complaint_id is None:
             raise InvalidInputError("This chat is not about one complaint. Give a reference.")
         return context.question.conversation.complaint_id
-    reference = wanted.reference.strip().upper()
-    found = ListComplaints(context.open_unit_of_work).execute(
-        context.question.actor, text=reference, mine=True, limit=_AT_MOST
-    )
-    same = [one.id for one in found if one.reference.upper() == reference]
-    if not same:
-        # The same answer for one that does not exist and one of somebody else.
-        raise NotFoundError()
-    return same[0]
+    reference = written_reference(wanted.reference)
+    complaints = ListComplaints(context.open_unit_of_work)
+    last: UUID | None = None
+    while True:
+        # "FO-3" is also in "FO-30", so the right one can be on a later page.
+        page = complaints.execute(
+            context.question.actor, text=reference, mine=True, after_id=last, limit=_AT_ONCE
+        )
+        for one in page:
+            if one.reference.upper() == reference:
+                return one.id
+        if len(page) < _AT_ONCE:
+            # The same answer for one that does not exist and one of somebody else.
+            raise NotFoundError()
+        last = page[-1].id
 
 
 def _last_changes(context: AnswerContext, complaint_id: UUID) -> Sequence[TimelineEntry]:
@@ -205,10 +222,10 @@ def _last_changes(context: AnswerContext, complaint_id: UUID) -> Sequence[Timeli
             context.question.actor,
             complaint_id,
             after_id=last[-1].id if last else None,
-            limit=_CHANGES_AT_ONCE,
+            limit=_AT_ONCE,
         )
         last = [*last, *page][-_NEWEST:]
-        if len(page) < _CHANGES_AT_ONCE:
+        if len(page) < _AT_ONCE:
             return last
 
 

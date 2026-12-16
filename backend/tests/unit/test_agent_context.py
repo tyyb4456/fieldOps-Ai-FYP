@@ -19,6 +19,7 @@ from app.ai.services.messages import EARLIER_MESSAGE, EARLIER_TOGETHER
 from app.ai.text import shorten
 from app.ai.tools import customer_words as words
 from app.ai.tools.base import AgentTool, Arguments
+from app.ai.tools.customer import written_reference
 from app.application.conversations.ports import MessageRecord
 from app.application.conversations.run_ports import Question, ToolStarted
 from app.common.exceptions import NotFoundError
@@ -160,6 +161,19 @@ def test_what_the_customer_agent_looks_at_first() -> None:
     for tool in CUSTOMER.tools:
         # So the app can run every one of them without arguments.
         assert tool.checked({}) is not None
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["FO-3", " fo-3 ", "FO3", "fo 3", "FO-3.", "#FO-3", "FO\u20113", "FO-\u06f3", "a FO-03"],
+)
+def test_how_people_write_a_reference(text: str) -> None:
+    assert written_reference(text) == "FO-3"
+
+
+@pytest.mark.parametrize("text", ["%", "FO-", "3", "FO-3 or FO-4"])
+def test_what_is_no_reference_is_not_guessed(text: str) -> None:
+    assert written_reference(text) == text.upper()
 
 
 # --- The rules and the words ----------------------------------------------------------------

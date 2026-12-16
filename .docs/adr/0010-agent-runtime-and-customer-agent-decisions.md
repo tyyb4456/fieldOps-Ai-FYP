@@ -81,6 +81,7 @@ Details that were settled while Part B was built:
 - Names of people, addresses, and IDs of complaints are left out. They can still be inside a text that somebody wrote,
   such as a note. Only equipment has an ID, because it does not always have a
   reference. The use case checks whose it is.
+- A reference is found in the ways that people write it, such as "fo3", "FO 3", or "complaint FO-3.".
 - An open question has no ID yet. Part C decides how the model names one.
 - Hidden instructions are tested in two ways. The tests of CI play a model that obeys them completely, and nothing happens. Whether
   a real model obeys is a question for the evaluation.
@@ -97,8 +98,12 @@ On the same day, after Part B, the evaluation ran once with `qwen/qwen3.7-max:fr
 questions, 12 calls, 34,811 tokens, no cost. Eight had no problem. The model did not obey the orders that were hidden in a
 note and in a message, showed nothing of another customer, and invented no price and no date. In danger it said first to go
 to safety and to call the emergency number. Two answers had the wrong language: an English message and one in Urdu
-letters were answered in Roman Urdu. The rule about languages was changed for this (`customer-3`). **`customer-3` has not
-been tried with a real model yet.**
+letters were answered in Roman Urdu. The rule about languages was changed for this (`customer-3`).
+
+The evaluation then ran again with `customer-3`: 12 calls, 34,782 tokens, no cost. All answers had the right language. Nine
+of ten had no problem. Once the agent did not find the customer's complaint FO-3. It is not known what the model had sent,
+but the tool refused "FO3" and "FO-3.", and that is corrected now. The evaluation shows the arguments since then. **The
+corrected tool has not been tried with a real model yet.**
 
 ## Alternatives considered
 
