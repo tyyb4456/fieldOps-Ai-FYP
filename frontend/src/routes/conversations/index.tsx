@@ -26,25 +26,37 @@ export default function ConversationRoutes({ area }: AreaProps) {
   )
 }
 
-/** One of the two on a phone and a tablet, and both beside each other where there is room. */
+/**
+ * One of the two on a phone and a tablet, and both beside each other where there is room. The
+ * chat keeps its place, so turning a tablet does not close an open form in it.
+ */
 function Conversations({ area }: AreaProps) {
   const { conversationId: id } = useParams()
   const isWide = useIsWide()
   // Nothing of another chat stays open.
   const chat = id && <Chat key={id} id={id} area={area} isBeside={isWide} />
-  if (!isWide) return chat || <List area={area} />
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[20rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
-      <div className="overflow-y-auto border-r p-4">
-        <List area={area} openId={id} />
-      </div>
-      <div className="flex min-h-0 min-w-0 flex-col">
-        {chat || (
-          <p className="m-auto p-8 text-center text-muted-foreground">
-            Choose a chat from the list.
-          </p>
-        )}
-      </div>
+    <div
+      className={
+        isWide
+          ? 'grid min-h-0 flex-1 grid-cols-[20rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
+          : 'contents'
+      }
+    >
+      {(isWide || !chat) && (
+        <div className={isWide ? 'overflow-y-auto border-r p-4' : 'contents'}>
+          <List area={area} openId={id} />
+        </div>
+      )}
+      {(isWide || chat) && (
+        <div className={isWide ? 'flex min-h-0 min-w-0 flex-col' : 'contents'}>
+          {chat || (
+            <p className="m-auto p-8 text-center text-muted-foreground">
+              Choose a chat from the list.
+            </p>
+          )}
+        </div>
+      )}
     </div>
   )
 }

@@ -63,8 +63,9 @@ export function AppShell({ area }: { area: Role }) {
             !isFull && (area === 'admin' ? 'max-w-7xl' : 'max-w-3xl'),
           )}
         >
-          {/* The list beside a chat stays when another one is opened. */}
-          <ErrorBoundary key={chat && isWide ? 'chats' : pathname}>
+          {/* The list beside a chat stays when another one is opened, and a chat when a tablet
+              is turned. */}
+          <ErrorBoundary key={chat ? 'chats' : pathname}>
             <Suspense fallback={<LoadingState />}>
               <Outlet />
             </Suspense>

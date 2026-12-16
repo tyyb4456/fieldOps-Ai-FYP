@@ -16,7 +16,15 @@ import { useChats, useChatState } from './chats-context'
 import { Composer, UnsentText } from './composer'
 import { Messages } from './messages'
 import { conversationPath, conversationsPath } from './paths'
-import { loadNewer, useConversation, useMessages, useStop, type Conversation } from './queries'
+import { PinnedCards } from './pinned'
+import {
+  loadNewer,
+  useConversation,
+  useMessages,
+  useStop,
+  type Conversation,
+  type Message,
+} from './queries'
 import { RenameDialog } from './rename-dialog'
 import { outcomeText, PAGE_NAMES } from './words'
 
@@ -188,6 +196,7 @@ function OpenChat({ conversation }: { conversation: Conversation }) {
   const showEnd = () => log.current?.scrollTo?.({ top: 0 })
   return (
     <>
+      {conversation.area === 'admin' && <PinnedCards cards={conversation.pinned_cards} />}
       <div className="flex min-h-0 flex-1 flex-col">
         <QueryState
           query={messages}
@@ -198,23 +207,26 @@ function OpenChat({ conversation }: { conversation: Conversation }) {
           }
         >
           {(items) => (
-            <Messages ref={log} messages={items} query={messages} answer={answer} newestRun={run}>
-              {run?.allowed_actions.includes('retry') && !busy && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mr-auto"
-                  onClick={() => {
-                    showEnd()
-                    // This button goes away.
-                    document.getElementById('chat')?.focus()
-                    chats.tryAgain(id, run.run_id)
-                  }}
-                >
-                  Try again
-                </Button>
-              )}
-            </Messages>
+            <>
+              <CardNews messages={items} />
+              <Messages ref={log} messages={items} query={messages} answer={answer} newestRun={run}>
+                {run?.allowed_actions.includes('retry') && !busy && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mr-auto"
+                    onClick={() => {
+                      showEnd()
+                      // This button goes away.
+                      document.getElementById('chat')?.focus()
+                      chats.tryAgain(id, run.run_id)
+                    }}
+                  >
+                    Try again
+                  </Button>
+                )}
+              </Messages>
+            </>
           )}
         </QueryState>
       </div>
@@ -293,6 +305,20 @@ function Progress({ answer, stop, onConnect }: ProgressProps) {
         {stop}
       </div>
     </div>
+  )
+}
+
+/** For screen readers: a card that came while the chat was open. */
+function CardNews({ messages }: { messages: Message[] }) {
+  // Earlier messages can be loaded later, and they are no news.
+  const [last] = useState(messages.at(-1)?.message_id)
+  const since = messages.slice(messages.findIndex(({ message_id }) => message_id === last) + 1)
+  const card = since.findLast((message) => message.card)?.card
+  const text = card && (card.card_type === 'status_update' ? card.summary : card.request?.prompt)
+  return (
+    <p role="status" aria-label="New cards in this chat" className="sr-only">
+      {card && [card.title, text].filter(Boolean).join(' ')}
+    </p>
   )
 }
 

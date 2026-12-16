@@ -85,6 +85,9 @@ export function after(answer: Answer, event: AnswerEvent): Answer {
       )
       return { ...answer, tools }
     }
+    case 'card_posted':
+      // It is a message of its own.
+      return answer
     case 'message_completed':
       return { ...answer, phase: 'ended', outcome: event.data.finish_reason }
     case 'stream_error': {
@@ -277,10 +280,11 @@ export class Chats {
       draft: wasSent ? '' : draft,
       problem: answer.phase === 'ended' ? null : this.state(id).problem,
     })
-    if (!hasStarted) return
-    this.unanswered.delete(id)
-    // Now the server says that it can be stopped. At its end it is refreshed anyway.
-    if (answer.phase !== 'ended') void this.refresh(id)
+    if (hasStarted) this.unanswered.delete(id)
+    // Now the server says that it can be stopped, or it has a card. At its end the answer is
+    // refreshed anyway.
+    const isNews = hasStarted || events.some(({ name }) => name === 'card_posted')
+    if (isNews && answer.phase !== 'ended') void this.refresh(id)
   }
 
   private refresh(id: string) {

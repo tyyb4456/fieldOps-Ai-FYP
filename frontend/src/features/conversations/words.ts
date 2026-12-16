@@ -33,6 +33,24 @@ export function toolText({ name, status }: Pick<ToolCall, 'name' | 'status'>) {
   return status === 'failed' ? failed : `${working.replace('…', '')}: stopped`
 }
 
+/** Of a question that nobody has answered, and that this person cannot answer. */
+export const NO_ANSWER: Record<Schemas['InformationRequestStatus'], string> = {
+  open: 'This waits for an answer.',
+  answered: 'This was answered.',
+  closed: 'This is done.',
+  cancelled: 'This question was withdrawn. Nothing is left to do.',
+  expired: 'This was closed without an answer.',
+}
+
+/** What became of the customer's request to cancel. */
+export const CANCELLATION: Partial<Record<Schemas['ApprovalStatus'], string>> & {
+  cancelled: string
+} = {
+  pending: 'Our team decides. The work goes on until then.',
+  approved: 'Our team has accepted the request.',
+  cancelled: 'The request was not carried out.',
+}
+
 /** Below an answer that is not complete. */
 export function outcomeText(
   outcome: Schemas['RunOutcome'] | null,

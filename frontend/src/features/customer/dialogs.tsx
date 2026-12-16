@@ -1,5 +1,6 @@
 /** What a customer does with a complaint that is there already (Doc 10 §6.5). */
 
+import type { UseMutationResult } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { Field } from '@/components/forms/field'
@@ -9,6 +10,8 @@ import { Textarea } from '@/components/ui/textarea'
 import type { Complaint } from '@/features/complaints/queries'
 import { FilePicker } from '@/features/files/file-picker'
 import { useUploads, waitFor } from '@/features/files/use-uploads'
+import { useAnswer, type Question } from '@/features/questions/use-answer'
+import type { ApiError } from '@/lib/api/errors'
 import { useAddNote, useCancelComplaint, useReopen, useResolve } from './queries'
 
 const MAX_NOTE = 4000
@@ -70,20 +73,70 @@ const notFixedSchema = z.object({
 })
 
 export function NotFixedDialog({ complaint, onClose }: DialogProps) {
-  const uploads = useOwnDrafts(complaint.complaint_id)
+  return (
+    <StillAProblem
+      complaintId={complaint.complaint_id}
+      allowed={complaint.allowed_actions.includes('confirm_resolution')}
+      action={useResolve()}
+      input={(comment, evidence_ids) => ({
+        complaintId: complaint.complaint_id,
+        body: {
+          outcome: 'not_fixed' as const,
+          comment,
+          expected_version: complaint.version,
+          evidence_ids,
+        },
+      })}
+      onClose={onClose}
+    />
+  )
+}
+
+interface NotFixedAnswerProps {
+  question: Question
+  allowed: boolean
+  onClose: () => void
+}
+
+/** The same in a chat, where only the question is known. */
+export function NotFixedAnswerDialog({ question, allowed, onClose }: NotFixedAnswerProps) {
+  return (
+    <StillAProblem
+      complaintId={question.complaint_id}
+      allowed={allowed}
+      action={useAnswer()}
+      input={(comment, evidence_ids) => ({
+        questionId: question.id,
+        answers: { outcome: 'not_fixed', comment },
+        evidence_ids,
+      })}
+      onClose={onClose}
+    />
+  )
+}
+
+interface StillAProblemProps<Input, Result> {
+  complaintId: string
+  allowed: boolean
+  action: UseMutationResult<Result, ApiError, Input>
+  input: (comment: string, evidenceIds: string[]) => Input
+  onClose: () => void
+}
+
+function StillAProblem<Input, Result>({
+  complaintId,
+  allowed,
+  action,
+  input,
+  onClose,
+}: StillAProblemProps<Input, Result>) {
+  const uploads = useOwnDrafts(complaintId)
   const { form, submit, error, isPending } = useActionForm({
     schema: notFixedSchema,
     defaultValues: { comment: '' },
-    action: useResolve(),
-    input: ({ comment }) => ({
-      complaintId: complaint.complaint_id,
-      body: {
-        outcome: 'not_fixed' as const,
-        comment,
-        expected_version: complaint.version,
-        evidence_ids: uploads.ids,
-      },
-    }),
+    action,
+    input: ({ comment }) => input(comment, uploads.ids),
+    fieldNames: { comment: 'comment', 'answers.comment': 'comment' },
     onDone: () => {
       toast.success('Thank you. Our team looks at it again.')
       onClose()
@@ -94,7 +147,7 @@ export function NotFixedDialog({ complaint, onClose }: DialogProps) {
       title="It is still a problem"
       description="Our team reads this and decides what to do next."
       submitLabel="Send"
-      allowed={complaint.allowed_actions.includes('confirm_resolution')}
+      allowed={allowed}
       error={error}
       wait={waitFor(uploads)}
       isPending={isPending}

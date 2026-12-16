@@ -1,6 +1,13 @@
 import { http } from 'msw'
-import type { Conversation, Message, Run } from '@/features/conversations/queries'
+import type {
+  Conversation,
+  Message,
+  QuestionCard,
+  Run,
+  StatusCard,
+} from '@/features/conversations/queries'
 import type { Role } from '@/features/identity/use-me'
+import type { Question } from '@/features/questions/use-answer'
 import { answerGet, answerPost, page, refusal, server, url } from './server'
 
 /** A made-up chat, with a server that keeps its state as the real one does. */
@@ -26,6 +33,7 @@ export const conversation = (change: Partial<Conversation> = {}): Conversation =
   version: 1,
   allowed_actions: ['rename', 'send_message'],
   newest_run: null,
+  pinned_cards: [],
   ...change,
 })
 
@@ -37,6 +45,7 @@ export const message = (change: Partial<Message> = {}): Message => ({
   run_id: null,
   outcome: null,
   tool_calls: [],
+  card: null,
   ...change,
 })
 
@@ -49,6 +58,55 @@ export const reply = (change: Partial<Message> = {}): Message =>
     outcome: 'completed',
     ...change,
   })
+
+export type FakeCard = QuestionCard | StatusCard
+type Lines = NonNullable<QuestionCard['answer']>['lines']
+
+/** A question that this person can answer. */
+export const questionCard = (
+  change: Partial<Question> = {},
+  title = 'We have a question',
+): QuestionCard => ({
+  card_type: 'information_request',
+  entity: { type: 'information_request', id: 'q1' },
+  title,
+  request: {
+    id: 'q1',
+    complaint_id: 'c1',
+    complaint_reference: 'FO-7',
+    work_order_id: null,
+    kind: 'complaint_clarification',
+    prompt: 'Which room?',
+    fields: [
+      {
+        key: 'details',
+        label: 'Your answer',
+        type: 'string',
+        required: true,
+        hint: null,
+        options: [],
+      },
+    ],
+    status: 'open',
+    due_at: null,
+    created_at: AT,
+    allowed_actions: ['answer'],
+    ...change,
+  },
+  answer: null,
+})
+
+export const statusCard = (change: Partial<StatusCard> = {}): StatusCard => ({
+  card_type: 'status_update',
+  entity: { type: 'complaint', id: 'c1' },
+  title: 'We accepted your complaint.',
+  status: 'approved',
+  version: 2,
+  summary: null,
+  reply: null,
+  reopen_deadline: null,
+  ...change,
+})
 
 const encoder = new TextEncoder()
 const line = (id: number, name: string, data: object) =>
@@ -171,6 +229,26 @@ export class FakeChat {
     return saved
   }
 
+  /** The backend posts a card. A running answer says so. */
+  post(card: FakeCard) {
+    const { message_id } = this.add(
+      message({ message_id: 'card', type: 'card', content: card.title, card }),
+    )
+    const run = this.runs.at(-1)
+    if (run && !run.isOver) run.event('card_posted', { message_id, card_type: card.card_type })
+  }
+
+  /** Nobody can answer this question any more. It is no news in the chat. */
+  change(questionId: string, now: Partial<Question>, lines?: Lines) {
+    this.messages = this.messages.map((one) => {
+      const { card } = one
+      if (card?.card_type !== 'information_request' || card.request?.id !== questionId) return one
+      const answer = lines ? { lines, answered_by: 'Farah', answered_at: AT } : null
+      const request = { ...card.request, allowed_actions: [], ...now }
+      return { ...one, card: { ...card, request, answer } }
+    })
+  }
+
   /** Something has happened in the chat. */
   private touch(change: Partial<Conversation> = {}) {
     const last_activity_at = new Date(Date.parse(AT) + ++this.clock * 1000).toISOString()
@@ -229,7 +307,7 @@ export class FakeChat {
       return Response.json({ items, next_cursor: null, has_newer: false })
     }
     const end = Number(asked.get('cursor') ?? this.messages.length)
-    const start = Math.max(0, end - 25)
+    const start = Math.max(0, end - Number(asked.get('limit') ?? 25))
     return Response.json({
       items: this.messages.slice(start, end),
       next_cursor: start > 0 ? String(start) : null,

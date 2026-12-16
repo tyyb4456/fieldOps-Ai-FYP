@@ -20,6 +20,7 @@ const KNOWN: Record<keyof Payloads, true> = {
   text_delta: true,
   tool_call_started: true,
   tool_result: true,
+  card_posted: true,
   message_completed: true,
   stream_error: true,
 }
