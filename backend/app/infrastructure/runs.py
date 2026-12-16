@@ -21,6 +21,7 @@ from app.application.conversations.ending import InterruptLostRuns, give_up
 from app.application.conversations.run_ports import Responder, StartedRun
 from app.domain.conversations.enums import RunError, RunOutcome
 from app.domain.conversations.runs import HEARTBEAT_EVERY, RUNS_AT_ONCE, TIME_LIMIT
+from app.domain.organizations.enums import Role
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.observability.context import log_fields
 from app.infrastructure.repositories.runs import SqlRunDirectory
@@ -65,6 +66,10 @@ class RunPool:
     @property
     def responder_name(self) -> str | None:
         return None if self._responder is None else self._responder.name
+
+    @property
+    def roles(self) -> frozenset[Role]:
+        return frozenset() if self._responder is None else self._responder.roles
 
     # --- The life of the process ----------------------------------------------------------
 

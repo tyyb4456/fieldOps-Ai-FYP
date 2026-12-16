@@ -109,5 +109,5 @@ def configure_logging(*, level: str, env: str, include_exception_messages: bool)
     # Our middleware logs requests without query strings, which can hold customer data.
     logging.getLogger("uvicorn.access").disabled = True
     # HTTP clients log full URLs at INFO, including query strings and any keys in them.
-    for name in ("httpx", "httpx2", "httpcore", "urllib3"):
+    for name in ("httpx", "httpx2", "httpcore", "httpcore2", "urllib3"):
         logging.getLogger(name).setLevel(logging.WARNING)

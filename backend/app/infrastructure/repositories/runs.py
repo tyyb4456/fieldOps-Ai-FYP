@@ -13,7 +13,14 @@ from uuid import UUID, uuid4
 from sqlalchemy import ColumnElement, CursorResult, delete, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.application.conversations.run_ports import NewRun, RunEvent, RunRecord, RunRef
+from app.application.conversations.run_ports import (
+    ModelCalled,
+    NewRun,
+    RunEvent,
+    RunRecord,
+    RunRef,
+    TokensToday,
+)
 from app.common.exceptions import NotFoundError
 from app.domain.conversations.enums import (
     RunError,
@@ -208,6 +215,16 @@ class SqlRunRepository:
             .execution_options(synchronize_session=False)
         )
 
+    def count_model_call(self, run_id: UUID, call: ModelCalled) -> None:
+        self._change(
+            run_id,
+            model=call.model,
+            prompt_version=call.prompt_version,
+            model_calls=AgentRun.model_calls + 1,
+            input_tokens=AgentRun.input_tokens + call.input_tokens,
+            output_tokens=AgentRun.output_tokens + call.output_tokens,
+        )
+
     def delete_old_events(self, *, limit: int) -> int:
         run_ids = self._session.scalars(
             self._rows.query()
@@ -284,3 +301,14 @@ class SqlRunDirectory:
             return session.scalars(
                 select(AgentRun.organization_id).where(_has_old_events()).distinct()
             ).all()
+
+    def tokens_today(self, user_id: UUID) -> TokensToday:
+        used = func.sum(AgentRun.input_tokens + AgentRun.output_tokens)
+        with self._transaction() as session:
+            person, everybody = session.execute(
+                select(
+                    func.coalesce(used.filter(AgentRun.created_by_user_id == user_id), 0),
+                    func.coalesce(used, 0),
+                ).where(AgentRun.created_at >= func.date_trunc("day", func.now(), "UTC"))
+            ).one()
+        return TokensToday(person=person, everybody=everybody)

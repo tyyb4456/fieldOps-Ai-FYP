@@ -52,7 +52,7 @@ def read_me(
             for account in (active.customer_accounts if active else ())
         ],
         technician_profile_id=active.technician_profile_id if active else None,
-        chat_available=launcher.responder_name is not None,
+        chat_areas=sorted(roles & launcher.roles),
     )
 
 

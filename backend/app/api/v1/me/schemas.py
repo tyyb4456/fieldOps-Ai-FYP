@@ -36,8 +36,9 @@ class Me(BaseModel):
     permissions: list[Permission]
     customer_accounts: list[CustomerAccountSummary]
     technician_profile_id: UUID | None
-    chat_available: bool = Field(
-        description="False: nobody answers on this server, so the app hides the chat."
+    chat_areas: list[Role] = Field(
+        description="In which of the person's roles somebody answers. In the others the app hides"
+        " the chat."
     )
 
 

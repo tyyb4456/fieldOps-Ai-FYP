@@ -26,6 +26,7 @@ ERROR_MESSAGES = {
     RunError.ANSWER_FAILED: "The answer could not be finished. Try again.",
     RunError.ANSWER_TOO_LONG: "The answer took too long. Try again.",
     RunError.ANSWER_INTERRUPTED: "The answer was interrupted. Try again.",
+    RunError.ASSISTANT_UNAVAILABLE: "The assistant is not available right now. Try again later.",
 }
 
 

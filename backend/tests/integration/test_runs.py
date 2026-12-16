@@ -79,6 +79,7 @@ class Line:
     """Implements ``RunLauncher``, but only remembers the runs. A test works on them itself."""
 
     responder_name: str | None = "scripted"
+    roles: frozenset[Role] = frozenset(Role)
     launched: list[tuple[ActorContext, StartedRun]] = field(default_factory=list)
 
     def launch(self, actor: ActorContext, run: StartedRun) -> None:

@@ -10,6 +10,7 @@ from app.application.context import ActorContext
 from app.application.conversations.ports import ConversationRecord
 from app.domain.conversations.enums import RunError, RunEventType, RunOutcome, RunStatus, ToolStatus
 from app.domain.conversations.runs import ACTIVE
+from app.domain.organizations.enums import Role
 
 # --- In the database ----------------------------------------------------------------------
 
@@ -87,6 +88,10 @@ class RunRepository(Protocol):
 
     def end_tool(self, tool_id: UUID, status: ToolStatus, error_code: str | None) -> None: ...
 
+    def count_model_call(self, run_id: UUID, call: "ModelCalled") -> None:
+        """Adds it to the run, also when the run has ended meanwhile."""
+        ...
+
     def delete_old_events(self, *, limit: int) -> int:
         """Of at most this many runs. Returns of how many."""
         ...
@@ -99,8 +104,16 @@ class RunRef:
     organization_id: UUID
 
 
+@dataclass(frozen=True, slots=True)
+class TokensToday:
+    """What the models have read and written since midnight in UTC."""
+
+    person: int
+    everybody: int
+
+
 class RunDirectory(Protocol):
-    """Looks at the runs of all organizations, but gives out nothing except their IDs."""
+    """Looks at the runs of all organizations, but gives out only their IDs and sums."""
 
     def keep_alive(self, run_ids: Collection[UUID]) -> None:
         """Those that have ended meanwhile do not change."""
@@ -109,6 +122,10 @@ class RunDirectory(Protocol):
     def lost(self, *, limit: int) -> Sequence[RunRef]: ...
 
     def organizations_with_old_events(self) -> Sequence[UUID]: ...
+
+    def tokens_today(self, user_id: UUID) -> TokensToday:
+        """Of this person in all organizations, and of everybody on this server."""
+        ...
 
 
 # --- Who answers --------------------------------------------------------------------------
@@ -144,18 +161,42 @@ class ToolEnded:
     error_code: str | None = None
 
 
-Output = TextPiece | ToolStarted | ToolEnded
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelCalled:
+    """One call of a model has ended. The person does not see it."""
+
+    model: str
+    prompt_version: str
+    input_tokens: int
+    output_tokens: int
+
+
+Output = TextPiece | ToolStarted | ToolEnded | ModelCalled
+
+
+class AnswerError(Exception):
+    """The answer ends here, and the responder knows what to tell the person."""
+
+    def __init__(self, error: RunError) -> None:
+        self.error = error
+        super().__init__(error.value)
 
 
 class Responder(Protocol):
-    """Writes the answers. Until Phase 6 it is a stand-in, then an agent."""
+    """Writes the answers: an agent, or a stand-in."""
 
     @property
     def name(self) -> str: ...
 
+    @property
+    def roles(self) -> frozenset[Role]:
+        """Who can talk with it."""
+        ...
+
     def answer(self, question: Question) -> Generator[Output]:
-        """Piece by piece. An error ends the answer as failed. It is closed when nobody needs
-        the rest any more, and it must never wait for something without a time limit."""
+        """Piece by piece. An ``AnswerError`` says why there is no whole answer, and any other
+        error ends it as failed. It is closed when nobody needs the rest any more, and it must
+        never wait for something without a time limit."""
         ...
 
 
@@ -174,6 +215,11 @@ class RunLauncher(Protocol):
     @property
     def responder_name(self) -> str | None:
         """None when nobody answers on this server."""
+        ...
+
+    @property
+    def roles(self) -> frozenset[Role]:
+        """Who gets an answer. Empty when nobody answers."""
         ...
 
     def launch(self, actor: ActorContext, run: StartedRun) -> None:

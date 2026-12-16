@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.ai.agents.customer import CUSTOMER
 from app.application.context import ActorContext
 from app.application.permissions import Permission
 from app.common.exceptions import PermissionDeniedError
@@ -16,19 +17,42 @@ from app.domain.conversations.enums import RunEventType
 BACKEND = Path(__file__).resolve().parents[2]
 DOCS = BACKEND.parent / ".docs"
 
-FRAMEWORKS = ("fastapi", "starlette", "sqlalchemy", "psycopg", "redis", "celery", "langchain")
+AI_LIBRARIES = ("langchain", "langgraph", "langsmith", "openai")
+FRAMEWORKS = (
+    "fastapi",
+    "starlette",
+    "sqlalchemy",
+    "psycopg",
+    "redis",
+    "celery",
+    *AI_LIBRARIES,
+)
 # Doc 02 §2.8: dependencies point inward.
 FORBIDDEN = {
-    "common": (*FRAMEWORKS, "langgraph", "app."),
+    "common": (*FRAMEWORKS, "app."),
     "domain": (
         *FRAMEWORKS,
-        "langgraph",
         "app.api",
+        "app.ai",
         "app.application",
         "app.infrastructure",
         "app.config",
     ),
-    "application": (*FRAMEWORKS, "langgraph", "app.api", "app.infrastructure"),
+    "application": (*FRAMEWORKS, "app.api", "app.ai", "app.infrastructure"),
+    # Agents reach data only through the use cases (ADR 0010).
+    "ai": (
+        "fastapi",
+        "starlette",
+        "sqlalchemy",
+        "psycopg",
+        "redis",
+        "celery",
+        "langsmith",
+        "openai",
+        "app.api",
+        "app.infrastructure",
+        "app.config",
+    ),
     "infrastructure": ("fastapi", "app.api"),
 }
 
@@ -52,6 +76,22 @@ def test_layers_only_depend_inward(layer: str) -> None:
         if layer == "common":
             bad = {m for m in bad if not m.startswith("app.common")}
         assert not bad, f"{path.relative_to(BACKEND)} imports {sorted(bad)}"
+
+
+def test_only_these_places_know_the_ai_libraries() -> None:
+    """One factory for models, one switch for traces. So nobody else can send something away."""
+    allowed = {
+        "app/infrastructure/llm/models.py": {"langchain_openai", "openai"},
+        "app/infrastructure/observability/tracing.py": {"langsmith"},
+    }
+    for path in (BACKEND / "app").rglob("*.py"):
+        name = path.relative_to(BACKEND).as_posix()
+        used = {module for module in _imports(path) if module.startswith(AI_LIBRARIES)}
+        if name.startswith("app/ai/"):
+            # No provider: an agent gets its model from outside.
+            assert not {m for m in used if m.startswith("langchain_") and "_core" not in m}, name
+        else:
+            assert used == allowed.get(name, set()), name
 
 
 def test_nothing_imports_the_spikes() -> None:
@@ -108,6 +148,13 @@ def test_the_stand_in_uses_tool_names_of_doc_09() -> None:
 
     assert used
     assert used <= set(re.findall(r"`([a-z_]+)`", section))
+
+
+def test_every_agent_tool_is_documented_for_its_role() -> None:
+    text = (DOCS / "09_api_contracts.md").read_text(encoding="utf-8")
+    section = text[text.index("Canonical tool inventory") : text.index("### Admin Agent")]
+
+    assert {tool.name for tool in CUSTOMER.tools} <= set(re.findall(r"`([a-z_]+)`", section))
 
 
 def test_permission_catalog_matches_doc_04() -> None:

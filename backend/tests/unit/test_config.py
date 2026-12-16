@@ -3,26 +3,46 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from app.config import BACKEND, AppEnv, ChatResponder, LlmTraceMode, Settings
+from app.config import BACKEND, AppEnv, ChatResponder, LlmProvider, LlmTraceMode, Settings
 
 
-def test_production_refuses_full_tracing() -> None:
-    with pytest.raises(ValidationError, match="not allowed in production"):
-        Settings(
-            app_env=AppEnv.PRODUCTION,
-            llm_trace_mode=LlmTraceMode.FULL,
-            _env_file=None,
-        )
+@pytest.mark.parametrize("mode", set(LlmTraceMode) - {LlmTraceMode.OFF})
+def test_nothing_can_be_traced_before_the_masking_exists(mode: LlmTraceMode) -> None:
+    with pytest.raises(ValidationError, match="LLM_TRACE_MODE must be off"):
+        Settings(llm_trace_mode=mode, _env_file=None)
+    assert Settings(_env_file=None).llm_trace_mode is LlmTraceMode.OFF
 
 
-def test_development_allows_full_tracing() -> None:
-    settings = Settings(
-        app_env=AppEnv.DEVELOPMENT,
-        llm_trace_mode=LlmTraceMode.FULL,
-        _env_file=None,
+def test_an_error_about_a_setting_shows_no_secret() -> None:
+    with pytest.raises(ValidationError) as refused:
+        Settings(xkiro_api_key="made-up-key", db_pool_size=0, _env_file=None)
+    assert "made-up-key" not in str(refused.value)
+
+
+def _agent(**values: object) -> Settings:
+    return Settings(_env_file=None, chat_responder=ChatResponder.AGENT, **values)  # type: ignore[arg-type]
+
+
+def test_xkiro_is_free_and_only_for_development() -> None:
+    assert _agent().llm_main_model.endswith(":free")
+    for values in ({"llm_model": "openai/gpt-6-luna"}, {"llm_reserve_model": "qwen/qwen3.7-max"}):
+        with pytest.raises(ValidationError, match=":free"):
+            _agent(**values)
+    for env in (AppEnv.STAGING, AppEnv.PRODUCTION):
+        with pytest.raises(ValidationError, match="only for development"):
+            _deployed(app_env=env, chat_responder=ChatResponder.AGENT)
+
+
+def test_a_provider_that_costs_money_needs_a_chosen_model() -> None:
+    with pytest.raises(ValidationError, match="LLM_MODEL must be set"):
+        _agent(llm_provider=LlmProvider.OPENAI)
+    chosen = _deployed(
+        chat_responder=ChatResponder.AGENT,
+        llm_provider=LlmProvider.OPENAI,
+        llm_model="some-model",
     )
-
-    assert settings.llm_trace_mode is LlmTraceMode.FULL
+    # No reserve by itself: the free one must never get the text of a real customer.
+    assert (chosen.llm_main_model, chosen.llm_reserve_model) == ("some-model", None)
 
 
 def test_database_url_is_not_leaked_in_repr() -> None:
