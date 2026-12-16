@@ -407,6 +407,7 @@ answered card shows its outcome with no buttons.
 | `information_request` | `information_request` | `request`: the whole question as in §10.5, with its `status` and `allowed_actions`; `null` when the reader may not see it any more. `answer`: the filled-in `lines`, `answered_by`, `answered_at` |
 | `status_update` | `complaint` | The complaint's `status` and `version` now, `summary` (why), and `reopen_deadline` while the customer can reopen. No actions |
 | `status_update` | `approval_request` | The customer's request to cancel: its `status` and `version` now, `summary` (the customer's reason), and `reply` (the answer of the admin). No actions |
+| `confirmation` | `prepared_action` | `action`: what the assistant has prepared (§8.5); `null` when the reader may not see its complaint any more |
 
 The rights are those of the conversation's role only. A person who is an admin
 too sees and does no more in a customer's chat.
@@ -520,6 +521,61 @@ The conversation API must not directly change a lifecycle stage. Tool
 operations may persist business changes and generate events that trigger
 lifecycle execution.
 
+### 8.5 Confirm what the assistant has prepared
+
+``` http
+POST /api/v1/conversations/{conversation_id}/actions/{action_id}/confirm
+POST /api/v1/conversations/{conversation_id}/actions/{action_id}/refuse
+```
+
+Both need an `Idempotency-Key` and `conversation:create`. `confirm` has the body
+`{ "expected_version": 5 }`, the `version` that the card has shown. Nothing else
+can be sent: what will be saved is on the card already. Both answer with the
+action, in the form that the card has in `action`:
+
+``` json
+{
+  "id": "pa_01...",
+  "kind": "cancel_complaint",
+  "title": "Cancel complaint FO-12?",
+  "state": "open",
+  "end_reason": null,
+  "error_code": null,
+  "effect": "cancelled",
+  "complaint_id": "cmp_01...",
+  "complaint_reference": "FO-12",
+  "version": 5,
+  "question": null,
+  "lines": [{ "key": "reason", "label": "Reason", "value": "Humne naya AC khareed liya hai." }],
+  "expires_at": "2026-12-17T09:00:00Z",
+  "closed_at": null,
+  "allowed_actions": ["confirm", "refuse"]
+}
+```
+
+`kind` is `cancel_complaint`, `reopen_complaint`, or `answer_question`, and then
+`question` is what was asked.
+
+| `state` | Meaning |
+|---|---|
+| `open` | It waits. `effect` is what a click does **now**: `cancelled`, `cancellation_requested` (work has started), `reopened`, `answered`, or `completed` |
+| `done` | It was confirmed, and `effect` is what it did |
+| `refused` | The person said no |
+| `ended` | Nobody confirmed it. `end_reason`: `expired` (24 hours), `replaced` (by a newer card), or `not_possible` (the complaint has changed) |
+| `failed` | It was confirmed but was not possible any more. `error_code` is the code that the form would have got. Nothing was changed |
+
+- The click runs the same code as the form, with the rights of the person who
+  clicks, and without the assistant. It also works while the assistant does not.
+- The complaint and the action are saved in one transaction.
+- A second `confirm` answers with what the first one did. A click on an action
+  that is closed in another way is a `409 PREPARED_ACTION_NOT_OPEN`.
+- `409 STALE_VERSION`: the complaint has changed since the card was shown.
+  Nothing happened, and the action stays open. The app loads the card again, and
+  the person decides again. As in §27.5, a request to our team is not refused for
+  an old version.
+- A business rule that says no is a `200` with `state: "failed"`, because the
+  card must keep it. An error on our side changes nothing, and the card stays open.
+
 ## 9. Chat streaming event contract
 
 SSE uses `event:`, `data:`, and `id:` fields. Each data payload is JSON in one
@@ -542,15 +598,15 @@ data: {"message_id":"msg_01","delta":"with that issue."}
 id: 3
 
 event: tool_call_started
-data: {"tool_call_id":"tc_01","tool_name":"create_complaint"}
+data: {"tool_call_id":"tc_01","tool_name":"cancel_complaint"}
 id: 4
+
+event: card_posted
+data: {"message_id":"msg_02","card_type":"confirmation"}
+id: 5
 
 event: tool_result
 data: {"tool_call_id":"tc_01","status":"succeeded"}
-id: 5
-
-event: operation_confirmed
-data: {"operation":"create_complaint","complaint_id":"cmp_01","status":"pending_admin_review"}
 id: 6
 
 event: message_completed
@@ -568,8 +624,10 @@ confirm/cancel) - `operation_confirmed` - `operation_failed` -
 
 Built in Phase 5 are `message_started`, `text_delta`, `tool_call_started`,
 `tool_result`, `card_posted`, `message_completed`, and `stream_error`, with
-these fields. The OpenAPI document shows them. The others follow with the
-agents.
+these fields. The OpenAPI document shows them. The other names are reserved.
+The Customer Agent does not need `confirmation_required`, `operation_confirmed`,
+and `operation_failed`: what it prepares is a card (`card_posted` with the
+`card_type` `confirmation`), and the answer to the click says what happened (§8.5).
 
 | Event | Data |
 |---|---|
@@ -1228,8 +1286,25 @@ The tools that read are built (ADR 0010):
 | `check_similar_complaints` | `asset_id` | As in §27.2 |
 
 Every argument can be left out. Then it is the complaint or the equipment of
-this chat. Long texts are cut. The results have no names of people and no
+this chat. `get_complaint_details` and `get_my_complaints` also say what became of
+the last three cards that the assistant has prepared in this chat. Long texts are cut. The results have no names of people and no
 addresses, and a status is in the words of the app.
+
+The tools that do something (ADR 0010). The first three only **prepare**: they put a
+card into the chat, and the customer confirms it (§8.5).
+
+| Tool | Arguments | What it needs |
+|---|---|---|
+| `cancel_complaint` | `reference`, `reason` | The status allows to cancel, or to ask for it |
+| `reopen_complaint` | `reference`, `reason` | The complaint can be reopened now |
+| `submit_requested_information` | `reference`, `answer`, `fixed` | A question that waits for the customer. `fixed` is only for "Is it fixed?" |
+| `add_complaint_note` | `reference`, `text` | Saves at once. `text` is an exact part of a message that the customer wrote in this chat |
+
+`reference` can be left out. In a chat about one complaint, only this one can be
+changed. A question is named by its complaint, because a complaint never has two
+open questions to the customer. A message gives at most one note to a complaint, and
+the same text is not saved twice, also when an answer is tried again. The texts are
+not in the record of the tools.
 
 ### Admin Agent
 
@@ -1310,9 +1385,10 @@ has or state that the evidence is insufficient.
 ### Information request tool contracts
 
 `get_open_information_requests` (read) lists the actor's open requests.
-`submit_requested_information` takes `request_id`, `answers` (object keyed
-by field key), and optional `evidence_ids`. Actor and organization come
-from the trusted context. The backend authorizes the actor as the
+For a customer, `submit_requested_information` takes the arguments above, and the
+answer is sent with the button of the card. For a technician (Phase 9) it takes
+`request_id`, `answers` (object keyed by field key), and optional `evidence_ids`.
+Actor and organization come from the trusted context. The backend authorizes the actor as the
 addressee, validates against the field specs, applies idempotency, and
 returns `accepted`, `missing_fields`, or `invalid`. The agent cannot close
 or cancel a request or resume the workflow.
@@ -1773,11 +1849,12 @@ The tool names are canonical here and in §15. The trusted context supplies the 
 | Tool | Purpose | Confirmation |
 |---|---|---|
 | `check_similar_complaints` | Possible duplicates for an asset (§27.2) | No (read only) |
-| `add_complaint_note` | Add details to an open complaint (§27.4) | No; idempotent |
+| `add_complaint_note` | Add details to an open complaint (§27.4) | No; idempotent, and only the customer's own words |
 | `cancel_complaint` | Cancel, or ask to cancel (§27.5) | Yes |
 | `reopen_complaint` | Reopen a completed complaint (§27.6) | Yes |
+| `submit_requested_information` | Answer an open question, also "Is it fixed?" (§10.5) | Yes |
 
-The agent says a complaint was cancelled or reopened only after the tool returns that result. To say a complaint is fixed or not fixed, the agent uses `submit_requested_information` on the open confirmation card.
+With "Yes", the tool only prepares the change, and the customer confirms it on a card (§8.5). So a tool never returns "cancelled" or "reopened". The agent learns from the facts of its next answers what the customer did, and only then it may say that something was done.
 
 ## 28. Summary
 

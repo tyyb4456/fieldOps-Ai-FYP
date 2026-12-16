@@ -114,6 +114,8 @@ Open http://localhost:5183 and choose a person. Their roles are shown. "Maya Lin
 
 You can also invite people there: add a technician or a contact person under Setup and press "Invite". No email is sent. After a moment, the person is in the list of people who can sign in. Invitations to addresses that end with `@refused.example.com` fail, to see how that looks.
 
+To try what the assistant can do for a customer, without a model, write the name of a tool in the chat of a customer, for example `/cancel_complaint We bought a new one.` All of them are in `backend/devtools/rehearsal.py`. The cards and their buttons are the real ones.
+
 To talk with the real assistant, put a key in `XKIRO_API_KEY` in `backend/.env` and start the backend with `uv run python -m devtools.try_it --agent`. Then choose a customer, such as "Farah Malik". Only customers have the chat then. Write only made-up text, because it goes to xKiro.
 
 It uses its own local database, `fieldops_demo`, and never the one in `DATABASE_URL`. It creates and migrates that database if necessary. Only this computer can reach it. The code is in `backend/devtools/` and `frontend/local-sign-in/`, and is not part of the app or its build.
@@ -173,7 +175,7 @@ The chat is off until `CHAT_RESPONDER` says who answers. With `CHAT_RESPONDER=st
 
 With `CHAT_RESPONDER=agent` a real model answers, only for customers. Today it can look up complaints, equipment, and open questions; more follows in Phase 6. Put a key in `XKIRO_API_KEY`, and free models of [xKiro](https://xkiro.com) answer. **Use them only with made-up data:** your texts go to xKiro and from there to other companies. Staging and production refuse this provider. With `LLM_PROVIDER=openai`, `LLM_MODEL` and `OPENAI_API_KEY` another model answers, and every answer costs money. Without a key the chat stays hidden. All settings are in `backend/.env.example`.
 
-To see how well a model answers, run `uv run python -m devtools.evaluate` in `backend`. It shows how many tokens its 10 made-up questions need and asks nobody. With `--run` it asks the model, prints every answer, and marks the ones to look at. It uses a database of its own, which it deletes at the end.
+To see how well a model answers, run `uv run python -m devtools.evaluate` in `backend`. It shows how many tokens its 10 made-up questions need and asks nobody. `--actions` chooses six others, about what the assistant prepares and saves. With `--run` it asks the model, prints every answer, and marks the ones to look at. It uses a database of its own, which it deletes at the end.
 
 Each person can send 60 messages an hour (`MESSAGES_PER_HOUR`). Answers are written by the API itself, so the worker is not needed for them. If you restart the API during an answer, the answer stops, and you can try again.
 

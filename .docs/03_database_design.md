@@ -157,10 +157,11 @@ invent an asset ID.
 `assistant`, `card`), sender type/identity, content or structured
 content, sequence/order, timestamp. An answer also has its `run_id` and the
 `outcome` of that run (`completed`, `cancelled`, `failed`, `interrupted`). A
-`card` message (migration 0017) also has `card_type` (`information_request`
-or `status_update`) and exactly one link to what it shows:
-`information_request_id`, `status_history_id` (one change of the complaint's
-status), or `approval_request_id` (only the customer's request to cancel).
+`card` message (migration 0017) also has `card_type` (`information_request`,
+`status_update`, or, since migration 0019, `confirmation`) and exactly one link
+to what it shows: `information_request_id`, `status_history_id` (one change of
+the complaint's status), `approval_request_id` (only the customer's request to
+cancel), or `prepared_action_id` (what the assistant has prepared).
 These are real foreign keys with the organization in them. The API shows them
 as a type and an ID. Each link is unique in a conversation, so nothing is
 shown twice.
@@ -219,7 +220,11 @@ One try to answer one message. It is not a workflow run (§4.6). A partial uniqu
 
 The stream reads this table. A partial unique index allows only one last event. The answer in `messages` is put together from these events when the run ends, in the same transaction, so the history is what the stream has shown. The events are deleted 24 hours after the end of the run, and the messages stay.
 
-**tool_executions** (migration 0016) - ID, organization ID, run ID, tool name, checked arguments (only IDs and filters), `status` (`running`, `succeeded`, `failed`, `cancelled`), error code, timestamps - no results, no secrets, and no personal data
+**tool_executions** (migration 0016) - ID, organization ID, run ID, tool name, checked arguments (only IDs and filters; what a person wrote, such as a reason or a note, is left out), `status` (`running`, `succeeded`, `failed`, `cancelled`), error code, timestamps - no results, no secrets, and no personal data
+
+**prepared_actions** (migration 0019) - ID, organization ID, conversation ID, `run_id` (the answer that prepared it), `kind` (`cancel_complaint`, `reopen_complaint`, `answer_question`), complaint ID, `information_request_id` (only for an answer), `content` (the `reason`, or the `answers`: exactly what will be saved), `status` (`open`, `done`, `refused`, `replaced`, `failed`), `result` (only when done: `cancelled`, `cancellation_requested`, `reopened`, `answered`, `completed`), `error_code` (only when failed), `expires_at` (24 hours after it was prepared), `closed_at`, timestamps
+
+What the assistant has prepared and the customer confirms with a button on a card (ADR 0010). It changes nothing by itself. A partial unique index allows one `open` row per conversation; a new one makes the old one `replaced`. The click locks the complaint, the conversation, and then changes both the complaint and this row in one transaction. Whether an `open` row has expired, or is not possible any more because the complaint has changed, is worked out when it is read, so nothing has to run for it. A conversation about a complaint prepares actions only for this complaint.
 
 ### 4.5 Complaints
 
@@ -901,6 +906,7 @@ immediately.
   messages                   Conversation history
   agent_runs                 Tries to answer a message
   agent_run_events           What the stream of a run shows (24 hours)
+  prepared_actions           What the assistant has prepared for a click
   tool_executions            What a run looked up or did
   complaints                 Core complaint
   complaint_details          Optional structured details

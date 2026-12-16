@@ -414,7 +414,7 @@ Do not show internal chain-of-thought. Tool execution can be surfaced as user-sa
 Distinguish:
 - **Tool started:** action is in progress.
 - **Tool result:** backend returned data.
-- **Mutation pending confirmation:** driven by the `confirmation_required` SSE event (Doc 09 §9); clearly show the proposed action and confirm/cancel controls.
+- **Mutation pending confirmation:** a card of the type `confirmation` (Doc 09 §8.5); clearly show the proposed action and confirm/cancel controls.
 - **Mutation confirmed:** backend success with relevant record/status.
 - **Mutation failed:** show clear failure and retry guidance where safe.
 
@@ -480,6 +480,8 @@ approval and assignment reviews appear as pinned cards at the top.
 - After a conflict the dialog stays open with the typed text, and says that it is not possible any more. It also stays open when a tablet is turned.
 - A screen reader hears a new card once, with its text ("New cards in this chat"), and a new decision that waits.
 - A technician who lost the job sees that there was a question, but not what was asked.
+- What the assistant has prepared is a third kind of card (Phase 6, `confirmation.tsx`). It shows what a click does now, and word for word what will be saved. It is amber only while it has buttons. The button has the name of what it does ("Yes, cancel it", "Ask to cancel"), and the other one is never "Cancel". The assistant names the same buttons, and a test compares them.
+- The card says "You confirmed this" only with the answer of the server. If the complaint has changed, it says that nothing was done, and shows the new state and the new button. After a click, the focus goes to the chat. When the connection broke, pressing again uses the same `Idempotency-Key`.
 - Not built yet, because they need notifications: badges in the list of chats, and opening a chat at a certain card.
 
 **Notification taps.** The notification opens a URL; React Router handles the deep link, the app resolves the

@@ -604,11 +604,17 @@ on.
 `check_similar_complaints`, `add_complaint_note`, `cancel_complaint`, and
 `reopen_complaint` (Doc 09 §27.8) take the account and actor from trusted
 context, never from model arguments. `cancel_complaint` and
-`reopen_complaint` change state, so they are confirmation-gated: the tool
-returns a confirmation request, the customer confirms in the UI, and the
-use case re-checks permission and status when it runs. The agent may say a
-complaint was cancelled or reopened only after the tool returns that
-result. No agent tool lets an admin cancel or mark a duplicate in the MVP;
+`reopen_complaint` change state, so they are confirmation-gated, and so is
+`submit_requested_information` (ADR 0010): the tool only prepares the change
+and puts a card into the chat. The customer confirms it with a button, and
+then the same code as behind the form runs, without the model, with the
+rights of the person who clicks. It checks permission and status again. A
+written "yes" confirms nothing. The agent may say that something was done only
+when the facts of a later answer show that the customer has confirmed it.
+`add_complaint_note` saves at once, but only a text that the customer has
+written in this chat, which the backend checks. A chat about one complaint
+can change only this complaint. Confirming needs `conversation:create`, and
+then the permission of the action itself. No agent tool lets an admin cancel or mark a duplicate in the MVP;
 those are screen actions (`complaint:cancel`).
 
 ### Approval tools
