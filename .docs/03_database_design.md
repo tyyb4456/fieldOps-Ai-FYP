@@ -211,9 +211,9 @@ Persist original messages and support pagination. Store uploaded files
 in object storage; keep metadata and access-controlled references in
 PostgreSQL.
 
-**agent_runs** (migration 0016) - ID, organization ID, conversation ID, `user_message_id` (what is answered), `answer_message_id` (the ID that the answer gets; unique), `created_by_user_id`, `responder` (who answers), `status` (`queued`, `running`, `completed`, `cancelled`, `failed`, `interrupted`), `error_code`, `event_count`, `heartbeat_at`, start and end times, `events_deleted_at`, request ID
+**agent_runs** (migration 0016) - ID, organization ID, conversation ID, `user_message_id` (what is answered), `answer_message_id` (the ID that the answer gets; unique), `created_by_user_id`, `responder` (who answers), `status` (`queued`, `running`, `completed`, `cancelled`, `failed`, `interrupted`), `error_code`, `event_count`, `heartbeat_at`, start and end times, `events_deleted_at`, request ID; since migration 0018 `model`, `prompt_version`, `model_calls`, `input_tokens`, and `output_tokens`
 
-One try to answer one message. It is not a workflow run (§4.6). A partial unique index allows one active run per conversation. The process that answers renews `heartbeat_at` every 5 seconds. After 30 seconds without it any other process marks the run `interrupted`. Whoever changes a run locks the conversation first and then the run.
+One try to answer one message. It is not a workflow run (§4.6). A partial unique index allows one active run per conversation. The process that answers renews `heartbeat_at` every 5 seconds. After 30 seconds without it any other process marks the run `interrupted`. Whoever changes a run locks the conversation first and then the run. The tokens are those that the provider has counted, only of calls that have ended. The limits for one day (Doc 11 §14.3) are sums of them.
 
 **agent_run_events** (migration 0016) - ID, organization ID, run ID, `sequence` (unique in the run; the ID of the event in the stream), `event_type` (Doc 09 §9), payload
 

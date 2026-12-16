@@ -824,6 +824,11 @@ The chat has these limits (Doc 09 §8.4): 4,000 characters per message, 60 messa
 person and hour (`MESSAGES_PER_HOUR`), one answer at a time per conversation, 2 minutes
 per answer, and 8 answers at once per API process. An open stream occupies no thread.
 
+An agent has these limits too (ADR 0010): 6 calls of a model and 8 of tools for one
+answer, 2,000 tokens for one reply of a model, 30 seconds of silence, and for one day (UTC)
+400,000 tokens for the server (`LLM_TOKENS_PER_DAY`) and 150,000 for each person
+(`LLM_TOKENS_PER_PERSON_PER_DAY`). The limits for one day are checked before an answer starts.
+
 Configure timeouts for:
 
 - LLM requests.
@@ -1031,6 +1036,8 @@ LLM traces record each agent run and workflow step: prompts, replies, tool calls
 | Retention | Base tier (14 days) only. Extended retention is not used. |
 | Evaluation datasets | Made-up or hand-cleaned cases only. Production traces never go into datasets automatically. |
 | Model provider | A separate decision. The model needs real text to work. Its data terms are checked on their own (§28). |
+
+**Today (ADR 0010).** The masking is not built, so nothing is traced. The app starts only with `LLM_TRACE_MODE=off`, and the code switches the LangSmith client off, whatever the environment says. The rest of this section is what must exist before the first trace.
 
 **Trace modes.** The deployment setting `LLM_TRACE_MODE` has four values:
 

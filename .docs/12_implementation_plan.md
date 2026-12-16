@@ -702,7 +702,7 @@ Introduce the LLM runtime and deliver the first valuable conversational workflow
 5. Define tool registry.
 6. Implement tool execution wrapper.
 7. Validate model tool arguments.
-8. Add token and cost metrics, and LLM tracing through the single masking factory (Doc 11 §16.6). Production tracing stays off until the gate in §10.3 passes.
+8. Add token and cost metrics. (LLM tracing through the single masking factory moved to before the first trace, with tasks 18 and 19: ADR 0010, decision 7.)
 9. Implement Customer Agent.
 10. Implement complaint-intake conversation policy.
 11. Implement clarification logic.
@@ -712,8 +712,8 @@ Introduce the LLM runtime and deliver the first valuable conversational workflow
 15. Prevent unsupported success claims.
 16. Add AI evaluation cases.
 17. Add adversarial prompt-injection tests.
-18. Build the tracing client factory with the masker, trace modes, per-conversation sampling, the per-organization opt-out, and the metadata whitelist (Doc 11 §16.6).
-19. Write the masking evaluation set and the canary test against a staging tracing project, pin the SDK versions, and add the CI check that only the factory creates tracing clients (§10.3).
+18. *(Before the first trace, ADR 0010)* Build the tracing client factory with the masker, trace modes, per-conversation sampling, the per-organization opt-out, and the metadata whitelist (Doc 11 §16.6).
+19. *(Before the first trace, ADR 0010)* Write the masking evaluation set and the canary test against a staging tracing project, pin the SDK versions, and add the CI check that only the factory creates tracing clients (§10.3).
 
 ### Customer Agent tools, initial scope
 
@@ -722,7 +722,10 @@ Introduce the LLM runtime and deliver the first valuable conversational workflow
 - `get_complaint_status`
 - `get_complaint_details`
 - `get_customer_assets`
-- `search_customer_knowledge`
+- `get_open_information_requests`, `submit_requested_information`
+- `check_similar_complaints`, `add_complaint_note`, `cancel_complaint`, `reopen_complaint`
+
+`search_customer_knowledge` follows with the knowledge base (Phase 10).
 
 Canonical tool names and contracts: Doc 09 §15. Tools must derive actor and organization context from the backend.
 
@@ -734,6 +737,18 @@ Canonical tool names and contracts: Doc 09 §15. Tools must derive actor and org
 - Context assembly.
 - AI evaluation suite.
 - Chat-based complaint intake.
+
+### Parts
+
+ADR 0010 has the decisions. Each part has its own branch and pull request.
+
+- **A. Runtime:** provider, agent factory, limits, counting, errors, tracing switched off, and the tools `get_my_complaints` and `get_complaint_status` (tasks 1, 2, 5 to 8, 13). Migration 0018.
+- **B. Context and reading:** the context, the rules of the Customer Agent, all tools that read, tests with hidden instructions, and a small evaluation (tasks 3, 4, 9, 16, 17).
+- **C. Confirmed actions:** cancel, reopen, answer a question, and notes (task 15). Migration 0019.
+- **D. Intake in the chat:** report a new problem, ask for details, duplicates, and the link to the chat (tasks 10 to 12, 14).
+- **E. Evaluation:** the full set, attacks, and the check of the exit criteria (tasks 16, 17).
+
+Part A is built. Its tests use a model that follows a script, so they need no key and no network. Tested are, among others: arguments that the model must not choose, a tool that does not exist, complaints of another customer and of another organization, an agent that never stops, a provider that is down before and after the first word, the limits for one day, and that nothing is sent to LangSmith although the environment asks for it. The agent can only look things up now, and it answers only customers.
 
 ### Exit criteria
 

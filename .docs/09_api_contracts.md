@@ -85,8 +85,8 @@ GET /api/v1/me
 Returns the internal user ID, display profile, organization memberships,
 the active organization, effective roles, permission hints for the UI
 (never authoritative), customer accounts the user may act for, and the
-technician profile ID if any. `chat_available` says whether somebody answers in
-the chat; if not, the app does not show it. The client calls it after sign-in and
+technician profile ID if any. `chat_areas` lists those of the person's roles in
+which somebody answers in the chat; in the others the app does not show it. The client calls it after sign-in and
 when the active organization changes. Authorization is still enforced
 server-side on every request.
 
@@ -458,7 +458,7 @@ All errors come before the stream starts, in the normal shape of §7:
 | `RUN_IN_PROGRESS` | 409 | An answer is still on its way. `details.run_id` names its run |
 | `CONVERSATION_READ_ONLY` | 409 | The conversation can only be read (§8.2) |
 | `RATE_LIMITED` | 429 | More than 60 messages in an hour (`MESSAGES_PER_HOUR`). Trying again counts too |
-| `CHAT_UNAVAILABLE` | 503 | Nobody answers here. `/me` says so before: `chat_available` is `false` |
+| `CHAT_UNAVAILABLE` | 503 | Nobody answers in this role. `/me` says so before: the role is not in `chat_areas` |
 
 The same request with the same `Idempotency-Key` gets the stream of the same run
 from its beginning, and no second message. There is no other client ID.
@@ -495,6 +495,7 @@ address of another conversation, is a `404`.
 | `completed` | The whole answer is there | |
 | `cancelled` | The person stopped it | |
 | `failed` | Something went wrong, or it took more than 2 minutes | `ANSWER_FAILED`, `ANSWER_TOO_LONG` |
+| `failed` | The assistant does not work now, or a limit for tokens is reached (Doc 11 §14.3). The message is saved | `ASSISTANT_UNAVAILABLE` |
 | `interrupted` | The server stopped while it worked | `ANSWER_INTERRUPTED` |
 
 A run never starts again by itself. `GET /conversations/{conversation_id}`,

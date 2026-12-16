@@ -905,6 +905,12 @@ app/
     complaint/
 ```
 
+Built in Phase 6 (ADR 0010): `agents/` (the factory and one profile for each role),
+`tools/` (`base.py` with the one way to run a tool, and one file for each role),
+`prompts/` (with a version that is saved with every answer), `services/responder.py`
+(what the chat calls), and `context.py`. The models come from
+`infrastructure/llm/models.py`.
+
 Keep agent prompts, schemas, tool adapters, context assembly, and
 evaluation separated. Domain rules remain in domain/application modules.
 The exact placement of workflow code and AI integration should be

@@ -114,6 +114,8 @@ Open http://localhost:5183 and choose a person. Their roles are shown. "Maya Lin
 
 You can also invite people there: add a technician or a contact person under Setup and press "Invite". No email is sent. After a moment, the person is in the list of people who can sign in. Invitations to addresses that end with `@refused.example.com` fail, to see how that looks.
 
+To talk with the real assistant, put a key in `XKIRO_API_KEY` in `backend/.env` and start the backend with `uv run python -m devtools.try_it --agent`. Then choose a customer, such as "Farah Malik". Only customers have the chat then. Write only made-up text, because it goes to xKiro.
+
 It uses its own local database, `fieldops_demo`, and never the one in `DATABASE_URL`. It creates and migrates that database if necessary. Only this computer can reach it. The code is in `backend/devtools/` and `frontend/local-sign-in/`, and is not part of the app or its build.
 
 ## The API contract
@@ -167,7 +169,9 @@ How admins import their data is in [Set up your organization](guides/set-up-your
 
 ### The chat
 
-The chat has no AI yet (Phase 6). With `CHAT_RESPONDER=stand_in` in `backend/.env`, a simple stand-in answers: it says that it is one, and it only looks up what fits the conversation. Without this line the chat is off. Production refuses the stand-in. `devtools.try_it` switches it on by itself. In the app, customers find the chat under “Conversations”, and admins and technicians under “Assistant”. It can also be opened from a complaint or a job.
+The chat is off until `CHAT_RESPONDER` says who answers. With `CHAT_RESPONDER=stand_in` in `backend/.env`, a simple stand-in answers: it says that it is one, and it only looks up what fits the conversation. Production refuses the stand-in. `devtools.try_it` switches it on by itself. In the app, customers find the chat under “Conversations”, and admins and technicians under “Assistant”. It can also be opened from a complaint or a job.
+
+With `CHAT_RESPONDER=agent` a real model answers, only for customers. Today it can look up complaints and their status; more follows in Phase 6. Put a key in `XKIRO_API_KEY`, and free models of [xKiro](https://xkiro.com) answer. **Use them only with made-up data:** your texts go to xKiro and from there to other companies. Staging and production refuse this provider. With `LLM_PROVIDER=openai`, `LLM_MODEL` and `OPENAI_API_KEY` another model answers, and every answer costs money. Without a key the chat stays hidden. All settings are in `backend/.env.example`.
 
 Each person can send 60 messages an hour (`MESSAGES_PER_HOUR`). Answers are written by the API itself, so the worker is not needed for them. If you restart the API during an answer, the answer stops, and you can try again.
 
