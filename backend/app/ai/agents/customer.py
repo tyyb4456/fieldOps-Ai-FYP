@@ -11,6 +11,12 @@ from app.ai.tools.customer import (
     GET_MY_COMPLAINTS,
     GET_OPEN_INFORMATION_REQUESTS,
 )
+from app.ai.tools.customer_actions import (
+    ADD_COMPLAINT_NOTE,
+    CANCEL_COMPLAINT,
+    REOPEN_COMPLAINT,
+    SUBMIT_REQUESTED_INFORMATION,
+)
 from app.application.conversations.ports import ConversationRecord
 from app.domain.organizations.enums import Role
 
@@ -34,6 +40,10 @@ CUSTOMER = AgentProfile(
         GET_OPEN_INFORMATION_REQUESTS,
         GET_CUSTOMER_ASSETS,
         CHECK_SIMILAR_COMPLAINTS,
+        CANCEL_COMPLAINT,
+        REOPEN_COMPLAINT,
+        SUBMIT_REQUESTED_INFORMATION,
+        ADD_COMPLAINT_NOTE,
     ),
     first_look=_first_look,
 )

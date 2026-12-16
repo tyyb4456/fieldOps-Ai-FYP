@@ -140,6 +140,9 @@ class Question:
     text: str
     # What was saved in this conversation before the text, the oldest first. Not all of it.
     earlier: Sequence[MessageRecord] = ()
+    # Which answer this is, and the message with the text.
+    run_id: UUID
+    message_id: UUID
 
 
 @dataclass(frozen=True, slots=True)

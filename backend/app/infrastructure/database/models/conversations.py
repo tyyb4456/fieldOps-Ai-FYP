@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.domain.conversations.actions import ActionEffect, ActionKind, ActionStatus
 from app.domain.conversations.enums import (
     CardType,
     ConversationPurpose,
@@ -113,10 +114,12 @@ class Message(CreatedAtMixin, TenantBase):
         tenant_fk("messages", "information_request_id", "information_requests", use_alter=True),
         tenant_fk("messages", "status_history_id", "complaint_status_history", use_alter=True),
         tenant_fk("messages", "approval_request_id", "approval_requests", use_alter=True),
+        tenant_fk("messages", "prepared_action_id", "prepared_actions", use_alter=True),
         # Nothing is shown twice in one conversation.
         UniqueConstraint("conversation_id", "information_request_id"),
         UniqueConstraint("conversation_id", "status_history_id"),
         UniqueConstraint("conversation_id", "approval_request_id"),
+        UniqueConstraint("conversation_id", "prepared_action_id"),
         CheckConstraint("sequence > 0", name="sequence_positive"),
         CheckConstraint(
             "(message_type = 'user') = (sender_user_id IS NOT NULL)", name="user_message_has_sender"
@@ -129,14 +132,18 @@ class Message(CreatedAtMixin, TenantBase):
             "(message_type = 'card') = (card_type IS NOT NULL)", name="only_cards_have_a_card_type"
         ),
         CheckConstraint(
-            "num_nonnulls(information_request_id, status_history_id, approval_request_id)"
-            " = num_nonnulls(card_type)",
+            "num_nonnulls(information_request_id, status_history_id, approval_request_id,"
+            " prepared_action_id) = num_nonnulls(card_type)",
             name="card_shows_one_thing",
         ),
         CheckConstraint(
             "(information_request_id IS NOT NULL)"
             " = (card_type IS NOT DISTINCT FROM 'information_request')",
             name="question_card_shows_a_question",
+        ),
+        CheckConstraint(
+            "(prepared_action_id IS NOT NULL) = (card_type IS NOT DISTINCT FROM 'confirmation')",
+            name="confirmation_card_shows_an_action",
         ),
     )
 
@@ -156,6 +163,7 @@ class Message(CreatedAtMixin, TenantBase):
     information_request_id: Mapped[UUID | None]
     status_history_id: Mapped[UUID | None]
     approval_request_id: Mapped[UUID | None]
+    prepared_action_id: Mapped[UUID | None]
 
 
 _ACTIVE = "status IN ('queued', 'running')"
@@ -244,8 +252,56 @@ class AgentRunEvent(CreatedAtMixin, TenantBase):
     payload: Mapped[JsonObject]
 
 
+class PreparedAction(TimestampMixin, TenantBase):
+    """What the assistant has prepared for a customer. It changes nothing until they confirm it.
+
+    Whoever changes a row locks its conversation first.
+    """
+
+    __tablename__ = "prepared_actions"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
+        tenant_fk("prepared_actions", "conversation_id", "conversations"),
+        tenant_fk("prepared_actions", "run_id", "agent_runs"),
+        tenant_fk("prepared_actions", "complaint_id", "complaints"),
+        tenant_fk("prepared_actions", "information_request_id", "information_requests"),
+        CheckConstraint(
+            "(kind = 'answer_question') = (information_request_id IS NOT NULL)",
+            name="only_answers_have_a_question",
+        ),
+        CheckConstraint("(status = 'open') = (closed_at IS NULL)", name="closed_has_time"),
+        CheckConstraint("(status = 'done') = (result IS NOT NULL)", name="done_has_result"),
+        CheckConstraint("(status = 'failed') = (error_code IS NOT NULL)", name="failed_has_error"),
+        # A chat never has two that wait for the person.
+        Index(
+            "uq_prepared_actions_open",
+            "conversation_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+        Index(None, "organization_id", "conversation_id", "created_at"),
+    )
+
+    conversation_id: Mapped[UUID]
+    # The answer that has prepared it.
+    run_id: Mapped[UUID]
+    kind: Mapped[ActionKind] = mapped_column(enum_type(ActionKind, "kind"))
+    complaint_id: Mapped[UUID]
+    information_request_id: Mapped[UUID | None]
+    # Exactly what will be saved: the ``reason``, or the ``answers``.
+    content: Mapped[JsonObject]
+    status: Mapped[ActionStatus] = mapped_column(
+        enum_type(ActionStatus, "status"), default=ActionStatus.OPEN
+    )
+    result: Mapped[ActionEffect | None] = mapped_column(enum_type(ActionEffect, "result"))
+    # The stable code of the error, never its text.
+    error_code: Mapped[str | None]
+    expires_at: Mapped[datetime]
+    closed_at: Mapped[datetime | None]
+
+
 class ToolExecution(CreatedAtMixin, TenantBase):
-    """What an answer looked up or did. No secrets, and no copy of what was found."""
+    """What an answer looked up or did. No secrets, and no copy of what was found or written."""
 
     __tablename__ = "tool_executions"
     __table_args__ = (

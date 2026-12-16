@@ -320,6 +320,7 @@ class SqlConversationRepository:
                 information_request_id=card and card.information_request_id,
                 status_history_id=card and card.status_history_id,
                 approval_request_id=card and card.approval_request_id,
+                prepared_action_id=card and card.prepared_action_id,
             )
         )
         # Not through the row: that would raise its version, and a rename would fail.
@@ -376,6 +377,7 @@ class SqlConversationRepository:
                     information_request_id=row.information_request_id,
                     status_history_id=row.status_history_id,
                     approval_request_id=row.approval_request_id,
+                    prepared_action_id=row.prepared_action_id,
                 ),
             )
             for row in rows

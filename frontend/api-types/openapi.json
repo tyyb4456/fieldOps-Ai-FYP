@@ -6910,7 +6910,8 @@
                           "description": "The cards that are saved as messages.",
                           "enum": [
                             "information_request",
-                            "status_update"
+                            "status_update",
+                            "confirmation"
                           ],
                           "title": "CardType",
                           "type": "string"
@@ -7268,7 +7269,8 @@
                           "description": "The cards that are saved as messages.",
                           "enum": [
                             "information_request",
-                            "status_update"
+                            "status_update",
+                            "confirmation"
                           ],
                           "title": "CardType",
                           "type": "string"
@@ -7785,7 +7787,8 @@
                           "description": "The cards that are saved as messages.",
                           "enum": [
                             "information_request",
-                            "status_update"
+                            "status_update",
+                            "confirmation"
                           ],
                           "title": "CardType",
                           "type": "string"
@@ -7867,6 +7870,336 @@
                     "message_completed",
                     "stream_error"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/actions/{action_id}/confirm": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Confirm Action",
+        "description": "Does what the card shows, with the same rules as the forms and without the assistant. The\nanswer says what happened: look at `state`, it can be `failed`. A second click shows what the\nfirst one did. `STALE_VERSION`: the complaint has changed since the card was shown, and\nnothing happened. Load the card again and let the person decide.",
+        "operationId": "confirm_action",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Action Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "description": "Send the same key again to repeat a request safely.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Send the same key again to repeat a request safely."
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionConfirm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedActionOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/actions/{action_id}/refuse": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Refuse Action",
+        "description": "The person does not want it. Nothing about the complaint changes.",
+        "operationId": "refuse_action",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Action Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "description": "Send the same key again to repeat a request safely.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Send the same key again to repeat a request safely."
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedActionOut"
                 }
               }
             }
@@ -15534,6 +15867,64 @@
   },
   "components": {
     "schemas": {
+      "ActionButton": {
+        "type": "string",
+        "enum": [
+          "confirm",
+          "refuse"
+        ],
+        "title": "ActionButton"
+      },
+      "ActionConfirm": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "description": "The `version` that the card has shown."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version"
+        ],
+        "title": "ActionConfirm",
+        "description": "What will be saved is known already, so it cannot be sent."
+      },
+      "ActionEffect": {
+        "type": "string",
+        "enum": [
+          "cancelled",
+          "cancellation_requested",
+          "reopened",
+          "answered",
+          "completed"
+        ],
+        "title": "ActionEffect",
+        "description": "What a click does to the complaint, or has done."
+      },
+      "ActionKind": {
+        "type": "string",
+        "enum": [
+          "cancel_complaint",
+          "reopen_complaint",
+          "answer_question"
+        ],
+        "title": "ActionKind"
+      },
+      "ActionState": {
+        "type": "string",
+        "enum": [
+          "open",
+          "done",
+          "refused",
+          "ended",
+          "failed"
+        ],
+        "title": "ActionState",
+        "description": "As the person sees it now."
+      },
       "AdminCancelBody": {
         "properties": {
           "reason_code": {
@@ -17037,7 +17428,8 @@
         "enum": [
           "information_request",
           "complaint",
-          "approval_request"
+          "approval_request",
+          "prepared_action"
         ],
         "title": "CardEntity"
       },
@@ -18026,6 +18418,42 @@
         ],
         "title": "CompletionOutcome",
         "description": "What the technician reports. Only ``fixed`` can be accepted (ADR 0006)."
+      },
+      "ConfirmationCard": {
+        "properties": {
+          "card_type": {
+            "type": "string",
+            "const": "confirmation",
+            "title": "Card Type"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/CardEntityOut"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreparedActionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` when the person may not see the complaint any more."
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_type",
+          "entity",
+          "title",
+          "action"
+        ],
+        "title": "ConfirmationCard",
+        "description": "The person decides with `POST /conversations/{id}/actions/{action_id}/confirm` or\n`/refuse`. A written \"yes\" confirms nothing."
       },
       "ContactCreate": {
         "properties": {
@@ -19177,6 +19605,15 @@
           "report"
         ],
         "title": "EarlierWorkOut"
+      },
+      "EndReason": {
+        "type": "string",
+        "enum": [
+          "expired",
+          "replaced",
+          "not_possible"
+        ],
+        "title": "EndReason"
       },
       "ErrorBody": {
         "properties": {
@@ -20993,11 +21430,15 @@
                   },
                   {
                     "$ref": "#/components/schemas/StatusUpdateCard"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ConfirmationCard"
                   }
                 ],
                 "discriminator": {
                   "propertyName": "card_type",
                   "mapping": {
+                    "confirmation": "#/components/schemas/ConfirmationCard",
                     "information_request": "#/components/schemas/InformationRequestCard",
                     "status_update": "#/components/schemas/StatusUpdateCard"
                   }
@@ -21692,6 +22133,138 @@
         ],
         "title": "PinnedCardType",
         "description": "What waits for an admin. Made when the chat is read, and never saved."
+      },
+      "PreparedActionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ActionKind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ActionState",
+            "description": "Now. `ended`: it was not confirmed, and `end_reason` says why not. `failed`: it was confirmed, but it did not work, and nothing was changed."
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code",
+            "description": "With `failed`: the `code` that the form would have got."
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionEffect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `open`: what a click does now. It can change, for example when work has started. With `done`: what it did."
+          },
+          "complaint_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Complaint Id"
+          },
+          "complaint_reference": {
+            "type": "string",
+            "title": "Complaint Reference"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "Of the complaint now. Send it as `expected_version`."
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question",
+            "description": "For an answer: what was asked."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerLine"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "Exactly what will be saved, or was saved."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "allowed_actions": {
+            "items": {
+              "$ref": "#/components/schemas/ActionButton"
+            },
+            "type": "array",
+            "title": "Allowed Actions",
+            "description": "Empty when nothing can be done."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "state",
+          "end_reason",
+          "error_code",
+          "effect",
+          "complaint_id",
+          "complaint_reference",
+          "version",
+          "question",
+          "lines",
+          "expires_at",
+          "closed_at",
+          "allowed_actions"
+        ],
+        "title": "PreparedActionOut",
+        "description": "What the assistant has prepared. Nothing has happened until the person confirms it."
       },
       "Priority": {
         "type": "string",

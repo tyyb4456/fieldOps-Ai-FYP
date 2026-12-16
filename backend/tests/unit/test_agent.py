@@ -140,6 +140,8 @@ def question(text: str = "Hello?") -> Question:
             writable=True,
         ),
         text=text,
+        run_id=uuid4(),
+        message_id=uuid4(),
     )
 
 
@@ -353,6 +355,10 @@ def test_the_customer_agent_has_only_its_tools() -> None:
         "get_open_information_requests",
         "get_customer_assets",
         "check_similar_complaints",
+        "cancel_complaint",
+        "reopen_complaint",
+        "submit_requested_information",
+        "add_complaint_note",
     ]
     for tool in CUSTOMER.tools:
         fields = set(tool.arguments.model_fields)

@@ -12,6 +12,7 @@ from app.common.types import ActionSource, ActorType
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome, ReviewKind
 from app.domain.assets.enums import SkillRequirement
 from app.domain.complaints.enums import ComplaintStatus
+from app.domain.conversations.actions import ActionEffect, ActionKind, ActionStatus
 from app.domain.conversations.enums import (
     ConversationPurpose,
     ConversationScope,
@@ -66,6 +67,7 @@ from app.infrastructure.database.models import (
     Organization,
     OrganizationMember,
     OutboxEvent,
+    PreparedAction,
     ReferenceCounter,
     ServiceRegion,
     Skill,
@@ -298,6 +300,19 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
             )
         )
         conversation.linked_complaint_id = complaint.id
+        add(
+            PreparedAction(
+                conversation_id=conversation.id,
+                run_id=run.id,
+                kind=ActionKind.CANCEL_COMPLAINT,
+                complaint_id=complaint.id,
+                content={"reason": "We bought a new one."},
+                status=ActionStatus.DONE,
+                result=ActionEffect.CANCELLATION_REQUESTED,
+                expires_at=datetime.now(UTC),
+                closed_at=datetime.now(UTC),
+            )
+        )
         add(
             ComplaintStatusHistory(
                 complaint_id=complaint.id,

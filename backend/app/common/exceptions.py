@@ -270,6 +270,13 @@ class RunNotRetryableError(ConflictError):
     default_message = "This answer cannot be tried again."
 
 
+class PreparedActionNotOpenError(ConflictError):
+    """``details.current_status`` is how it ended. An expired one is still ``open`` there."""
+
+    default_code = "PREPARED_ACTION_NOT_OPEN"
+    default_message = "This card is not open any more. Nothing was changed."
+
+
 class RunEventsExpiredError(ConflictError):
     """The steps of an old answer are deleted. The message itself is still there."""
 

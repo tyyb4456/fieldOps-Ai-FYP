@@ -168,6 +168,16 @@ class MessageSend(BaseModel):
     )
 
 
+class ActionConfirm(BaseModel):
+    """What will be saved is known already, so it cannot be sent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version: Annotated[int, Field(ge=1)] = Field(
+        description="The `version` that the card has shown."
+    )
+
+
 class ConversationPage(BaseModel):
     items: list[ConversationOut]
     next_cursor: str | None

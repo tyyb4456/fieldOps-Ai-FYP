@@ -246,6 +246,34 @@ def save_answer(
     return SavedAnswer(response_id=response_id, complaint=moved, review_id=review_id)
 
 
+def submit_answer(
+    uow: UnitOfWork,
+    actor: ActorContext,
+    request_id: UUID,
+    answers: Mapping[str, object],
+    *,
+    submitted_via: SubmittedVia,
+    evidence_ids: Sequence[UUID] = (),
+) -> tuple[InformationRequestRecord, SavedAnswer]:
+    """In the transaction of the caller, for a form and for a card in a chat."""
+    actor.require(Permission.INFORMATION_REQUEST_RESPOND)
+    complaint, request = _lock(uow, request_id)
+    # An admin sees every request, but cannot answer for someone else.
+    if not is_addressee(actor, request):
+        raise PermissionDeniedError()
+    if request.kind is InformationRequestKind.RESOLUTION_CONFIRMATION:
+        actor.require(Permission.COMPLAINT_RESOLVE_OWN)
+    return request, save_answer(
+        uow,
+        actor,
+        complaint,
+        request,
+        answers,
+        submitted_via=submitted_via,
+        evidence_ids=evidence_ids,
+    )
+
+
 class SubmitInformationResponse:
     """Only complete answers are stored. What is missing is in ``details.missing_fields``."""
 
@@ -281,18 +309,10 @@ class SubmitInformationResponse:
                     complaint_id=UUID(str(stored.result["complaint_id"])),
                     complaint_status=ComplaintStatus(str(stored.result["complaint_status"])),
                 )
-
-            complaint, request = _lock(uow, request_id)
-            # An admin sees every request, but cannot answer for someone else.
-            if not is_addressee(actor, request):
-                raise PermissionDeniedError()
-            if request.kind is InformationRequestKind.RESOLUTION_CONFIRMATION:
-                actor.require(Permission.COMPLAINT_RESOLVE_OWN)
-            saved = save_answer(
+            request, saved = submit_answer(
                 uow,
                 actor,
-                complaint,
-                request,
+                request_id,
                 answers,
                 submitted_via=submitted_via,
                 evidence_ids=files,
@@ -302,7 +322,7 @@ class SubmitInformationResponse:
                 key=idempotency_key,
                 resource_id=saved.response_id,
                 result={
-                    "complaint_id": complaint.id,
+                    "complaint_id": request.complaint_id,
                     "complaint_status": saved.complaint.status,
                 },
             )
@@ -311,7 +331,7 @@ class SubmitInformationResponse:
                 request_id=request.id,
                 response_id=saved.response_id,
                 status=InformationRequestStatus.ANSWERED,
-                complaint_id=complaint.id,
+                complaint_id=request.complaint_id,
                 complaint_status=saved.complaint.status,
             )
 

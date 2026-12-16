@@ -13,7 +13,9 @@ from app.api.dependencies.context import (
 )
 from app.api.pagination import decode_cursor, encode_cursor, next_cursor
 from app.api.v1.complaints.routes import Limit, SearchText
+from app.api.v1.conversations.cards import PreparedActionOut
 from app.api.v1.conversations.schemas import (
+    ActionConfirm,
     ConversationDetails,
     ConversationOpen,
     ConversationOut,
@@ -24,6 +26,7 @@ from app.api.v1.conversations.schemas import (
     MessageSend,
 )
 from app.api.v1.conversations.stream import STREAM_RESPONSE, EventStream, stream_run
+from app.application.conversations.actions import ConfirmPreparedAction, RefusePreparedAction
 from app.application.conversations.read import GetConversation, ListConversations, ListMessages
 from app.application.conversations.rename import RenameConversation
 from app.application.conversations.resolve import ConversationRequest, ResolveConversation
@@ -218,3 +221,43 @@ def retry_run(
         actor, conversation_id, run_id, idempotency_key=idempotency_key
     )
     return stream_run(uow, actor, run)
+
+
+@router.post("/{conversation_id}/actions/{action_id}/confirm")
+def confirm_action(
+    conversation_id: UUID,
+    action_id: UUID,
+    body: ActionConfirm,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> PreparedActionOut:
+    """Does what the card shows, with the same rules as the forms and without the assistant. The
+    answer says what happened: look at `state`, it can be `failed`. A second click shows what the
+    first one did. `STALE_VERSION`: the complaint has changed since the card was shown, and
+    nothing happened. Load the card again and let the person decide."""
+    return PreparedActionOut.of(
+        ConfirmPreparedAction(uow).execute(
+            actor,
+            conversation_id,
+            action_id,
+            expected_version=body.expected_version,
+            idempotency_key=idempotency_key,
+        )
+    )
+
+
+@router.post("/{conversation_id}/actions/{action_id}/refuse")
+def refuse_action(
+    conversation_id: UUID,
+    action_id: UUID,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> PreparedActionOut:
+    """The person does not want it. Nothing about the complaint changes."""
+    return PreparedActionOut.of(
+        RefusePreparedAction(uow).execute(
+            actor, conversation_id, action_id, idempotency_key=idempotency_key
+        )
+    )

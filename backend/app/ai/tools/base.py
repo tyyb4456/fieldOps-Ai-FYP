@@ -38,6 +38,8 @@ class AgentTool[ArgumentsT: Arguments]:
     arguments: type[ArgumentsT]
     # Returns only what the person may see, and what can be written as JSON.
     run: Callable[[AnswerContext, ArgumentsT], Mapping[str, object]]
+    # Arguments with text of a person. The record of the answer is kept without them.
+    private: frozenset[str] = frozenset()
 
     def checked(self, values: Mapping[str, object]) -> ArgumentsT | None:
         try:

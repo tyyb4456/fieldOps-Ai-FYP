@@ -7,11 +7,19 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.api.v1.information_requests.schemas import AnswerValue, InformationRequestDetails
+from app.application.conversations.actions import ActionView
 from app.application.conversations.card_views import CardEntity, CardView
 from app.application.information_requests.ports import AnsweredQuestion
 from app.application.reviews.ports import ReviewRecord
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, ReviewKind
 from app.domain.complaints.enums import ComplaintStatus
+from app.domain.conversations.actions import (
+    ActionButton,
+    ActionEffect,
+    ActionKind,
+    ActionState,
+    EndReason,
+)
 from app.domain.conversations.enums import CardType, PinnedCardType
 
 
@@ -78,10 +86,73 @@ class StatusUpdateCard(BaseModel):
     )
 
 
-Card = Annotated[InformationRequestCard | StatusUpdateCard, Field(discriminator="card_type")]
+class PreparedActionOut(BaseModel):
+    """What the assistant has prepared. Nothing has happened until the person confirms it."""
+
+    id: UUID
+    kind: ActionKind
+    title: str
+    state: ActionState = Field(
+        description="Now. `ended`: it was not confirmed, and `end_reason` says why not."
+        " `failed`: it was confirmed, but it did not work, and nothing was changed."
+    )
+    end_reason: EndReason | None
+    error_code: str | None = Field(
+        description="With `failed`: the `code` that the form would have got."
+    )
+    effect: ActionEffect | None = Field(
+        description="With `open`: what a click does now. It can change, for example when work has"
+        " started. With `done`: what it did."
+    )
+    complaint_id: UUID
+    complaint_reference: str
+    version: int = Field(description="Of the complaint now. Send it as `expected_version`.")
+    question: str | None = Field(description="For an answer: what was asked.")
+    lines: list[AnswerLine] = Field(description="Exactly what will be saved, or was saved.")
+    expires_at: datetime
+    closed_at: datetime | None
+    allowed_actions: list[ActionButton] = Field(description="Empty when nothing can be done.")
+
+    @classmethod
+    def of(cls, view: ActionView) -> Self:
+        return cls(
+            id=view.id,
+            kind=view.kind,
+            title=view.title,
+            state=view.state,
+            end_reason=view.end_reason,
+            error_code=view.error_code,
+            effect=view.effect,
+            complaint_id=view.complaint_id,
+            complaint_reference=view.complaint_reference,
+            version=view.version,
+            question=view.question,
+            lines=[AnswerLine.model_validate(line, from_attributes=True) for line in view.lines],
+            expires_at=view.expires_at,
+            closed_at=view.closed_at,
+            allowed_actions=list(view.buttons),
+        )
 
 
-def card_out(view: CardView) -> InformationRequestCard | StatusUpdateCard:
+class ConfirmationCard(BaseModel):
+    """The person decides with `POST /conversations/{id}/actions/{action_id}/confirm` or
+    `/refuse`. A written "yes" confirms nothing."""
+
+    card_type: Literal[CardType.CONFIRMATION]
+    entity: CardEntityOut
+    title: str
+    action: PreparedActionOut | None = Field(
+        description="`null` when the person may not see the complaint any more."
+    )
+
+
+Card = Annotated[
+    InformationRequestCard | StatusUpdateCard | ConfirmationCard,
+    Field(discriminator="card_type"),
+]
+
+
+def card_out(view: CardView) -> InformationRequestCard | StatusUpdateCard | ConfirmationCard:
     entity = CardEntityOut(type=view.entity, id=view.entity_id)
     if view.type is CardType.INFORMATION_REQUEST:
         return InformationRequestCard(
@@ -90,6 +161,13 @@ def card_out(view: CardView) -> InformationRequestCard | StatusUpdateCard:
             title=view.title,
             request=None if view.question is None else InformationRequestDetails.of(view.question),
             answer=None if view.answer is None else CardAnswer.of(view.answer),
+        )
+    if view.type is CardType.CONFIRMATION:
+        return ConfirmationCard(
+            card_type=view.type,
+            entity=entity,
+            title=view.title,
+            action=None if view.action is None else PreparedActionOut.of(view.action),
         )
     if view.status is None or view.version is None:
         raise RuntimeError("a status card always has a status")

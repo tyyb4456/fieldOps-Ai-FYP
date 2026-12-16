@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from app.common.exceptions import InvalidInputError, MissingFieldsError
-from app.domain.information_requests.enums import FieldType
+from app.domain.information_requests.enums import FieldType, InformationRequestKind
 
 MAX_TEXT = 4000
 
@@ -41,6 +41,30 @@ RESOLUTION_FIELDS = (
         hint="Needed when the problem is not fixed.",
     ),
 )
+
+
+def chat_answers(
+    kind: InformationRequestKind, text: str | None, *, fixed: bool | None
+) -> dict[str, object]:
+    """What a customer says in a chat, as the answers to one of the two questions above."""
+    text = (text or "").strip() or None
+    if kind is not InformationRequestKind.RESOLUTION_CONFIRMATION:
+        if text is None:
+            raise MissingFieldsError(
+                "The answer is missing. Ask the customer.", details={"missing_fields": ["answer"]}
+            )
+        return {"details": text}
+    if fixed is None:
+        raise MissingFieldsError(
+            "It must be clear whether the problem is fixed. Ask the customer.",
+            details={"missing_fields": ["fixed"]},
+        )
+    if not fixed and text is None:
+        raise MissingFieldsError(
+            "It must be clear what is still wrong. Ask the customer.",
+            details={"missing_fields": ["answer"]},
+        )
+    return {"outcome": "fixed" if fixed else "not_fixed", "comment": text}
 
 
 def check_answers(specs: Sequence[FieldSpec], answers: Mapping[str, object]) -> dict[str, Answer]:
