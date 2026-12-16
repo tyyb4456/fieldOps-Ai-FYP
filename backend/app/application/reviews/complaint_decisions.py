@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from typing import ClassVar
 
 from app.application.context import ActorContext
+from app.application.information_requests.ask import ask
 from app.application.information_requests.ports import NewInformationRequest
 from app.application.lifecycle import move_complaint
 from app.application.permissions import Permission
@@ -129,7 +130,8 @@ class RequestComplaintChanges(_ComplaintDecision):
                 party=Party.ADMIN,
                 reason=comment,
             )
-            question = uow.information_requests.insert(
+            question = ask(
+                uow,
                 NewInformationRequest(
                     complaint_id=moved.id,
                     kind=InformationRequestKind.COMPLAINT_CLARIFICATION,
@@ -139,7 +141,7 @@ class RequestComplaintChanges(_ComplaintDecision):
                     prompt=comment or "",
                     fields=CLARIFICATION_FIELDS,
                     approval_request_id=open_.review.id,
-                )
+                ),
             )
             return self._finish(
                 uow,

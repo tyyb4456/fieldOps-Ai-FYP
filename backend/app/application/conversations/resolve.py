@@ -5,6 +5,7 @@ from typing import ClassVar
 from uuid import UUID
 
 from app.application.context import ActorContext
+from app.application.conversations.cards import add_open_questions
 from app.application.conversations.ports import ConversationRecord, NewConversation
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
@@ -132,12 +133,24 @@ class ResolveConversation:
             conversation_id = self._find(uow, request, role)
             created = False
             if conversation_id is None:
+                if new.complaint_id is not None:
+                    # Who asks something or changes the status has this lock too. So a card is
+                    # posted into this conversation, or its question is found below.
+                    uow.lifecycle.get(new.complaint_id, lock=True)
                 conversation_id = uow.conversations.add(new)
                 created = conversation_id is not None
             if conversation_id is None:  # Another tab was faster.
                 conversation_id = self._find(uow, request, role)
             if conversation_id is None:
                 raise ConflictError("Another change happened at the same time. Try again.")
+            if created:
+                add_open_questions(
+                    uow,
+                    conversation_id,
+                    role,
+                    complaint_id=new.complaint_id,
+                    work_order_id=new.work_order_id,
+                )
             uow.idempotency.complete(
                 operation=self._operation,
                 key=idempotency_key,

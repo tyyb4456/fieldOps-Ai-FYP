@@ -1,6 +1,6 @@
 """Complaints with their history, references, and links."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import asdict, fields
 from typing import Any
 from uuid import UUID, uuid4
@@ -19,6 +19,7 @@ from app.application.complaints.ports import (
     ListedComplaint,
     NoteRecord,
     OwnAsset,
+    StatusChange,
     TimelineEntry,
     WorkOrderLink,
 )
@@ -204,8 +205,8 @@ class SqlComplaintLifecycleRepository:
         previous: ComplaintStatus | None,
         new: ComplaintStatus,
         reason: str | None,
-    ) -> None:
-        self._rows(ComplaintStatusHistory).add(
+    ) -> UUID:
+        entry = self._rows(ComplaintStatusHistory).add(
             ComplaintStatusHistory(
                 complaint_id=complaint_id,
                 previous_status=previous,
@@ -216,6 +217,34 @@ class SqlComplaintLifecycleRepository:
                 correlation_id=self._actor.request_id,
             )
         )
+        return entry.id
+
+    def changes(self, history_ids: Collection[UUID]) -> Mapping[UUID, StatusChange]:
+        if not history_ids:
+            return {}
+        visible = self._complaints.query().with_only_columns(Complaint.id)
+        later = aliased(ComplaintStatusHistory)
+        has_later = exists().where(
+            later.organization_id == ComplaintStatusHistory.organization_id,
+            later.complaint_id == ComplaintStatusHistory.complaint_id,
+            tuple_(later.created_at, later.id)
+            > tuple_(ComplaintStatusHistory.created_at, ComplaintStatusHistory.id),
+        )
+        rows = self._session.execute(
+            self._rows(ComplaintStatusHistory)
+            .query()
+            .with_only_columns(ComplaintStatusHistory, ~has_later)
+            .where(
+                ComplaintStatusHistory.id.in_(history_ids),
+                ComplaintStatusHistory.complaint_id.in_(visible),
+            )
+        )
+        return {
+            row.id: StatusChange(
+                id=row.id, status=row.new_status, reason=row.reason, is_newest=is_newest
+            )
+            for row, is_newest in rows
+        }
 
     def add_note(
         self,

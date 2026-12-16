@@ -1,6 +1,6 @@
 """Information requests, limited to what the actor may see (Doc 04 §7)."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -113,6 +113,12 @@ class SqlInformationRequestRepository:
     def get(self, request_id: UUID, *, lock: bool = False) -> InformationRequestRecord:
         return self._record(self._find(request_id, lock=lock))
 
+    def visible(self, request_ids: Collection[UUID]) -> Mapping[UUID, InformationRequestRecord]:
+        if not request_ids:
+            return {}
+        rows = self._session.scalars(self._visible().where(InformationRequest.id.in_(request_ids)))
+        return {row.id: self._record(row) for row in rows.all()}
+
     def insert(self, request: NewInformationRequest) -> InformationRequestRecord:
         return self._record(
             self._requests.add(
@@ -203,9 +209,18 @@ class SqlInformationRequestRepository:
     def answered(
         self, complaint_id: UUID, kind: InformationRequestKind
     ) -> Sequence[AnsweredQuestion]:
-        visible = self._visible().where(
+        return self._answered(
             InformationRequest.complaint_id == complaint_id, InformationRequest.kind == kind
         )
+
+    def answers_to(self, request_ids: Collection[UUID]) -> Mapping[UUID, AnsweredQuestion]:
+        if not request_ids:
+            return {}
+        found = self._answered(InformationRequest.id.in_(request_ids))
+        return {answered.request_id: answered for answered in found}
+
+    def _answered(self, *conditions: ColumnElement[bool]) -> Sequence[AnsweredQuestion]:
+        visible = self._visible().where(*conditions)
         rows = self._session.execute(
             visible.with_only_columns(InformationRequest, InformationResponse, User.display_name)
             .join(

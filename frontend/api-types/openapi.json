@@ -6546,7 +6546,7 @@
           "conversations"
         ],
         "summary": "List Messages",
-        "description": "The last messages, and with `cursor` the ones before them.",
+        "description": "The last messages, and with `cursor` the ones before them. Cards are among them, and show\nthe state of now.",
         "operationId": "list_messages",
         "security": [
           {
@@ -6896,6 +6896,33 @@
                       "title": "ToolResult",
                       "type": "object"
                     },
+                    "card_posted": {
+                      "additionalProperties": false,
+                      "description": "A card was saved while the answer is being written. It is not a part of the answer.",
+                      "properties": {
+                        "message_id": {
+                          "description": "Load the new messages to see it.",
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "card_type": {
+                          "description": "The cards that are saved as messages.",
+                          "enum": [
+                            "information_request",
+                            "status_update"
+                          ],
+                          "title": "CardType",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "card_type"
+                      ],
+                      "title": "CardPosted",
+                      "type": "object"
+                    },
                     "message_completed": {
                       "additionalProperties": false,
                       "description": "The last one, when the answer is complete or the person stopped it.",
@@ -6960,6 +6987,7 @@
                     "text_delta",
                     "tool_call_started",
                     "tool_result",
+                    "card_posted",
                     "message_completed",
                     "stream_error"
                   ]
@@ -7225,6 +7253,33 @@
                       "title": "ToolResult",
                       "type": "object"
                     },
+                    "card_posted": {
+                      "additionalProperties": false,
+                      "description": "A card was saved while the answer is being written. It is not a part of the answer.",
+                      "properties": {
+                        "message_id": {
+                          "description": "Load the new messages to see it.",
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "card_type": {
+                          "description": "The cards that are saved as messages.",
+                          "enum": [
+                            "information_request",
+                            "status_update"
+                          ],
+                          "title": "CardType",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "card_type"
+                      ],
+                      "title": "CardPosted",
+                      "type": "object"
+                    },
                     "message_completed": {
                       "additionalProperties": false,
                       "description": "The last one, when the answer is complete or the person stopped it.",
@@ -7289,6 +7344,7 @@
                     "text_delta",
                     "tool_call_started",
                     "tool_result",
+                    "card_posted",
                     "message_completed",
                     "stream_error"
                   ]
@@ -7713,6 +7769,33 @@
                       "title": "ToolResult",
                       "type": "object"
                     },
+                    "card_posted": {
+                      "additionalProperties": false,
+                      "description": "A card was saved while the answer is being written. It is not a part of the answer.",
+                      "properties": {
+                        "message_id": {
+                          "description": "Load the new messages to see it.",
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "card_type": {
+                          "description": "The cards that are saved as messages.",
+                          "enum": [
+                            "information_request",
+                            "status_update"
+                          ],
+                          "title": "CardType",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "card_type"
+                      ],
+                      "title": "CardPosted",
+                      "type": "object"
+                    },
                     "message_completed": {
                       "additionalProperties": false,
                       "description": "The last one, when the answer is complete or the person stopped it.",
@@ -7777,6 +7860,7 @@
                     "text_delta",
                     "tool_call_started",
                     "tool_result",
+                    "card_posted",
                     "message_completed",
                     "stream_error"
                   ]
@@ -15533,6 +15617,45 @@
         ],
         "title": "AnswerAccepted"
       },
+      "AnswerLine": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "value"
+        ],
+        "title": "AnswerLine"
+      },
       "AnswerSubmission": {
         "properties": {
           "answers": {
@@ -16878,6 +17001,61 @@
         ],
         "title": "CancellationRequestOut"
       },
+      "CardAnswer": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerLine"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "Only what was filled in, in the order asked."
+          },
+          "answered_by": {
+            "type": "string",
+            "title": "Answered By"
+          },
+          "answered_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Answered At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lines",
+          "answered_by",
+          "answered_at"
+        ],
+        "title": "CardAnswer"
+      },
+      "CardEntity": {
+        "type": "string",
+        "enum": [
+          "information_request",
+          "complaint",
+          "approval_request"
+        ],
+        "title": "CardEntity"
+      },
+      "CardEntityOut": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/CardEntity"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "title": "CardEntityOut"
+      },
       "Change": {
         "type": "string",
         "enum": [
@@ -18141,6 +18319,14 @@
               }
             ],
             "description": "While it is `queued` or `running`, an answer is being written: follow its events. Until then `send_message` is not among the allowed actions."
+          },
+          "pinned_cards": {
+            "items": {
+              "$ref": "#/components/schemas/PinnedCardOut"
+            },
+            "type": "array",
+            "title": "Pinned Cards",
+            "description": "Only for an admin, in a chat about a complaint: what waits for a decision now, oldest first. They are not messages."
           }
         },
         "type": "object",
@@ -18161,7 +18347,8 @@
           "created_at",
           "version",
           "allowed_actions",
-          "newest_run"
+          "newest_run",
+          "pinned_cards"
         ],
         "title": "ConversationDetails"
       },
@@ -19855,6 +20042,53 @@
         ],
         "title": "Ineligibility"
       },
+      "InformationRequestCard": {
+        "properties": {
+          "card_type": {
+            "type": "string",
+            "const": "information_request",
+            "title": "Card Type"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/CardEntityOut"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InformationRequestDetails"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it is now, with what the person can do. `null` when they may not see it any more, because the job is no longer theirs."
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_type",
+          "entity",
+          "title",
+          "request",
+          "answer"
+        ],
+        "title": "InformationRequestCard",
+        "description": "A question to the person. They answer it with `POST /information-requests/{id}/responses`,\nin the chat or anywhere else."
+      },
       "InformationRequestDetails": {
         "properties": {
           "id": {
@@ -20706,7 +20940,7 @@
           "content": {
             "type": "string",
             "title": "Content",
-            "description": "Plain text. Empty when an answer ended before its first word."
+            "description": "Plain text. Empty when an answer ended before its first word. Of a card, its title."
           },
           "created_at": {
             "type": "string",
@@ -20743,6 +20977,32 @@
             },
             "type": "array",
             "title": "Tool Calls"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/InformationRequestCard"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StatusUpdateCard"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "card_type",
+                  "mapping": {
+                    "information_request": "#/components/schemas/InformationRequestCard",
+                    "status_update": "#/components/schemas/StatusUpdateCard"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card",
+            "description": "Only for a card: what it shows, as it is now. A later request can show something else."
           }
         },
         "type": "object",
@@ -20753,7 +21013,8 @@
           "created_at",
           "run_id",
           "outcome",
-          "tool_calls"
+          "tool_calls",
+          "card"
         ],
         "title": "MessageOut"
       },
@@ -20814,10 +21075,10 @@
         "type": "string",
         "enum": [
           "user",
-          "assistant"
+          "assistant",
+          "card"
         ],
-        "title": "MessageType",
-        "description": "``card`` arrives with its columns in Phase 5 (Doc 12 §10.1)."
+        "title": "MessageType"
       },
       "NamedEntryOut": {
         "properties": {
@@ -21361,6 +21622,70 @@
           "complaint:auto_close"
         ],
         "title": "Permission"
+      },
+      "PinnedCardOut": {
+        "properties": {
+          "card_type": {
+            "$ref": "#/components/schemas/PinnedCardType"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/CardEntityOut"
+          },
+          "review_type": {
+            "$ref": "#/components/schemas/ApprovalType"
+          },
+          "review_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_type",
+          "entity",
+          "review_type",
+          "review_kind",
+          "version",
+          "requested_at",
+          "reason"
+        ],
+        "title": "PinnedCardOut",
+        "description": "Something that an admin must decide. They do it on the page of the review."
+      },
+      "PinnedCardType": {
+        "type": "string",
+        "enum": [
+          "approval_request",
+          "assignment_review"
+        ],
+        "title": "PinnedCardType",
+        "description": "What waits for an admin. Made when the chat is read, and never saved."
       },
       "Priority": {
         "type": "string",
@@ -22695,6 +23020,89 @@
           "expected_version"
         ],
         "title": "StartBody"
+      },
+      "StatusUpdateCard": {
+        "properties": {
+          "card_type": {
+            "type": "string",
+            "const": "status_update",
+            "title": "Card Type"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/CardEntityOut",
+            "description": "The `complaint`, or the customer's request to cancel: `approval_request`."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComplaintStatus"
+              },
+              {
+                "$ref": "#/components/schemas/ApprovalStatus"
+              }
+            ],
+            "title": "Status",
+            "description": "Of the entity now. It can be newer than what the title says."
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary",
+            "description": "Why, in the words of the person who did it."
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply",
+            "description": "What the organization answered to a request to cancel."
+          },
+          "reopen_deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reopen Deadline",
+            "description": "Until then the customer can open the completed complaint again."
+          }
+        },
+        "type": "object",
+        "required": [
+          "card_type",
+          "entity",
+          "title",
+          "status",
+          "version",
+          "summary",
+          "reply",
+          "reopen_deadline"
+        ],
+        "title": "StatusUpdateCard",
+        "description": "What happened. The app links to the complaint, and the card has no actions."
       },
       "TechnicianAssessment": {
         "properties": {

@@ -3,6 +3,7 @@
 from typing import ClassVar
 
 from app.application.context import ActorContext
+from app.application.information_requests.ask import ask
 from app.application.information_requests.ports import NewInformationRequest
 from app.application.lifecycle import move_complaint, move_work_order
 from app.application.permissions import Permission
@@ -115,7 +116,8 @@ class RequestReportChanges(_ReportDecision):
                 operation=self._operation,
                 party=Party.ADMIN,
             )
-            question = uow.information_requests.insert(
+            question = ask(
+                uow,
                 NewInformationRequest(
                     complaint_id=moved.id,
                     work_order_id=work_order.id,
@@ -126,7 +128,7 @@ class RequestReportChanges(_ReportDecision):
                     prompt=comment or "",
                     fields=CORRECTION_FIELDS,
                     approval_request_id=open_.review.id,
-                )
+                ),
             )
             return self._finish(
                 uow,

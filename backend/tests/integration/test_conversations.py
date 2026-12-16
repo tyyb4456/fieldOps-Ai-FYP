@@ -600,7 +600,11 @@ def test_the_endpoints_work_together(http: Http, chats: Chats) -> None:
     # The agent's own ID is never shown.
     assert not [name for name in conversation if "thread" in name]
     path = f"/conversations/{conversation['conversation_id']}"
-    assert http(Role.ADMIN, path).json() == {**conversation, "newest_run": None}
+    assert http(Role.ADMIN, path).json() == {
+        **conversation,
+        "newest_run": None,
+        "pinned_cards": [],
+    }
 
     rename = {"title": "Cellar", "expected_version": 1}
     renamed = http(Role.ADMIN, path, rename, method="PATCH")

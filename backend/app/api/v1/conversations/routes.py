@@ -129,7 +129,8 @@ def list_messages(
     ] = None,
     limit: Limit = 25,
 ) -> MessagePage:
-    """The last messages, and with `cursor` the ones before them."""
+    """The last messages, and with `cursor` the ones before them. Cards are among them, and show
+    the state of now."""
     history = ListMessages(uow).execute(
         actor,
         conversation_id,
@@ -139,7 +140,9 @@ def list_messages(
     )
     earlier = history.earlier_from
     return MessagePage(
-        items=[MessageOut.of(message) for message in history.messages],
+        items=[
+            MessageOut.of(message, history.cards.get(message.id)) for message in history.messages
+        ],
         next_cursor=None if earlier is None else encode_cursor(earlier),
         has_newer=history.has_newer,
     )

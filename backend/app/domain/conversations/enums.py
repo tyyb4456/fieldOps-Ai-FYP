@@ -26,10 +26,24 @@ class ConversationStatus(StrEnum):
 
 
 class MessageType(StrEnum):
-    """``card`` arrives with its columns in Phase 5 (Doc 12 §10.1)."""
-
     USER = "user"
     ASSISTANT = "assistant"
+    # Only the backend makes these, never a person and never a model.
+    CARD = "card"
+
+
+class CardType(StrEnum):
+    """The cards that are saved as messages."""
+
+    INFORMATION_REQUEST = "information_request"
+    STATUS_UPDATE = "status_update"
+
+
+class PinnedCardType(StrEnum):
+    """What waits for an admin. Made when the chat is read, and never saved."""
+
+    APPROVAL_REQUEST = "approval_request"
+    ASSIGNMENT_REVIEW = "assignment_review"
 
 
 class RunStatus(StrEnum):

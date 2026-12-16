@@ -1,11 +1,12 @@
 """A person's own conversations and their messages (Doc 09 §8.2, §8.3)."""
 
-from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import ClassVar
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import ClassVar, Self
 from uuid import UUID
 
 from app.application.context import ActorContext
+from app.application.conversations.card_views import CardView, pinned_reviews, read_cards
 from app.application.conversations.ports import (
     ConversationFilter,
     ConversationRecord,
@@ -13,7 +14,8 @@ from app.application.conversations.ports import (
 )
 from app.application.conversations.run_ports import RunRecord
 from app.application.permissions import Permission
-from app.application.ports import UnitOfWorkFactory
+from app.application.ports import UnitOfWork, UnitOfWorkFactory
+from app.application.reviews.ports import ReviewRecord
 from app.common.exceptions import InvalidInputError
 from app.domain.conversations.enums import ConversationScope
 from app.domain.conversations.rules import ConversationAction
@@ -53,6 +55,16 @@ class ListConversations:
 class OpenedConversation:
     conversation: ConversationRecord
     newest_run: RunRecord | None
+    # Only for an admin, in a chat about a complaint.
+    pinned: Sequence[ReviewRecord] = ()
+
+    @classmethod
+    def read(cls, uow: UnitOfWork, actor: ActorContext, conversation: ConversationRecord) -> Self:
+        return cls(
+            conversation=conversation,
+            newest_run=uow.runs.latest(conversation.id),
+            pinned=pinned_reviews(uow, actor, conversation),
+        )
 
     @property
     def allowed_actions(self) -> tuple[ConversationAction, ...]:
@@ -81,10 +93,7 @@ class GetConversation:
     def execute(self, actor: ActorContext, conversation_id: UUID) -> OpenedConversation:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return OpenedConversation(
-                conversation=uow.conversations.get(conversation_id),
-                newest_run=uow.runs.latest(conversation_id),
-            )
+            return OpenedConversation.read(uow, actor, uow.conversations.get(conversation_id))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -96,6 +105,8 @@ class MessageHistory:
     earlier_from: UUID | None = None
     # Only when asked for what is new: there is even more.
     has_newer: bool = False
+    # By the ID of the message.
+    cards: Mapping[UUID, CardView] = field(default_factory=dict)
 
 
 class ListMessages:
@@ -125,9 +136,19 @@ class ListMessages:
             conversation = uow.conversations.get(conversation_id)
             if after_id is not None:
                 newer = uow.conversations.messages_after(conversation.id, after_id, limit=limit + 1)
-                return MessageHistory(messages=newer[:limit], has_newer=len(newer) > limit)
-            found = uow.conversations.messages_before(conversation.id, before_id, limit=limit + 1)
-            page = found[:limit]
-            return MessageHistory(
-                messages=page[::-1], earlier_from=page[-1].id if len(found) > limit else None
-            )
+                history = MessageHistory(messages=newer[:limit], has_newer=len(newer) > limit)
+            else:
+                found = uow.conversations.messages_before(
+                    conversation.id, before_id, limit=limit + 1
+                )
+                page = found[:limit]
+                history = MessageHistory(
+                    messages=page[::-1], earlier_from=page[-1].id if len(found) > limit else None
+                )
+        if all(message.card is None for message in history.messages):
+            return history
+        # With the role of the conversation only. Otherwise an admin who is also a customer would
+        # see and do more in a customer's chat.
+        acting = actor.in_role(conversation.role)
+        with self._open_unit_of_work(acting) as uow:
+            return replace(history, cards=read_cards(uow, acting, conversation, history.messages))

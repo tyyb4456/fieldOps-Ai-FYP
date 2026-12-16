@@ -81,8 +81,6 @@ class CancelRun:
                 uow.idempotency.complete(
                     operation=self._operation, key=idempotency_key, resource_id=run_id, result={}
                 )
-            opened = OpenedConversation(
-                conversation=conversation, newest_run=uow.runs.latest(conversation_id)
-            )
+            opened = OpenedConversation.read(uow, actor, conversation)
             uow.commit()
             return opened

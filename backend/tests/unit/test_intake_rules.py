@@ -160,3 +160,14 @@ def test_only_the_lifecycle_module_changes_a_status() -> None:
                 callers.add(file.relative_to(root).as_posix())
 
     assert callers == {"application/lifecycle.py"}
+
+
+def test_a_question_is_only_asked_together_with_its_card() -> None:
+    root = Path(app.__file__).parent
+    callers = {
+        file.relative_to(root).as_posix()
+        for file in (root / "application").rglob("*.py")
+        if "information_requests.insert(" in file.read_text(encoding="utf-8")
+    }
+
+    assert callers == {"application/information_requests/ask.py"}
