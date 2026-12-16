@@ -93,6 +93,20 @@ Details that were settled while Part C was built:
 
 19. **A card is saved in the same transaction as the change that it shows,** and only in conversations that exist. (D)
 
+Details that were settled while Part D was built:
+
+- A card has a real foreign key to what it shows, and only its title is saved. The rest is read each time with the rights
+  of the conversation's role. A copy of the text would go on showing what a person may no longer see.
+- A status card belongs to one entry of the status history. Not every change has one: inner steps are left out, and when a
+  question is asked, its card says it already.
+- The request to cancel does not change the status, so it has a card of its own kind, linked to the review.
+- Customers get status cards and questions, technicians only questions, and admins nothing that is saved.
+- Pinned cards belong to the conversation and not to the page of messages, which is loaded only when there is a new one.
+  In Phase 5 they only link to the review.
+- The first opening locks the complaint, like everybody who asks a question. So no question falls between the two.
+- The lock order is: complaint, conversation, run.
+- Going back from 0017 deletes the cards. What they show stays in its own tables.
+
 ### Migrations
 
 20. **0015** changes `conversations` (A), **0016** adds runs and their events (B), **0017** adds cards (D).
@@ -120,4 +134,6 @@ Details that were settled while Part C was built:
 - With Part B: Doc 03 §4.4, §14; Doc 08 §15; Doc 09 §4.1, §8.1 to §8.4, §9, §24; Doc 10 §7.5; Doc 11 §14.3, §17.2;
   Doc 12 Phase 5.
 - With Part C: Doc 10 §6, §6.2, §7.5, §8.3, §9; Doc 12 Phase 5.
-- `00_changelog.md` — revisions 2.19 to 2.21.
+- With Part D: Doc 02 §2.28; Doc 03 §4.4; Doc 08 §14.1, §14.3; Doc 09 §8.3, §9; Doc 10 §6.5, §7.6; Doc 12 Phase 5,
+  §10.1, §10.2.
+- `00_changelog.md` — revisions 2.19 to 2.22.

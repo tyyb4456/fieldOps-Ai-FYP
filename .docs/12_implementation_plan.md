@@ -639,9 +639,11 @@ ADR 0009 has the decisions. Each part has its own branch and pull request.
 - **C. Chat screens** for all roles (tasks 11 and 12).
 - **D. Cards** (migration 0017), and the check of the exit criteria.
 
-Parts A, B, and C are built. After Part B the API can do everything that the chat screens need. Tested are, among others, a connection that breaks in the middle, two tabs, an answer that hangs, and a server that stops. Until Phase 6 a stand-in answers (`CHAT_RESPONDER=stand_in`). It says that it is one and only looks things up. Without this setting the chat is off.
+All four parts are built. After Part B the API can do everything that the chat screens need. Tested are, among others, a connection that breaks in the middle, two tabs, an answer that hangs, and a server that stops. Until Phase 6 a stand-in answers (`CHAT_RESPONDER=stand_in`). It says that it is one and only looks things up. Without this setting the chat is off.
 
 Part C has the screens (Doc 10 §7.5). Tested are, among others, text that is cut anywhere, a broken connection without lost or doubled text, stop, try again, a failed answer, a chat that can only be read, and the chat switched off. In the browser tests the stream really breaks in the middle of an event, and the backend gives the rest. No migration, no change to the API, and no new package.
+
+Part D has the cards (Doc 03 §4.4, Doc 09 §8.3, Doc 10 §7.6). Tested are, among others: the card and the change are saved together or not at all; no card without a chat, for other people, or for another organization; nothing doubles when a request or an event is repeated; open questions come with the first opening, also when somebody asks at that moment. Admins get links to the reviews. Deciding in the chat is Phase 8. No new package.
 
 ### Event contract
 
@@ -659,6 +661,29 @@ Event names are owned by Document 09 §9 and are implemented exactly as defined 
 ### Exit criteria
 
 A user can open a conversation, submit a message, receive streamed content, see tool activity, reconnect after interruption, and retrieve persisted history.
+
+### Exit check
+
+Checked on 2026-12-16 with Part D, on a phone and a desktop width, with the stand-in that answers until Phase 6.
+
+| Point | Result | Shown by |
+|---|---|---|
+| Open a conversation, each role for itself, and find it again | Met | `test_conversations.py`, `e2e/chat.spec.ts` (customer, admin, technician) |
+| Submit a message; it is saved once, also when it is sent twice | Met | `test_runs.py::test_the_same_request_twice_is_one_message`, `chat.test.tsx`, `e2e/chat.spec.ts` |
+| Receive streamed content | Met | `test_run_streams.py::test_sending_streams_the_answer`, `answer-stream.test.ts`, `e2e/chat.spec.ts` |
+| See tool activity, while it happens and later in the history | Met | `test_runs.py` (tools that work and that fail), `chat.test.tsx`, `e2e/chat.spec.ts` ("Looked up the complaint") |
+| Reconnect after an interruption, without lost or doubled text | Met | `test_run_streams.py::test_a_broken_connection_loses_and_doubles_nothing` (a real connection), `e2e/chat.spec.ts` (the stream breaks in the middle of an event) |
+| Retrieve the saved history, which is what the stream has shown | Met | `test_runs.py::test_the_history_is_what_the_stream_has_shown`, `e2e/chat.spec.ts` (after a reload), `chat.test.tsx` (earlier pages) |
+| Nobody else reads a conversation | Met | `test_conversations.py::test_only_the_person_who_opened_it_reaches_it`, `test_runs.py::test_nobody_else_reaches_a_run`, `test_cards.py` |
+| Cards: questions, status, and what waits for an admin (§10.1, §10.2) | Met | `test_cards.py`, `cards.test.tsx`, `e2e/cards.spec.ts` |
+
+Not met, or not part of Phase 5:
+
+- Nobody understands the messages yet. The stand-in only looks something up. The agents follow in Phase 6.
+- How long conversations are kept is still open (Doc 03 §12). Only the events of a stream are deleted, after 24 hours. Task 15 is therefore done for the access, but not for the retention.
+- Deciding a review in the chat (Phase 8), and the notice about a cancelled job (Phase 9).
+- Badges in the list of chats, notifications, and opening a chat at a certain card.
+- The accessibility check is automatic and finds only a part of all problems. The chat was not tried on real phones or with a screen reader.
 
 ---
 
@@ -1303,8 +1328,8 @@ Where the chat-workflow integration lands in the phases above:
 - **Phase 7:** workflow nodes use the information-request flow;
   `InformationRequested` / `InformationRequestAnswered` outbox events;
   notifications with deep links; reminder task (Doc 08 §14.1).
-- **Phase 8:** approval and assignment cards and pinned items in the admin
-  chat; admin case context.
+- **Phase 8:** deciding approvals and assignments in the admin chat (Phase 5
+  has only links); admin case context.
 - **Phase 9:** technician job chat; completion-details information
   requests.
 - **UI (Phases 4--9):** card components, React Router deep links, chat-list
@@ -1323,7 +1348,7 @@ Where the confirm, reopen, cancel, and duplicate work lands (design: Doc 03 §4.
 - **Phase 5:** the "Is it fixed?" card (an information-request card with two buttons) and the new status cards.
 - **Phase 6:** Customer Agent tools `check_similar_complaints`, `add_complaint_note`, `cancel_complaint` (confirmation-gated), and `reopen_complaint` (confirmation-gated), the duplicate-first intake policy, and helping the customer answer the confirmation card (Doc 05 §5.1).
 - **Phase 7:** the graph change (`request_customer_confirmation` ends the run), the `ComplaintCompleted`, `ComplaintCancelled`, and `ComplaintReopened` handlers, run-start for a reopen, the `close_unconfirmed_complaints` task, and the confirmation reminder (Doc 08 §14.3).
-- **Phase 8:** reopen reviews and cancellation requests as pinned admin cards, and the decision flows for both.
+- **Phase 8:** the decision flows for reopen reviews and cancellation requests in the chat. Phase 5 shows both as pinned cards with a link.
 - **Phase 9:** the technician's "job cancelled" notice.
 - **Phase 11:** notification wording for automatic close and reopen.
 - **Phase 12:** security tests and abuse limits (Doc 11 §10.5).
