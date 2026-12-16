@@ -154,6 +154,17 @@ class TimelineEntry:
     by_customer: bool
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StatusChange:
+    """One entry of the history. The customer can read the reason."""
+
+    id: UUID
+    status: ComplaintStatus
+    reason: str | None
+    # Nothing happened to the complaint after it.
+    is_newest: bool
+
+
 class ComplaintLifecycleRepository(Protocol):
     """Every read of a complaint returns only what the actor may see (Doc 04 §7)."""
 
@@ -200,7 +211,13 @@ class ComplaintLifecycleRepository(Protocol):
         previous: ComplaintStatus | None,
         new: ComplaintStatus,
         reason: str | None,
-    ) -> None: ...
+    ) -> UUID:
+        """The ID of the entry."""
+        ...
+
+    def changes(self, history_ids: Collection[UUID]) -> Mapping[UUID, StatusChange]:
+        """These entries, without those of complaints that the actor may not see."""
+        ...
 
     def add_note(
         self,

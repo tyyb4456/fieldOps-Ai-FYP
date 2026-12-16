@@ -7,6 +7,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.domain.conversations.enums import (
+    CardType,
     ConversationPurpose,
     ConversationScope,
     ConversationStatus,
@@ -98,6 +99,18 @@ class ToolCall:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class CardLink:
+    """What a card shows: exactly one of the three."""
+
+    type: CardType
+    information_request_id: UUID | None = None
+    # A change of the status of the complaint.
+    status_history_id: UUID | None = None
+    # The customer's request to cancel.
+    approval_request_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class MessageRecord:
     id: UUID
     type: MessageType
@@ -108,6 +121,7 @@ class MessageRecord:
     run_id: UUID | None = None
     outcome: RunOutcome | None = None
     tool_calls: Sequence[ToolCall] = ()
+    card: CardLink | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -119,6 +133,7 @@ class NewMessage:
     sender_user_id: UUID | None = None
     run_id: UUID | None = None
     outcome: RunOutcome | None = None
+    card: CardLink | None = None
 
 
 class ConversationRepository(Protocol):
@@ -177,6 +192,19 @@ class ConversationRepository(Protocol):
 
         This and ``add_message`` do not check whose conversation it is.
         """
+        ...
+
+    def lock_for_card(
+        self,
+        role: Role,
+        *,
+        complaint_id: UUID | None = None,
+        work_order_id: UUID | None = None,
+        user_id: UUID | None = None,
+    ) -> Sequence[UUID]:
+        """The active conversations of other people about this complaint or job, locked. Give one
+        of the two, and ``user_id`` for only this person. Use it for nothing but a card: it does
+        not check whose they are. The caller has locked the complaint first, as everywhere."""
         ...
 
     def add_message(self, conversation_id: UUID, new: NewMessage) -> None:

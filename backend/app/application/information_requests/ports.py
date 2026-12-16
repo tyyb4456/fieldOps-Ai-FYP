@@ -1,6 +1,6 @@
 """Persistence of questions and answers (Doc 03 §4.16)."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -70,7 +70,14 @@ class InformationRequestRepository(Protocol):
 
     def get(self, request_id: UUID, *, lock: bool = False) -> InformationRequestRecord: ...
 
-    def insert(self, request: NewInformationRequest) -> InformationRequestRecord: ...
+    def visible(self, request_ids: Collection[UUID]) -> Mapping[UUID, InformationRequestRecord]:
+        """Those of them that the actor may see."""
+        ...
+
+    def insert(self, request: NewInformationRequest) -> InformationRequestRecord:
+        """Only ``app.application.information_requests.ask`` calls this, which also posts the
+        card."""
+        ...
 
     def change_status(
         self, request_id: UUID, status: InformationRequestStatus
@@ -104,4 +111,8 @@ class InformationRequestRepository(Protocol):
         self, complaint_id: UUID, kind: InformationRequestKind
     ) -> Sequence[AnsweredQuestion]:
         """Oldest first."""
+        ...
+
+    def answers_to(self, request_ids: Collection[UUID]) -> Mapping[UUID, AnsweredQuestion]:
+        """Without the questions that have no answer or that the actor may not see."""
         ...

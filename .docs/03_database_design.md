@@ -157,19 +157,35 @@ invent an asset ID.
 `assistant`, `card`), sender type/identity, content or structured
 content, sequence/order, timestamp. An answer also has its `run_id` and the
 `outcome` of that run (`completed`, `cancelled`, `failed`, `interrupted`). A
-`card` message also has `card_type` (`approval_request`,
-`assignment_review`, `information_request`, `status_update`), an entity
-reference (type and ID), and a role-filtered payload snapshot for
-display. Cards are created only by the backend (`created_by` = system),
-never by the model; their live status and allowed actions are read from
-the referenced entity at display time, so an old card cannot offer a
-stale action.
+`card` message (migration 0017) also has `card_type` (`information_request`
+or `status_update`) and exactly one link to what it shows:
+`information_request_id`, `status_history_id` (one change of the complaint's
+status), or `approval_request_id` (only the customer's request to cancel).
+These are real foreign keys with the organization in them. The API shows them
+as a type and an ID. Each link is unique in a conversation, so nothing is
+shown twice.
+
+Cards are created only by the backend, never by the model, and have no
+sender. Only the title is saved, in `content`, and it holds nothing that a
+reader may not see. There is no copy of the rest: text, status, and allowed
+actions are read from the linked row each time, with the rights of the person
+who reads. So an old card cannot offer a stale action, and a technician who
+lost a job no longer sees what was asked.
+
+**Which chats get a card.** Only active ones that exist; a card never creates
+a conversation. A question to a customer and a status card go into the chat
+about that complaint of each person of the account who has one. A question to
+a technician goes only into the chat of the one who was asked. When a person
+opens the conversation about a complaint or a job for the first time, the
+questions that are still open are added. A conversation from before migration
+0017 gets only what comes later.
 
 **Pinned items.** Work addressed to a role rather than a known user
 (for example an admin approval request) is not copied into every admin's
 chat. When an admin opens the complaint chat, the API adds a live pinned
 card for each pending item that admin can act on, computed at read time
-(Doc 09 §8.3).
+(Doc 09 §8.3). It is never saved, so `approval_request` and
+`assignment_review` are no values of the column `card_type`.
 
 **Resolution rule.** For `complaint` and `work_order`
 scopes, there is at most one active conversation per (actor, role, scope,

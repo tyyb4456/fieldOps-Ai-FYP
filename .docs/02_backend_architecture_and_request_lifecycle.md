@@ -1166,8 +1166,9 @@ Use cases that connect chats and workflow events:
 - `CreateInformationRequest` and `SubmitInformationResponse`: the only
   writers of information requests and responses (Doc 03 §4.16).
 - Card posting (internal): the use case that makes a business change posts
-  the matching card in the same transaction; `status_update` cards are
-  posted by outbox handlers.
+  the matching card in the same transaction, also a `status_update` card
+  (ADR 0009, decision 19). `move_complaint` posts the status cards, `ask`
+  the questions, and nothing else does.
 
 The workflow and the chat agents never call each other. The workflow
 creates requests through use cases and sleeps; the chat agent collects the

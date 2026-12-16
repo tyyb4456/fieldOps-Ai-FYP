@@ -340,7 +340,7 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 - **Reopen** on a completed complaint, with "You can reopen until {date}" (from `reopen_deadline`). After that date the button changes to **Report it again**, which starts a new linked complaint (`follow_up_of_complaint_id`).
 - A cancelled complaint shows the reason and, for a duplicate, a link to the original ("Merged into FO-1042").
 
-**How the customer screens are built (Phase 4).** "Needs your attention" on Home lists the open questions and opens the complaint, where they are answered. Photos follow in Phase 4.5, and chat cards in Phase 6. The screens show staff only as "Our team", and never the priority, also to a person who is an admin too.
+**How the customer screens are built (Phase 4).** "Needs your attention" on Home lists the open questions and opens the complaint, where they are answered. Photos came in Phase 4.5, and chat cards in Phase 5 (§7.6). The screens show staff only as "Our team", and never the priority, also to a person who is an admin too.
 
 **Customer: duplicate prompt.** The form asks `GET /complaints/similar` as soon as the equipment is chosen, so the person sees candidates before writing. The backend checks again when it is sent. When the app gets `POSSIBLE_DUPLICATE` (the fallback form) or the agent finds similar complaints (chat), it shows the candidates with a button each: **Add details**, **Reopen**, or **Follow up** (what `allowed_actions` has), and **No, it's a different problem**. Typed text is taken along into the note or the reason. The last one retries with `confirm_not_duplicate: true` and a new idempotency key (Doc 09 §27.3).
 
@@ -467,6 +467,19 @@ and "cancellation requested".
 
 **Pinned cards (admins).** When an admin opens a complaint chat, pending
 approval and assignment reviews appear as pinned cards at the top.
+
+**How cards are built (Phase 5)**
+
+- `features/conversations/cards.tsx` shows the two saved kinds, and `pinned.tsx` what waits for an admin. A pinned card is only a link to the page of the review. **Nothing is decided in the chat before Phase 8.**
+- A question is answered with the same dialog as on the complaint or the job. "Is it fixed?" has its two buttons. A report that came back is changed on the page of the job, where the whole report is, so the card has a link to it.
+- Amber is only a question that the person can answer now, and what waits for an admin. A status card is never amber.
+- Only the newest status card says what the status is now. The others say what happened.
+- While a card is open, the app loads the messages again every 10 seconds, because an answer of a colleague is no new message. What came in the meantime is never lost by that.
+- `card_posted` brings a card at once while an answer is being written. Otherwise the app finds it with its next look at the conversation.
+- After a conflict the dialog stays open with the typed text, and says that it is not possible any more. It also stays open when a tablet is turned.
+- A screen reader hears a new card once, with its text ("New cards in this chat"), and a new decision that waits.
+- A technician who lost the job sees that there was a question, but not what was asked.
+- Not built yet, because they need notifications: badges in the list of chats, and opening a chat at a certain card.
 
 **Notification taps.** The notification opens a URL; React Router handles the deep link, the app resolves the
 conversation (`POST /api/v1/conversations`, Doc 09 §8.1), and the chat

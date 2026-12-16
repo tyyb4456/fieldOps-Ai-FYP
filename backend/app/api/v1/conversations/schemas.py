@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.v1.conversations.cards import Card, PinnedCardOut, card_out
+from app.application.conversations.card_views import CardView
 from app.application.conversations.ports import ConversationRecord, MessageRecord, ToolCall
 from app.application.conversations.read import OpenedConversation
 from app.application.conversations.run_ports import RunRecord
@@ -139,6 +141,10 @@ class ConversationDetails(ConversationOut):
         description="While it is `queued` or `running`, an answer is being written: follow its"
         " events. Until then `send_message` is not among the allowed actions."
     )
+    pinned_cards: list[PinnedCardOut] = Field(
+        description="Only for an admin, in a chat about a complaint: what waits for a decision"
+        " now, oldest first. They are not messages."
+    )
 
     @classmethod
     def opened(cls, opened: OpenedConversation) -> Self:
@@ -148,6 +154,7 @@ class ConversationDetails(ConversationOut):
             **shown,
             allowed_actions=list(opened.allowed_actions),
             newest_run=None if run is None else RunOut.of(run, opened.run_actions),
+            pinned_cards=[PinnedCardOut.of(review) for review in opened.pinned],
         )
 
 
@@ -180,7 +187,8 @@ class MessageOut(BaseModel):
     message_id: UUID
     type: MessageType
     content: str = Field(
-        description="Plain text. Empty when an answer ended before its first word."
+        description="Plain text. Empty when an answer ended before its first word. Of a card,"
+        " its title."
     )
     created_at: datetime
     run_id: UUID | None = Field(description="Only for an answer.")
@@ -188,9 +196,13 @@ class MessageOut(BaseModel):
         description="How the answer ended. Only `completed` is a whole answer."
     )
     tool_calls: list[ToolCallOut]
+    card: Card | None = Field(
+        description="Only for a card: what it shows, as it is now. A later request can show"
+        " something else."
+    )
 
     @classmethod
-    def of(cls, record: MessageRecord) -> Self:
+    def of(cls, record: MessageRecord, card: CardView | None = None) -> Self:
         return cls(
             message_id=record.id,
             type=record.type,
@@ -199,6 +211,7 @@ class MessageOut(BaseModel):
             run_id=record.run_id,
             outcome=record.outcome,
             tool_calls=[ToolCallOut.of(tool) for tool in record.tool_calls],
+            card=None if card is None else card_out(card),
         )
 
 

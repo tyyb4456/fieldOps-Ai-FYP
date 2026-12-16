@@ -6,6 +6,8 @@ from app.application.context import ActorContext
 from app.application.permissions import Permission, permissions_for
 from app.common.exceptions import InvalidInputError, PermissionDeniedError
 from app.common.types import ActionSource, ActorType
+from app.domain.complaints.enums import ComplaintStatus
+from app.domain.conversations.cards import QUESTION_TITLES, status_title
 from app.domain.conversations.enums import (
     ConversationPurpose,
     ConversationScope,
@@ -23,6 +25,8 @@ from app.domain.conversations.rules import (
     shown_title,
 )
 from app.domain.conversations.runs import ERROR_MESSAGES, RunAction, check_message, run_actions
+from app.domain.information_requests.enums import InformationRequestKind
+from app.domain.lifecycle import COMPLAINT_RULES, FINISHED, Operation
 from app.domain.organizations.enums import Role
 
 S = ConversationScope
@@ -156,3 +160,19 @@ def test_one_role_never_gives_more_than_the_person_has() -> None:
     assert (customer.user_id, customer.organization_id) == (both.user_id, both.organization_id)
     with pytest.raises(PermissionDeniedError):
         both.in_role(Role.TECHNICIAN)
+
+
+def test_every_title_of_a_card_belongs_to_a_change_that_exists() -> None:
+    possible = {
+        (rule.target, operation) for rule in COMPLAINT_RULES for operation in rule.operations
+    }
+    told = {
+        (status, operation)
+        for status in ComplaintStatus
+        for operation in Operation
+        if status_title(status, operation) is not None
+    }
+    assert told <= possible
+    # Every end is told, however it came.
+    assert {one for one in possible if one[0] in FINISHED} <= told
+    assert set(QUESTION_TITLES) == set(InformationRequestKind)

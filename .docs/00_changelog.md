@@ -605,3 +605,20 @@ Part C of Phase 5 (ADR 0009). Only the frontend: no migration, no change to the 
 | The profile of an admin is in the top bar on a phone | 10 §6.2 |
 | The chat is opened from a complaint, a job, or the list; there is none while nobody answers | 10 §6, §7.5 |
 | A screen reader hears the finished answer once | 10 §7.5 |
+
+## Revision 2.22 -- Phase 5, cards and the exit check
+
+Part D of Phase 5 (ADR 0009). New migration 0017 (cards in `messages`). No change to the permissions. With it, Phase 5 is complete.
+
+| Decision | Where |
+|---|---|
+| Every card is saved in the transaction of its change. Before, the docs said that outbox handlers post status cards | 02 §2.28, 08 §14.1, §14.3, ADR 0009 |
+| A card has a real link to what it shows, and only its title is saved; there is no copy of the rest | 03 §4.4 |
+| Which changes a customer is told about, and who gets which card | 03 §4.4, 08 §14.1 |
+| Open questions are added when a conversation is opened for the first time | 03 §4.4 |
+| The form of the two saved cards, and the event `card_posted` | 09 §8.3, §9 |
+| `pinned_cards` is a part of the conversation, and not of the page of messages | 09 §8.3 |
+| In Phase 5 admins only get links to the reviews; deciding in the chat is Phase 8 | 09 §8.3, 10 §7.6, 12 §10.1, §10.2 |
+| The card of an automatic close says that nobody answered in time, without a number of days | 08 §14.3 |
+| How the chat shows cards; chat cards came in Phase 5 and not in Phase 6 | 10 §6.5, §7.6 |
+| The exit check of Phase 5 | 12 Phase 5 |

@@ -10,6 +10,7 @@ from typing import ClassVar
 from uuid import UUID
 
 from app.application.context import ActorContext
+from app.application.information_requests.ask import ask
 from app.application.information_requests.ports import NewInformationRequest
 from app.application.lifecycle import (
     create_work_order,
@@ -189,7 +190,8 @@ class RequestCompletionDetails(_WorkflowStep):
             ):
                 # A complete report came first, or the technician was released.
                 raise WorkOrderStateError(details={"current_status": work_order.status})
-            question = uow.information_requests.insert(
+            question = ask(
+                uow,
                 NewInformationRequest(
                     complaint_id=complaint_id,
                     work_order_id=work_order.id,
@@ -200,7 +202,7 @@ class RequestCompletionDetails(_WorkflowStep):
                     prompt="Your report is not complete yet. Please add what is missing.",
                     fields=questions_for(submission.missing_fields),
                     completion_submission_id=submission_id,
-                )
+                ),
             )
             uow.audit.record(
                 action="information_request.created",
@@ -286,7 +288,8 @@ class FinalizeWorkOrder(_WorkflowStep):
                 conditions=conditions,
             )
             due_at = now + timedelta(days=uow.lifecycle.settings().confirmation_days)
-            question = uow.information_requests.insert(
+            question = ask(
+                uow,
                 NewInformationRequest(
                     complaint_id=complaint_id,
                     work_order_id=work_order_id,
@@ -298,7 +301,7 @@ class FinalizeWorkOrder(_WorkflowStep):
                     fields=RESOLUTION_FIELDS,
                     completion_submission_id=submission.id,
                     due_at=due_at,
-                )
+                ),
             )
             uow.audit.record(
                 action="work_order.completed",

@@ -617,12 +617,15 @@ card's message ID. The app resolves the person's conversation for that
 entity (Doc 09 §8.1), so access is checked server-side when the link is
 opened.
 
-**Cards.** Cards for known addressees (information requests, technician
-assignment) are posted by the use case in the same transaction as the
-business change. `status_update` cards for customers (approved, assigned,
-completed) are posted by the outbox handler, idempotent by event ID.
-Admin-addressed items are not copied into chats; they appear as live
-pinned cards (Doc 03 §4.4).
+**Cards.** All cards are posted by the use case, in the same transaction as
+the change that they show (ADR 0009, decision 19). No outbox handler posts a
+card. Information requests go to the person who was asked. `status_update`
+cards go to customers: approved, not accepted, technician assigned, work
+started, looking for another technician, completed, reopened, not reopened,
+cancelled, and the request to cancel. Only conversations that exist get one
+(Doc 03 §4.4). Admin-addressed items are not copied into chats; they appear as
+live pinned cards. A technician gets only questions in the chat; the notice
+about a new or cancelled job follows in Phase 9.
 
 **Reminders.** A scheduled maintenance task, `send_information_request_reminders`,
 finds open requests older than a configured age and sends a limited number
@@ -650,9 +653,9 @@ Clerk sends the invitation email, but FieldOps owns the invitation record and it
 
 **Events and handlers.** New outbox events: `ComplaintCompleted`, `ComplaintCancelled`, and `ComplaintReopened`. Cancellation requests and reopen reviews use the existing `ApprovalRequested` event.
 
-- `ComplaintCompleted` (customer confirmed, or automatic close) runs `notify_final_completion`: it posts the customer's `status_update` card and notifies admins. It is idempotent by event ID.
-- `ComplaintCancelled` runs `cancel_workflow_run`, which marks the run `cancelled` so it is never resumed (Doc 06 §15). It also notifies the assigned technician, if there is one, and admins, posts the customer's status card, and closes pinned cards.
-- `ComplaintReopened` runs `start_workflow_run` for run N+1 on the `workflow` queue, idempotent by complaint and run number (Doc 06 §9). It also posts the customer's status card. Admins see the reopen review as a pinned card.
+- `ComplaintCompleted` (customer confirmed, or automatic close) runs `notify_final_completion`, which notifies admins. The customer's status card is there already. It is idempotent by event ID.
+- `ComplaintCancelled` runs `cancel_workflow_run`, which marks the run `cancelled` so it is never resumed (Doc 06 §15). It also notifies the assigned technician, if there is one, and admins. The status card came with the change, and pinned cards are never saved.
+- `ComplaintReopened` runs `start_workflow_run` for run N+1 on the `workflow` queue, idempotent by complaint and run number (Doc 06 §9). Admins see the reopen review as a pinned card.
 
 **Scheduled task `close_unconfirmed_complaints`** (Beat; suggested hourly). It finds `resolution_confirmation` requests that are still `open` and past their due date, and calls `CompleteComplaintByTimeout` for each one in its own transaction (Doc 02 §2.30). A request that was already answered or expired is skipped, so reruns are safe. A race with a customer's answer is settled by the row lock and the status check (Doc 03 §9). Failures are logged, and the next run tries them again.
 
@@ -660,7 +663,7 @@ The command `close-unconfirmed` does the same job by hand. It goes through all o
 
 **Reminder.** `send_information_request_reminders` sends one reminder for a `resolution_confirmation` request at `confirmation_reminder_days` (default 3) after it was created. The reminder text states the date the complaint will close automatically. Other request kinds keep the reminder rules in §14.1.
 
-**Closing message.** The status card for an automatic close says the complaint was closed after N days without a reply, and states the reopen deadline.
+**Closing message.** The status card for an automatic close says that the complaint was closed because nobody answered in time, and states the reopen deadline as long as it can be reopened.
 
 ## 15. Celery Beat and scheduled work
 

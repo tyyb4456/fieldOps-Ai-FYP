@@ -374,31 +374,62 @@ The first page has the last messages, and `next_cursor` leads to the ones before
 them. In every page the oldest message is first. With `after_message_id` the page
 has only what came after that message. `has_newer` then says that there is more:
 ask again with the last message of the page. The two cannot be used together
-(`422`), and a message of another conversation is a `404`. Cards and
-`pinned_cards` below follow with Part D of Phase 5.
+(`422`), and a message of another conversation is a `404`.
 
 #### Message types and cards
 
-Message items have a `type`: `user`, `assistant`, or `card`. A card has
-`card_type` (`approval_request`, `assignment_review`,
-`information_request`, `status_update`), an `entity` (`type`, `id`), a
-`title`, a role-filtered `summary`, a live `status`, the `actions` allowed
-for this actor, and a `version`. Cards are created only by the backend. The
-`status` and `actions` are computed at read time, so an answered or decided
-card shows its outcome with no buttons.
+Message items have a `type`: `user`, `assistant`, or `card`. Only a card has
+`card` filled in, and its title is also the `content`. Cards are created only
+by the backend. Everything but the title is computed at read time, so an
+answered card shows its outcome with no buttons.
 
-The response also includes `pinned_cards`: live cards for pending items
-addressed to the actor's role, such as an admin approval request or
-assignment review, computed when the conversation is opened (Doc 03 §4.4).
+``` json
+{
+  "message_id": "msg_03...",
+  "type": "card",
+  "content": "We have a question",
+  "created_at": "2026-11-29T09:02:00Z",
+  "run_id": null,
+  "outcome": null,
+  "tool_calls": [],
+  "card": {
+    "card_type": "information_request",
+    "entity": { "type": "information_request", "id": "ir_01..." },
+    "title": "We have a question",
+    "request": { "id": "ir_01...", "prompt": "Which room?", "status": "open", "allowed_actions": ["answer"] },
+    "answer": null
+  }
+}
+```
+
+| `card_type` | `entity.type` | What else it has |
+|---|---|---|
+| `information_request` | `information_request` | `request`: the whole question as in §10.5, with its `status` and `allowed_actions`; `null` when the reader may not see it any more. `answer`: the filled-in `lines`, `answered_by`, `answered_at` |
+| `status_update` | `complaint` | The complaint's `status` and `version` now, `summary` (why), and `reopen_deadline` while the customer can reopen. No actions |
+| `status_update` | `approval_request` | The customer's request to cancel: its `status` and `version` now, `summary` (the customer's reason), and `reply` (the answer of the admin). No actions |
+
+The rights are those of the conversation's role only. A person who is an admin
+too sees and does no more in a customer's chat.
+
+**Pinned cards.** `GET /conversations/{id}` has `pinned_cards`: what waits for
+an admin in the complaint of this chat, oldest first. Each has `card_type`
+(`approval_request` or `assignment_review`), `entity`, `review_type`,
+`review_kind`, `version`, `requested_at`, and `reason`. For everybody else the
+list is empty. They are part of the conversation and not of the messages,
+because the app asks for the conversation every 10 seconds, and for messages
+only when there are new ones. In Phase 5 the app only links to the review.
+Deciding in the chat follows in Phase 8.
 
 Use `?after_message_id=` to fetch only new messages. In the MVP the app
 refetches on push tap, on app foreground, every ~10 seconds while the chat
 screen is open, and when a `card_posted` event arrives on an active stream.
 A push channel (WebSocket) is post-MVP and belongs with the shared thread.
 
-Card buttons call the same endpoints as the agent tools (for example
-`POST /api/v1/reviews/{review_id}/decision`), so a tap and a typed "approve"
-produce the same result and are idempotent.
+Card buttons call the same endpoints as the other screens and the agent
+tools, so a tap and a typed answer produce the same result and are idempotent.
+A question is answered with `POST /api/v1/information-requests/{id}/responses`.
+From Phase 8 on, an approval can be decided in the chat with
+`POST /api/v1/reviews/{review_id}/decision`.
 
 ### 8.4 Send a message and stream the answer
 
@@ -535,8 +566,9 @@ confirm/cancel) - `operation_confirmed` - `operation_failed` -
 (optional, constrained status values) - `message_completed` - `card_posted` (a backend card was added to this conversation during the stream) - `stream_error`
 
 Built in Phase 5 are `message_started`, `text_delta`, `tool_call_started`,
-`tool_result`, `message_completed`, and `stream_error`, with these fields. The
-OpenAPI document shows them. The others follow with the agents and the cards.
+`tool_result`, `card_posted`, `message_completed`, and `stream_error`, with
+these fields. The OpenAPI document shows them. The others follow with the
+agents.
 
 | Event | Data |
 |---|---|
@@ -544,6 +576,7 @@ OpenAPI document shows them. The others follow with the agents and the cards.
 | `text_delta` | `message_id`, `delta` (plain text to add) |
 | `tool_call_started` | `tool_call_id`, `tool_name` (§15) |
 | `tool_result` | `tool_call_id`, `status` (`succeeded`, `failed`) |
+| `card_posted` | `message_id` (the new card), `card_type`. The app then loads the newer messages |
 | `message_completed` | `message_id`, `finish_reason` (`completed`, `cancelled`) |
 | `stream_error` | `message_id`, `code` (the `error_code` of §8.4), `message` (safe to show) |
 

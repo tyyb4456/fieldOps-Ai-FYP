@@ -9,6 +9,7 @@ from collections.abc import Collection, Mapping
 from uuid import UUID
 
 from app.application.complaints.ports import ComplaintRecord
+from app.application.conversations.cards import post_cancellation_request, post_status
 from app.application.ports import UnitOfWork
 from app.application.reviews.ports import ReviewRecord
 from app.application.work_orders.ports import AssignmentRecord, WorkOrderRecord
@@ -53,7 +54,8 @@ def move_complaint(
     reason: str | None = None,
     values: Mapping[str, object] | None = None,
 ) -> ComplaintRecord:
-    """``reason`` goes into the history, which the customer can read."""
+    """``reason`` goes into the history, which the customer can read. The chats of the
+    customer get their card in the same transaction."""
     check_transition(
         COMPLAINT_RULES,
         complaint.status,
@@ -64,7 +66,10 @@ def move_complaint(
         error=ComplaintStateError,
     )
     moved = uow.lifecycle.change_status(complaint.id, target, values or {})
-    uow.lifecycle.add_history(complaint.id, previous=complaint.status, new=target, reason=reason)
+    history_id = uow.lifecycle.add_history(
+        complaint.id, previous=complaint.status, new=target, reason=reason
+    )
+    post_status(uow, complaint.id, history_id, target, operation)
     return moved
 
 
@@ -157,6 +162,8 @@ def open_review(
             "work_order_id": None if work_order_id is None else str(work_order_id),
         },
     )
+    if approval_type is ApprovalType.CANCELLATION_REQUEST:
+        post_cancellation_request(uow, review)
     return review
 
 

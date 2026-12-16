@@ -2,8 +2,9 @@ import type { ReactNode, Ref } from 'react'
 import { CircleAlert, Search } from 'lucide-react'
 import { DateTime } from '@/components/date-time'
 import { LoadMore } from '@/components/load-more'
+import { ChatCard } from './cards'
 import type { Answer, ToolCall } from './chats'
-import type { Message, Run } from './queries'
+import type { Card, Message, Run } from './queries'
 import { outcomeText, toolText } from './words'
 
 interface MessagesProps {
@@ -47,25 +48,29 @@ export function Messages({ messages, query, answer, newestRun, children, ref }: 
             There are no messages yet. Write the first one below.
           </p>
         )}
-        {entries.map(({ key, ...entry }) =>
-          'tools' in entry ? <Reply key={key} {...entry} /> : <Own key={key} {...entry} />,
-        )}
+        {entries.map(({ key, ...entry }) => {
+          if ('card' in entry) return <ChatCard key={key} {...entry} />
+          return 'tools' in entry ? <Reply key={key} {...entry} /> : <Own key={key} {...entry} />
+        })}
         {children}
       </div>
     </section>
   )
 }
 
-type Entry = { key: string } & (OwnProps | ReplyProps)
+type CardEntry = { card: Card; at: string; isNewest: boolean }
+type Entry = { key: string } & (OwnProps | ReplyProps | CardEntry)
 
 /**
  * The messages, and what the server does not have among them yet. Both have the same key, so
  * the finished answer takes the place of the growing one without a jump.
  */
 function entriesOf(messages: Message[], answer: Answer | null, newestRun: Run | null): Entry[] {
+  const newestStatus = messages.findLast(({ card }) => card?.card_type === 'status_update')
   const entries = messages.map((message): Entry => {
     const { message_id: key, content: text, created_at: at } = message
     if (message.type === 'user') return { key, text, at }
+    if (message.card) return { key, card: message.card, at, isNewest: message === newestStatus }
     const error = message.run_id === newestRun?.run_id ? newestRun?.error_code : null
     const tools = message.tool_calls.map(({ tool_call_id, tool_name, status }) => ({
       id: tool_call_id,

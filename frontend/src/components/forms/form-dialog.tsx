@@ -52,7 +52,8 @@ export function FormDialog({
           event.preventDefault()
           // The button that opened it may be gone, because the action is done.
           const back = opener.current?.isConnected ? opener.current : null
-          ;((back ?? document.getElementById('content')) as HTMLElement | null)?.focus()
+          const page = document.getElementById('chat') ?? document.getElementById('content')
+          ;((back ?? page) as HTMLElement | null)?.focus()
         }}
       >
         <DialogTitle>{title}</DialogTitle>

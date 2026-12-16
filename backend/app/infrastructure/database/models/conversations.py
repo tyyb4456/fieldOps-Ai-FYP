@@ -1,4 +1,4 @@
-"""Conversations, messages, and the runs that answer them (Doc 03 §4.4). Cards follow."""
+"""Conversations, messages with their cards, and the runs that answer them (Doc 03 §4.4)."""
 
 from datetime import datetime
 from uuid import UUID, uuid4
@@ -7,6 +7,7 @@ from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, fun
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.domain.conversations.enums import (
+    CardType,
     ConversationPurpose,
     ConversationScope,
     ConversationStatus,
@@ -108,6 +109,14 @@ class Message(CreatedAtMixin, TenantBase):
         tenant_fk("messages", "conversation_id", "conversations"),
         # Runs point to the message that they answer, so this key is added after both tables.
         tenant_fk("messages", "run_id", "agent_runs", use_alter=True),
+        # A card points to what it shows. These tables point to conversations over complaints.
+        tenant_fk("messages", "information_request_id", "information_requests", use_alter=True),
+        tenant_fk("messages", "status_history_id", "complaint_status_history", use_alter=True),
+        tenant_fk("messages", "approval_request_id", "approval_requests", use_alter=True),
+        # Nothing is shown twice in one conversation.
+        UniqueConstraint("conversation_id", "information_request_id"),
+        UniqueConstraint("conversation_id", "status_history_id"),
+        UniqueConstraint("conversation_id", "approval_request_id"),
         CheckConstraint("sequence > 0", name="sequence_positive"),
         CheckConstraint(
             "(message_type = 'user') = (sender_user_id IS NOT NULL)", name="user_message_has_sender"
@@ -116,18 +125,37 @@ class Message(CreatedAtMixin, TenantBase):
             "run_id IS NULL OR message_type = 'assistant'", name="only_answers_have_a_run"
         ),
         CheckConstraint("(run_id IS NULL) = (outcome IS NULL)", name="answer_has_outcome"),
+        CheckConstraint(
+            "(message_type = 'card') = (card_type IS NOT NULL)", name="only_cards_have_a_card_type"
+        ),
+        CheckConstraint(
+            "num_nonnulls(information_request_id, status_history_id, approval_request_id)"
+            " = num_nonnulls(card_type)",
+            name="card_shows_one_thing",
+        ),
+        CheckConstraint(
+            "(information_request_id IS NOT NULL)"
+            " = (card_type IS NOT DISTINCT FROM 'information_request')",
+            name="question_card_shows_a_question",
+        ),
     )
 
     conversation_id: Mapped[UUID]
     sequence: Mapped[int]
     message_type: Mapped[MessageType] = mapped_column(enum_type(MessageType, "message_type"))
     sender_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
-    # Can be empty when an answer ended before its first word.
+    # Can be empty when an answer ended before its first word. Of a card, its title.
     content: Mapped[str]
     structured_content: Mapped[JsonObject | None]
     # Only for answers: which run wrote it, and how that ended.
     run_id: Mapped[UUID | None]
     outcome: Mapped[RunOutcome | None] = mapped_column(enum_type(RunOutcome, "outcome"))
+    # Only for cards: exactly one of the links. A status card shows a change of the complaint, or
+    # the customer's request to cancel it.
+    card_type: Mapped[CardType | None] = mapped_column(enum_type(CardType, "card_type"))
+    information_request_id: Mapped[UUID | None]
+    status_history_id: Mapped[UUID | None]
+    approval_request_id: Mapped[UUID | None]
 
 
 _ACTIVE = "status IN ('queued', 'running')"

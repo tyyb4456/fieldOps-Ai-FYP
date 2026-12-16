@@ -94,6 +94,7 @@ class ComplaintStatusHistory(CreatedAtMixin, TenantBase):
 
     __tablename__ = "complaint_status_history"
     __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
         tenant_fk("complaint_status_history", "complaint_id", "complaints"),
         CheckConstraint("(actor_type = 'user') = (actor_id IS NOT NULL)", name="user_actor_has_id"),
         Index(None, "complaint_id", "created_at"),

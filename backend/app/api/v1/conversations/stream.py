@@ -20,7 +20,13 @@ from app.application.context import ActorContext
 from app.application.conversations.run_ports import StartedRun
 from app.application.conversations.runs import ReadRunEvents, RunEvents
 from app.application.ports import UnitOfWorkFactory
-from app.domain.conversations.enums import RunError, RunEventType, RunOutcome, ToolStatus
+from app.domain.conversations.enums import (
+    CardType,
+    RunError,
+    RunEventType,
+    RunOutcome,
+    ToolStatus,
+)
 
 LOOK_EVERY_S = 0.2
 # A line that clients ignore, so that nothing on the way closes a silent connection.
@@ -102,6 +108,13 @@ class MessageCompleted(_Payload):
     finish_reason: Literal[RunOutcome.COMPLETED, RunOutcome.CANCELLED]
 
 
+class CardPosted(_Payload):
+    """A card was saved while the answer is being written. It is not a part of the answer."""
+
+    message_id: UUID = Field(description="Load the new messages to see it.")
+    card_type: CardType
+
+
 class StreamError(_Payload):
     """The last one, when there is no complete answer. The text so far stays."""
 
@@ -110,12 +123,13 @@ class StreamError(_Payload):
     message: str = Field(description="Safe to show to a person.")
 
 
-# The events that exist today. The others of Doc 09 §9 follow with the agents and the cards.
+# The events that exist today. The others of Doc 09 §9 follow with the agents.
 PAYLOADS: dict[RunEventType, type[_Payload]] = {
     RunEventType.MESSAGE_STARTED: MessageStarted,
     RunEventType.TEXT_DELTA: TextDelta,
     RunEventType.TOOL_CALL_STARTED: ToolCallStarted,
     RunEventType.TOOL_RESULT: ToolResult,
+    RunEventType.CARD_POSTED: CardPosted,
     RunEventType.MESSAGE_COMPLETED: MessageCompleted,
     RunEventType.STREAM_ERROR: StreamError,
 }

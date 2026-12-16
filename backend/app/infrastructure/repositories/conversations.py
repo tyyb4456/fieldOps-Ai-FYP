@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.application.context import ActorContext
 from app.application.conversations.ports import (
+    CardLink,
     ConversationFilter,
     ConversationRecord,
     MessageRecord,
@@ -34,6 +35,19 @@ from app.infrastructure.database.models import (
 )
 from app.infrastructure.repositories.base import TenantRepository
 from app.infrastructure.repositories.operations import assigned_to
+
+
+def _about(*, complaint_id: UUID | None, work_order_id: UUID | None) -> ColumnElement[bool]:
+    """The same conditions as the partial unique indexes."""
+    if work_order_id is not None:
+        return and_(
+            Conversation.scope == ConversationScope.WORK_ORDER,
+            Conversation.linked_work_order_id == work_order_id,
+        )
+    return and_(
+        Conversation.scope == ConversationScope.COMPLAINT,
+        Conversation.linked_complaint_id == complaint_id,
+    )
 
 
 class SqlConversationRepository:
@@ -199,24 +213,13 @@ class SqlConversationRepository:
     def find_active(
         self, role: Role, *, complaint_id: UUID | None, work_order_id: UUID | None
     ) -> UUID | None:
-        # The same conditions as the partial unique indexes.
-        if work_order_id is not None:
-            about = and_(
-                Conversation.scope == ConversationScope.WORK_ORDER,
-                Conversation.linked_work_order_id == work_order_id,
-            )
-        else:
-            about = and_(
-                Conversation.scope == ConversationScope.COMPLAINT,
-                Conversation.linked_complaint_id == complaint_id,
-            )
         return self._session.scalar(
             self._visible()
             .with_only_columns(Conversation.id)
             .where(
                 Conversation.role_context == role,
                 Conversation.status == ConversationStatus.ACTIVE,
-                about,
+                _about(complaint_id=complaint_id, work_order_id=work_order_id),
             )
         )
 
@@ -270,12 +273,39 @@ class SqlConversationRepository:
             .with_for_update(key_share=True)
         )
 
+    def lock_for_card(
+        self,
+        role: Role,
+        *,
+        complaint_id: UUID | None = None,
+        work_order_id: UUID | None = None,
+        user_id: UUID | None = None,
+    ) -> Sequence[UUID]:
+        if (complaint_id is None) == (work_order_id is None):
+            raise ValueError("say which complaint or which job the card is about")
+        statement = (
+            self._rows.query()
+            .with_only_columns(Conversation.id)
+            .where(
+                Conversation.role_context == role,
+                Conversation.status == ConversationStatus.ACTIVE,
+                _about(complaint_id=complaint_id, work_order_id=work_order_id),
+            )
+        )
+        if user_id is not None:
+            statement = statement.where(Conversation.created_by_user_id == user_id)
+        # Always in the same order, so two cards never wait for each other.
+        return self._session.scalars(
+            statement.order_by(Conversation.id).with_for_update(key_share=True)
+        ).all()
+
     def add_message(self, conversation_id: UUID, new: NewMessage) -> None:
         last = self._session.scalar(
             self._messages.query()
             .with_only_columns(func.max(Message.sequence))
             .where(Message.conversation_id == conversation_id)
         )
+        card = new.card
         self._messages.add(
             Message(
                 id=new.id,
@@ -286,6 +316,10 @@ class SqlConversationRepository:
                 content=new.content,
                 run_id=new.run_id,
                 outcome=new.outcome,
+                card_type=card and card.type,
+                information_request_id=card and card.information_request_id,
+                status_history_id=card and card.status_history_id,
+                approval_request_id=card and card.approval_request_id,
             )
         )
         # Not through the row: that would raise its version, and a rename would fail.
@@ -335,6 +369,14 @@ class SqlConversationRepository:
                 run_id=row.run_id,
                 outcome=row.outcome,
                 tool_calls=tools.get(row.run_id, ()) if row.run_id is not None else (),
+                card=None
+                if row.card_type is None
+                else CardLink(
+                    type=row.card_type,
+                    information_request_id=row.information_request_id,
+                    status_history_id=row.status_history_id,
+                    approval_request_id=row.approval_request_id,
+                ),
             )
             for row in rows
         ]

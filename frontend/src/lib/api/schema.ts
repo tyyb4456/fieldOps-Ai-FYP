@@ -772,7 +772,8 @@ export interface paths {
         };
         /**
          * List Messages
-         * @description The last messages, and with `cursor` the ones before them.
+         * @description The last messages, and with `cursor` the ones before them. Cards are among them, and show
+         *     the state of now.
          */
         get: operations["list_messages"];
         put?: never;
@@ -1578,6 +1579,15 @@ export interface components {
             complaint_id: string;
             complaint_status: components["schemas"]["ComplaintStatus"];
         };
+        /** AnswerLine */
+        AnswerLine: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: boolean | number | string | null;
+        };
         /** AnswerSubmission */
         AnswerSubmission: {
             /** Answers */
@@ -2019,6 +2029,35 @@ export interface components {
              */
             answer: string | null;
         };
+        /** CardAnswer */
+        CardAnswer: {
+            /**
+             * Lines
+             * @description Only what was filled in, in the order asked.
+             */
+            lines: components["schemas"]["AnswerLine"][];
+            /** Answered By */
+            answered_by: string;
+            /**
+             * Answered At
+             * Format: date-time
+             */
+            answered_at: string;
+        };
+        /**
+         * CardEntity
+         * @enum {string}
+         */
+        CardEntity: "information_request" | "complaint" | "approval_request";
+        /** CardEntityOut */
+        CardEntityOut: {
+            type: components["schemas"]["CardEntity"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /**
          * Change
          * @enum {string}
@@ -2445,6 +2484,11 @@ export interface components {
             allowed_actions: components["schemas"]["ConversationAction"][];
             /** @description While it is `queued` or `running`, an answer is being written: follow its events. Until then `send_message` is not among the allowed actions. */
             newest_run: components["schemas"]["RunOut"] | null;
+            /**
+             * Pinned Cards
+             * @description Only for an admin, in a chat about a complaint: what waits for a decision now, oldest first. They are not messages.
+             */
+            pinned_cards: components["schemas"]["PinnedCardOut"][];
         };
         /**
          * ConversationOpen
@@ -3107,6 +3151,24 @@ export interface components {
          * @enum {string}
          */
         Ineligibility: "technician_inactive" | "account_not_active" | "missing_skill" | "expired_skill" | "region_not_covered" | "no_work_hours" | "outside_work_hours" | "on_time_off" | "job_cap_reached" | "excluded";
+        /**
+         * InformationRequestCard
+         * @description A question to the person. They answer it with `POST /information-requests/{id}/responses`,
+         *     in the chat or anywhere else.
+         */
+        InformationRequestCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            card_type: "information_request";
+            entity: components["schemas"]["CardEntityOut"];
+            /** Title */
+            title: string;
+            /** @description As it is now, with what the person can do. `null` when they may not see it any more, because the job is no longer theirs. */
+            request: components["schemas"]["InformationRequestDetails"] | null;
+            answer: components["schemas"]["CardAnswer"] | null;
+        };
         /** InformationRequestDetails */
         InformationRequestDetails: {
             /**
@@ -3435,7 +3497,7 @@ export interface components {
             type: components["schemas"]["MessageType"];
             /**
              * Content
-             * @description Plain text. Empty when an answer ended before its first word.
+             * @description Plain text. Empty when an answer ended before its first word. Of a card, its title.
              */
             content: string;
             /**
@@ -3452,6 +3514,11 @@ export interface components {
             outcome: components["schemas"]["RunOutcome"] | null;
             /** Tool Calls */
             tool_calls: components["schemas"]["ToolCallOut"][];
+            /**
+             * Card
+             * @description Only for a card: what it shows, as it is now. A later request can show something else.
+             */
+            card: (components["schemas"]["InformationRequestCard"] | components["schemas"]["StatusUpdateCard"]) | null;
         };
         /** MessagePage */
         MessagePage: {
@@ -3484,10 +3551,9 @@ export interface components {
         };
         /**
          * MessageType
-         * @description ``card`` arrives with its columns in Phase 5 (Doc 12 §10.1).
          * @enum {string}
          */
-        MessageType: "user" | "assistant";
+        MessageType: "user" | "assistant" | "card";
         /** NamedEntryOut */
         NamedEntryOut: {
             /**
@@ -3675,6 +3741,31 @@ export interface components {
          * @enum {string}
          */
         Permission: "complaint:create" | "complaint:read_own" | "complaint:read_assigned" | "complaint:read_all" | "complaint:approve" | "complaint:reject" | "complaint:request_changes" | "complaint:update_own" | "complaint:cancel_own" | "complaint:resolve_own" | "complaint:cancel" | "complaint:update" | "assignment:propose" | "assignment:approve" | "assignment:reject" | "work_order:create" | "work_order:read_all" | "work_order:read_assigned" | "work_order:update_assigned" | "evidence:upload_assigned" | "report:review" | "user:manage" | "conversation:create" | "conversation:read_own" | "knowledge:read" | "knowledge:manage" | "information_request:read" | "information_request:respond" | "information_request:create" | "setup:read" | "setup:manage" | "availability:update_own" | "lifecycle:advance" | "complaint:auto_close";
+        /**
+         * PinnedCardOut
+         * @description Something that an admin must decide. They do it on the page of the review.
+         */
+        PinnedCardOut: {
+            card_type: components["schemas"]["PinnedCardType"];
+            entity: components["schemas"]["CardEntityOut"];
+            review_type: components["schemas"]["ApprovalType"];
+            review_kind: components["schemas"]["ReviewKind"] | null;
+            /** Version */
+            version: number;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Reason */
+            reason: string | null;
+        };
+        /**
+         * PinnedCardType
+         * @description What waits for an admin. Made when the chat is read, and never saved.
+         * @enum {string}
+         */
+        PinnedCardType: "approval_request" | "assignment_review";
         /**
          * Priority
          * @description What an admin decides.
@@ -4233,6 +4324,43 @@ export interface components {
              * @description The work order's `version`.
              */
             expected_version: number;
+        };
+        /**
+         * StatusUpdateCard
+         * @description What happened. The app links to the complaint, and the card has no actions.
+         */
+        StatusUpdateCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            card_type: "status_update";
+            /** @description The `complaint`, or the customer's request to cancel: `approval_request`. */
+            entity: components["schemas"]["CardEntityOut"];
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @description Of the entity now. It can be newer than what the title says.
+             */
+            status: components["schemas"]["ComplaintStatus"] | components["schemas"]["ApprovalStatus"];
+            /** Version */
+            version: number;
+            /**
+             * Summary
+             * @description Why, in the words of the person who did it.
+             */
+            summary: string | null;
+            /**
+             * Reply
+             * @description What the organization answered to a request to cancel.
+             */
+            reply: string | null;
+            /**
+             * Reopen Deadline
+             * @description Until then the customer can open the completed complaint again.
+             */
+            reopen_deadline: string | null;
         };
         /** TechnicianAssessment */
         TechnicianAssessment: {
@@ -9218,6 +9346,24 @@ export interface operations {
                             status: "succeeded" | "failed";
                         };
                         /**
+                         * CardPosted
+                         * @description A card was saved while the answer is being written. It is not a part of the answer.
+                         */
+                        card_posted: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             * @description Load the new messages to see it.
+                             */
+                            message_id: string;
+                            /**
+                             * CardType
+                             * @description The cards that are saved as messages.
+                             * @enum {string}
+                             */
+                            card_type: "information_request" | "status_update";
+                        };
+                        /**
                          * MessageCompleted
                          * @description The last one, when the answer is complete or the person stopped it.
                          */
@@ -9418,6 +9564,24 @@ export interface operations {
                              * @enum {string}
                              */
                             status: "succeeded" | "failed";
+                        };
+                        /**
+                         * CardPosted
+                         * @description A card was saved while the answer is being written. It is not a part of the answer.
+                         */
+                        card_posted: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             * @description Load the new messages to see it.
+                             */
+                            message_id: string;
+                            /**
+                             * CardType
+                             * @description The cards that are saved as messages.
+                             * @enum {string}
+                             */
+                            card_type: "information_request" | "status_update";
                         };
                         /**
                          * MessageCompleted
@@ -9720,6 +9884,24 @@ export interface operations {
                              * @enum {string}
                              */
                             status: "succeeded" | "failed";
+                        };
+                        /**
+                         * CardPosted
+                         * @description A card was saved while the answer is being written. It is not a part of the answer.
+                         */
+                        card_posted: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             * @description Load the new messages to see it.
+                             */
+                            message_id: string;
+                            /**
+                             * CardType
+                             * @description The cards that are saved as messages.
+                             * @enum {string}
+                             */
+                            card_type: "information_request" | "status_update";
                         };
                         /**
                          * MessageCompleted
