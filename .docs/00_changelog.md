@@ -590,3 +590,18 @@ Part B of Phase 5 (ADR 0009). New migration 0016 (`agent_runs`, `agent_run_event
 | Limits of the chat | 11 §14.3 |
 | The beginning of the first message is the title of a general conversation | 09 §8.1 |
 | `/me` says whether the chat is available | 09 §4.1 |
+
+## Revision 2.21 -- Phase 5, the chat screens
+
+Part C of Phase 5 (ADR 0009). Only the frontend: no migration, no change to the API or to the permissions, and no new package.
+
+| Decision | Where |
+|---|---|
+| The stream is read by a parser and a transport of our own; components get typed events | 10 §7.5 |
+| A broken connection is repaired by itself; after five tries there is a button | 10 §7.5 |
+| Drafts and running answers are only in memory, for one person in one organization | 10 §7.5, §8.3 |
+| Sending and trying again do not use `useAction`, but follow the same rules for the `Idempotency-Key` | 10 §9 |
+| Phone and tablet: the list and the chat are two pages. From 1024px: beside each other | 10 §7.5 |
+| The profile of an admin is in the top bar on a phone | 10 §6.2 |
+| The chat is opened from a complaint, a job, or the list; there is none while nobody answers | 10 §6, §7.5 |
+| A screen reader hears the finished answer once | 10 §7.5 |

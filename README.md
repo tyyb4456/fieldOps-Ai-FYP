@@ -167,7 +167,7 @@ How admins import their data is in [Set up your organization](guides/set-up-your
 
 ### The chat
 
-The chat has no AI yet (Phase 6). With `CHAT_RESPONDER=stand_in` in `backend/.env`, a simple stand-in answers: it says that it is one, and it only looks up what fits the conversation. Without this line the chat is off. Production refuses the stand-in. `devtools.try_it` switches it on by itself.
+The chat has no AI yet (Phase 6). With `CHAT_RESPONDER=stand_in` in `backend/.env`, a simple stand-in answers: it says that it is one, and it only looks up what fits the conversation. Without this line the chat is off. Production refuses the stand-in. `devtools.try_it` switches it on by itself. In the app, customers find the chat under “Conversations”, and admins and technicians under “Assistant”. It can also be opened from a complaint or a job.
 
 Each person can send 60 messages an hour (`MESSAGES_PER_HOUR`). Answers are written by the API itself, so the worker is not needed for them. If you restart the API during an answer, the answer stops, and you can try again.
 

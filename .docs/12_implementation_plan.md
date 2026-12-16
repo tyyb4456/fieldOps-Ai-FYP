@@ -639,7 +639,9 @@ ADR 0009 has the decisions. Each part has its own branch and pull request.
 - **C. Chat screens** for all roles (tasks 11 and 12).
 - **D. Cards** (migration 0017), and the check of the exit criteria.
 
-Parts A and B are built. After Part B the API can do everything that the chat screens need. Tested are, among others, a connection that breaks in the middle, two tabs, an answer that hangs, and a server that stops. Until Phase 6 a stand-in answers (`CHAT_RESPONDER=stand_in`). It says that it is one and only looks things up. Without this setting the chat is off.
+Parts A, B, and C are built. After Part B the API can do everything that the chat screens need. Tested are, among others, a connection that breaks in the middle, two tabs, an answer that hangs, and a server that stops. Until Phase 6 a stand-in answers (`CHAT_RESPONDER=stand_in`). It says that it is one and only looks things up. Without this setting the chat is off.
+
+Part C has the screens (Doc 10 §7.5). Tested are, among others, text that is cut anywhere, a broken connection without lost or doubled text, stop, try again, a failed answer, a chat that can only be read, and the chat switched off. In the browser tests the stream really breaks in the middle of an event, and the backend gives the rest. No migration, no change to the API, and no new package.
 
 ### Event contract
 
