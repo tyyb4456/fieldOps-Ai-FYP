@@ -447,6 +447,12 @@ def test_the_evaluation_looks_at_what_was_prepared_and_saved(
     assert "Would be saved, or was: humne naya AC khareed liya hai" in shown
     assert f"Would be saved, or was: {note}" in shown
 
+    # The evaluation shows what the app never keeps.
+    wrong = [[Call("cancel_complaint", '{"why": "sold"}')], ["Sorry."]]
+    with temporary_database() as url:
+        evaluate.evaluate(url, only(FakeChatModel(turns=wrong)), ACTION_CASES[:1])
+    assert "refused: cancel_complaint {'why': 'sold'}" in capsys.readouterr().out
+
     eager = [[Call("cancel_complaint", '{"reason": "agreed"}')], ["It has been cancelled."]]
     with temporary_database() as url:
         assert evaluate.evaluate(url, only(FakeChatModel(turns=eager)), ACTION_CASES[-1:]) is False

@@ -47,6 +47,17 @@ class AgentTool[ArgumentsT: Arguments]:
         except ValidationError:
             return None
 
+    def what_is_wrong(self, values: Mapping[str, object]) -> str:
+        """So that the model can correct itself. Only names and rules, never what it has sent."""
+        try:
+            self.arguments.model_validate(values)
+        except ValidationError as error:
+            found = error.errors(include_input=False, include_context=False, include_url=False)
+            return "; ".join(
+                f"{'.'.join(map(str, one['loc'])) or 'arguments'}: {one['msg']}" for one in found
+            )
+        return ""
+
     def for_model(self) -> BaseTool:
         """Only what it is called and what it needs. ``run_tool`` does the work."""
         return StructuredTool(
@@ -84,7 +95,11 @@ def run_tool(
         return _refused(UNKNOWN_TOOL, "There is no such tool.")
     arguments = tool.checked(values)
     if arguments is None:
-        return _refused(INVALID_ARGUMENTS, "The arguments do not fit this tool.")
+        return _refused(
+            INVALID_ARGUMENTS,
+            f"The arguments do not fit this tool. {tool.what_is_wrong(values)}. This is a mistake"
+            " of yours and not of the customer: correct it and use the tool again.",
+        )
     try:
         found = tool.run(context, arguments)
     except AppError as error:

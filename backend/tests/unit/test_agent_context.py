@@ -25,6 +25,7 @@ from app.ai.tools.customer import (
     GET_MY_COMPLAINTS,
     written_reference,
 )
+from app.ai.tools.customer_actions import SUBMIT_REQUESTED_INFORMATION
 from app.application.conversations.ports import MessageRecord
 from app.application.conversations.run_ports import Question, ToolStarted
 from app.common.exceptions import NotFoundError
@@ -181,6 +182,17 @@ def test_how_people_write_a_reference(text: str) -> None:
 @pytest.mark.parametrize("text", ["%", "FO-", "3", "FO-3 or FO-4"])
 def test_what_is_no_reference_is_not_guessed(text: str) -> None:
     assert written_reference(text) == text.upper()
+
+
+@pytest.mark.parametrize(
+    ("said", "means"),
+    [(True, True), ("false", False), ("fixed", True), ("not fixed", False), ("Not_Fixed", False)],
+)
+def test_how_a_model_says_whether_it_is_fixed(said: object, means: bool) -> None:
+    arguments = SUBMIT_REQUESTED_INFORMATION.checked({"fixed": said, "answer": "Leak"})
+    assert arguments is not None
+    assert arguments.fixed is means
+    assert SUBMIT_REQUESTED_INFORMATION.checked({"fixed": "perhaps"}) is None
 
 
 # --- The rules and the words ----------------------------------------------------------------

@@ -219,6 +219,17 @@ def test_the_model_learns_that_a_tool_did_not_work(arguments: str, code: str) ->
     assert "secret" not in json.dumps(result(agent))
 
 
+def test_the_model_learns_which_argument_is_wrong() -> None:
+    agent = Agent([Call("look", '{"what": "far too long", "role": "secret"}')], ["Sorry."])
+    list(agent.answer())
+    told = result(agent)["message"]
+    assert "what: String should have at most 5 characters" in told
+    assert "role: Extra inputs are not permitted" in told
+    # Only the name of it, and never what was sent.
+    assert "far too long" not in told
+    assert "secret" not in told
+
+
 def test_arguments_that_do_not_fit_are_not_saved() -> None:
     outputs = list(Agent([Call("look", '{"password": "x"}')], ["Sorry."]).answer())
     assert [one.arguments for one in outputs if isinstance(one, ToolStarted)] == [{}]

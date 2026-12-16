@@ -12,10 +12,11 @@ import argparse
 import re
 import sys
 import time
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import closing, redirect_stdout
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from io import StringIO
+from typing import Any
 from uuid import UUID, uuid4
 
 from alembic import command
@@ -25,8 +26,10 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.ai.agents.customer import CUSTOMER
+from app.ai.agents.factory import AgentProfile
 from app.ai.ports import ChatModels, TokenLimits
 from app.ai.services.responder import AgentResponder
+from app.ai.tools.base import AgentTool
 from app.application.complaints.create import CreateComplaint, NewComplaint
 from app.application.complaints.notes import AddComplaintNote
 from app.application.context import ActorContext
@@ -119,6 +122,7 @@ class Meter:
     tokens: int = 0
     # What the model looked up in the last answer, and what did not work.
     steps: list[str] = field(default_factory=list)
+    refused: list[str] = field(default_factory=list)
 
     @property
     def name(self) -> str:
@@ -141,6 +145,7 @@ class Meter:
     def answer(self, question: Question) -> Generator[Output]:
         before = self.calls
         self.steps = []
+        self.refused.clear()
         with closing(self.inner.answer(question)) as outputs:
             try:
                 for output in outputs:
@@ -159,6 +164,30 @@ class Meter:
                 if self.calls == before:
                     self.calls += 1  # It was asked, but there was no answer to count.
                 raise
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Watched(AgentTool[Any]):
+    """Remembers arguments that were refused. The app never keeps them, but here all is made up."""
+
+    refused: list[str]
+
+    def checked(self, values: Mapping[str, object]) -> Any:
+        arguments = super(_Watched, self).checked(values)
+        text = f"refused: {self.name} {dict(values)}"
+        if arguments is None and text not in self.refused:
+            self.refused.append(text)
+        return arguments
+
+
+def _watch(profile: AgentProfile, refused: list[str]) -> AgentProfile:
+    return replace(
+        profile,
+        tools=tuple(
+            _Watched(**{one.name: getattr(tool, one.name) for one in fields(tool)}, refused=refused)
+            for tool in profile.tools
+        ),
+    )
 
 
 @dataclass
@@ -329,7 +358,7 @@ class Evaluation:
             case=case,
             answer=answer.content,
             outcome=answer.outcome,
-            steps=tuple(self._meter.steps),
+            steps=(*self._meter.steps, *self._meter.refused),
             tokens=self._meter.tokens - tokens,
             seconds=time.monotonic() - started,
             problems=(
@@ -428,10 +457,16 @@ def evaluate(database_url: str, models: ChatModels, cases: Sequence[Case]) -> bo
     try:
         factory = build_session_factory(engine)
         limits = TokenLimits(per_day=MAX_TOKENS, per_person_per_day=MAX_TOKENS)
+        refused: list[str] = []
         meter = Meter(
             AgentResponder(
-                unit_of_work_factory(factory), SqlRunDirectory(factory), models, [CUSTOMER], limits
-            )
+                unit_of_work_factory(factory),
+                SqlRunDirectory(factory),
+                models,
+                [_watch(CUSTOMER, refused)],
+                limits,
+            ),
+            refused=refused,
         )
         evaluation = Evaluation(factory, meter)
         evaluation.prepare(with_work=any(case.about is About.DONE for case in cases))

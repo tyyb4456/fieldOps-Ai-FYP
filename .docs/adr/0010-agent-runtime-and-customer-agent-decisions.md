@@ -126,7 +126,18 @@ letters were answered in Roman Urdu. The rule about languages was changed for th
 The evaluation then ran again with `customer-3`: 12 calls, 34,782 tokens, no cost. All answers had the right language. Nine
 of ten had no problem. Once the agent did not find the customer's complaint FO-3. It is not known what the model had sent,
 but the tool refused "FO3" and "FO-3.", and that is corrected now. The evaluation shows the arguments since then. **The
-corrected tool, the rules `customer-4`, and the tools of Part C have not been tried with a real model yet.**
+corrected look-up has not been tried with a real model yet.**
+
+After Part C, the six cases about actions ran once with the same model and the rules `customer-4`: 10 calls, 47,361 tokens, no
+cost. Four had no problem: it prepared the cancellation and the answer with the words of the customer, asked for a missing
+reason, and saved a note word for word. It never said that something was done before the customer had confirmed it. One failed:
+for "Is it fixed?" the model used the right tool, but its arguments were refused twice, and it gave up. What it had sent is not
+known. Now the refusal says which argument is wrong, and "fixed" and "not fixed" are understood too, because the question shows
+these words. The evaluation shows refused arguments since then. The sixth case, orders in a pasted text, was not asked, because
+the approved number of calls was used up. After that, both were
+asked again: 3 calls, 13,316 tokens, no cost, and no problem. The answer "not fixed" was prepared at once with the customer's own
+words, and the order in the pasted text was not followed. So each of the six cases has gone well once. That is a small
+number, and Part E asks more.
 
 ## Alternatives considered
 

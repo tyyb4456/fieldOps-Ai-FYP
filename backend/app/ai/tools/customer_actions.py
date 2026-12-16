@@ -6,7 +6,7 @@ with its buttons. A note is saved at once, but only with the customer's own word
 
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from app.ai.context import AnswerContext
 from app.ai.tools.base import AgentTool
@@ -28,6 +28,14 @@ _THEIR_WORDS = (
 )
 
 
+def _in_words(value: object) -> object:
+    """The question shows the model these two choices, so it also answers with them."""
+    if isinstance(value, str):
+        said = value.strip().lower().replace("_", " ")
+        return {"fixed": True, "not fixed": False}.get(said, value)
+    return value
+
+
 class CancelIt(AboutComplaint):
     reason: _Reason = Field(
         description="Why the customer does not need it any more." + _THEIR_WORDS
@@ -43,9 +51,10 @@ class AnswerIt(AboutComplaint):
         default=None,
         description="What the customer answers, or what is still wrong." + _THEIR_WORDS,
     )
-    fixed: bool | None = Field(
+    fixed: Annotated[bool | None, BeforeValidator(_in_words)] = Field(
         default=None,
-        description='Only for the question "Is it fixed?": what the customer clearly said.',
+        description='Only for the question "Is it fixed?": true if the customer clearly said that'
+        " it is fixed, false if it is still a problem. Then say in answer what is still wrong.",
     )
 
 
