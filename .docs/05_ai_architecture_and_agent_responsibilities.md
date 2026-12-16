@@ -598,6 +598,12 @@ policies.
 
 Do not indiscriminately include every source in every turn.
 
+**Built for the Customer Agent (ADR 0010).** Sources 1 to 3, 6, and 9. Before
+the model is asked, the app runs the tools that show what the chat is about:
+`get_complaint_details`, or `get_my_complaints` (and `get_customer_assets` when
+the chat was opened for equipment). Their results follow the question of the
+person as tool results and never become a part of the system instructions.
+
 ### 8.2 Context assembly flow
 
 ``` mermaid
@@ -655,6 +661,11 @@ turn. - Conversations can be summarized when history exceeds model
 context limits.
 
 ### 9.2 Summary strategy
+
+Today there is no summary (ADR 0010, decision 3). The agent gets the last 20
+messages before the question, with a limit for their length, and fresh facts
+from the database. The rest of this section is for the time when that is not
+enough.
 
 When older messages need compression: - Preserve the user's issue,
 confirmed facts, unresolved questions, decisions, and relevant operation
@@ -908,8 +919,9 @@ app/
 Built in Phase 6 (ADR 0010): `agents/` (the factory and one profile for each role),
 `tools/` (`base.py` with the one way to run a tool, and one file for each role),
 `prompts/` (with a version that is saved with every answer), `services/responder.py`
-(what the chat calls), and `context.py`. The models come from
-`infrastructure/llm/models.py`.
+(what the chat calls), `services/messages.py` (the context of an answer), and
+`context.py`. The models come from `infrastructure/llm/models.py`. The evaluation
+is in `devtools/`, because the application does not need it.
 
 Keep agent prompts, schemas, tool adapters, context assembly, and
 evaluation separated. Domain rules remain in domain/application modules.

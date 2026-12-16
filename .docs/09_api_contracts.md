@@ -1216,6 +1216,21 @@ reference it):
 `get_customer_assets` reads the same query service as `GET /api/v1/me/assets`
 (§26.8).
 
+The tools that read are built (ADR 0010):
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `get_my_complaints` | `finished` | At most 10, and whether there are more |
+| `get_complaint_status` | `reference` | Only the status and its dates |
+| `get_complaint_details` | `reference` | What the customer sees on the page: the problem, equipment, the last 5 notes and changes, open questions, and the buttons |
+| `get_open_information_requests` | none | At most 10, for all complaints of the customer |
+| `get_customer_assets` | `search` | At most 10, each with its `asset_id` |
+| `check_similar_complaints` | `asset_id` | As in §27.2 |
+
+Every argument can be left out. Then it is the complaint or the equipment of
+this chat. Long texts are cut. The results have no names of people and no
+addresses, and a status is in the words of the app.
+
 ### Admin Agent
 
 -   `list_pending_approvals`

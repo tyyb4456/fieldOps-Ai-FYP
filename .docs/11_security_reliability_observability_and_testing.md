@@ -824,6 +824,7 @@ The chat has these limits (Doc 09 §8.4): 4,000 characters per message, 60 messa
 person and hour (`MESSAGES_PER_HOUR`), one answer at a time per conversation, 2 minutes
 per answer, and 8 answers at once per API process. An open stream occupies no thread.
 
+The assistant gets at most 20 earlier messages, 2,000 characters of each and 8,000 of all.
 An agent has these limits too (ADR 0010): 6 calls of a model and 8 of tools for one
 answer, 2,000 tokens for one reply of a model, 30 seconds of silence, and for one day (UTC)
 400,000 tokens for the server (`LLM_TOKENS_PER_DAY`) and 150,000 for each person
