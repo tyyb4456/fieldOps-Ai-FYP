@@ -389,6 +389,8 @@ describe('the history', () => {
         tool_calls: [
           { tool_call_id: 't1', tool_name: 'get_complaint_details', status: 'failed' },
           { tool_call_id: 't2', tool_name: 'from_a_later_version', status: 'succeeded' },
+          { tool_call_id: 't3', tool_name: 'get_customer_assets', status: 'succeeded' },
+          { tool_call_id: 't4', tool_name: 'check_similar_complaints', status: 'succeeded' },
         ],
       }),
     ])
@@ -396,6 +398,8 @@ describe('the history', () => {
     expect(await log().findByText('This answer was interrupted.')).toBeInTheDocument()
     expect(log().getByText('Could not look up the complaint')).toBeInTheDocument()
     expect(log().getByText('One step was done')).toBeInTheDocument()
+    expect(log().getByText('Looked up your equipment')).toBeInTheDocument()
+    expect(log().getByText('Looked up similar complaints')).toBeInTheDocument()
     expect(news()).toBeEmptyDOMElement()
   })
 })
