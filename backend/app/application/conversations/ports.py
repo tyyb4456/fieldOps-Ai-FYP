@@ -100,7 +100,7 @@ class ToolCall:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CardLink:
-    """What a card shows: exactly one of the three."""
+    """What a card shows: exactly one of the four."""
 
     type: CardType
     information_request_id: UUID | None = None
@@ -108,6 +108,8 @@ class CardLink:
     status_history_id: UUID | None = None
     # The customer's request to cancel.
     approval_request_id: UUID | None = None
+    # What the assistant has prepared.
+    prepared_action_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

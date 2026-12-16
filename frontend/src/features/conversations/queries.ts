@@ -21,6 +21,8 @@ export type Run = Schemas['RunOut']
 export type Card = NonNullable<Message['card']>
 export type QuestionCard = Extract<Card, { card_type: 'information_request' }>
 export type StatusCard = Extract<Card, { card_type: 'status_update' }>
+export type ConfirmationCard = Extract<Card, { card_type: 'confirmation' }>
+export type Prepared = NonNullable<ConfirmationCard['action']>
 type MessagePage = Schemas['MessagePage']
 
 const conversationKey = (id: string) => ['conversation', id]
@@ -62,10 +64,11 @@ export function useConversation(id: string) {
 type Messages = InfiniteData<MessagePage, string | undefined>
 
 /** A card shows the state of now. Until this is over, others can change it. */
-const isOpen = ({ card }: Message) =>
-  card?.card_type === 'information_request'
-    ? card.request?.status === 'open'
-    : card?.status === 'pending'
+const isOpen = ({ card }: Message) => {
+  if (card?.card_type === 'information_request') return card.request?.status === 'open'
+  if (card?.card_type === 'confirmation') return card.action?.state === 'open'
+  return card?.status === 'pending'
+}
 
 const hasOpenCard = (data: Messages | undefined) =>
   !!data?.pages.some(({ items }) => items.some(isOpen))
@@ -208,6 +211,36 @@ export function useStop(id: string) {
     send(
       api.POST('/api/v1/conversations/{conversation_id}/runs/{run_id}/cancel', {
         params: { path: { conversation_id: id, run_id: runId }, header: header(key) },
+      }),
+    ),
+  )
+}
+
+/** The buttons of a card that the assistant has prepared. They are in an open chat only. */
+export function useConfirmAction(conversationId: string) {
+  const api = useApi()
+  return useAction(({ actionId, version }: { actionId: string; version: number }, key) =>
+    send(
+      api.POST('/api/v1/conversations/{conversation_id}/actions/{action_id}/confirm', {
+        params: {
+          path: { conversation_id: conversationId, action_id: actionId },
+          header: header(key),
+        },
+        body: { expected_version: version },
+      }),
+    ),
+  )
+}
+
+export function useRefuseAction(conversationId: string) {
+  const api = useApi()
+  return useAction((actionId: string, key) =>
+    send(
+      api.POST('/api/v1/conversations/{conversation_id}/actions/{action_id}/refuse', {
+        params: {
+          path: { conversation_id: conversationId, action_id: actionId },
+          header: header(key),
+        },
       }),
     ),
   )

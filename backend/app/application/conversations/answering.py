@@ -179,6 +179,8 @@ class AnswerMessage:
                 conversation=conversation,
                 text=text,
                 earlier=earlier[::-1],
+                run_id=run.run_id,
+                message_id=record.user_message_id,
             )
         )
         # Closed at once when the run was ended by others, so it does not go on for nobody.

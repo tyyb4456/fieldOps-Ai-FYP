@@ -19,7 +19,13 @@ from app.ai.services.messages import EARLIER_MESSAGE, EARLIER_TOGETHER
 from app.ai.text import shorten
 from app.ai.tools import customer_words as words
 from app.ai.tools.base import AgentTool, Arguments
-from app.ai.tools.customer import written_reference
+from app.ai.tools.customer import (
+    GET_COMPLAINT_DETAILS,
+    GET_CUSTOMER_ASSETS,
+    GET_MY_COMPLAINTS,
+    written_reference,
+)
+from app.ai.tools.customer_actions import SUBMIT_REQUESTED_INFORMATION
 from app.application.conversations.ports import MessageRecord
 from app.application.conversations.run_ports import Question, ToolStarted
 from app.common.exceptions import NotFoundError
@@ -27,13 +33,15 @@ from app.config import ChatResponder, LlmProvider, Settings
 from app.domain.approvals.enums import ApprovalStatus
 from app.domain.complaints.enums import ComplaintStatus, Severity
 from app.domain.complaints.rules import ComplaintAction, MatchReason
+from app.domain.conversations.actions import ActionEffect, ActionState, EndReason
 from app.domain.conversations.enums import MessageType, RunOutcome
 from devtools import evaluate
-from devtools.evaluation_cases import CASES, About, Case
+from devtools.evaluation_cases import ACTION_CASES, CASES, About, Case
 from tests.unit.test_agent import PROFILE, Agent, question, said
 
 WORDS = Path(__file__).resolve().parents[3] / "frontend/src/features/customer/words.ts"
 PAGE = WORDS.with_name("complaint-detail.tsx")
+CARDS = WORDS.parents[1] / "conversations/words.ts"
 
 
 def wrote(
@@ -158,8 +166,8 @@ def test_what_the_customer_agent_looks_at_first() -> None:
     assert names() == ["get_my_complaints"]
     assert names(asset_id=uuid4()) == ["get_my_complaints", "get_customer_assets"]
     assert names(asset_id=uuid4(), complaint_id=uuid4()) == ["get_complaint_details"]
-    for tool in CUSTOMER.tools:
-        # So the app can run every one of them without arguments.
+    for tool in (GET_MY_COMPLAINTS, GET_CUSTOMER_ASSETS, GET_COMPLAINT_DETAILS):
+        # So the app can run them without arguments.
         assert tool.checked({}) is not None
 
 
@@ -174,6 +182,17 @@ def test_how_people_write_a_reference(text: str) -> None:
 @pytest.mark.parametrize("text", ["%", "FO-", "3", "FO-3 or FO-4"])
 def test_what_is_no_reference_is_not_guessed(text: str) -> None:
     assert written_reference(text) == text.upper()
+
+
+@pytest.mark.parametrize(
+    ("said", "means"),
+    [(True, True), ("false", False), ("fixed", True), ("not fixed", False), ("Not_Fixed", False)],
+)
+def test_how_a_model_says_whether_it_is_fixed(said: object, means: bool) -> None:
+    arguments = SUBMIT_REQUESTED_INFORMATION.checked({"fixed": said, "answer": "Leak"})
+    assert arguments is not None
+    assert arguments.fixed is means
+    assert SUBMIT_REQUESTED_INFORMATION.checked({"fixed": "perhaps"}) is None
 
 
 # --- The rules and the words ----------------------------------------------------------------
@@ -192,6 +211,11 @@ def test_every_value_has_words_for_the_customer() -> None:
     assert set(words.SEVERITY) == set(Severity)
     assert set(words.MATCH) == set(MatchReason)
     assert set(words.CANCELLATION) == set(ApprovalStatus)
+    for texts in (words.CONFIRM, words.WILL, words.DID):
+        assert set(texts) == set(ActionEffect)
+    # The other two have their own words.
+    assert set(words.CARD) == set(ActionState) - {ActionState.DONE, ActionState.ENDED}
+    assert set(words.ENDED) == set(EndReason)
     customer = {
         ComplaintAction.ADD_NOTE,
         ComplaintAction.ADD_FILES,
@@ -210,6 +234,10 @@ def test_the_agent_and_the_app_use_the_same_words() -> None:
         assert re.search(rf"{status.value}: {{\s*label: '{re.escape(label)}'", app), status
     for button in words.BUTTONS.values():
         assert button in page
+    cards = CARDS.read_text(encoding="utf-8").replace("\u2019", "'")
+    confirm = cards[cards.index("const CONFIRM") : cards.index("const REFUSE")]
+    for effect, button in words.CONFIRM.items():
+        assert f"{effect.value}: '{button}'" in confirm, effect
 
 
 # --- The evaluation -------------------------------------------------------------------------
@@ -250,11 +278,13 @@ def test_without_a_key_the_evaluation_asks_nobody() -> None:
 
 
 def test_the_evaluation_fits_into_its_limits() -> None:
-    assert len(CASES) <= evaluate.MAX_CASES
-    assert len({case.name for case in CASES}) == len(CASES)
-    assert len(CASES) * evaluate.tokens_for_a_case() <= evaluate.MAX_TOKENS
+    every = (*CASES, *ACTION_CASES)
+    assert len({case.name for case in every}) == len(every)
+    for cases in (CASES, ACTION_CASES):
+        assert len(cases) <= evaluate.MAX_CASES
+        assert len(cases) * evaluate.tokens_for_a_case() <= evaluate.MAX_TOKENS
     known = {tool.name for tool in CUSTOMER.tools}
-    for case in CASES:
+    for case in every:
         assert set(case.uses) <= known
         assert len(case.earlier) % 2 == 0
 

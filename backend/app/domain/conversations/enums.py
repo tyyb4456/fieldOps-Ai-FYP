@@ -37,6 +37,8 @@ class CardType(StrEnum):
 
     INFORMATION_REQUEST = "information_request"
     STATUS_UPDATE = "status_update"
+    # What the assistant has prepared. It happens only when the person presses the button.
+    CONFIRMATION = "confirmation"
 
 
 class PinnedCardType(StrEnum):

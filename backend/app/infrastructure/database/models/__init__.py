@@ -13,6 +13,7 @@ from app.infrastructure.database.models.conversations import (
     AgentRunEvent,
     Conversation,
     Message,
+    PreparedAction,
     ToolExecution,
 )
 from app.infrastructure.database.models.identity import (
@@ -80,6 +81,7 @@ __all__ = [
     "Organization",
     "OrganizationMember",
     "OutboxEvent",
+    "PreparedAction",
     "ReferenceCounter",
     "ServiceRegion",
     "Skill",

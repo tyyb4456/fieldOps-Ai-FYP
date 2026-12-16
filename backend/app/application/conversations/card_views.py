@@ -13,6 +13,7 @@ from uuid import UUID
 
 from app.application.complaints.ports import ComplaintRecord
 from app.application.context import ActorContext
+from app.application.conversations.actions import ActionView, read_actions
 from app.application.conversations.ports import CardLink, ConversationRecord, MessageRecord
 from app.application.information_requests.actions import for_reader
 from app.application.information_requests.ports import AnsweredQuestion, InformationRequestRecord
@@ -30,6 +31,7 @@ class CardEntity(StrEnum):
     INFORMATION_REQUEST = "information_request"
     COMPLAINT = "complaint"
     APPROVAL_REQUEST = "approval_request"
+    PREPARED_ACTION = "prepared_action"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -41,6 +43,8 @@ class CardView:
     # Of a question: with what the reader can do. None when they may not see it any more.
     question: InformationRequestRecord | None = None
     answer: AnsweredQuestion | None = None
+    # What waits for a click. None when the person may not see its complaint any more.
+    action: ActionView | None = None
     # The rest is only for a status card. The status is the one of the entity now.
     status: ComplaintStatus | ApprovalStatus | None = None
     version: int | None = None
@@ -67,6 +71,12 @@ def read_cards(
         [card.information_request_id for _, card in links if card.information_request_id]
     )
     answers = uow.information_requests.answers_to(list(questions))
+    actions = read_actions(
+        uow,
+        actor,
+        conversation,
+        [card.prepared_action_id for _, card in links if card.prepared_action_id],
+    )
     changes = uow.lifecycle.changes(
         [card.status_history_id for _, card in links if card.status_history_id]
     )
@@ -87,6 +97,14 @@ def read_cards(
                 title=title,
                 question=None if found is None else for_reader(actor, found),
                 answer=answers.get(card.information_request_id),
+            )
+        if card.prepared_action_id is not None:
+            return CardView(
+                type=card.type,
+                entity=CardEntity.PREPARED_ACTION,
+                entity_id=card.prepared_action_id,
+                title=title,
+                action=actions.get(card.prepared_action_id),
             )
         if card.approval_request_id is not None:
             return _cancellation(uow, title, card, card.approval_request_id)

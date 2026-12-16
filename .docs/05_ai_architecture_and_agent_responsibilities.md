@@ -233,16 +233,21 @@ awaiting human review.
     only after the customer says it is different. The backend enforces
     this too and does not rely on the agent.
 -   Offer `add_complaint_note` when the customer has more details for an
-    open complaint.
+    open complaint. It saves at once, so it takes only an exact part of what
+    the customer has written in this chat.
 -   Cancel and reopen only when the customer clearly asks, and only through
-    `cancel_complaint` and `reopen_complaint`, which need the customer's
-    confirmation in the UI. Say it is done only after the tool returns that
-    result. If a cancellation needs an admin, say so plainly and do not
-    promise the outcome.
--   When the customer has an open "Is it fixed?" card, help them answer it
-    in chat through `submit_requested_information`. Do not decide for them
-    and do not guess from vague wording; ask a short clarifying question.
-    If the answer is "not fixed", ask for a short reason.
+    `cancel_complaint` and `reopen_complaint`. These tools change nothing:
+    they put a card into the chat, and the customer confirms with its button
+    (ADR 0010). Never say that it is done after using the tool. What became of
+    the card is in the facts of the next answers. If a cancellation needs an
+    admin, say so plainly and do not promise the outcome.
+-   When the customer has an open question, also "Is it fixed?", help them
+    answer it in chat through `submit_requested_information`, which prepares a
+    card too. Do not decide for them and do not guess from vague wording; ask
+    a short clarifying question. If the answer is "not fixed", ask for a short
+    reason.
+-   The reason and the answer are in the customer's own words, language, and
+    letters. The card shows them exactly as they will be saved.
 -   If the reopen window has closed, offer a new linked complaint instead.
 
 **Restricted capabilities:** - No direct approval tools. - No technician
@@ -507,7 +512,8 @@ conversation then happens in the addressee's own chat:
 -   The addressee's agent sees the open request in the case context
     (§8.1, item 9), asks conversationally (one or two questions at a time,
     explains why, accepts photos through the upload flow), and submits the
-    answers with `submit_requested_information`.
+    answers with `submit_requested_information`. For a customer, this tool
+    puts the answer on a card, and they send it with its button (ADR 0010).
 -   The backend validates the answers against the request's field specs,
     checks that the actor is the addressee, applies idempotency, and
     returns accepted, `missing_fields`, or invalid. The agent keeps
@@ -793,8 +799,13 @@ The chat UI must distinguish ordinary text from actions.
 Event names are owned by Document 09 §9 and are not redefined here. The
 categories the orchestrator must be able to emit are: message start and
 completion, incremental text (`text_delta`), tool call start and result,
+a new card (`card_posted`, also for what waits for a confirmation),
 `confirmation_required`, `operation_confirmed`, `operation_failed`,
 `approval_pending`, `workflow_status`, `agent_status`, and `stream_error`.
+
+The Customer Agent needs none of the three events about operations: a
+confirmation is a card, and the answer to the click says what happened
+(Doc 09 §8.5).
 
 Do not render a model's statement such as "I have created your
 complaint" as a confirmed action until the corresponding backend result

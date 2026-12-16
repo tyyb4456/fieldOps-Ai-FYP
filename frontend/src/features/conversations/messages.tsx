@@ -1,13 +1,14 @@
 import type { ReactNode, Ref } from 'react'
-import { CircleAlert, Search } from 'lucide-react'
+import { CircleAlert, Pencil, Search } from 'lucide-react'
 import { DateTime } from '@/components/date-time'
 import { LoadMore } from '@/components/load-more'
 import { ChatCard } from './cards'
 import type { Answer, ToolCall } from './chats'
 import type { Card, Message, Run } from './queries'
-import { outcomeText, toolText } from './words'
+import { changesSomething, outcomeText, toolText } from './words'
 
 interface MessagesProps {
+  chatId: string
   messages: Message[]
   query: Parameters<typeof LoadMore>[0]['query']
   /** Shown as long as the messages from the server do not have it. */
@@ -25,7 +26,15 @@ interface MessagesProps {
  * Nothing here is announced: a screen reader would read every piece of an answer. The chat says
  * the finished one once.
  */
-export function Messages({ messages, query, answer, newestRun, children, ref }: MessagesProps) {
+export function Messages({
+  chatId,
+  messages,
+  query,
+  answer,
+  newestRun,
+  children,
+  ref,
+}: MessagesProps) {
   const entries = entriesOf(messages, answer, newestRun)
   return (
     <section
@@ -49,7 +58,7 @@ export function Messages({ messages, query, answer, newestRun, children, ref }: 
           </p>
         )}
         {entries.map(({ key, ...entry }) => {
-          if ('card' in entry) return <ChatCard key={key} {...entry} />
+          if ('card' in entry) return <ChatCard key={key} chatId={chatId} {...entry} />
           return 'tools' in entry ? <Reply key={key} {...entry} /> : <Own key={key} {...entry} />
         })}
         {children}
@@ -135,12 +144,15 @@ function Reply({ text, tools, note, at, isGrowing = false }: ReplyProps) {
       )}
       {tools.length > 0 && (
         <ul aria-label="What was done for this answer" className="text-sm text-muted-foreground">
-          {tools.map((tool) => (
-            <li key={tool.id} className="flex items-start gap-1.5">
-              <Search aria-hidden className="mt-0.5 size-4 shrink-0" />
-              {toolText(tool)}
-            </li>
-          ))}
+          {tools.map((tool) => {
+            const Icon = changesSomething(tool.name) ? Pencil : Search
+            return (
+              <li key={tool.id} className="flex items-start gap-1.5">
+                <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
+                {toolText(tool)}
+              </li>
+            )
+          })}
         </ul>
       )}
       {note && (

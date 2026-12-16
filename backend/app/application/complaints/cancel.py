@@ -17,6 +17,7 @@ from app.application.lifecycle import open_review
 from app.application.permissions import Permission
 from app.application.ports import EventPayload, StoredResult, UnitOfWork, UnitOfWorkFactory
 from app.application.reviews.decisions import clean_comment
+from app.application.work_orders.ports import WorkOrderRecord
 from app.common.exceptions import (
     CancellationAlreadyRequestedError,
     ComplaintStateError,
@@ -52,40 +53,113 @@ class CancelResult:
         )
 
 
+def check_cancellation(
+    uow: UnitOfWork, complaint: ComplaintRecord
+) -> tuple[ComplaintAction, WorkOrderRecord | None]:
+    """What a customer can do now: cancel, or ask an admin. Raises when both are not possible."""
+    work_order = uow.work.open_for(complaint.id)
+    action = customer_cancellation(
+        complaint.status,
+        work_started=work_order is not None and work_order.started_at is not None,
+    )
+    if action is None:
+        raise ComplaintStateError(details={"current_status": complaint.status})
+    if action is ComplaintAction.ASK_TO_CANCEL:
+        waiting = uow.reviews.open_one(complaint.id, ApprovalType.CANCELLATION_REQUEST)
+        if waiting is not None:
+            raise CancellationAlreadyRequestedError(details={"review_id": str(waiting.id)})
+    return action, work_order
+
+
+def cancel_as_customer(
+    uow: UnitOfWork,
+    actor: ActorContext,
+    complaint_id: UUID,
+    *,
+    reason: str,
+    expected_version: int,
+) -> CancelResult:
+    """In the transaction of the caller, for the page of the complaint and for a card in a chat."""
+    actor.require(Permission.COMPLAINT_CANCEL_OWN)
+    reason = clean_comment(reason, required=True) or ""
+    complaint = lock_own_complaint(uow, actor, complaint_id)
+    action, work_order = check_cancellation(uow, complaint)
+    if action is ComplaintAction.ASK_TO_CANCEL:
+        # Not refused for an old version: the technician may have started while the customer was
+        # writing, and asking overwrites nothing (Doc 03 §9).
+        review_id = _ask(uow, complaint, None if work_order is None else work_order.id, reason)
+        return CancelResult(
+            complaint_id=complaint_id,
+            result=CancelOutcome.CANCELLATION_REQUESTED,
+            status=complaint.status,
+            review_id=review_id,
+        )
+    check_version(complaint, expected_version)
+    effects = cancel_complaint(
+        uow,
+        actor,
+        complaint,
+        operation=Operation.CANCEL_COMPLAINT,
+        party=Party.CUSTOMER,
+        reason_code=CancelReason.CUSTOMER_REQUEST,
+        reason_text=reason,
+        conditions=(Condition.WORK_NOT_STARTED,),
+    )
+    return _record(uow, effects, reason)
+
+
+def _ask(
+    uow: UnitOfWork, complaint: ComplaintRecord, work_order_id: UUID | None, reason: str
+) -> UUID:
+    review = open_review(
+        uow,
+        complaint.id,
+        ApprovalType.CANCELLATION_REQUEST,
+        operation=Operation.CANCEL_COMPLAINT,
+        party=Party.CUSTOMER,
+        reason=reason,
+        work_order_id=work_order_id,
+    )
+    uow.audit.record(
+        action="complaint.cancellation_requested",
+        resource_type="complaint",
+        resource_id=complaint.id,
+        reason=reason,
+        changes={"review_id": review.id, "work_order_id": work_order_id},
+    )
+    return review.id
+
+
+def _record(
+    uow: UnitOfWork,
+    effects: tuple[ComplaintRecord, Mapping[str, object], EventPayload],
+    reason: str,
+) -> CancelResult:
+    """For the audit log, and for everybody who must know."""
+    complaint, changes, payload = effects
+    uow.audit.record(
+        action="complaint.cancelled",
+        resource_type="complaint",
+        resource_id=complaint.id,
+        reason=reason,
+        changes=changes,
+    )
+    uow.outbox.add(
+        event_type="ComplaintCancelled",
+        aggregate_type="complaint",
+        aggregate_id=complaint.id,
+        payload=payload,
+    )
+    return CancelResult(
+        complaint_id=complaint.id, result=CancelOutcome.CANCELLED, status=complaint.status
+    )
+
+
 class _Cancellation:
     _operation: ClassVar[str]
 
     def __init__(self, open_unit_of_work: UnitOfWorkFactory) -> None:
         self._open_unit_of_work = open_unit_of_work
-
-    def _cancelled(
-        self,
-        uow: UnitOfWork,
-        key: str,
-        effects: tuple[ComplaintRecord, Mapping[str, object], EventPayload],
-        reason: str,
-    ) -> CancelResult:
-        complaint, changes, payload = effects
-        uow.audit.record(
-            action="complaint.cancelled",
-            resource_type="complaint",
-            resource_id=complaint.id,
-            reason=reason,
-            changes=changes,
-        )
-        uow.outbox.add(
-            event_type="ComplaintCancelled",
-            aggregate_type="complaint",
-            aggregate_id=complaint.id,
-            payload=payload,
-        )
-        return self._finish(
-            uow,
-            key,
-            CancelResult(
-                complaint_id=complaint.id, result=CancelOutcome.CANCELLED, status=complaint.status
-            ),
-        )
 
     def _finish(self, uow: UnitOfWork, key: str, result: CancelResult) -> CancelResult:
         uow.idempotency.complete(
@@ -132,66 +206,10 @@ class CancelComplaint(_Cancellation):
             )
             if stored is not None:
                 return CancelResult.replay(complaint_id, stored)
-            complaint = lock_own_complaint(uow, actor, complaint_id)
-            work_order = uow.work.open_for(complaint_id)
-            action = customer_cancellation(
-                complaint.status,
-                work_started=work_order is not None and work_order.started_at is not None,
+            result = cancel_as_customer(
+                uow, actor, complaint_id, reason=reason, expected_version=expected_version
             )
-            if action is None:
-                raise ComplaintStateError(details={"current_status": complaint.status})
-            if action is ComplaintAction.ASK_TO_CANCEL:
-                # Not refused for an old version: the technician may have started while the
-                # customer was writing, and asking overwrites nothing (Doc 03 §9).
-                review_id = self._ask(
-                    uow, complaint, None if work_order is None else work_order.id, reason
-                )
-                return self._finish(
-                    uow,
-                    idempotency_key,
-                    CancelResult(
-                        complaint_id=complaint_id,
-                        result=CancelOutcome.CANCELLATION_REQUESTED,
-                        status=complaint.status,
-                        review_id=review_id,
-                    ),
-                )
-            check_version(complaint, expected_version)
-            effects = cancel_complaint(
-                uow,
-                actor,
-                complaint,
-                operation=Operation.CANCEL_COMPLAINT,
-                party=Party.CUSTOMER,
-                reason_code=CancelReason.CUSTOMER_REQUEST,
-                reason_text=reason,
-                conditions=(Condition.WORK_NOT_STARTED,),
-            )
-            return self._cancelled(uow, idempotency_key, effects, reason)
-
-    def _ask(
-        self, uow: UnitOfWork, complaint: ComplaintRecord, work_order_id: UUID | None, reason: str
-    ) -> UUID:
-        waiting = uow.reviews.open_one(complaint.id, ApprovalType.CANCELLATION_REQUEST)
-        if waiting is not None:
-            raise CancellationAlreadyRequestedError(details={"review_id": str(waiting.id)})
-        review = open_review(
-            uow,
-            complaint.id,
-            ApprovalType.CANCELLATION_REQUEST,
-            operation=Operation.CANCEL_COMPLAINT,
-            party=Party.CUSTOMER,
-            reason=reason,
-            work_order_id=work_order_id,
-        )
-        uow.audit.record(
-            action="complaint.cancellation_requested",
-            resource_type="complaint",
-            resource_id=complaint.id,
-            reason=reason,
-            changes={"review_id": review.id, "work_order_id": work_order_id},
-        )
-        return review.id
+            return self._finish(uow, idempotency_key, result)
 
 
 class CancelComplaintByAdmin(_Cancellation):
@@ -234,7 +252,7 @@ class CancelComplaintByAdmin(_Cancellation):
                 reason_code=CancelReason.ADMIN_DECISION,
                 reason_text=reason,
             )
-            return self._cancelled(uow, idempotency_key, effects, reason)
+            return self._finish(uow, idempotency_key, _record(uow, effects, reason))
 
 
 class MarkComplaintDuplicate(_Cancellation):
@@ -302,4 +320,4 @@ class MarkComplaintDuplicate(_Cancellation):
                 reason_text=text,
                 duplicate_of=original.id,
             )
-            return self._cancelled(uow, idempotency_key, effects, text)
+            return self._finish(uow, idempotency_key, _record(uow, effects, text))

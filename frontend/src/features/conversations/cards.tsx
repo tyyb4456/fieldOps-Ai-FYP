@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { CircleHelp, Info } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -14,59 +14,30 @@ import { useAnswer, type Question } from '@/features/questions/use-answer'
 import { jobPath } from '@/features/technician/paths'
 import type { Schemas } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/errors'
-import { cn } from '@/lib/utils'
+import { Frame } from './card-frame'
+import { focusChat, TEXT } from './card-helpers'
+import { ConfirmationInChat } from './confirmation'
 import type { Card, QuestionCard, StatusCard } from './queries'
 import { CANCELLATION, NO_ANSWER } from './words'
-
-const TEXT = 'wrap-anywhere whitespace-pre-wrap'
-const focusChat = () => document.getElementById('chat')?.focus()
 
 interface ChatCardProps {
   card: Card
   at: string
+  chatId: string
   /** Only the newest one says what the status is now. The others say what has happened. */
   isNewest: boolean
 }
 
 /** The backend made it. What it shows is the state of now, not of when it was posted. */
-export function ChatCard({ card, at, isNewest }: ChatCardProps) {
-  return card.card_type === 'information_request' ? (
-    <QuestionInChat card={card} at={at} />
-  ) : (
-    <StatusInChat card={card} at={at} isNewest={isNewest} />
-  )
-}
-
-interface FrameProps {
-  title: string
-  at: string
-  icon: typeof Info
-  waits?: boolean
-  children?: ReactNode
-}
-
-function Frame({ title, at, icon: Icon, waits = false, children }: FrameProps) {
-  const id = useId()
-  return (
-    <div
-      role="group"
-      aria-labelledby={id}
-      className={cn(
-        'flex w-full flex-col items-start gap-2 rounded-lg px-4 py-3',
-        // Amber is only for what waits for this person (Doc 10 §15).
-        waits ? 'bg-attention text-attention-foreground' : 'border bg-card',
-      )}
-    >
-      <p id={id} className="flex items-start gap-2 font-medium">
-        <Icon aria-hidden className="mt-1 size-4 shrink-0" />
-        {title}
-      </p>
-      {children}
-      <p className={cn('text-xs', !waits && 'text-muted-foreground')}>
-        <DateTime at={at} />
-      </p>
-    </div>
-  )
+export function ChatCard({ card, at, chatId, isNewest }: ChatCardProps) {
+  switch (card.card_type) {
+    case 'information_request':
+      return <QuestionInChat card={card} at={at} />
+    case 'confirmation':
+      return <ConfirmationInChat card={card} at={at} chatId={chatId} />
+    case 'status_update':
+      return <StatusInChat card={card} at={at} isNewest={isNewest} />
+  }
 }
 
 function QuestionInChat({ card, at }: { card: QuestionCard; at: string }) {

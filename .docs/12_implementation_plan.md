@@ -745,12 +745,14 @@ ADR 0010 has the decisions. Each part has its own branch and pull request.
 - **A. Runtime:** provider, agent factory, limits, counting, errors, tracing switched off, and the tools `get_my_complaints` and `get_complaint_status` (tasks 1, 2, 5 to 8, 13). Migration 0018.
 - **B. Context and reading:** the context, the rules of the Customer Agent, all tools that read, tests with hidden instructions, and a small evaluation (tasks 3, 4, 9, 16, 17).
 - **C. Confirmed actions:** cancel, reopen, answer a question, and notes (task 15). Migration 0019.
-- **D. Intake in the chat:** report a new problem, ask for details, duplicates, and the link to the chat (tasks 10 to 12, 14).
+- **D. Intake in the chat:** report a new problem, ask for details, duplicates, and the link to the chat (tasks 10 to 12, 14). Migration 0020, because `prepared_actions` needs a new kind without a complaint.
 - **E. Evaluation:** the full set, attacks, and the check of the exit criteria (tasks 16, 17).
 
 Part A is built. Its tests use a model that follows a script, so they need no key and no network. Tested are, among others: arguments that the model must not choose, a tool that does not exist, complaints of another customer and of another organization, an agent that never stops, a provider that is down before and after the first word, the limits for one day, and that nothing is sent to LangSmith although the environment asks for it. The agent can only look things up now, and it answers only customers.
 
 Part B is built. The agent remembers the last 20 messages and gets fresh facts with every answer. It has all tools that read, and its full rules (`customer-3`). The tests compare exactly what the model receives, and they play a model that obeys instructions hidden in messages, notes, descriptions, reasons, and questions: nothing is shown or changed. The small evaluation has 10 made-up cases and runs only by hand: `uv run python -m devtools.evaluate` shows what it would cost, and `--run` asks the model.
+
+Part C is built. The agent prepares cancelling, reopening, and answering a question as a card, and the customer confirms it. Notes are saved at once, with the customer's own words only. Migration 0019, rules `customer-4`. Tested are, among others: two clicks and several tabs at the same moment, a click on an old state, work that starts in between, who has lost the right, a card after 24 hours, a stopped answer, a fault in the middle of the click, orders in pasted text, and notes that a model made up, translated, or repeated. `uv run python -m devtools.evaluate --actions` has six new cases, which look into the database and not only at the answer. With the free model, all six have gone well once; one of them only after a correction (ADR 0010). To try the cards without a model, see `backend/devtools/rehearsal.py`.
 
 ### Exit criteria
 

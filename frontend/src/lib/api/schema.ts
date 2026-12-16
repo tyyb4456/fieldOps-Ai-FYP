@@ -852,6 +852,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{conversation_id}/actions/{action_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Action
+         * @description Does what the card shows, with the same rules as the forms and without the assistant. The
+         *     answer says what happened: look at `state`, it can be `failed`. A second click shows what the
+         *     first one did. `STALE_VERSION`: the complaint has changed since the card was shown, and
+         *     nothing happened. Load the card again and let the person decide.
+         */
+        post: operations["confirm_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversation_id}/actions/{action_id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refuse Action
+         * @description The person does not want it. Nothing about the complaint changes.
+         */
+        post: operations["refuse_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/setup/status": {
         parameters: {
             query?: never;
@@ -1536,6 +1579,39 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ActionButton
+         * @enum {string}
+         */
+        ActionButton: "confirm" | "refuse";
+        /**
+         * ActionConfirm
+         * @description What will be saved is known already, so it cannot be sent.
+         */
+        ActionConfirm: {
+            /**
+             * Expected Version
+             * @description The `version` that the card has shown.
+             */
+            expected_version: number;
+        };
+        /**
+         * ActionEffect
+         * @description What a click does to the complaint, or has done.
+         * @enum {string}
+         */
+        ActionEffect: "cancelled" | "cancellation_requested" | "reopened" | "answered" | "completed";
+        /**
+         * ActionKind
+         * @enum {string}
+         */
+        ActionKind: "cancel_complaint" | "reopen_complaint" | "answer_question";
+        /**
+         * ActionState
+         * @description As the person sees it now.
+         * @enum {string}
+         */
+        ActionState: "open" | "done" | "refused" | "ended" | "failed";
         /** AdminCancelBody */
         AdminCancelBody: {
             /**
@@ -2048,7 +2124,7 @@ export interface components {
          * CardEntity
          * @enum {string}
          */
-        CardEntity: "information_request" | "complaint" | "approval_request";
+        CardEntity: "information_request" | "complaint" | "approval_request" | "prepared_action";
         /** CardEntityOut */
         CardEntityOut: {
             type: components["schemas"]["CardEntity"];
@@ -2376,6 +2452,23 @@ export interface components {
          * @enum {string}
          */
         CompletionOutcome: "fixed" | "not_fixed";
+        /**
+         * ConfirmationCard
+         * @description The person decides with `POST /conversations/{id}/actions/{action_id}/confirm` or
+         *     `/refuse`. A written "yes" confirms nothing.
+         */
+        ConfirmationCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            card_type: "confirmation";
+            entity: components["schemas"]["CardEntityOut"];
+            /** Title */
+            title: string;
+            /** @description `null` when the person may not see the complaint any more. */
+            action: components["schemas"]["PreparedActionOut"] | null;
+        };
         /** ContactCreate */
         ContactCreate: {
             /** Name */
@@ -2793,6 +2886,11 @@ export interface components {
             completed_at: string | null;
             report: components["schemas"]["ReportOut"] | null;
         };
+        /**
+         * EndReason
+         * @enum {string}
+         */
+        EndReason: "expired" | "replaced" | "not_possible";
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -3518,7 +3616,7 @@ export interface components {
              * Card
              * @description Only for a card: what it shows, as it is now. A later request can show something else.
              */
-            card: (components["schemas"]["InformationRequestCard"] | components["schemas"]["StatusUpdateCard"]) | null;
+            card: (components["schemas"]["InformationRequestCard"] | components["schemas"]["StatusUpdateCard"] | components["schemas"]["ConfirmationCard"]) | null;
         };
         /** MessagePage */
         MessagePage: {
@@ -3766,6 +3864,64 @@ export interface components {
          * @enum {string}
          */
         PinnedCardType: "approval_request" | "assignment_review";
+        /**
+         * PreparedActionOut
+         * @description What the assistant has prepared. Nothing has happened until the person confirms it.
+         */
+        PreparedActionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ActionKind"];
+            /** Title */
+            title: string;
+            /** @description Now. `ended`: it was not confirmed, and `end_reason` says why not. `failed`: it was confirmed, but it did not work, and nothing was changed. */
+            state: components["schemas"]["ActionState"];
+            end_reason: components["schemas"]["EndReason"] | null;
+            /**
+             * Error Code
+             * @description With `failed`: the `code` that the form would have got.
+             */
+            error_code: string | null;
+            /** @description With `open`: what a click does now. It can change, for example when work has started. With `done`: what it did. */
+            effect: components["schemas"]["ActionEffect"] | null;
+            /**
+             * Complaint Id
+             * Format: uuid
+             */
+            complaint_id: string;
+            /** Complaint Reference */
+            complaint_reference: string;
+            /**
+             * Version
+             * @description Of the complaint now. Send it as `expected_version`.
+             */
+            version: number;
+            /**
+             * Question
+             * @description For an answer: what was asked.
+             */
+            question: string | null;
+            /**
+             * Lines
+             * @description Exactly what will be saved, or was saved.
+             */
+            lines: components["schemas"]["AnswerLine"][];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Closed At */
+            closed_at: string | null;
+            /**
+             * Allowed Actions
+             * @description Empty when nothing can be done.
+             */
+            allowed_actions: components["schemas"]["ActionButton"][];
+        };
         /**
          * Priority
          * @description What an admin decides.
@@ -9361,7 +9517,7 @@ export interface operations {
                              * @description The cards that are saved as messages.
                              * @enum {string}
                              */
-                            card_type: "information_request" | "status_update";
+                            card_type: "information_request" | "status_update" | "confirmation";
                         };
                         /**
                          * MessageCompleted
@@ -9581,7 +9737,7 @@ export interface operations {
                              * @description The cards that are saved as messages.
                              * @enum {string}
                              */
-                            card_type: "information_request" | "status_update";
+                            card_type: "information_request" | "status_update" | "confirmation";
                         };
                         /**
                          * MessageCompleted
@@ -9901,7 +10057,7 @@ export interface operations {
                              * @description The cards that are saved as messages.
                              * @enum {string}
                              */
-                            card_type: "information_request" | "status_update";
+                            card_type: "information_request" | "status_update" | "confirmation";
                         };
                         /**
                          * MessageCompleted
@@ -9942,6 +10098,210 @@ export interface operations {
                             message: string;
                         };
                     };
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_action: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+                action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActionConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreparedActionOut"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    refuse_action: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+                action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreparedActionOut"];
                 };
             };
             /** @description The request could not be read, has an unknown field, or needs an organization. */

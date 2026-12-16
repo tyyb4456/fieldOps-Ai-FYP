@@ -651,3 +651,21 @@ Part B of Phase 6 (ADR 0010). No migration, no new package, and no change to the
 | Only equipment is named by its ID | 09 §15, ADR 0010 |
 | Rules `customer-3`. The agent answers in English, Urdu, or Roman Urdu, as the customer writes | 12 Phase 6, ADR 0010 |
 | The small evaluation is a command that only a person starts, with fixed limits | 12 Phase 6, ADR 0010 |
+
+## Revision 2.25 -- Phase 6, confirmed actions
+
+Part C of Phase 6 (ADR 0010). New migration 0019 (`prepared_actions`, and the card type `confirmation`). Two new endpoints. No new package and no change to the permissions.
+
+| Decision | Where |
+|---|---|
+| A tool only prepares, and the customer confirms with a button. Before, some documents said that the agent speaks after the tool returns "cancelled" | 04 §9, 05 §5.1, §6.5, 09 §15, §27.8 |
+| What was prepared is saved in `prepared_actions`; the click changes it together with the complaint | 03 §4.4, ADR 0010 |
+| Confirm and refuse, and the five states of such a card | 09 §8.5 |
+| The card shows what a click does now, and word for word what will be saved | 09 §8.5, 10 §7.6 |
+| A chat about one complaint changes only this complaint | 04 §9, 09 §15, ADR 0010 |
+| A question is named by its complaint, not by an ID | 09 §15 |
+| A note can only be an exact part of what the customer wrote | 05 §5.1, 09 §15, ADR 0010 |
+| `card_posted` is enough; the three events about operations are reserved | 05 §13, 09 §9, 10 §7.4 |
+| What a person wrote is not in `tool_executions` | 03 §4.4 |
+| Rules `customer-4`, and six cases for what the agent prepares and saves | 12 Phase 6 |
+| Part D gets migration 0020 | 12 Phase 6, ADR 0010 |

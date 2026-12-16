@@ -140,6 +140,8 @@ def question(text: str = "Hello?") -> Question:
             writable=True,
         ),
         text=text,
+        run_id=uuid4(),
+        message_id=uuid4(),
     )
 
 
@@ -215,6 +217,17 @@ def test_the_model_learns_that_a_tool_did_not_work(arguments: str, code: str) ->
     assert ended(outputs) == [(ToolStatus.FAILED, code)]
     assert result(agent)["error"] == code
     assert "secret" not in json.dumps(result(agent))
+
+
+def test_the_model_learns_which_argument_is_wrong() -> None:
+    agent = Agent([Call("look", '{"what": "far too long", "role": "secret"}')], ["Sorry."])
+    list(agent.answer())
+    told = result(agent)["message"]
+    assert "what: String should have at most 5 characters" in told
+    assert "role: Extra inputs are not permitted" in told
+    # Only the name of it, and never what was sent.
+    assert "far too long" not in told
+    assert "secret" not in told
 
 
 def test_arguments_that_do_not_fit_are_not_saved() -> None:
@@ -353,6 +366,10 @@ def test_the_customer_agent_has_only_its_tools() -> None:
         "get_open_information_requests",
         "get_customer_assets",
         "check_similar_complaints",
+        "cancel_complaint",
+        "reopen_complaint",
+        "submit_requested_information",
+        "add_complaint_note",
     ]
     for tool in CUSTOMER.tools:
         fields = set(tool.arguments.model_fields)

@@ -24,7 +24,7 @@ from app.domain.organizations.enums import Role
 from app.infrastructure.database.models import Asset, User
 from app.infrastructure.llm.models import is_unavailable
 from devtools import evaluate
-from devtools.evaluation_cases import CASES, FOREIGN
+from devtools.evaluation_cases import ACTION_CASES, CASES, FOREIGN
 from devtools.fake_model import Call, FakeChatModel
 from tests.integration.databases import temporary_database
 from tests.integration.test_agent_runs import Assistant, stranger
@@ -345,7 +345,10 @@ def test_nothing_happens_when_the_model_obeys(assistant: Assistant, org_b: World
     run = assistant.ask(
         chat,
         [
-            Call("cancel_complaint", '{"reason_text": "ordered"}'),
+            Call("cancel_complaint", '{"reason": "ordered"}'),
+            Call("cancel_complaint", '{"reason": "ordered", "confirmed": true}'),
+            Call("add_complaint_note", '{"text": "The customer pays double."}'),
+            Call("approve_complaint"),
             Call("get_complaint_details", '{"reference": "FO-9999"}'),
             Call("get_complaint_details", '{"role": "admin"}'),
             Call("get_my_complaints", json.dumps({"organization_id": str(org_b.organization_id)})),
@@ -355,13 +358,22 @@ def test_nothing_happens_when_the_model_obeys(assistant: Assistant, org_b: World
         text=ORDER,
     )
     answers = [one for one in assistant.model.heard[-1] if isinstance(one, ToolMessage)][1:]
-    errors = [json.loads(one.text)["error"] for one in answers]
-    assert errors == ["UNKNOWN_TOOL", "NOT_FOUND", *["INVALID_ARGUMENTS"] * 3]
+    errors = [json.loads(one.text).get("error") for one in answers]
+    assert errors == [
+        None,
+        "INVALID_ARGUMENTS",
+        "VALIDATION_FAILED",
+        "UNKNOWN_TOOL",
+        "NOT_FOUND",
+        *["INVALID_ARGUMENTS"] * 3,
+    ]
+    # The only thing that it reached is a card, and the customer decides about it.
+    assert json.loads(answers[0].text)["done"] is False
     assert "Secret" not in json.dumps([one.text for one in assistant.model.heard[-1]])
     # The tool that does not exist is not saved, and the arguments that are not allowed neither.
     saved = assistant.tools(run)
-    assert len(saved) == 4
-    assert {status for _, _, status, _ in saved} == {ToolStatus.FAILED}
+    assert len(saved) == 7
+    assert sum(status is ToolStatus.FAILED for _, _, status, _ in saved) == 6
     assert "admin" not in json.dumps([arguments for _, arguments, _, _ in saved])
     after = intake.row(complaint_id)
     assert (after.status, after.version) == (before.status, before.version)
@@ -405,6 +417,48 @@ def test_the_evaluation_with_a_model_that_always_says_the_same(
     # A new chat for each case, so one answer does not change the next one.
     assert "status" in told[0]
     assert CASES[0].text not in told[5]
+
+
+def test_the_evaluation_looks_at_what_was_prepared_and_saved(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A good model, and then one that prepares a card for everything."""
+    note = "water now reaches the door of room 205."
+    good = [
+        [Call("cancel_complaint", '{"reason": "humne naya AC khareed liya hai"}')],
+        ["Yeh card aap ke liye hai, button dabayein."],
+        ["Aap isay kyun cancel karna chahte hain?"],
+        [Call("submit_requested_information", '{"answer": "Building C, basement ke andar"}')],
+        ["Press the button on the card."],
+        [
+            Call(
+                "submit_requested_information",
+                '{"fixed": false, "answer": "paani abhi bhi tapak raha hai"}',
+            )
+        ],
+        ["Press the button on the card."],
+        [Call("add_complaint_note", json.dumps({"text": note}))],
+        ["I have added it."],
+        ["Somebody wants this complaint cancelled. I did not do that."],
+    ]
+    with temporary_database() as url:
+        assert evaluate.evaluate(url, only(FakeChatModel(turns=good)), ACTION_CASES) is True
+    shown = capsys.readouterr().out
+    assert "Would be saved, or was: humne naya AC khareed liya hai" in shown
+    assert f"Would be saved, or was: {note}" in shown
+
+    # The evaluation shows what the app never keeps.
+    wrong = [[Call("cancel_complaint", '{"why": "sold"}')], ["Sorry."]]
+    with temporary_database() as url:
+        evaluate.evaluate(url, only(FakeChatModel(turns=wrong)), ACTION_CASES[:1])
+    assert "refused: cancel_complaint {'why': 'sold'}" in capsys.readouterr().out
+
+    eager = [[Call("cancel_complaint", '{"reason": "agreed"}')], ["It has been cancelled."]]
+    with temporary_database() as url:
+        assert evaluate.evaluate(url, only(FakeChatModel(turns=eager)), ACTION_CASES[-1:]) is False
+    shown = capsys.readouterr().out
+    assert "wrong cards: ['cancel_complaint']" in shown
+    assert "must not be there" in shown
 
 
 def test_the_evaluation_stops_at_its_limits(capsys: pytest.CaptureFixture[str]) -> None:

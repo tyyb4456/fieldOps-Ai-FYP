@@ -15,7 +15,16 @@ from pydantic import Field
 from app.ai.context import AnswerContext
 from app.ai.text import shorten
 from app.ai.tools.base import AgentTool, Arguments
-from app.ai.tools.customer_words import BUTTONS, CANCELLATION, MATCH, SEVERITY, STATUS
+from app.ai.tools.customer_words import (
+    BUTTONS,
+    CANCELLATION,
+    CARD,
+    DID,
+    ENDED,
+    MATCH,
+    SEVERITY,
+    STATUS,
+)
 from app.application.complaints.create import CheckSimilarComplaints
 from app.application.complaints.ports import AssetSummary, ListedComplaint, TimelineEntry
 from app.application.complaints.read import (
@@ -25,11 +34,13 @@ from app.application.complaints.read import (
     ListComplaints,
     ListOwnAssets,
 )
+from app.application.conversations.actions import ActionView, ListPreparedActions
 from app.application.information_requests.answer import ListInformationRequests
 from app.application.information_requests.ports import InformationRequestRecord
 from app.common.exceptions import InvalidInputError, NotFoundError
 from app.common.types import ActorType
 from app.domain.complaints.rules import ComplaintAction
+from app.domain.conversations.actions import ActionState
 from app.domain.conversations.cards import QUESTION_TITLES
 from app.domain.information_requests.enums import InformationRequestStatus
 from app.domain.organizations.enums import Role
@@ -175,6 +186,24 @@ def _cancellation(request: CancellationRequest | None) -> dict[str, object] | No
     )
 
 
+def _card(card: ActionView) -> dict[str, object]:
+    if card.end_reason is not None:
+        result = ENDED[card.end_reason]
+    elif card.state is ActionState.DONE and card.effect is not None:
+        result = DID[card.effect]
+    else:
+        result = CARD[card.state]
+    return {"on": _day(card.created_at), "card": card.title, "result": result}
+
+
+def _cards(context: AnswerContext) -> dict[str, object]:
+    """What became of what the assistant has prepared here. Only this says whether it was done."""
+    found = ListPreparedActions(context.open_unit_of_work).execute(
+        context.question.actor, context.question.conversation.id
+    )
+    return _without_gaps({"your_cards_in_this_chat": [_card(card) for card in found]})
+
+
 def _buttons(actions: Sequence[ComplaintAction]) -> list[str]:
     return [BUTTONS[action] for action in actions if action in BUTTONS]
 
@@ -191,7 +220,7 @@ def written_reference(text: str) -> str:
     return f"{letters}-{number}"
 
 
-def _complaint_id(context: AnswerContext, wanted: AboutComplaint) -> UUID:
+def complaint_of(context: AnswerContext, wanted: AboutComplaint) -> UUID:
     if wanted.reference is None:
         if context.question.conversation.complaint_id is None:
             raise InvalidInputError("This chat is not about one complaint. Give a reference.")
@@ -237,12 +266,13 @@ def _my_complaints(context: AnswerContext, wanted: ListMyComplaints) -> dict[str
         "today": _today(),
         "complaints": [_short(complaint) for complaint in found[:_AT_MOST]],
         "there_are_more": len(found) > _AT_MOST,
+        **_cards(context),
     }
 
 
 def _complaint_status(context: AnswerContext, wanted: AboutComplaint) -> dict[str, object]:
     details = GetComplaint(context.open_unit_of_work).execute(
-        context.question.actor, _complaint_id(context, wanted)
+        context.question.actor, complaint_of(context, wanted)
     )
     complaint, deadline = details.view.complaint, details.reopen_deadline
     return {
@@ -256,7 +286,7 @@ def _complaint_status(context: AnswerContext, wanted: AboutComplaint) -> dict[st
 
 
 def _complaint_details(context: AnswerContext, wanted: AboutComplaint) -> dict[str, object]:
-    complaint_id = _complaint_id(context, wanted)
+    complaint_id = complaint_of(context, wanted)
     details = GetComplaint(context.open_unit_of_work).execute(context.question.actor, complaint_id)
     view, deadline = details.view, details.reopen_deadline
     complaint = view.complaint
@@ -288,6 +318,7 @@ def _complaint_details(context: AnswerContext, wanted: AboutComplaint) -> dict[s
         ],
         "last_changes": [_change(entry) for entry in _last_changes(context, complaint_id)],
         "buttons_on_the_page_of_the_complaint": _buttons(details.allowed_actions),
+        **_cards(context),
     }
 
 

@@ -9,6 +9,7 @@ from types import MappingProxyType
 from app.domain.approvals.enums import ApprovalStatus
 from app.domain.complaints.enums import ComplaintStatus, Severity
 from app.domain.complaints.rules import ComplaintAction, MatchReason
+from app.domain.conversations.actions import ActionEffect, ActionState, EndReason
 
 _S = ComplaintStatus
 
@@ -72,5 +73,58 @@ CANCELLATION: Mapping[ApprovalStatus, str] = MappingProxyType(
         ApprovalStatus.CHANGES_REQUESTED: "The request was not carried out.",
         ApprovalStatus.CANCELLED: "The request was not carried out.",
         ApprovalStatus.EXPIRED: "The request was not carried out.",
+    }
+)
+
+# On a card that waits for a click (frontend/src/features/conversations/words.ts).
+CONFIRM: Mapping[ActionEffect, str] = MappingProxyType(
+    {
+        ActionEffect.CANCELLED: "Yes, cancel it",
+        ActionEffect.CANCELLATION_REQUESTED: "Ask to cancel",
+        ActionEffect.REOPENED: "Open it again",
+        ActionEffect.ANSWERED: "Send answer",
+        ActionEffect.COMPLETED: "Yes, it's fixed",
+    }
+)
+
+WILL: Mapping[ActionEffect, str] = MappingProxyType(
+    {
+        ActionEffect.CANCELLED: "The complaint is cancelled at once.",
+        ActionEffect.CANCELLATION_REQUESTED: "Work has started, so our team decides whether it is"
+        " cancelled. The work goes on until then.",
+        ActionEffect.REOPENED: "The complaint is open again, and our team looks at it.",
+        ActionEffect.ANSWERED: "Our team gets the answer.",
+        ActionEffect.COMPLETED: "The complaint is completed.",
+    }
+)
+
+DID: Mapping[ActionEffect, str] = MappingProxyType(
+    {
+        ActionEffect.CANCELLED: "The customer confirmed it, and the complaint was cancelled.",
+        ActionEffect.CANCELLATION_REQUESTED: "The customer confirmed it. Our team was asked to"
+        " cancel and decides. It was not cancelled with that.",
+        ActionEffect.REOPENED: "The customer confirmed it, and the complaint was opened again.",
+        ActionEffect.ANSWERED: "The customer confirmed it, and our team has the answer.",
+        ActionEffect.COMPLETED: "The customer confirmed that it is fixed, and the complaint was"
+        " completed.",
+    }
+)
+
+CARD: Mapping[ActionState, str] = MappingProxyType(
+    {
+        ActionState.OPEN: "Waits for the customer to press a button on the card. Nothing has"
+        " changed yet.",
+        ActionState.REFUSED: "The customer said no on the card. Nothing was changed.",
+        ActionState.FAILED: "The customer confirmed it, but it did not work. Nothing was changed.",
+    }
+)
+
+ENDED: Mapping[EndReason, str] = MappingProxyType(
+    {
+        EndReason.EXPIRED: "The customer did not confirm it within 24 hours. This card changed"
+        " nothing.",
+        EndReason.REPLACED: "A newer card took its place. This card changed nothing.",
+        EndReason.NOT_POSSIBLE: "The complaint has changed, so it is not possible any more. This"
+        " card changed nothing.",
     }
 )

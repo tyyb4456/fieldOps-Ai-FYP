@@ -24,6 +24,7 @@ from app.infrastructure.repositories.imports import SqlImportRepository
 from app.infrastructure.repositories.information_requests import SqlInformationRequestRepository
 from app.infrastructure.repositories.invitation_views import SqlInvitationViews
 from app.infrastructure.repositories.operations import ComplaintRepository, WorkOrderRepository
+from app.infrastructure.repositories.prepared_actions import SqlPreparedActionRepository
 from app.infrastructure.repositories.reliability import (
     SqlAuditLog,
     SqlEventReceipts,
@@ -73,6 +74,9 @@ class SqlUnitOfWork:
         self.reviews = SqlReviewRepository(self._session, self._actor)
         self.workflow_runs = SqlWorkflowRunRepository(self._session, self._actor.organization_id)
         self.runs = SqlRunRepository(self._session, self._actor.organization_id)
+        self.prepared_actions = SqlPreparedActionRepository(
+            self._session, self._actor.organization_id
+        )
         # The rest return only what this actor may see, not the whole organization.
         self.complaints = ComplaintRepository(self._session, self._actor)
         self.work_orders = WorkOrderRepository(self._session, self._actor)

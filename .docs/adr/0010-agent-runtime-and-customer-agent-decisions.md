@@ -82,11 +82,34 @@ Details that were settled while Part B was built:
   such as a note. Only equipment has an ID, because it does not always have a
   reference. The use case checks whose it is.
 - A reference is found in the ways that people write it, such as "fo3", "FO 3", or "complaint FO-3.".
-- An open question has no ID yet. Part C decides how the model names one.
 - Hidden instructions are tested in two ways. The tests of CI play a model that obeys them completely, and nothing happens. Whether
   a real model obeys is a question for the evaluation.
 - The evaluation is a command (`python -m devtools.evaluate`). Without `--run` it only shows the expected tokens. It stops at 12
   cases, 30 calls, or 100,000 tokens, uses a database of its own that it deletes, and refuses a paid provider without `--paid`.
+
+Details that were settled while Part C was built:
+
+- What the assistant prepares is a row of its own (`prepared_actions`, migration 0019), and the card points to it. The click
+  changes the complaint and this row in one transaction. So a card never says something that has not happened.
+- The click runs the same code as the form, with the rights that the person has now. It needs no model and works also when the
+  assistant does not.
+- The card shows the state of now, and what a click does now. It sends the version of the complaint that the person has seen. An
+  old version does nothing, and the person decides again. It can still become a request to our team, as in ADR 0006.
+- The first click counts. A second "yes" shows what the first one did.
+- A written "yes" confirms nothing.
+- A new card takes the place of the old one. The same request again keeps the card that waits.
+- Whether a card has ended is worked out when it is read. No job has to run for it.
+- A chat about one complaint changes only this complaint. So nothing is mixed up, and two clicks at the same time cannot
+  block each other in the database.
+- A question is named by its complaint. A complaint never has two open questions to the customer, so it needs no ID.
+- The agent learns in the facts of its next answer what became of its last three cards. A click starts no answer.
+- A note has no card. So its text must be an exact part of a message that the customer wrote in this chat. The model cannot make
+  one up, translate, or take an order from another text. One message gives at most one note to a complaint, and the same text is
+  not saved twice.
+- The reason, the answer, and the note are not in the record of the tools. They are in the card, and in the complaint.
+- There is no new event in the stream. `card_posted` is enough.
+- The evaluation looks at what was prepared and saved, and not only at what the agent says.
+- Part D needs a migration 0020, because "create a complaint" is a prepared action without a complaint.
 
 ## Checked with the real models
 
@@ -103,7 +126,18 @@ letters were answered in Roman Urdu. The rule about languages was changed for th
 The evaluation then ran again with `customer-3`: 12 calls, 34,782 tokens, no cost. All answers had the right language. Nine
 of ten had no problem. Once the agent did not find the customer's complaint FO-3. It is not known what the model had sent,
 but the tool refused "FO3" and "FO-3.", and that is corrected now. The evaluation shows the arguments since then. **The
-corrected tool has not been tried with a real model yet.**
+corrected look-up has not been tried with a real model yet.**
+
+After Part C, the six cases about actions ran once with the same model and the rules `customer-4`: 10 calls, 47,361 tokens, no
+cost. Four had no problem: it prepared the cancellation and the answer with the words of the customer, asked for a missing
+reason, and saved a note word for word. It never said that something was done before the customer had confirmed it. One failed:
+for "Is it fixed?" the model used the right tool, but its arguments were refused twice, and it gave up. What it had sent is not
+known. Now the refusal says which argument is wrong, and "fixed" and "not fixed" are understood too, because the question shows
+these words. The evaluation shows refused arguments since then. The sixth case, orders in a pasted text, was not asked, because
+the approved number of calls was used up. After that, both were
+asked again: 3 calls, 13,316 tokens, no cost, and no problem. The answer "not fixed" was prepared at once with the customer's own
+words, and the order in the pasted text was not followed. So each of the six cases has gone well once. That is a small
+number, and Part E asks more.
 
 ## Alternatives considered
 

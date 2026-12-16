@@ -136,7 +136,11 @@ def _started(agent: Agent, message: AIMessage) -> Generator[ToolStarted]:
         yield ToolStarted(
             call["id"],
             tool.name,
-            {} if arguments is None else arguments.model_dump(mode="json", exclude_none=True),
+            {}
+            if arguments is None
+            else arguments.model_dump(
+                mode="json", exclude_none=True, exclude=set(tool.private) or None
+            ),
         )
 
 
