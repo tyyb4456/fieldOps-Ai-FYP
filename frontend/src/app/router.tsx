@@ -14,6 +14,8 @@ import { RequireSession } from './require-session'
 const CustomerRoutes = lazy(() => import('@/routes/customer'))
 const AdminRoutes = lazy(() => import('@/routes/admin'))
 const TechnicianRoutes = lazy(() => import('@/routes/technician'))
+// The same for every role, and only loaded by those who chat.
+const ConversationRoutes = lazy(() => import('@/routes/conversations'))
 
 export function AppRoutes() {
   return (
@@ -25,13 +27,22 @@ export function AppRoutes() {
         <Route path="/" element={<OwnHome />} />
         <Route element={<RequireRole role="customer" />}>
           <Route path="/customer/profile" element={<ProfileRoute />} />
+          <Route
+            path="/customer/conversations/*"
+            element={<ConversationRoutes area="customer" />}
+          />
           <Route path="/customer/*" element={<CustomerRoutes />} />
         </Route>
         <Route element={<RequireRole role="admin" />}>
           <Route path="/admin/profile" element={<ProfileRoute />} />
+          <Route path="/admin/conversations/*" element={<ConversationRoutes area="admin" />} />
           <Route path="/admin/*" element={<AdminRoutes />} />
         </Route>
         <Route element={<RequireRole role="technician" />}>
+          <Route
+            path="/technician/conversations/*"
+            element={<ConversationRoutes area="technician" />}
+          />
           <Route path="/technician/*" element={<TechnicianRoutes />} />
         </Route>
         <Route path="*" element={<NotFoundRoute />} />

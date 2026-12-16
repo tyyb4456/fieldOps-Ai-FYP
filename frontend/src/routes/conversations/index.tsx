@@ -1,0 +1,69 @@
+import { Route, Routes, useParams } from 'react-router'
+import { Page } from '@/components/layout/page'
+import { Chat } from '@/features/conversations/chat'
+import { ConversationList } from '@/features/conversations/conversation-list'
+import { OpenChatButton } from '@/features/conversations/open-chat-button'
+import { PAGE_NAMES } from '@/features/conversations/words'
+import { useSession } from '@/features/identity/session'
+import type { Role } from '@/features/identity/use-me'
+import { useIsWide } from '@/lib/use-is-wide'
+import { NotFoundPage } from '@/routes/not-found'
+
+interface AreaProps {
+  area: Role
+}
+
+export default function ConversationRoutes({ area }: AreaProps) {
+  const { me } = useSession()
+  // Nobody answers here, so there is no chat.
+  if (!me.chat_available) return <NotFoundPage />
+  return (
+    <Routes>
+      {/* One route for both, so the list beside the chat stays as it is. */}
+      <Route path=":conversationId?" element={<Conversations area={area} />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  )
+}
+
+/** One of the two on a phone and a tablet, and both beside each other where there is room. */
+function Conversations({ area }: AreaProps) {
+  const { conversationId: id } = useParams()
+  const isWide = useIsWide()
+  // Nothing of another chat stays open.
+  const chat = id && <Chat key={id} id={id} area={area} isBeside={isWide} />
+  if (!isWide) return chat || <List area={area} />
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-[20rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
+      <div className="overflow-y-auto border-r p-4">
+        <List area={area} openId={id} />
+      </div>
+      <div className="flex min-h-0 min-w-0 flex-col">
+        {chat || (
+          <p className="m-auto p-8 text-center text-muted-foreground">
+            Choose a chat from the list.
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function List({ area, openId }: AreaProps & { openId?: string }) {
+  return (
+    <Page
+      title={PAGE_NAMES[area]}
+      hasOwnTitle={openId === undefined}
+      // Customers report a new problem with the form (ADR 0009, decision 18).
+      action={
+        area !== 'customer' && (
+          <OpenChatButton area={area} about="general">
+            New chat
+          </OpenChatButton>
+        )
+      }
+    >
+      <ConversationList area={area} openId={openId} />
+    </Page>
+  )
+}

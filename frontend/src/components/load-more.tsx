@@ -8,10 +8,16 @@ interface LoadMoreProps {
     fetchNextPage: () => Promise<unknown>
   }
   label?: string
+  /** What a screen reader hears when there is no more. */
+  end?: string
 }
 
 /** Below a list that comes in pages. */
-export function LoadMore({ query, label = 'Load more' }: LoadMoreProps) {
+export function LoadMore({
+  query,
+  label = 'Load more',
+  end: endText = 'This is the end of the list.',
+}: LoadMoreProps) {
   const { hasNextPage, isFetchingNextPage } = query
   const end = useRef<HTMLParagraphElement>(null)
   const asked = useRef(false)
@@ -24,7 +30,7 @@ export function LoadMore({ query, label = 'Load more' }: LoadMoreProps) {
   if (!hasNextPage) {
     return (
       <p ref={end} tabIndex={-1} className="sr-only">
-        This is the end of the list.
+        {endText}
       </p>
     )
   }

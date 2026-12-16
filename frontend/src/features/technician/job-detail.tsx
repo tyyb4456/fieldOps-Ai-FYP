@@ -4,6 +4,7 @@ import { Section } from '@/components/section'
 import { Button } from '@/components/ui/button'
 import { Notes, Problem } from '@/features/complaints/problem'
 import { staffFacts } from '@/features/complaints/staff-facts'
+import { OpenChatButton } from '@/features/conversations/open-chat-button'
 import { FilesSection } from '@/features/files/saved-files'
 import type { WorkOrder } from '@/features/work-orders/queries'
 import { Reports, RequiredSkills, WorkUpdates } from '@/features/work-orders/report'
@@ -32,6 +33,13 @@ export function JobDetail({ job, onOpen }: JobDetailProps) {
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
         <NextStep job={job} onOpen={onOpen} />
+        <OpenChatButton
+          area="technician"
+          about={{ workOrderId: job.work_order_id }}
+          variant="outline"
+        >
+          Ask about this job
+        </OpenChatButton>
       </div>
       {instructions && (
         <Section title="Instructions">

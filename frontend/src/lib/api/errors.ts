@@ -39,6 +39,7 @@ const MESSAGES: Record<string, string> = {
   NETWORK_ERROR: 'The server could not be reached. Check your connection and try again.',
   STALE_VERSION:
     'Someone else changed this in the meantime. You now see the latest state. Check it, and send yours again if it still fits.',
+  CHAT_UNAVAILABLE: 'The chat is not available now. Try again later.',
   OPERATION_IN_PROGRESS: 'This is still being saved. Try again in a moment.',
 }
 

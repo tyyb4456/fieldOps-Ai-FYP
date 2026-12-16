@@ -9,6 +9,7 @@ import { History } from '@/features/complaints/history'
 import { Notes, Problem } from '@/features/complaints/problem'
 import type { Complaint } from '@/features/complaints/queries'
 import { Related } from '@/features/complaints/related'
+import { OpenChatButton } from '@/features/conversations/open-chat-button'
 import { AddFilesDialog } from '@/features/files/add-files-dialog'
 import { FilesSection } from '@/features/files/saved-files'
 import { AnswerDialog } from '@/features/questions/answer-dialog'
@@ -75,6 +76,13 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
 
       <div className="flex flex-col gap-3 not-has-[button,a]:hidden">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <OpenChatButton
+            area="customer"
+            about={{ complaintId: complaint.complaint_id }}
+            variant="outline"
+          >
+            Chat about this complaint
+          </OpenChatButton>
           {can('add_note') && (
             <Button variant="outline" onClick={() => setOpen('note')}>
               Add details

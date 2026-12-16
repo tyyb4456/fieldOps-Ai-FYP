@@ -128,6 +128,8 @@ interface Person {
   roles?: Role[]
   accounts?: Me['customer_accounts']
   permissions?: Me['permissions']
+  /** True: somebody answers in the chat. */
+  chat?: boolean
 }
 
 /** Opens the real app as this person. Lists are empty until a test says otherwise. */
@@ -138,6 +140,7 @@ export function openAs(
     roles = ['customer'],
     accounts = [{ id: 'a1', name: 'Green Hotel' }],
     permissions = [],
+    chat = false,
   }: Person = {},
 ) {
   setSession({ userId })
@@ -149,7 +152,7 @@ export function openAs(
     permissions,
     customer_accounts: accounts,
     technician_profile_id: null,
-    chat_available: false,
+    chat_available: chat,
   }
   answerGet('/me', () => Response.json(me))
   window.history.replaceState(null, '', path)

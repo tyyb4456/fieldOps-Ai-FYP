@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api/errors'
 export const FILE_CONTENT = 'file-content'
 
 /** Works without HTTPS too, unlike `crypto.randomUUID`. */
-function newKey() {
+export function newKey() {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
@@ -22,7 +22,8 @@ function describe(_name: string, value: unknown) {
 }
 
 /**
- * One change to the data. Use this for every POST, PUT and PATCH.
+ * One change to the data. Use this for every POST, PUT and PATCH. Only a message in the chat goes
+ * another way, because its answer is a stream (`features/conversations/chats.ts`).
  *
  * - The same input keeps its Idempotency-Key until an answer comes. When the connection broke,
  *   nobody knows whether the change was made, and the same key makes it safe to send it again.
