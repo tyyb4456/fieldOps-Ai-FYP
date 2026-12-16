@@ -45,9 +45,12 @@ from app.infrastructure.database.models import (
 from app.infrastructure.database.unit_of_work import SqlUnitOfWork, unit_of_work_factory
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
+from app.infrastructure.repositories.runs import SqlRunDirectory
+from app.infrastructure.runs import RunPool
 from app.main import create_app
 from app.workers.jobs import REGULAR_JOBS, Services, direct_handlers
 from devtools.local_clerk import LocalClerk, local_id
+from devtools.rehearsal import RehearsedResponder
 from tests.clerk import FakeKeyServer, SigningKey, build_verifier, claims, key_server, sign
 
 DEMO_DATABASE = "fieldops_demo"
@@ -223,7 +226,8 @@ def build_local_app(
     *,
     xkiro_api_key: SecretStr | None = None,
 ) -> FastAPI:
-    """With a key, the free models answer the customers. Otherwise the stand-in answers."""
+    """With a key, the free models answer the customers. Otherwise the stand-in answers, and
+    ``devtools.rehearsal`` says how to try the actions of the agent without a model."""
     app = create_app(
         Settings(
             app_env=AppEnv.DEVELOPMENT,
@@ -236,6 +240,10 @@ def build_local_app(
         )
     )
     factory = app.state.session_factory
+    if xkiro_api_key is None:
+        app.state.runs = RunPool(
+            factory, RehearsedResponder(unit_of_work_factory(factory), SqlRunDirectory(factory))
+        )
     clerk = LocalClerk(factory)
     app.state.auth = build_auth(build_verifier(server), clerk, factory)
     app.state.workers = Services.build(app.state.settings, session_factory=factory, provider=clerk)

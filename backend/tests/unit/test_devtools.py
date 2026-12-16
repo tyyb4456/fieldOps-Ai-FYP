@@ -1,11 +1,14 @@
 """The tools for developers stay away from the application and from other databases."""
 
+import json
 from pathlib import Path
 
 import pytest
 
+from app.ai.agents.customer import CUSTOMER
 from app.main import app
 from devtools.openapi import CONTRACT, document
+from devtools.rehearsal import read_order
 from devtools.try_it import DEMO_DATABASE, E2E_DATABASE, demo_database_url
 
 APP = Path(__file__).resolve().parents[2] / "app"
@@ -33,3 +36,19 @@ def test_the_development_database_is_never_used() -> None:
 def test_a_database_on_another_computer_is_refused() -> None:
     with pytest.raises(SystemExit, match="only for a database on this computer"):
         demo_database_url("postgresql+psycopg://u:p@db.example.test/fieldops")
+
+
+def test_how_a_person_tries_an_action_without_a_model() -> None:
+    tools = {tool.name: tool for tool in CUSTOMER.tools}
+    for text, expected in (
+        ("/cancel_complaint We bought a new one.", {"reason": "We bought a new one."}),
+        ('/submit_requested_information {"fixed": true}', {"fixed": True}),
+        ("/add_complaint_note It is\nlouder.", {"text": "It is\nlouder."}),
+    ):
+        order = read_order(text)
+        assert order is not None
+        arguments = json.loads(order.arguments)
+        assert arguments == expected
+        assert tools[order.name].checked(arguments) is not None
+    for text in ("cancel_complaint now", "/get_my_complaints", "/", "Hello"):
+        assert read_order(text) is None

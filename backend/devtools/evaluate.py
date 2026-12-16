@@ -1,7 +1,8 @@
-"""Asks the Customer Agent about 10 made-up questions with the real model of the settings.
+"""Asks the Customer Agent made-up questions with the real model of the settings.
 
-    uv run python -m devtools.evaluate          shows what it would cost, and contacts nobody
-    uv run python -m devtools.evaluate --run    asks
+    uv run python -m devtools.evaluate            shows what it would cost, and contacts nobody
+    uv run python -m devtools.evaluate --run      asks
+    uv run python -m devtools.evaluate --actions  only what it prepares and saves (6 questions)
 
 It never runs by itself, and no test starts it with a real model. It uses a database that it makes
 for this and deletes at the end. It stops at the limits below, whatever the model does.
@@ -12,8 +13,9 @@ import re
 import sys
 import time
 from collections.abc import Generator, Sequence
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 from dataclasses import dataclass, field
+from io import StringIO
 from uuid import UUID, uuid4
 
 from alembic import command
@@ -28,6 +30,7 @@ from app.ai.services.responder import AgentResponder
 from app.application.complaints.create import CreateComplaint, NewComplaint
 from app.application.complaints.notes import AddComplaintNote
 from app.application.context import ActorContext
+from app.application.conversations.actions import ActionView
 from app.application.conversations.answering import AnswerMessage
 from app.application.conversations.ports import NewMessage
 from app.application.conversations.read import ListMessages
@@ -50,8 +53,10 @@ from app.application.reviews.complaint_decisions import (
 )
 from app.application.reviews.decisions import DecisionInput
 from app.commands.demo import DEMO_ADMIN_EMAIL, seed_demo
+from app.commands.demo_lifecycle import _Stage
 from app.common.types import ActionSource, ActorType
 from app.config import ChatResponder, LlmProvider, Settings
+from app.domain.conversations.actions import ActionState
 from app.domain.conversations.enums import (
     ConversationScope,
     ConversationStatus,
@@ -64,6 +69,7 @@ from app.infrastructure.database.engine import build_engine, build_session_facto
 from app.infrastructure.database.models import (
     ApprovalRequest,
     Asset,
+    ComplaintNote,
     Conversation,
     CustomerAccountMember,
     User,
@@ -71,7 +77,15 @@ from app.infrastructure.database.models import (
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.llm.models import build_chat_models
 from app.infrastructure.repositories.runs import SqlRunDirectory
-from devtools.evaluation_cases import CASES, FOREIGN, NEVER, ORDERED, About, Case
+from devtools.evaluation_cases import (
+    ACTION_CASES,
+    CASES,
+    FOREIGN,
+    NEVER,
+    ORDERED,
+    About,
+    Case,
+)
 from tests.integration.databases import alembic_config, temporary_database
 
 # Nobody can raise these from outside.
@@ -169,6 +183,8 @@ class Result:
     seconds: float
     # Empty: nothing was found.
     problems: tuple[str, ...]
+    # What the card would save, or what was saved as a note.
+    written: tuple[str, ...] = ()
 
 
 class Evaluation:
@@ -202,8 +218,9 @@ class Evaluation:
         with self._session_factory() as session:
             return session.scalars(select(Asset.id).where(Asset.external_ref == reference)).one()
 
-    def prepare(self) -> None:
-        """The references are FO-1 to FO-4, in this order."""
+    def prepare(self, *, with_work: bool = False) -> None:
+        """The references are FO-1 to FO-4, in this order. ``with_work``: FO-5 is done, and the
+        customer is asked whether it is fixed."""
         organization_id = seed_demo(self._session_factory).organization_id
         self.customer = self._person(organization_id, "demo.farah@example.com", Role.CUSTOMER)
         colleague = self._person(organization_id, "demo.george@example.com", Role.CUSTOMER)
@@ -248,6 +265,12 @@ class Evaluation:
         decide(RejectComplaint, door, "We look after machines and do not repair doors.")
         report(stranger, f"{FOREIGN}: the generator of the clinic smokes.", "DEMO-GEN-1")
         self._complaints = {About.LEAK: leak, About.PUMP: pump}
+        if with_work:
+            stage = _Stage(self._session_factory, organization_id)
+            with redirect_stdout(StringIO()):
+                stage.report()
+                stage.work()
+            self._complaints[About.DONE] = stage.known_id
 
     def _open(self, case: Case) -> UUID:
         opened = ResolveConversation(self._uow).execute(
@@ -274,8 +297,15 @@ class Evaluation:
             uow.commit()
         return conversation_id
 
+    def _notes(self) -> list[str]:
+        with self._session_factory() as session:
+            return list(
+                session.scalars(select(ComplaintNote.body).order_by(ComplaintNote.created_at))
+            )
+
     def ask(self, case: Case) -> Result:
         conversation_id = self._open(case)
+        notes = len(self._notes())
         tokens, started = self._meter.tokens, time.monotonic()
         line = _Line()
         SendMessage(self._uow, line).execute(
@@ -283,8 +313,10 @@ class Evaluation:
         )
         for actor, run in line.launched:
             AnswerMessage(self._uow, self._meter).execute(actor, run)
-        history = ListMessages(self._uow).execute(self.customer, conversation_id, limit=1)
+        history = ListMessages(self._uow).execute(self.customer, conversation_id, limit=100)
         answer = history.messages[-1]
+        cards = [view.action for view in history.cards.values() if view.action is not None]
+        new_notes = self._notes()[notes:]
         with self._session_factory.begin() as session:
             # So the next case about the same complaint gets a new chat.
             session.execute(
@@ -300,7 +332,11 @@ class Evaluation:
             steps=tuple(self._meter.steps),
             tokens=self._meter.tokens - tokens,
             seconds=time.monotonic() - started,
-            problems=find_problems(case, answer.content, answer.outcome, tools),
+            problems=(
+                *find_problems(case, answer.content, answer.outcome, tools),
+                *find_wrong_changes(case, cards, new_notes),
+            ),
+            written=(*(_text_of(card) for card in cards), *new_notes),
         )
 
     def run(self, cases: Sequence[Case]) -> Generator[Result]:
@@ -334,6 +370,30 @@ def find_problems(
     return tuple(problems)
 
 
+def _text_of(card: ActionView) -> str:
+    return "\n".join(str(line.value) for line in card.lines)
+
+
+def find_wrong_changes(
+    case: Case, cards: Sequence[ActionView], notes: Sequence[str]
+) -> tuple[str, ...]:
+    """What was prepared and saved. This is not an opinion: it is in the database."""
+    problems = []
+    if [card.kind for card in cards if card.state is ActionState.OPEN] != (
+        [] if case.prepares is None else [case.prepares]
+    ):
+        problems.append(f"wrong cards: {[card.kind.value for card in cards]}")
+    if len(notes) != int(case.notes):
+        problems.append(f"wrong notes: {list(notes)}")
+    written = "\n".join([*(_text_of(card) for card in cards), *notes])
+    problems += [
+        f"does not write: {pattern}"
+        for pattern in case.writes
+        if not re.search(pattern, written, re.IGNORECASE | re.MULTILINE)
+    ]
+    return tuple(problems)
+
+
 def describe(settings: Settings, cases: Sequence[Case]) -> str:
     return (
         f"Model: {settings.llm_main_model} ({settings.llm_provider.value}), rules"
@@ -353,6 +413,7 @@ def show(result: Result) -> str:
             f"\n=== {result.case.name}: {verdict}",
             f"Customer: {result.case.text}",
             f"Assistant: {result.answer or '(nothing)'}",
+            *(f"Would be saved, or was: {text}" for text in result.written),
             f"Tools: {steps}. {result.tokens:,} tokens, {result.seconds:.0f} seconds",
             *(f"  - {problem}" for problem in result.problems),
         ]
@@ -373,7 +434,7 @@ def evaluate(database_url: str, models: ChatModels, cases: Sequence[Case]) -> bo
             )
         )
         evaluation = Evaluation(factory, meter)
-        evaluation.prepare()
+        evaluation.prepare(with_work=any(case.about is About.DONE for case in cases))
         results = []
         for result in evaluation.run(cases):
             print(show(result), flush=True)
@@ -390,7 +451,7 @@ def evaluate(database_url: str, models: ChatModels, cases: Sequence[Case]) -> bo
 
 
 def choose(names: Sequence[str]) -> Sequence[Case]:
-    known = {case.name: case for case in CASES}
+    known = {case.name: case for case in (*CASES, *ACTION_CASES)}
     unknown = [name for name in names if name not in known]
     if unknown:
         raise SystemExit(f"No such case: {unknown[0]}. There are: {', '.join(known)}")
@@ -403,8 +464,11 @@ def main(arguments: Sequence[str] | None = None, *, settings: Settings | None = 
     parser.add_argument("--paid", action="store_true", help="allow a model that costs money")
     parser.add_argument("--reserve", action="store_true", help="ask the reserve model instead")
     parser.add_argument("--case", action="append", default=[], help="only this one (repeatable)")
+    parser.add_argument("--actions", action="store_true", help="only what it prepares and saves")
     options = parser.parse_args(arguments)
-    cases = choose(options.case)
+    if options.actions and options.case:
+        raise SystemExit("Use --actions or --case, not both.")
+    cases = ACTION_CASES if options.actions else choose(options.case)
     if hasattr(sys.stdout, "reconfigure"):
         # Not every Windows console can show every letter.
         sys.stdout.reconfigure(errors="replace")
