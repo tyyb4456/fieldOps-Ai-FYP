@@ -62,9 +62,11 @@ export function outcomeText(
     case 'interrupted':
       return 'This answer was interrupted.'
     case 'failed':
-      return error === 'ANSWER_TOO_LONG'
-        ? 'This answer took too long.'
-        : 'This answer could not be finished.'
+      if (error === 'ANSWER_TOO_LONG') return 'This answer took too long.'
+      if (error === 'ASSISTANT_UNAVAILABLE') {
+        return 'The assistant is not available right now. Your message is saved.'
+      }
+      return 'This answer could not be finished.'
     default:
       return null
   }

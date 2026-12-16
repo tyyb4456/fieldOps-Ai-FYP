@@ -8,6 +8,7 @@ import type {
 } from '@/features/conversations/queries'
 import type { Role } from '@/features/identity/use-me'
 import type { Question } from '@/features/questions/use-answer'
+import type { Schemas } from '@/lib/api/client'
 import { answerGet, answerPost, page, refusal, server, url } from './server'
 
 /** A made-up chat, with a server that keeps its state as the real one does. */
@@ -279,7 +280,10 @@ export class FakeChat {
     this.last.event('text_delta', { message_id: this.last.run.message_id, delta })
   }
 
-  end(status: 'completed' | 'cancelled' | 'failed' = 'completed') {
+  end(
+    status: 'completed' | 'cancelled' | 'failed' = 'completed',
+    code: Schemas['RunError'] = 'ANSWER_FAILED',
+  ) {
     const { last } = this
     const { message_id, run_id } = last.run
     this.messages.push(reply({ message_id, run_id, content: last.text, outcome: status }))
@@ -288,12 +292,11 @@ export class FakeChat {
       newest_run: {
         ...last.run,
         status,
-        error_code: status === 'failed' ? 'ANSWER_FAILED' : null,
+        error_code: status === 'failed' ? code : null,
         allowed_actions: status === 'completed' ? [] : ['retry'],
       },
     })
     if (status === 'failed') {
-      const code = 'ANSWER_FAILED'
       last.event('stream_error', { message_id, code, message: 'Try again.' })
     } else last.event('message_completed', { message_id, finish_reason: status })
     last.closeAll()

@@ -225,6 +225,9 @@ function OpenChat({ conversation }: { conversation: Conversation }) {
                     Try again
                   </Button>
                 )}
+                {run?.error_code === 'ASSISTANT_UNAVAILABLE' && !busy && (
+                  <WithoutAssistant conversation={conversation} />
+                )}
               </Messages>
             </>
           )}
@@ -275,6 +278,21 @@ function OpenChat({ conversation }: { conversation: Conversation }) {
         )}
       </div>
     </>
+  )
+}
+
+/** A customer can always go on without the chat. */
+function WithoutAssistant({ conversation }: { conversation: Conversation }) {
+  const { area, linked_complaint_id: complaintId } = conversation
+  if (area !== 'customer') return null
+  return (
+    <Button asChild variant="outline" className="mr-auto">
+      {complaintId ? (
+        <Link to={customerComplaintPath(complaintId)}>Open the complaint</Link>
+      ) : (
+        <Link to="/customer/complaints/new">Report a problem with the form</Link>
+      )}
+    </Button>
   )
 }
 
@@ -330,7 +348,7 @@ function Announcement({ answer }: { answer: Answer | null }) {
   if (answer && answer !== first) {
     text =
       answer.phase === 'ended'
-        ? [answer.text, outcomeText(answer.outcome)].filter(Boolean).join(' ')
+        ? [answer.text, outcomeText(answer.outcome, answer.error)].filter(Boolean).join(' ')
         : (PROGRESS[answer.phase] ?? null)
   }
   return (

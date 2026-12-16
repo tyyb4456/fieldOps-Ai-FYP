@@ -82,13 +82,14 @@ function entriesOf(messages: Message[], answer: Answer | null, newestRun: Run | 
   // Until the server has the message, it is only in the field.
   if (!answer || answer.phase === 'sending') return entries
   const isNew = (id: string | null) => !messages.some(({ message_id }) => message_id === id)
-  const { question, messageId, text, tools, outcome, phase } = answer
+  const { question, messageId, text, tools, outcome, error, phase } = answer
   if (question && isNew(question.id)) {
     entries.push({ key: question.id ?? 'question', text: question.text })
   }
   if (isNew(messageId)) {
     const isGrowing = phase !== 'ended'
-    entries.push({ key: messageId ?? 'answer', text, tools, note: outcomeText(outcome), isGrowing })
+    const note = outcomeText(outcome, error)
+    entries.push({ key: messageId ?? 'answer', text, tools, note, isGrowing })
   }
   return entries
 }

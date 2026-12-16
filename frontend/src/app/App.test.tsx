@@ -18,7 +18,7 @@ const SARA: Me = {
   permissions: ['user:manage'],
   customer_accounts: [],
   technician_profile_id: null,
-  chat_available: false,
+  chat_areas: [],
 }
 
 let requests: Request[] = []

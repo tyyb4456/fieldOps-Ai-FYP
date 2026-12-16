@@ -15,8 +15,8 @@ interface AreaProps {
 
 export default function ConversationRoutes({ area }: AreaProps) {
   const { me } = useSession()
-  // Nobody answers here, so there is no chat.
-  if (!me.chat_available) return <NotFoundPage />
+  // Nobody answers in this area, so there is no chat.
+  if (!me.chat_areas.includes(area)) return <NotFoundPage />
   return (
     <Routes>
       {/* One route for both, so the list beside the chat stays as it is. */}

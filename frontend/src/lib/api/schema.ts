@@ -3432,10 +3432,10 @@ export interface components {
             /** Technician Profile Id */
             technician_profile_id: string | null;
             /**
-             * Chat Available
-             * @description False: nobody answers on this server, so the app hides the chat.
+             * Chat Areas
+             * @description In which of the person's roles somebody answers. In the others the app hides the chat.
              */
-            chat_available: boolean;
+            chat_areas: components["schemas"]["Role"][];
         };
         /** MemberDetails */
         MemberDetails: {
@@ -4091,7 +4091,7 @@ export interface components {
          * @description Why there is no complete answer. Safe to show, and nothing about the cause inside.
          * @enum {string}
          */
-        RunError: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED";
+        RunError: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED" | "ASSISTANT_UNAVAILABLE";
         /**
          * RunOut
          * @description One try to answer a message.
@@ -9394,7 +9394,7 @@ export interface operations {
                              * @description Why there is no complete answer. Safe to show, and nothing about the cause inside.
                              * @enum {string}
                              */
-                            code: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED";
+                            code: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED" | "ASSISTANT_UNAVAILABLE";
                             /**
                              * Message
                              * @description Safe to show to a person.
@@ -9614,7 +9614,7 @@ export interface operations {
                              * @description Why there is no complete answer. Safe to show, and nothing about the cause inside.
                              * @enum {string}
                              */
-                            code: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED";
+                            code: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED" | "ASSISTANT_UNAVAILABLE";
                             /**
                              * Message
                              * @description Safe to show to a person.
@@ -9934,7 +9934,7 @@ export interface operations {
                              * @description Why there is no complete answer. Safe to show, and nothing about the cause inside.
                              * @enum {string}
                              */
-                            code: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED";
+                            code: "ANSWER_FAILED" | "ANSWER_TOO_LONG" | "ANSWER_INTERRUPTED" | "ASSISTANT_UNAVAILABLE";
                             /**
                              * Message
                              * @description Safe to show to a person.
