@@ -127,12 +127,15 @@ class ListOwnAssets:
         actor: ActorContext,
         *,
         text: str | None = None,
+        asset_id: UUID | None = None,
         after_id: UUID | None = None,
         limit: int,
     ) -> Sequence[OwnAsset]:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return uow.lifecycle.own_assets(text=_search_text(text), after_id=after_id, limit=limit)
+            return uow.lifecycle.own_assets(
+                text=_search_text(text), asset_id=asset_id, after_id=after_id, limit=limit
+            )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

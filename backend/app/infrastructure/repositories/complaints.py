@@ -120,7 +120,12 @@ class SqlComplaintLifecycleRepository:
         )
 
     def own_assets(
-        self, *, text: str | None, after_id: UUID | None, limit: int
+        self,
+        *,
+        text: str | None,
+        asset_id: UUID | None = None,
+        after_id: UUID | None,
+        limit: int,
     ) -> Sequence[OwnAsset]:
         statement = (
             self._rows(Asset)
@@ -134,6 +139,8 @@ class SqlComplaintLifecycleRepository:
                 CustomerAccount.status == CustomerAccountStatus.ACTIVE,
             )
         )
+        if asset_id is not None:
+            statement = statement.where(Asset.id == asset_id)
         if text is not None:
             searched = (
                 AssetType.name,

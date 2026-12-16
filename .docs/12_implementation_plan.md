@@ -750,6 +750,8 @@ ADR 0010 has the decisions. Each part has its own branch and pull request.
 
 Part A is built. Its tests use a model that follows a script, so they need no key and no network. Tested are, among others: arguments that the model must not choose, a tool that does not exist, complaints of another customer and of another organization, an agent that never stops, a provider that is down before and after the first word, the limits for one day, and that nothing is sent to LangSmith although the environment asks for it. The agent can only look things up now, and it answers only customers.
 
+Part B is built. The agent remembers the last 20 messages and gets fresh facts with every answer. It has all tools that read, and its full rules (`customer-3`). The tests compare exactly what the model receives, and they play a model that obeys instructions hidden in messages, notes, descriptions, reasons, and questions: nothing is shown or changed. The small evaluation has 10 made-up cases and runs only by hand: `uv run python -m devtools.evaluate` shows what it would cost, and `--run` asks the model.
+
 ### Exit criteria
 
 A customer can describe an issue conversationally, be asked for necessary details, create a complaint through a validated backend tool, and receive the confirmed complaint reference and status.

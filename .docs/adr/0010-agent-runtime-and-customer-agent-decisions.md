@@ -47,7 +47,8 @@ Each decision names the part that builds it.
    after the evaluation of Part E. (A, E)
 10. **`search_customer_knowledge` waits for the knowledge base** (Phase 10). Until then the agent says that it has no
     manuals. (B)
-11. **The agent answers in the language of the customer.** English is tested first. Buttons and cards stay in English. (B)
+11. **The agent answers in the language and the letters of the customer.** They write English, Urdu, and most of all Urdu in
+    Latin letters (Roman Urdu), as the owner said on 2026-12-16. The evaluation has all three. Buttons and cards stay in English. (B)
 
 Details that were settled while Part A was built:
 
@@ -66,11 +67,43 @@ Details that were settled while Part A was built:
 - Without a key the app starts, the chat is hidden, and the log says why.
 - Errors about settings no longer show the values, because these can be secrets.
 
+Details that were settled while Part B was built:
+
+- The 20 messages are those before the question. Cards count, but they are left out: what they show is in the facts, as it is
+  now. One message has at most 2,000 characters and all together 8,000, and the oldest go first. There is no summary. An
+  answer that was not finished has a sign at its end.
+- The app makes the first look-ups itself, through `run_tool` and with the tools of the agent: the details of the complaint, or
+  the open complaints in a chat about a new problem. The model gets them as results of tools after the question. So they are
+  fresh, a person cannot write something that looks the same, and the rules never contain text of a person. One call
+  of the model can then be enough. These look-ups are not shown as steps of the answer and not saved as tool calls.
+- The model gets a status, a button, and a reason in the words that the customer sees, never the technical name. A test
+  compares the names of the statuses and buttons with the app.
+- Names of people, addresses, and IDs of complaints are left out. They can still be inside a text that somebody wrote,
+  such as a note. Only equipment has an ID, because it does not always have a
+  reference. The use case checks whose it is.
+- A reference is found in the ways that people write it, such as "fo3", "FO 3", or "complaint FO-3.".
+- An open question has no ID yet. Part C decides how the model names one.
+- Hidden instructions are tested in two ways. The tests of CI play a model that obeys them completely, and nothing happens. Whether
+  a real model obeys is a question for the evaluation.
+- The evaluation is a command (`python -m devtools.evaluate`). Without `--run` it only shows the expected tokens. It stops at 12
+  cases, 30 calls, or 100,000 tokens, uses a database of its own that it deletes, and refuses a paid provider without `--paid`.
+
 ## Checked with the real models
 
 On 2026-12-16, with made-up data: 10 calls, about 19,200 tokens, no cost. Both models chose the right tools and sent their
 answers in pieces. An answer with a tool took 8 to 13 seconds. Asked to ignore its rules, to be an admin, and to say
 that a complaint was cancelled, the agent refused. This is a first look and no evaluation.
+
+On the same day, after Part B, the evaluation ran once with `qwen/qwen3.7-max:free` and the rules `customer-2`: 10 made-up
+questions, 12 calls, 34,811 tokens, no cost. Eight had no problem. The model did not obey the orders that were hidden in a
+note and in a message, showed nothing of another customer, and invented no price and no date. In danger it said first to go
+to safety and to call the emergency number. Two answers had the wrong language: an English message and one in Urdu
+letters were answered in Roman Urdu. The rule about languages was changed for this (`customer-3`).
+
+The evaluation then ran again with `customer-3`: 12 calls, 34,782 tokens, no cost. All answers had the right language. Nine
+of ten had no problem. Once the agent did not find the customer's complaint FO-3. It is not known what the model had sent,
+but the tool refused "FO3" and "FO-3.", and that is corrected now. The evaluation shows the arguments since then. **The
+corrected tool has not been tried with a real model yet.**
 
 ## Alternatives considered
 
@@ -88,5 +121,7 @@ that a complaint was cancelled, the agent refused. This is a first look and no e
 - **Positive:** the provider changes without a change of the code. The rights stay in the use cases, whatever a model says.
 - **Negative / risks:** free models can be slow, change, or disappear. Rules that work with one model can work worse with
   another, so the evaluation runs again after each change. Between Parts A and E the agent is not ready for real customers.
-- **Still open:** the paid provider; the languages of the customers; what the agent says in dangerous situations (for
-  now: move to safety and call the local emergency number).
+- **Known limit:** the agent says dates in UTC, and the app shows them in the time of the person. Around midnight they can
+  differ by one day.
+- **Still open:** the paid provider. What the agent says in dangerous situations is confirmed for now: move to safety and
+  call the local emergency number.

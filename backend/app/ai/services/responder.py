@@ -5,11 +5,12 @@ from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import closing
 from typing import Any, cast
 
-from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
 from app.ai.agents.factory import Agent, AgentProfile, build_agent
 from app.ai.context import AnswerContext, Watch, WatchModel
 from app.ai.ports import ChatModels, TokenLimits
+from app.ai.services.messages import build_messages
 from app.application.conversations.run_ports import (
     AnswerError,
     ModelCalled,
@@ -55,11 +56,12 @@ class AgentResponder:
         agent = self._agents[question.conversation.role]
         self._check_limits(question)
         watch = Watch(deadline=self._clock() + TIME_LIMIT.total_seconds(), clock=self._clock)
+        context = AnswerContext(
+            question=question, open_unit_of_work=self._open_unit_of_work, watch=watch
+        )
         steps = agent.graph.stream(
-            {"messages": [HumanMessage(question.text)]},
-            context=AnswerContext(
-                question=question, open_unit_of_work=self._open_unit_of_work, watch=watch
-            ),
+            {"messages": build_messages(agent, context)},
+            context=context,
             config={"callbacks": [WatchModel(watch)]},
             stream_mode=["messages", "updates"],
         )

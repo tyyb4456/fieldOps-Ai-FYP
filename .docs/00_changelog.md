@@ -637,3 +637,17 @@ Part A of Phase 6 (ADR 0010). New migration 0018 (model and tokens in `agent_run
 | New `error_code` of a run: `ASSISTANT_UNAVAILABLE`, with a way to the form or the complaint | 09 §9, 10 §7.5 |
 | Limits for the calls of models and tools, and for the tokens of one day | 11 §14.3 |
 | Which files the AI layer has | 05 §17 |
+
+## Revision 2.24 -- Phase 6, context and the tools that read
+
+Part B of Phase 6 (ADR 0010). No migration, no new package, and no change to the API or to the permissions.
+
+| Decision | Where |
+|---|---|
+| The agent gets the last 20 messages before the question, with a limit for their length, and no summary | 05 §9.2, 11 §14.3, ADR 0010 |
+| The app makes the first look-ups itself, and the model gets them as results of tools | 05 §8.1, ADR 0010 |
+| The four other tools that read, their arguments, and what they return | 09 §15 |
+| The model gets the words of the app instead of technical names, and no names of people or addresses | 09 §15, ADR 0010 |
+| Only equipment is named by its ID | 09 §15, ADR 0010 |
+| Rules `customer-3`. The agent answers in English, Urdu, or Roman Urdu, as the customer writes | 12 Phase 6, ADR 0010 |
+| The small evaluation is a command that only a person starts, with fixed limits | 12 Phase 6, ADR 0010 |

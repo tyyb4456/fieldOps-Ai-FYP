@@ -5,6 +5,7 @@ import logging
 import threading
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import closing
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import uuid4
@@ -340,11 +341,19 @@ def test_our_own_fault_is_not_hidden_by_the_reserve() -> None:
 
 def test_the_customer_agent_has_only_its_tools() -> None:
     agent = Agent(["Hi"])
-    responder = agent.responder(CUSTOMER)
+    # The first look needs a database. It is in ``test_agent_context.py``.
+    responder = agent.responder(replace(CUSTOMER, first_look=lambda _: ()))
     list(responder.answer(question()))
 
     assert responder.roles == {Role.CUSTOMER}
-    assert agent.model.offered == ["get_my_complaints", "get_complaint_status"]
+    assert agent.model.offered == [
+        "get_my_complaints",
+        "get_complaint_status",
+        "get_complaint_details",
+        "get_open_information_requests",
+        "get_customer_assets",
+        "check_similar_complaints",
+    ]
     for tool in CUSTOMER.tools:
         fields = set(tool.arguments.model_fields)
         assert not {"user_id", "organization_id", "role", "customer_account_id"} & fields

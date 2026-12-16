@@ -179,9 +179,15 @@ class ComplaintLifecycleRepository(Protocol):
         ...
 
     def own_assets(
-        self, *, text: str | None, after_id: UUID | None, limit: int
+        self,
+        *,
+        text: str | None,
+        asset_id: UUID | None = None,
+        after_id: UUID | None,
+        limit: int,
     ) -> Sequence[OwnAsset]:
-        """Active assets of the actor's active customer accounts, ordered by their type."""
+        """Active assets of the actor's active customer accounts, ordered by their type.
+        ``asset_id``: only this one."""
         ...
 
     def lock_account(self, account_id: UUID) -> bool:

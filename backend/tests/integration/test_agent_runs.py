@@ -119,7 +119,11 @@ def test_the_status_of_the_complaint_of_this_chat(assistant: Assistant) -> None:
     ]
     assert assistant.tools(run) == [("get_complaint_status", {}, ToolStatus.SUCCEEDED, None)]
     row = assistant.row(run)
-    assert (row.responder, row.model, row.prompt_version) == ("agent", "fake", "customer-1")
+    assert (row.responder, row.model, row.prompt_version) == (
+        "agent",
+        "fake",
+        CUSTOMER.prompt_version,
+    )
     assert (row.model_calls, row.input_tokens, row.output_tokens) == (2, 200, 20)
     assert assistant.found()["reference"] == "FO-1"
     # The priority is for the staff, and nobody's name is given to the model.
