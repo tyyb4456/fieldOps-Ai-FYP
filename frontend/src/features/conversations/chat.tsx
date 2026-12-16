@@ -22,6 +22,7 @@ import {
   useConversation,
   useMessages,
   useStop,
+  type Card,
   type Conversation,
   type Message,
 } from './queries'
@@ -209,7 +210,14 @@ function OpenChat({ conversation }: { conversation: Conversation }) {
           {(items) => (
             <>
               <CardNews messages={items} />
-              <Messages ref={log} messages={items} query={messages} answer={answer} newestRun={run}>
+              <Messages
+                ref={log}
+                chatId={id}
+                messages={items}
+                query={messages}
+                answer={answer}
+                newestRun={run}
+              >
                 {run?.allowed_actions.includes('retry') && !busy && (
                   <Button
                     type="button"
@@ -326,13 +334,24 @@ function Progress({ answer, stop, onConnect }: ProgressProps) {
   )
 }
 
+function newsOf(card: Card) {
+  switch (card.card_type) {
+    case 'status_update':
+      return card.summary
+    case 'information_request':
+      return card.request?.prompt
+    case 'confirmation':
+      return card.action?.state === 'open' && 'It waits for you to confirm it or to say no.'
+  }
+}
+
 /** For screen readers: a card that came while the chat was open. */
 function CardNews({ messages }: { messages: Message[] }) {
   // Earlier messages can be loaded later, and they are no news.
   const [last] = useState(messages.at(-1)?.message_id)
   const since = messages.slice(messages.findIndex(({ message_id }) => message_id === last) + 1)
   const card = since.findLast((message) => message.card)?.card
-  const text = card && (card.card_type === 'status_update' ? card.summary : card.request?.prompt)
+  const text = card && newsOf(card)
   return (
     <p role="status" aria-label="New cards in this chat" className="sr-only">
       {card && [card.title, text].filter(Boolean).join(' ')}

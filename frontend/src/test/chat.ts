@@ -1,7 +1,9 @@
 import { http } from 'msw'
 import type {
+  ConfirmationCard,
   Conversation,
   Message,
+  Prepared,
   QuestionCard,
   Run,
   StatusCard,
@@ -60,7 +62,7 @@ export const reply = (change: Partial<Message> = {}): Message =>
     ...change,
   })
 
-export type FakeCard = QuestionCard | StatusCard
+export type FakeCard = QuestionCard | StatusCard | ConfirmationCard
 type Lines = NonNullable<QuestionCard['answer']>['lines']
 
 /** A question that this person can answer. */
@@ -107,6 +109,34 @@ export const statusCard = (change: Partial<StatusCard> = {}): StatusCard => ({
   reply: null,
   reopen_deadline: null,
   ...change,
+})
+
+/** Prepared by the assistant, and it waits for the customer. */
+export const confirmationCard = (
+  change: Partial<Prepared> | null = {},
+  title = 'Cancel complaint FO-7?',
+): ConfirmationCard => ({
+  card_type: 'confirmation',
+  entity: { type: 'prepared_action', id: change?.id ?? 'a1' },
+  title,
+  action: change && {
+    id: 'a1',
+    kind: 'cancel_complaint',
+    title,
+    state: 'open',
+    end_reason: null,
+    error_code: null,
+    effect: 'cancelled',
+    complaint_id: 'c1',
+    complaint_reference: 'FO-7',
+    version: 3,
+    question: null,
+    lines: [{ key: 'reason', label: 'Reason', value: 'Maine khud theek\nkar liya.' }],
+    expires_at: '2026-12-02T09:00:00Z',
+    closed_at: null,
+    allowed_actions: ['confirm', 'refuse'],
+    ...change,
+  },
 })
 
 const encoder = new TextEncoder()
@@ -248,6 +278,18 @@ export class FakeChat {
       const request = { ...card.request, allowed_actions: [], ...now }
       return { ...one, card: { ...card, request, answer } }
     })
+  }
+
+  /** What became of the prepared action. */
+  decide(now: Partial<Prepared>): Prepared {
+    let after: Prepared | null = null
+    this.messages = this.messages.map((one) => {
+      const { card } = one
+      if (card?.card_type !== 'confirmation' || !card.action) return one
+      after = { ...card.action, ...now }
+      return { ...one, card: { ...card, action: after } }
+    })
+    return after!
   }
 
   /** Something has happened in the chat. */
