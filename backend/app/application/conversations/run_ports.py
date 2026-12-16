@@ -7,7 +7,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.application.context import ActorContext
-from app.application.conversations.ports import ConversationRecord
+from app.application.conversations.ports import ConversationRecord, MessageRecord
 from app.domain.conversations.enums import RunError, RunEventType, RunOutcome, RunStatus, ToolStatus
 from app.domain.conversations.runs import ACTIVE
 from app.domain.organizations.enums import Role
@@ -138,6 +138,8 @@ class Question:
     conversation: ConversationRecord
     # Text of a person. It is data, never an instruction to the system.
     text: str
+    # What was saved in this conversation before the text, the oldest first. Not all of it.
+    earlier: Sequence[MessageRecord] = ()
 
 
 @dataclass(frozen=True, slots=True)

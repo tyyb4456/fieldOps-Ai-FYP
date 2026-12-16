@@ -29,6 +29,8 @@ logger = logging.getLogger(__name__)
 
 # Text is saved at most this often. The stream looks about as often.
 SAVE_EVERY_S = 0.2
+# How many earlier messages the one who answers gets, cards included (ADR 0010, decision 3).
+EARLIER_MESSAGES = 20
 
 
 class _EndedByOthersError(Exception):
@@ -163,6 +165,10 @@ class AnswerMessage:
             conversation = uow.conversations.get(run.conversation_id)
             record = uow.runs.get(run.conversation_id, run.run_id)
             text = uow.conversations.message(run.conversation_id, record.user_message_id).content
+            # Without what came after it: a first try that failed is no part of the question.
+            earlier = uow.conversations.messages_before(
+                run.conversation_id, record.user_message_id, limit=EARLIER_MESSAGES
+            )
             uow.commit()
         writer = _Writer(
             self._open_unit_of_work, actor, run.run_id, record.answer_message_id, self._clock
@@ -172,6 +178,7 @@ class AnswerMessage:
                 actor=replace(actor, source=ActionSource.AGENT_TOOL),
                 conversation=conversation,
                 text=text,
+                earlier=earlier[::-1],
             )
         )
         # Closed at once when the run was ended by others, so it does not go on for nobody.

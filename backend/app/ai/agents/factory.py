@@ -1,7 +1,7 @@
 """The one factory for agents (Doc 05 §4.4). A profile says what is different between them."""
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast, override
 
@@ -21,6 +21,7 @@ from langgraph.types import Command
 from app.ai.context import AnswerContext
 from app.ai.ports import ChatModels
 from app.ai.tools.base import AgentTool, run_tool
+from app.application.conversations.ports import ConversationRecord
 from app.application.conversations.run_ports import AnswerError
 from app.domain.conversations.enums import RunError
 from app.domain.organizations.enums import Role
@@ -39,6 +40,8 @@ class AgentProfile:
     prompt_version: str
     # Only these. What is not here does not exist for the agent.
     tools: tuple[AgentTool[Any], ...]
+    # Those of them that the app runs itself before every answer, without arguments.
+    first_look: Callable[[ConversationRecord], Sequence[AgentTool[Any]]] = lambda _: ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
