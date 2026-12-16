@@ -176,12 +176,18 @@ class AgentRun(CreatedAtMixin, TenantBase):
             name="broken_run_has_error",
         ),
         CheckConstraint("event_count >= 0", name="event_count_not_negative"),
+        CheckConstraint(
+            "model_calls >= 0 AND input_tokens >= 0 AND output_tokens >= 0",
+            name="usage_not_negative",
+        ),
         # A conversation has at most one answer at a time. Also finds the lost ones.
         Index(
             "uq_agent_runs_active", "conversation_id", unique=True, postgresql_where=text(_ACTIVE)
         ),
         Index(None, "organization_id", "conversation_id", "created_at"),
         Index(None, "organization_id", "created_by_user_id", "created_at"),
+        # The limit for one day counts the runs of all organizations.
+        Index(None, "created_at"),
         Index(
             "ix_agent_runs_with_events",
             "finished_at",
@@ -194,8 +200,15 @@ class AgentRun(CreatedAtMixin, TenantBase):
     # The ID that the answer gets. The message itself is saved at the end, so there is no key.
     answer_message_id: Mapped[UUID]
     created_by_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
-    # Who answers: the stand-in, and later an agent.
+    # Who answers: an agent, or the stand-in.
     responder: Mapped[str]
+    # Only for an agent: the model that worked last, and which version of its rules it had.
+    model: Mapped[str | None]
+    prompt_version: Mapped[str | None]
+    # Only calls that ended. The provider counts the tokens.
+    model_calls: Mapped[int] = mapped_column(default=0)
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
     status: Mapped[RunStatus] = mapped_column(
         enum_type(RunStatus, "status"), default=RunStatus.QUEUED
     )

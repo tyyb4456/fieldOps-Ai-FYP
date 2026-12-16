@@ -199,12 +199,25 @@ def test_the_hourly_limit_over_http(http: Http) -> None:
 def test_the_app_knows_whether_somebody_answers(signed_in_app: FastAPI, org_a: World) -> None:
     """By default nobody does."""
     http = Http(signed_in_app, org_a)
-    assert call(signed_in_app, org_a.clerk[Role.ADMIN]).json()["chat_available"] is False
+    assert call(signed_in_app, org_a.clerk[Role.ADMIN]).json()["chat_areas"] == []
     refused = http(Role.ADMIN, f"{_open(http)}/messages", {"message": "Hi"})
     assert error_code(refused) == (503, "CHAT_UNAVAILABLE")
 
-    signed_in_app.state.runs = RunPool(signed_in_app.state.session_factory, ScriptedResponder())
-    assert call(signed_in_app, org_a.clerk[Role.ADMIN]).json()["chat_available"] is True
+    factory = signed_in_app.state.session_factory
+    signed_in_app.state.runs = RunPool(factory, ScriptedResponder())
+    # Only for the roles that the person has.
+    assert call(signed_in_app, org_a.clerk[Role.ADMIN]).json()["chat_areas"] == ["admin"]
+
+
+def test_only_some_roles_get_an_answer(signed_in_app: FastAPI, org_a: World) -> None:
+    http = Http(signed_in_app, org_a)
+    for_customers = ScriptedResponder(roles=frozenset({Role.CUSTOMER}))
+    signed_in_app.state.runs = RunPool(signed_in_app.state.session_factory, for_customers)
+
+    assert call(signed_in_app, org_a.clerk[Role.ADMIN]).json()["chat_areas"] == []
+    assert call(signed_in_app, org_a.clerk[Role.CUSTOMER]).json()["chat_areas"] == ["customer"]
+    refused = http(Role.ADMIN, f"{_open(http)}/messages", {"message": "Hi"})
+    assert error_code(refused) == (503, "CHAT_UNAVAILABLE")
 
 
 # --- A real connection ----------------------------------------------------------------------

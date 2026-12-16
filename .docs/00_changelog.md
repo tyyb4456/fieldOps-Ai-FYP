@@ -622,3 +622,18 @@ Part D of Phase 5 (ADR 0009). New migration 0017 (cards in `messages`). No chang
 | The card of an automatic close says that nobody answered in time, without a number of days | 08 §14.3 |
 | How the chat shows cards; chat cards came in Phase 5 and not in Phase 6 | 10 §6.5, §7.6 |
 | The exit check of Phase 5 | 12 Phase 5 |
+
+## Revision 2.23 -- Phase 6, the agent runtime
+
+Part A of Phase 6 (ADR 0010). New migration 0018 (model and tokens in `agent_runs`). New packages `langchain` and `langgraph`. No change to the permissions.
+
+| Decision | Where |
+|---|---|
+| Phase 6 is built in five parts: A, B, C, D, E | 12 Phase 6, ADR 0010 |
+| The provider is a setting. xKiro's free models are only for development with made-up data | ADR 0010 |
+| The masking for traces (tasks 18, 19 and a part of 8) moves to before the first trace. Until then `LLM_TRACE_MODE` must be `off` | 12 Phase 6, 11 §16.6 |
+| `search_customer_knowledge` waits for Phase 10; the other tools of Doc 09 §15 are built in Phase 6 | 12 Phase 6 |
+| `/me` has `chat_areas` instead of `chat_available`, because only some roles have an agent | 09 §4.1, §8.4, 10 §6 |
+| New `error_code` of a run: `ASSISTANT_UNAVAILABLE`, with a way to the form or the complaint | 09 §9, 10 §7.5 |
+| Limits for the calls of models and tools, and for the tokens of one day | 11 §14.3 |
+| Which files the AI layer has | 05 §17 |

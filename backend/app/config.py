@@ -41,7 +41,19 @@ class ChatResponder(StrEnum):
     OFF = "off"
     # Says that it is one, and only looks things up (ADR 0009). Production refuses it.
     STAND_IN = "stand_in"
+    # A real model (ADR 0010). Without a key the app starts, and the chat is hidden.
+    AGENT = "agent"
 
+
+class LlmProvider(StrEnum):
+    # Free models, for development with made-up data only.
+    XKIRO = "xkiro"
+    OPENAI = "openai"
+
+
+_FREE = ":free"
+_XKIRO_MODEL = "qwen/qwen3.7-max:free"
+_XKIRO_RESERVE = "meta/muse-ember-1.1:free"
 
 _LOCAL_DATABASE_URL = "postgresql+psycopg://fieldops:fieldops@localhost:5432/fieldops"
 _LOCAL_FRONTEND = "http://localhost:5173"
@@ -56,6 +68,8 @@ class Settings(BaseSettings):
         extra="ignore",
         # An empty line in .env, such as "CLERK_ISSUER=", means "not set".
         env_ignore_empty=True,
+        # Otherwise the error about one wrong setting would also show the secrets.
+        hide_input_in_errors=True,
     )
 
     app_env: AppEnv = AppEnv.DEVELOPMENT
@@ -106,12 +120,25 @@ class Settings(BaseSettings):
     # For each person in an organization (ADR 0009).
     messages_per_hour: int = Field(default=MESSAGES_PER_HOUR, ge=1)
 
+    # Only for CHAT_RESPONDER=agent.
+    llm_provider: LlmProvider = LlmProvider.XKIRO
+    # Not set: the free models, or an error for a provider that costs money.
+    llm_model: str | None = None
+    # Takes over when the first one cannot be reached.
+    llm_reserve_model: str | None = None
+    xkiro_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
+    # Read and written tokens for one day in UTC, for this server and for each person.
+    llm_tokens_per_day: int = Field(default=400_000, ge=1)
+    llm_tokens_per_person_per_day: int = Field(default=150_000, ge=1)
+
     llm_trace_mode: LlmTraceMode = LlmTraceMode.OFF
 
     @model_validator(mode="after")
     def _deployment_guards(self) -> "Settings":
-        if self.app_env is AppEnv.PRODUCTION and self.llm_trace_mode is LlmTraceMode.FULL:
-            raise ValueError("LLM_TRACE_MODE=full is not allowed in production (Doc 11 §16.6)")
+        if self.llm_trace_mode is not LlmTraceMode.OFF:
+            # Later only production refuses ``full``.
+            raise ValueError("LLM_TRACE_MODE must be off until traces are masked (ADR 0010)")
         if self.app_env is AppEnv.PRODUCTION and self.chat_responder is ChatResponder.STAND_IN:
             raise ValueError("CHAT_RESPONDER=stand_in is not allowed in production (ADR 0009)")
         if self.is_deployed:
@@ -129,6 +156,37 @@ class Settings(BaseSettings):
                         "FRONTEND_URL and CLERK_AUTHORIZED_PARTIES must be https origins"
                     )
         return self
+
+    @model_validator(mode="after")
+    def _models(self) -> "Settings":
+        if self.chat_responder is not ChatResponder.AGENT:
+            return self
+        if self.llm_provider is LlmProvider.XKIRO:
+            if self.is_deployed:
+                raise ValueError("LLM_PROVIDER=xkiro is only for development (ADR 0010)")
+            if self.llm_model is None:
+                self.llm_model = _XKIRO_MODEL
+                self.llm_reserve_model = self.llm_reserve_model or _XKIRO_RESERVE
+            for name in (self.llm_model, self.llm_reserve_model):
+                if name is not None and not name.endswith(_FREE):
+                    raise ValueError("With LLM_PROVIDER=xkiro only models with :free are allowed")
+        elif self.llm_model is None:
+            raise ValueError("LLM_MODEL must be set for this LLM_PROVIDER")
+        return self
+
+    @property
+    def llm_main_model(self) -> str:
+        if self.llm_model is None:
+            raise RuntimeError("only an agent has a model")
+        return self.llm_model
+
+    @property
+    def llm_api_key(self) -> SecretStr | None:
+        keys = {
+            LlmProvider.XKIRO: self.xkiro_api_key,
+            LlmProvider.OPENAI: self.openai_api_key,
+        }
+        return keys[self.llm_provider]
 
     @model_validator(mode="after")
     def _clerk_urls(self) -> "Settings":

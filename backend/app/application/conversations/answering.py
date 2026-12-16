@@ -11,6 +11,8 @@ from uuid import UUID
 from app.application.context import ActorContext
 from app.application.conversations.ending import end_run
 from app.application.conversations.run_ports import (
+    AnswerError,
+    ModelCalled,
     Question,
     Responder,
     StartedRun,
@@ -108,6 +110,11 @@ class _Writer:
             )
             uow.commit()
 
+    def model_called(self, call: ModelCalled) -> None:
+        with self._open_unit_of_work(self._actor) as uow:
+            uow.runs.count_model_call(self._run_id, call)
+            uow.commit()
+
 
 class AnswerMessage:
     """Called in the background, with the person's rights in the role of the conversation."""
@@ -128,20 +135,24 @@ class AnswerMessage:
     def execute(self, actor: ActorContext, run: StartedRun) -> None:
         """Never raises for a failing answer: the person sees it, and can try again."""
         actor.require(self.required_permission)
+        error: RunError | None
         try:
-            complete = self._answer(actor, run)
+            error = None if self._answer(actor, run) else RunError.ANSWER_FAILED
         except _EndedByOthersError:
             return
+        except AnswerError as known:
+            logger.warning("an answer ended early", extra={"error_code": known.error.value})
+            error = known.error
         except Exception:
             logger.exception("an answer failed")
-            complete = False
+            error = RunError.ANSWER_FAILED
         with self._open_unit_of_work(actor) as uow:
             end_run(
                 uow,
                 run.conversation_id,
                 run.run_id,
-                RunOutcome.COMPLETED if complete else RunOutcome.FAILED,
-                None if complete else RunError.ANSWER_FAILED,
+                RunOutcome.COMPLETED if error is None else RunOutcome.FAILED,
+                error,
             )
             uow.commit()
 
@@ -170,8 +181,10 @@ class AnswerMessage:
                     writer.text(output.text)
                 elif isinstance(output, ToolStarted):
                     writer.tool_started(output)
-                else:
+                elif isinstance(output, ToolEnded):
                     writer.tool_ended(output)
+                else:
+                    writer.model_called(output)
         writer.flush()
         # An answer without a word is no answer.
         return writer.has_text

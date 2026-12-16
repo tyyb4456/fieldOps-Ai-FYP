@@ -4,12 +4,14 @@ from collections.abc import Callable, Generator, Sequence
 from dataclasses import dataclass, field
 
 from app.application.conversations.run_ports import (
+    ModelCalled,
     Output,
     Question,
     TextPiece,
     ToolEnded,
     ToolStarted,
 )
+from app.domain.organizations.enums import Role
 
 # A text is said, an output is passed on, an error is raised, and a function is called, for
 # example to wait for something.
@@ -33,6 +35,7 @@ class ScriptedResponder:
     # How many answers were closed, also the ones that nobody needed any more.
     closed: int = 0
     name: str = "scripted"
+    roles: frozenset[Role] = frozenset(Role)
 
     def answer(self, question: Question) -> Generator[Output]:
         self.questions.append(question)
@@ -42,7 +45,7 @@ class ScriptedResponder:
                     yield TextPiece(step)
                 elif isinstance(step, Exception):
                     raise step
-                elif isinstance(step, TextPiece | ToolStarted | ToolEnded):
+                elif isinstance(step, TextPiece | ToolStarted | ToolEnded | ModelCalled):
                     yield step
                 else:
                     step()

@@ -23,12 +23,12 @@ const requestFor = (about: About) => {
     : ({ scope: 'work_order', work_order_id: about.workOrderId } as const)
 }
 
-/** Nothing at all while nobody answers in the chat. */
+/** Nothing at all while nobody answers in the chat of this area. */
 export function OpenChatButton({ area, about, children, ...button }: OpenChatButtonProps) {
   const { me } = useSession()
   const navigate = useNavigate()
   const open = useOpenConversation()
-  if (!me.chat_available) return null
+  if (!me.chat_areas.includes(area)) return null
   return (
     <Button
       type="button"

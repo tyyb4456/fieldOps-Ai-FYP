@@ -18,7 +18,7 @@ export function AppShell({ area }: { area: Role }) {
   const { me } = useSession()
   const main = useFocusAfterNavigation(pathname)
   const isWide = useIsWide()
-  const chat = me.chat_available ? chatPlace(area, pathname) : null
+  const chat = me.chat_areas.includes(area) ? chatPlace(area, pathname) : null
   const isChatOpen = chat === 'chat'
   // A chat fills the screen and scrolls inside, so the field to write in is always there.
   const isFull = isChatOpen || (chat === 'list' && isWide)
@@ -141,7 +141,8 @@ interface NavigationProps {
 function Navigation({ area, isHiddenOnPhone }: NavigationProps) {
   const { pathname } = useLocation()
   const { me } = useSession()
-  const items = NAVIGATION[area].filter(({ needsChat }) => !needsChat || me.chat_available)
+  const hasChat = me.chat_areas.includes(area)
+  const items = NAVIGATION[area].filter(({ needsChat }) => !needsChat || hasChat)
   return (
     <nav
       aria-label="Main"

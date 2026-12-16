@@ -323,6 +323,23 @@ describe('stopping and trying again', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull())
   })
 
+  it.each([
+    [null, 'Report a problem with the form', '/customer/complaints/new'],
+    ['c-1', 'Open the complaint', '/customer/complaints/c-1'],
+  ])('shows a way without the assistant (%s)', async (linked_complaint_id, name, path) => {
+    const customer = { roles: ['customer' as const] }
+    await show({ area: 'customer', linked_complaint_id }, [], customer)
+    await write('Hi')
+    await onServer(() => chat.end('failed', 'ASSISTANT_UNAVAILABLE'))
+
+    const text = 'The assistant is not available right now. Your message is saved.'
+    expect(await log().findByText(text)).toBeInTheDocument()
+    expect(news()).toHaveTextContent(text)
+    expect(await log().findByRole('link', { name })).toHaveAttribute('href', path)
+    expect(log().getByText('Hi')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
   it('says why it cannot be tried again', async () => {
     await show({}, [message(), reply({ outcome: 'failed' })])
     chat.begin('m-old')

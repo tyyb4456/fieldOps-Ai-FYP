@@ -203,7 +203,7 @@ Never trust role claims from local UI state alone to authorize backend actions. 
 - A person with several organizations chooses one first, and switches on the profile page. The choice (only the ID) is kept in `sessionStorage` for the tab, belongs to one person, and is deleted on sign-out.
 - The data cache belongs to one person in one organization. A change of either starts with an empty one.
 - Phones have the navigation at the bottom, and screens from 768px a sidebar.
-- Until their phases, there are no entries for schedule or knowledge. The chat has one while somebody answers there (`chat_available` in `/me`): "Conversations" for customers, "Assistant" for admins and technicians.
+- Until their phases, there are no entries for schedule or knowledge. The chat has one while somebody answers in this area (`chat_areas` in `/me`): "Conversations" for customers, "Assistant" for admins and technicians.
 - Every screen that loads something uses `QueryState`, which has the loading, empty, error, and "may be out of date" states.
 
 **Forms, dialogs, and changes (Phase 4)**
@@ -450,6 +450,7 @@ Streaming implementation should be isolated behind a transport abstraction. Reac
 - The chat is opened with a button on a complaint ("Chat about this complaint") and on a job ("Ask about this job"). Admins and technicians also have "New chat". Customers do not: they report a new problem with the form (ADR 0009).
 - While an answer comes, the person can write on, but not send. Enter sends where there is a mouse or trackpad, and makes a new line on a phone.
 - A chat that can only be read says so. Text that was not sent is shown so that it can be copied.
+- When the assistant does not work (`ASSISTANT_UNAVAILABLE`), the chat says so and that the message is saved. Beside "Try again", a customer gets a link to the form, or to the complaint that the chat is about.
 - A screen reader hears the finished answer once. The messages themselves are not a live region.
 
 ### 7.6 Cards, deep links, and resuming conversations

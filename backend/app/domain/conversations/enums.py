@@ -72,6 +72,8 @@ class RunError(StrEnum):
     ANSWER_FAILED = "ANSWER_FAILED"
     ANSWER_TOO_LONG = "ANSWER_TOO_LONG"
     ANSWER_INTERRUPTED = "ANSWER_INTERRUPTED"
+    # The provider of the model does not work now, or a limit is reached.
+    ASSISTANT_UNAVAILABLE = "ASSISTANT_UNAVAILABLE"
 
 
 class RunEventType(StrEnum):

@@ -152,7 +152,7 @@ export function openAs(
     permissions,
     customer_accounts: accounts,
     technician_profile_id: null,
-    chat_available: chat,
+    chat_areas: chat ? roles : [],
   }
   answerGet('/me', () => Response.json(me))
   window.history.replaceState(null, '', path)

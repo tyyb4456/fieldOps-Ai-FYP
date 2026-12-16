@@ -6962,7 +6962,8 @@
                           "enum": [
                             "ANSWER_FAILED",
                             "ANSWER_TOO_LONG",
-                            "ANSWER_INTERRUPTED"
+                            "ANSWER_INTERRUPTED",
+                            "ASSISTANT_UNAVAILABLE"
                           ],
                           "title": "RunError",
                           "type": "string"
@@ -7319,7 +7320,8 @@
                           "enum": [
                             "ANSWER_FAILED",
                             "ANSWER_TOO_LONG",
-                            "ANSWER_INTERRUPTED"
+                            "ANSWER_INTERRUPTED",
+                            "ASSISTANT_UNAVAILABLE"
                           ],
                           "title": "RunError",
                           "type": "string"
@@ -7835,7 +7837,8 @@
                           "enum": [
                             "ANSWER_FAILED",
                             "ANSWER_TOO_LONG",
-                            "ANSWER_INTERRUPTED"
+                            "ANSWER_INTERRUPTED",
+                            "ASSISTANT_UNAVAILABLE"
                           ],
                           "title": "RunError",
                           "type": "string"
@@ -20778,10 +20781,13 @@
             ],
             "title": "Technician Profile Id"
           },
-          "chat_available": {
-            "type": "boolean",
-            "title": "Chat Available",
-            "description": "False: nobody answers on this server, so the app hides the chat."
+          "chat_areas": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "type": "array",
+            "title": "Chat Areas",
+            "description": "In which of the person's roles somebody answers. In the others the app hides the chat."
           }
         },
         "type": "object",
@@ -20793,7 +20799,7 @@
           "permissions",
           "customer_accounts",
           "technician_profile_id",
-          "chat_available"
+          "chat_areas"
         ],
         "title": "Me",
         "description": "``permissions`` are hints for the UI. The backend checks every request again."
@@ -22497,7 +22503,8 @@
         "enum": [
           "ANSWER_FAILED",
           "ANSWER_TOO_LONG",
-          "ANSWER_INTERRUPTED"
+          "ANSWER_INTERRUPTED",
+          "ASSISTANT_UNAVAILABLE"
         ],
         "title": "RunError",
         "description": "Why there is no complete answer. Safe to show, and nothing about the cause inside."

@@ -12,7 +12,7 @@ const ACME = 'org-acme'
 const GLOBEX = 'org-globex'
 
 /** Like the backend: the header chooses one of the person's organizations. */
-function person(organizations: Record<string, Role[]>, chat_available = false) {
+function person(organizations: Record<string, Role[]>, chat_areas: Role[] = []) {
   const ids = Object.keys(organizations)
   return answerGet('/me', (request) => {
     const wanted = request.headers.get('X-Organization-Id')
@@ -29,7 +29,7 @@ function person(organizations: Record<string, Role[]>, chat_available = false) {
       permissions: [],
       customer_accounts: roles.includes('customer') ? [{ id: 'a1', name: 'Green Hotel' }] : [],
       technician_profile_id: null,
-      chat_available,
+      chat_areas,
     }
     return Response.json(me)
   })
@@ -78,15 +78,27 @@ describe('one role', () => {
     ['admin', ['Overview', 'Reviews', 'Complaints', 'Assistant', 'Setup', 'Profile']],
     ['technician', ['My jobs', 'Assistant', 'Profile']],
   ] as const)('%s also has the chat when somebody answers there', async (role, navigation) => {
-    person({ [ACME]: [role] }, true)
+    person({ [ACME]: [role] }, [role])
     open('/')
 
     await screen.findByRole('navigation', { name: 'Main' })
     expect(links('Main')).toEqual(navigation)
   })
 
+  it('shows the chat only in the areas where somebody answers', async () => {
+    person({ [ACME]: ['admin', 'customer'] }, ['customer'])
+    open('/customer')
+    await heading('Home')
+    expect(links('Main')).toContain('Conversations')
+
+    await userEvent.click(screen.getByRole('link', { name: 'Admin' }))
+
+    await heading('Overview')
+    expect(links('Main')).not.toContain('Assistant')
+  })
+
   it('has the profile of an admin on top of a phone, where the bottom has no room', async () => {
-    person({ [ACME]: ['admin'] }, true)
+    person({ [ACME]: ['admin'] }, ['admin'])
     open('/admin')
     await heading('Overview')
 

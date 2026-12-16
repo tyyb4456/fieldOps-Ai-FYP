@@ -62,6 +62,8 @@ class _Start:
                 return StartedRun(run_id=stored.resource_id, conversation_id=conversation_id)
             if ConversationAction.SEND_MESSAGE not in conversation.allowed_actions:
                 raise ConversationReadOnlyError()
+            if conversation.role not in self._launcher.roles:
+                raise ChatUnavailableError()
             # Two tabs: the second one waits here, and then sees the run of the first.
             uow.conversations.lock(conversation_id)
             newest = uow.runs.latest(conversation_id)

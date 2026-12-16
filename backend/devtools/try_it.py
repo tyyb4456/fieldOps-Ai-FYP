@@ -216,15 +216,22 @@ class LocalSignIn:
 
 
 def build_local_app(
-    database_url: str, storage: Path, key: SigningKey, server: FakeKeyServer
+    database_url: str,
+    storage: Path,
+    key: SigningKey,
+    server: FakeKeyServer,
+    *,
+    xkiro_api_key: SecretStr | None = None,
 ) -> FastAPI:
+    """With a key, the free models answer the customers. Otherwise the stand-in answers."""
     app = create_app(
         Settings(
             app_env=AppEnv.DEVELOPMENT,
             database_url=SecretStr(database_url),
             cors_allowed_origins=[],
             storage_folder=storage,
-            chat_responder=ChatResponder.STAND_IN,
+            chat_responder=ChatResponder.AGENT if xkiro_api_key else ChatResponder.STAND_IN,
+            xkiro_api_key=xkiro_api_key,
             _env_file=None,
         )
     )
@@ -253,10 +260,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m devtools.try_it")
     parser.add_argument("--fresh", action="store_true", help="for the end-to-end tests")
     parser.add_argument("--port", type=int, default=8010)
+    parser.add_argument(
+        "--agent",
+        action="store_true",
+        help="free models of xKiro answer the customers (XKIRO_API_KEY). Write only made-up text",
+    )
     options = parser.parse_args()
     settings = get_settings()
     if settings.is_deployed:
         raise SystemExit("This is not for staging or production. Nothing was changed.")
+    if options.agent and settings.xkiro_api_key is None:
+        raise SystemExit("XKIRO_API_KEY is not set in backend/.env. Nothing was changed.")
 
     url = demo_database_url(settings.database_url.get_secret_value(), fresh=options.fresh)
     database_url = prepare_database(url)
@@ -266,7 +280,13 @@ def main() -> None:
         shutil.rmtree(storage, ignore_errors=True)
     key = SigningKey.new()
     with key_server(key) as server:
-        app = build_local_app(database_url, storage, key, server)
+        app = build_local_app(
+            database_url,
+            storage,
+            key,
+            server,
+            xkiro_api_key=settings.xkiro_api_key if options.agent else None,
+        )
         prepare_people(app.state.session_factory)
         stop = threading.Event()
         worker = threading.Thread(target=_run_workers, args=(app.state.workers, stop))

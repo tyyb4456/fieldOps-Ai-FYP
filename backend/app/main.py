@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -8,6 +9,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.ai.agents.customer import CUSTOMER
+from app.ai.ports import TokenLimits
+from app.ai.services.responder import AgentResponder
 from app.api import health
 from app.api.auth import build_auth, build_identity_provider, build_session_verifier
 from app.api.errors import register_error_handlers
@@ -19,9 +23,14 @@ from app.application.conversations.stand_in import StandInResponder
 from app.config import ChatResponder, Settings, get_settings
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
+from app.infrastructure.llm.models import build_chat_models
 from app.infrastructure.observability.logging import configure_logging
+from app.infrastructure.observability.tracing import turn_tracing_off
+from app.infrastructure.repositories.runs import SqlRunDirectory
 from app.infrastructure.runs import RunPool
 from app.infrastructure.storage.local import LocalFileStorage
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -37,7 +46,23 @@ def _build_responder(
 ) -> Responder | None:
     if settings.chat_responder is ChatResponder.OFF:
         return None
-    return StandInResponder(unit_of_work_factory(session_factory))
+    open_unit_of_work = unit_of_work_factory(session_factory)
+    if settings.chat_responder is ChatResponder.STAND_IN:
+        return StandInResponder(open_unit_of_work)
+    models = build_chat_models(settings)
+    if models is None:
+        logger.warning("the chat is off, because there is no key for the model")
+        return None
+    return AgentResponder(
+        open_unit_of_work,
+        SqlRunDirectory(session_factory),
+        models,
+        [CUSTOMER],
+        TokenLimits(
+            per_day=settings.llm_tokens_per_day,
+            per_person_per_day=settings.llm_tokens_per_person_per_day,
+        ),
+    )
 
 
 def _operation_id(route: APIRoute) -> str:
@@ -52,6 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         env=settings.app_env.value,
         include_exception_messages=not settings.is_deployed,
     )
+    turn_tracing_off()
 
     app = FastAPI(
         title=settings.app_name,

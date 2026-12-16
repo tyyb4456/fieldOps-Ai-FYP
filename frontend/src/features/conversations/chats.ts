@@ -37,6 +37,7 @@ export interface Answer {
   text: string
   tools: ToolCall[]
   outcome: Schemas['RunOutcome'] | null
+  error: Schemas['RunError'] | null
 }
 
 export interface ChatState {
@@ -56,6 +57,7 @@ const NEW: Answer = {
   text: '',
   tools: [],
   outcome: null,
+  error: null,
 }
 
 export const isActive = (run: Pick<Run, 'status'> | null | undefined) =>
@@ -91,8 +93,9 @@ export function after(answer: Answer, event: AnswerEvent): Answer {
     case 'message_completed':
       return { ...answer, phase: 'ended', outcome: event.data.finish_reason }
     case 'stream_error': {
-      const outcome = event.data.code === 'ANSWER_INTERRUPTED' ? 'interrupted' : 'failed'
-      return { ...answer, phase: 'ended', outcome }
+      const { code: error } = event.data
+      const outcome = error === 'ANSWER_INTERRUPTED' ? 'interrupted' : 'failed'
+      return { ...answer, phase: 'ended', outcome, error }
     }
   }
 }

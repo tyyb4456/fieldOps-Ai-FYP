@@ -1,4 +1,4 @@
-"""Answers until the agents exist (Phase 6). It says that it is only a stand-in.
+"""Answers where no agent does: in tests and demos. It says that it is only a stand-in.
 
 It does not read the message and changes nothing. It looks one thing up, with the same use
 cases as the screens and the rights of the person, so it can never show more than they do.
@@ -55,6 +55,7 @@ class StandInResponder:
     """Implements ``Responder``."""
 
     name = "stand_in"
+    roles = frozenset(Role)
 
     def __init__(self, open_unit_of_work: UnitOfWorkFactory, *, pause_s: float = 0.03) -> None:
         self._open_unit_of_work = open_unit_of_work
