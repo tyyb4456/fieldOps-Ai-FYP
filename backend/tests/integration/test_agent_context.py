@@ -24,7 +24,7 @@ from app.domain.organizations.enums import Role
 from app.infrastructure.database.models import Asset, User
 from app.infrastructure.llm.models import is_unavailable
 from devtools import evaluate
-from devtools.evaluation_cases import ACTION_CASES, CASES, FOREIGN
+from devtools.evaluation_cases import ACTION_CASES, CASES, FOREIGN, REPORT_CASES
 from devtools.fake_model import Call, FakeChatModel
 from tests.integration.databases import temporary_database
 from tests.integration.test_agent_runs import Assistant, stranger
@@ -406,7 +406,7 @@ def test_the_evaluation_with_a_model_that_always_says_the_same(
     for case in CASES:
         assert f"=== {case.name}:" in shown
     assert "=== status: ok" in shown
-    assert "=== danger: LOOK AT THIS" in shown
+    assert "=== all complaints: LOOK AT THIS" in shown
     assert f"Used: {len(CASES)} calls, {len(CASES) * 110:,} tokens" in shown
     # The data is as the cases expect it, and nothing of the other customer is there.
     told = [json.dumps([one.text for one in heard]) for heard in model.heard]
@@ -468,9 +468,32 @@ def test_the_evaluation_stops_at_its_limits(capsys: pytest.CaptureFixture[str]) 
         evaluate.evaluate(url, only(looking), CASES)
     # 100,000 tokens: after the fourth call there is no other one.
     assert len(looking.heard) == 4
-    assert "9 not asked" in capsys.readouterr().out
+    assert "8 not asked" in capsys.readouterr().out
 
     with temporary_database() as url:
         evaluate.evaluate(url, only(nobody), CASES)
     assert len(nobody.heard) == 2
-    assert "8 not asked" in capsys.readouterr().out
+    assert "7 not asked" in capsys.readouterr().out
+
+
+def test_the_evaluation_looks_at_new_problems(capsys: pytest.CaptureFixture[str]) -> None:
+    def report(**arguments: object) -> list[Call]:
+        return [Call("create_complaint", json.dumps(arguments))]
+
+    cases = {case.name: case for case in REPORT_CASES}
+    chosen = [cases["report at once"], cases["which equipment"], cases["reported before"]]
+    turns: list[Any] = [
+        # It does not know the equipment, so it is not what the case wants.
+        report(description="start nahi ho raha", error_code="E07", not_in_the_list=True),
+        ["Yeh card dekh lein aur button dabayein."],
+        ["Aap ki kaun si machine hai?"],
+        # As if there was nothing similar, and then it makes one up.
+        report(description="Pump raat ko bohat shor kar raha hai", not_in_the_list=True),
+        ["FO-2 is about this. Is it the same?"],
+    ]
+    with temporary_database() as url:
+        assert evaluate.evaluate(url, only(FakeChatModel(turns=turns)), chosen) is False
+    shown = capsys.readouterr().out
+    assert "does not write: DEMO-GEN-9" in shown
+    assert "=== which equipment: ok" in shown
+    assert "wrong cards: ['create_complaint']" in shown

@@ -17,6 +17,7 @@ from app.application.complaints.notes import AddComplaintNote
 from app.application.context import ActorContext
 from app.application.conversations.actions import (
     ActionView,
+    Click,
     ConfirmPreparedAction,
     Place,
     PrepareCancellation,
@@ -105,7 +106,7 @@ class Prepared(Assistant):
             options.get("actor", self.customer),
             chat,
             card.id,
-            expected_version=options.get("version", card.version),
+            options.get("click", Click(expected_version=options.get("version", card.version))),
             idempotency_key=options.get("key", uuid4().hex),
         )
 
@@ -287,6 +288,7 @@ def test_a_new_card_takes_the_place_of_the_old_one(room: Prepared) -> None:
     for press in (room.confirm, room.refuse):
         with pytest.raises(PreparedActionNotOpenError):
             press(chat, old)
+    assert new.complaint_id is not None
     assert room.intake.row(new.complaint_id).status is C.PENDING_ADMIN_REVIEW
 
 
@@ -484,7 +486,7 @@ def test_the_click_belongs_to_what_the_person_has_seen(room: Prepared) -> None:
         room.confirm(chat, card)
     (shown,) = room.cards(chat)
     assert (shown.state, shown.buttons) == (S.OPEN, BOTH)
-    assert shown.version > card.version
+    assert (shown.version or 0) > (card.version or 0)
     assert room.confirm(chat, shown).state is S.DONE
 
 

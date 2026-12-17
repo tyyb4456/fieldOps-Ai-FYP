@@ -26,7 +26,11 @@ from app.api.v1.conversations.schemas import (
     MessageSend,
 )
 from app.api.v1.conversations.stream import STREAM_RESPONSE, EventStream, stream_run
-from app.application.conversations.actions import ConfirmPreparedAction, RefusePreparedAction
+from app.application.conversations.actions import (
+    Click,
+    ConfirmPreparedAction,
+    RefusePreparedAction,
+)
 from app.application.conversations.read import GetConversation, ListConversations, ListMessages
 from app.application.conversations.rename import RenameConversation
 from app.application.conversations.resolve import ConversationRequest, ResolveConversation
@@ -234,14 +238,19 @@ def confirm_action(
 ) -> PreparedActionOut:
     """Does what the card shows, with the same rules as the forms and without the assistant. The
     answer says what happened: look at `state`, it can be `failed`. A second click shows what the
-    first one did. `STALE_VERSION`: the complaint has changed since the card was shown, and
-    nothing happened. Load the card again and let the person decide."""
+    first one did. `STALE_VERSION`: the complaint has changed since the card was shown.
+    `POSSIBLE_DUPLICATE`: a similar problem was reported since then. With both, nothing happened.
+    Load the card again and let the person decide."""
     return PreparedActionOut.of(
         ConfirmPreparedAction(uow).execute(
             actor,
             conversation_id,
             action_id,
-            expected_version=body.expected_version,
+            Click(
+                expected_version=body.expected_version,
+                seen_similar=frozenset(body.seen_similar_complaint_ids),
+                customer_account_id=body.customer_account_id,
+            ),
             idempotency_key=idempotency_key,
         )
     )

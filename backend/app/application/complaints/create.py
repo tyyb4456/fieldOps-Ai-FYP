@@ -1,6 +1,6 @@
 """Reporting a problem, and the check whether it was reported before (Doc 03 §4.18)."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import ClassVar
@@ -89,7 +89,7 @@ def find_similar(
     return similar[:MAX_CANDIDATES]
 
 
-def _own_asset(
+def own_asset(
     uow: UnitOfWork, actor: ActorContext, asset_id: UUID, *, lock: bool = False
 ) -> AssetFacts:
     asset = uow.lifecycle.find_asset(asset_id, lock=lock)
@@ -112,7 +112,7 @@ class CheckSimilarComplaints:
         if asset_id is None:
             return []
         with self._open_unit_of_work(actor) as uow:
-            asset = _own_asset(uow, actor, asset_id)
+            asset = own_asset(uow, actor, asset_id)
             return find_similar(uow, asset.customer_account_id, asset.id, now=datetime.now(UTC))
 
 
@@ -124,7 +124,10 @@ class NewComplaint:
     customer_account_id: UUID | None = None
     symptoms: Mapping[str, object] = field(default_factory=dict)
     severity: Severity | None = None
+    # Another problem than every similar complaint, also one that the person has not seen.
     confirm_not_duplicate: bool = False
+    # Another problem than these. A new similar complaint still stops it.
+    different_from: Collection[UUID] = ()
     follow_up_of_complaint_id: UUID | None = None
 
 
@@ -134,6 +137,141 @@ class CreatedComplaint:
     reference: str
     status: ComplaintStatus
     created_at: datetime
+
+
+# --- One report, inside the transaction of the caller -----------------------------------------
+
+
+def lock_for_report(uow: UnitOfWork, actor: ActorContext, new: NewComplaint) -> UUID:
+    """Checks whose equipment and account it is, and locks them. Returns the account.
+
+    Always in this order: the account, the equipment, the earlier complaint. Who also needs a
+    conversation locks it afterwards.
+    """
+    account_id = _account(uow, actor, new)
+    # Two reports of one account run one after another, so the second one finds the first.
+    if not uow.lifecycle.lock_account(account_id):
+        raise InvalidInputError("This customer account is not active.")
+    if new.asset_id is not None and not own_asset(uow, actor, new.asset_id, lock=True).active:
+        raise InvalidInputError("This asset is no longer in use.", details={"field": "asset_id"})
+    if new.follow_up_of_complaint_id is not None:
+        earlier = uow.lifecycle.get(new.follow_up_of_complaint_id, lock=True)
+        if earlier.customer_account_id != account_id:
+            raise NotFoundError()
+        if earlier.status is not ComplaintStatus.COMPLETED:
+            raise ComplaintStateError(
+                "Only a completed complaint can have a follow-up.",
+                details={"current_status": earlier.status},
+            )
+    return account_id
+
+
+def report_problem(
+    uow: UnitOfWork, actor: ActorContext, new: NewComplaint, *, conversation_id: UUID | None = None
+) -> ComplaintRecord:
+    """The complaint, its history, its review, the audit and outbox events. The form and the
+    card in a chat both end here. ``conversation_id``: the chat in which it was reported."""
+    description = check_description(new.description)
+    symptoms = check_symptoms(new.symptoms)
+    account_id = lock_for_report(uow, actor, new)
+    if new.asset_id is not None and not new.confirm_not_duplicate:
+        _refuse_duplicate(uow, account_id, new.asset_id, new)
+
+    complaint = create_complaint(
+        uow,
+        {
+            "reference": uow.lifecycle.next_reference("FO"),
+            "customer_account_id": account_id,
+            "created_by_user_id": actor.user_id,
+            "conversation_id": conversation_id,
+            "asset_id": new.asset_id,
+            "description": description,
+            "symptoms": symptoms or None,
+            "severity": new.severity,
+            "priority": Priority.NORMAL,
+            "related_complaint_id": new.follow_up_of_complaint_id,
+            "relation_kind": None
+            if new.follow_up_of_complaint_id is None
+            else RelationKind.FOLLOW_UP,
+        },
+        operation=Operation.CREATE_COMPLAINT,
+        party=Party.CUSTOMER,
+    )
+    review = open_review(
+        uow,
+        complaint.id,
+        ApprovalType.COMPLAINT_REVIEW,
+        operation=Operation.CREATE_COMPLAINT,
+        party=Party.CUSTOMER,
+        kind=ReviewKind.INITIAL,
+    )
+    uow.audit.record(
+        action="complaint.created",
+        resource_type="complaint",
+        resource_id=complaint.id,
+        changes={
+            "reference": complaint.reference,
+            "asset_id": new.asset_id,
+            "severity": new.severity,
+            "confirm_not_duplicate": new.confirm_not_duplicate,
+            "different_from": sorted(map(str, new.different_from)),
+            "follow_up_of": new.follow_up_of_complaint_id,
+        },
+    )
+    uow.outbox.add(
+        event_type="ComplaintCreated",
+        aggregate_type="complaint",
+        aggregate_id=complaint.id,
+        payload={"complaint_id": str(complaint.id), "review_id": str(review.id)},
+    )
+    return complaint
+
+
+def _account(uow: UnitOfWork, actor: ActorContext, new: NewComplaint) -> UUID:
+    if new.asset_id is not None:
+        asset = own_asset(uow, actor, new.asset_id)
+        if new.customer_account_id not in (None, asset.customer_account_id):
+            raise InvalidInputError(
+                "The asset belongs to another account.",
+                details={"field": "customer_account_id"},
+            )
+        return asset.customer_account_id
+    if new.customer_account_id is not None:
+        if new.customer_account_id not in actor.account_ids:
+            raise NotFoundError()
+        return new.customer_account_id
+    if len(actor.account_ids) != 1:
+        raise InvalidInputError(
+            "Choose the customer account or the asset.",
+            details={"field": "customer_account_id"},
+        )
+    return next(iter(actor.account_ids))
+
+
+def _refuse_duplicate(uow: UnitOfWork, account_id: UUID, asset_id: UUID, new: NewComplaint) -> None:
+    candidates = [
+        candidate
+        for candidate in find_similar(uow, account_id, asset_id, now=datetime.now(UTC))
+        # The customer has named these already.
+        if candidate.complaint_id not in (new.follow_up_of_complaint_id, *new.different_from)
+    ]
+    if candidates:
+        raise PossibleDuplicateError(
+            details={
+                "candidates": [
+                    {
+                        "complaint_id": str(candidate.complaint_id),
+                        "display_reference": candidate.reference,
+                        "status": candidate.status,
+                        "created_at": candidate.created_at.isoformat(),
+                        "description": candidate.description,
+                        "match_reason": candidate.match_reason,
+                        "allowed_actions": list(candidate.allowed_actions),
+                    }
+                    for candidate in candidates
+                ]
+            }
+        )
 
 
 class CreateComplaint:
@@ -176,67 +314,7 @@ class CreateComplaint:
                     created_at=datetime.fromisoformat(str(earlier.result["created_at"])),
                 )
 
-            account_id = self._account(uow, actor, new)
-            # Two reports of one account run one after another, so the second one finds the first.
-            if not uow.lifecycle.lock_account(account_id):
-                raise InvalidInputError("This customer account is not active.")
-            if new.asset_id is not None:
-                if not _own_asset(uow, actor, new.asset_id, lock=True).active:
-                    raise InvalidInputError(
-                        "This asset is no longer in use.", details={"field": "asset_id"}
-                    )
-                if not new.confirm_not_duplicate:
-                    self._refuse_duplicate(
-                        uow, account_id, new.asset_id, follow_up_of=new.follow_up_of_complaint_id
-                    )
-            if new.follow_up_of_complaint_id is not None:
-                self._check_follow_up(uow, account_id, new.follow_up_of_complaint_id)
-
-            complaint = create_complaint(
-                uow,
-                {
-                    "reference": uow.lifecycle.next_reference("FO"),
-                    "customer_account_id": account_id,
-                    "created_by_user_id": actor.user_id,
-                    "asset_id": new.asset_id,
-                    "description": description,
-                    "symptoms": symptoms or None,
-                    "severity": new.severity,
-                    "priority": Priority.NORMAL,
-                    "related_complaint_id": new.follow_up_of_complaint_id,
-                    "relation_kind": None
-                    if new.follow_up_of_complaint_id is None
-                    else RelationKind.FOLLOW_UP,
-                },
-                operation=Operation.CREATE_COMPLAINT,
-                party=Party.CUSTOMER,
-            )
-            review = open_review(
-                uow,
-                complaint.id,
-                ApprovalType.COMPLAINT_REVIEW,
-                operation=Operation.CREATE_COMPLAINT,
-                party=Party.CUSTOMER,
-                kind=ReviewKind.INITIAL,
-            )
-            uow.audit.record(
-                action="complaint.created",
-                resource_type="complaint",
-                resource_id=complaint.id,
-                changes={
-                    "reference": complaint.reference,
-                    "asset_id": new.asset_id,
-                    "severity": new.severity,
-                    "confirm_not_duplicate": new.confirm_not_duplicate,
-                    "follow_up_of": new.follow_up_of_complaint_id,
-                },
-            )
-            uow.outbox.add(
-                event_type="ComplaintCreated",
-                aggregate_type="complaint",
-                aggregate_id=complaint.id,
-                payload={"complaint_id": str(complaint.id), "review_id": str(review.id)},
-            )
+            complaint = report_problem(uow, actor, new)
             uow.idempotency.complete(
                 operation=self._operation,
                 key=idempotency_key,
@@ -249,63 +327,6 @@ class CreateComplaint:
             )
             uow.commit()
             return _created(complaint)
-
-    def _account(self, uow: UnitOfWork, actor: ActorContext, new: NewComplaint) -> UUID:
-        if new.asset_id is not None:
-            asset = _own_asset(uow, actor, new.asset_id)
-            if new.customer_account_id not in (None, asset.customer_account_id):
-                raise InvalidInputError(
-                    "The asset belongs to another account.",
-                    details={"field": "customer_account_id"},
-                )
-            return asset.customer_account_id
-        if new.customer_account_id is not None:
-            if new.customer_account_id not in actor.account_ids:
-                raise NotFoundError()
-            return new.customer_account_id
-        if len(actor.account_ids) != 1:
-            raise InvalidInputError(
-                "Choose the customer account or the asset.",
-                details={"field": "customer_account_id"},
-            )
-        return next(iter(actor.account_ids))
-
-    def _refuse_duplicate(
-        self, uow: UnitOfWork, account_id: UUID, asset_id: UUID, *, follow_up_of: UUID | None
-    ) -> None:
-        candidates = [
-            candidate
-            for candidate in find_similar(uow, account_id, asset_id, now=datetime.now(UTC))
-            # The customer has named this one already.
-            if candidate.complaint_id != follow_up_of
-        ]
-        if candidates:
-            raise PossibleDuplicateError(
-                details={
-                    "candidates": [
-                        {
-                            "complaint_id": str(candidate.complaint_id),
-                            "display_reference": candidate.reference,
-                            "status": candidate.status,
-                            "created_at": candidate.created_at.isoformat(),
-                            "description": candidate.description,
-                            "match_reason": candidate.match_reason,
-                            "allowed_actions": list(candidate.allowed_actions),
-                        }
-                        for candidate in candidates
-                    ]
-                }
-            )
-
-    def _check_follow_up(self, uow: UnitOfWork, account_id: UUID, complaint_id: UUID) -> None:
-        earlier = uow.lifecycle.get(complaint_id)
-        if earlier.customer_account_id != account_id:
-            raise NotFoundError()
-        if earlier.status is not ComplaintStatus.COMPLETED:
-            raise ComplaintStateError(
-                "Only a completed complaint can have a follow-up.",
-                details={"current_status": earlier.status},
-            )
 
 
 def _created(complaint: ComplaintRecord) -> CreatedComplaint:

@@ -84,8 +84,11 @@ CONFIRM: Mapping[ActionEffect, str] = MappingProxyType(
         ActionEffect.REOPENED: "Open it again",
         ActionEffect.ANSWERED: "Send answer",
         ActionEffect.COMPLETED: "Yes, it's fixed",
+        ActionEffect.CREATED: "Send report",
     }
 )
+# Instead of "Send report", when the card also shows similar complaints.
+CONFIRM_DIFFERENT = "It's a different problem, send it"
 
 WILL: Mapping[ActionEffect, str] = MappingProxyType(
     {
@@ -95,6 +98,7 @@ WILL: Mapping[ActionEffect, str] = MappingProxyType(
         ActionEffect.REOPENED: "The complaint is open again, and our team looks at it.",
         ActionEffect.ANSWERED: "Our team gets the answer.",
         ActionEffect.COMPLETED: "The complaint is completed.",
+        ActionEffect.CREATED: "The problem is reported, and the card shows its reference.",
     }
 )
 
@@ -107,6 +111,7 @@ DID: Mapping[ActionEffect, str] = MappingProxyType(
         ActionEffect.ANSWERED: "The customer confirmed it, and our team has the answer.",
         ActionEffect.COMPLETED: "The customer confirmed that it is fixed, and the complaint was"
         " completed.",
+        ActionEffect.CREATED: "The customer confirmed it, and the problem was reported.",
     }
 )
 
@@ -124,7 +129,7 @@ ENDED: Mapping[EndReason, str] = MappingProxyType(
         EndReason.EXPIRED: "The customer did not confirm it within 24 hours. This card changed"
         " nothing.",
         EndReason.REPLACED: "A newer card took its place. This card changed nothing.",
-        EndReason.NOT_POSSIBLE: "The complaint has changed, so it is not possible any more. This"
-        " card changed nothing.",
+        EndReason.NOT_POSSIBLE: "Something has changed, so it is not possible any more. This card"
+        " changed nothing.",
     }
 )

@@ -169,12 +169,22 @@ class MessageSend(BaseModel):
 
 
 class ActionConfirm(BaseModel):
-    """What will be saved is known already, so it cannot be sent."""
+    """What will be saved is on the card already, so it cannot be sent."""
 
     model_config = ConfigDict(extra="forbid")
 
-    expected_version: Annotated[int, Field(ge=1)] = Field(
-        description="The `version` that the card has shown."
+    expected_version: Annotated[int, Field(ge=1)] | None = Field(
+        default=None,
+        description="The `version` that the card has shown. Required, except for"
+        " `create_complaint`, which has none.",
+    )
+    seen_similar_complaint_ids: Annotated[list[UUID], Field(max_length=20)] = Field(
+        default_factory=list,
+        description="Only for `create_complaint`: the `similar_complaints` that the card has"
+        " shown. The click says that this is another problem than these.",
+    )
+    customer_account_id: UUID | None = Field(
+        default=None, description="Only when the card has `asks_for_account`."
     )
 
 

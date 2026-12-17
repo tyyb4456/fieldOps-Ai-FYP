@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.api.v1.complaints.schemas import SimilarComplaintOut
 from app.api.v1.information_requests.schemas import AnswerValue, InformationRequestDetails
 from app.application.conversations.actions import ActionView
 from app.application.conversations.card_views import CardEntity, CardView
@@ -104,11 +105,21 @@ class PreparedActionOut(BaseModel):
         description="With `open`: what a click does now. It can change, for example when work has"
         " started. With `done`: what it did."
     )
-    complaint_id: UUID
-    complaint_reference: str
-    version: int = Field(description="Of the complaint now. Send it as `expected_version`.")
+    complaint_id: UUID | None = Field(
+        description="`null` for a new problem, until the person has confirmed it."
+    )
+    complaint_reference: str | None
+    complaint_status: ComplaintStatus | None = Field(description="Of the complaint now.")
+    version: int | None = Field(description="Of the complaint now. Send it as `expected_version`.")
     question: str | None = Field(description="For an answer: what was asked.")
     lines: list[AnswerLine] = Field(description="Exactly what will be saved, or was saved.")
+    similar_complaints: list[SimilarComplaintOut] = Field(
+        description="Of a new problem that waits. The person confirms that it is another one. Send"
+        " their IDs as `seen_similar_complaint_ids`."
+    )
+    asks_for_account: bool = Field(
+        description="The person has several customer accounts and must choose one."
+    )
     expires_at: datetime
     closed_at: datetime | None
     allowed_actions: list[ActionButton] = Field(description="Empty when nothing can be done.")
@@ -125,9 +136,12 @@ class PreparedActionOut(BaseModel):
             effect=view.effect,
             complaint_id=view.complaint_id,
             complaint_reference=view.complaint_reference,
+            complaint_status=view.complaint_status,
             version=view.version,
             question=view.question,
             lines=[AnswerLine.model_validate(line, from_attributes=True) for line in view.lines],
+            similar_complaints=[SimilarComplaintOut.of(one) for one in view.similar],
+            asks_for_account=view.asks_for_whom,
             expires_at=view.expires_at,
             closed_at=view.closed_at,
             allowed_actions=list(view.buttons),

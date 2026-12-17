@@ -265,9 +265,25 @@ class PreparedAction(TimestampMixin, TenantBase):
         tenant_fk("prepared_actions", "run_id", "agent_runs"),
         tenant_fk("prepared_actions", "complaint_id", "complaints"),
         tenant_fk("prepared_actions", "information_request_id", "information_requests"),
+        tenant_fk("prepared_actions", "asset_id", "assets"),
+        tenant_fk("prepared_actions", "follow_up_of_complaint_id", "complaints"),
         CheckConstraint(
             "(kind = 'answer_question') = (information_request_id IS NOT NULL)",
             name="only_answers_have_a_question",
+        ),
+        # The click creates the complaint, so before it there is none.
+        CheckConstraint(
+            "(complaint_id IS NULL) = (kind = 'create_complaint' AND status <> 'done')",
+            name="has_a_complaint",
+        ),
+        CheckConstraint(
+            "(kind = 'create_complaint' AND status = 'done')"
+            " = (result IS NOT DISTINCT FROM 'created')",
+            name="only_new_problems_are_created",
+        ),
+        CheckConstraint(
+            "kind = 'create_complaint' OR num_nonnulls(asset_id, follow_up_of_complaint_id) = 0",
+            name="only_new_problems_have_equipment",
         ),
         CheckConstraint("(status = 'open') = (closed_at IS NULL)", name="closed_has_time"),
         CheckConstraint("(status = 'done') = (result IS NOT NULL)", name="done_has_result"),
@@ -286,9 +302,13 @@ class PreparedAction(TimestampMixin, TenantBase):
     # The answer that has prepared it.
     run_id: Mapped[UUID]
     kind: Mapped[ActionKind] = mapped_column(enum_type(ActionKind, "kind"))
-    complaint_id: Mapped[UUID]
+    # Of a new problem: filled in by the click that creates it.
+    complaint_id: Mapped[UUID | None]
     information_request_id: Mapped[UUID | None]
-    # Exactly what will be saved: the ``reason``, or the ``answers``.
+    # Only of a new problem: the equipment, and the finished complaint that it goes on with.
+    asset_id: Mapped[UUID | None]
+    follow_up_of_complaint_id: Mapped[UUID | None]
+    # Exactly what will be saved: the ``reason``, the ``answers``, or the new problem.
     content: Mapped[JsonObject]
     status: Mapped[ActionStatus] = mapped_column(
         enum_type(ActionStatus, "status"), default=ActionStatus.OPEN

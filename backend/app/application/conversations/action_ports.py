@@ -14,10 +14,14 @@ class NewAction:
     conversation_id: UUID
     run_id: UUID
     kind: ActionKind
-    complaint_id: UUID
+    # None for a new problem, until the customer has confirmed it.
+    complaint_id: UUID | None
     # Only for an answer.
     information_request_id: UUID | None = None
-    # Exactly what will be saved: the ``reason``, or the ``answers``.
+    # Only for a new problem, and both can be missing.
+    asset_id: UUID | None = None
+    follow_up_of_complaint_id: UUID | None = None
+    # Exactly what will be saved: the ``reason``, the ``answers``, or the new problem.
     content: Mapping[str, object]
     expires_at: datetime
 
@@ -59,4 +63,5 @@ class PreparedActionRepository(Protocol):
         *,
         result: ActionEffect | None = None,
         error_code: str | None = None,
+        created_complaint_id: UUID | None = None,
     ) -> None: ...

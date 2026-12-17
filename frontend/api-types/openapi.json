@@ -7963,7 +7963,7 @@
           "conversations"
         ],
         "summary": "Confirm Action",
-        "description": "Does what the card shows, with the same rules as the forms and without the assistant. The\nanswer says what happened: look at `state`, it can be `failed`. A second click shows what the\nfirst one did. `STALE_VERSION`: the complaint has changed since the card was shown, and\nnothing happened. Load the card again and let the person decide.",
+        "description": "Does what the card shows, with the same rules as the forms and without the assistant. The\nanswer says what happened: look at `state`, it can be `failed`. A second click shows what the\nfirst one did. `STALE_VERSION`: the complaint has changed since the card was shown.\n`POSSIBLE_DUPLICATE`: a similar problem was reported since then. With both, nothing happened.\nLoad the card again and let the person decide.",
         "operationId": "confirm_action",
         "security": [
           {
@@ -15878,19 +15878,46 @@
       "ActionConfirm": {
         "properties": {
           "expected_version": {
-            "type": "integer",
-            "minimum": 1.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Expected Version",
-            "description": "The `version` that the card has shown."
+            "description": "The `version` that the card has shown. Required, except for `create_complaint`, which has none."
+          },
+          "seen_similar_complaint_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Seen Similar Complaint Ids",
+            "description": "Only for `create_complaint`: the `similar_complaints` that the card has shown. The click says that this is another problem than these."
+          },
+          "customer_account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Account Id",
+            "description": "Only when the card has `asks_for_account`."
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "expected_version"
-        ],
         "title": "ActionConfirm",
-        "description": "What will be saved is known already, so it cannot be sent."
+        "description": "What will be saved is on the card already, so it cannot be sent."
       },
       "ActionEffect": {
         "type": "string",
@@ -15899,7 +15926,8 @@
           "cancellation_requested",
           "reopened",
           "answered",
-          "completed"
+          "completed",
+          "created"
         ],
         "title": "ActionEffect",
         "description": "What a click does to the complaint, or has done."
@@ -15909,7 +15937,8 @@
         "enum": [
           "cancel_complaint",
           "reopen_complaint",
-          "answer_question"
+          "answer_question",
+          "create_complaint"
         ],
         "title": "ActionKind"
       },
@@ -22186,16 +22215,49 @@
             "description": "With `open`: what a click does now. It can change, for example when work has started. With `done`: what it did."
           },
           "complaint_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Complaint Id"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complaint Id",
+            "description": "`null` for a new problem, until the person has confirmed it."
           },
           "complaint_reference": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Complaint Reference"
           },
+          "complaint_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComplaintStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the complaint now."
+          },
           "version": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Version",
             "description": "Of the complaint now. Send it as `expected_version`."
           },
@@ -22218,6 +22280,19 @@
             "type": "array",
             "title": "Lines",
             "description": "Exactly what will be saved, or was saved."
+          },
+          "similar_complaints": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarComplaintOut"
+            },
+            "type": "array",
+            "title": "Similar Complaints",
+            "description": "Of a new problem that waits. The person confirms that it is another one. Send their IDs as `seen_similar_complaint_ids`."
+          },
+          "asks_for_account": {
+            "type": "boolean",
+            "title": "Asks For Account",
+            "description": "The person has several customer accounts and must choose one."
           },
           "expires_at": {
             "type": "string",
@@ -22256,9 +22331,12 @@
           "effect",
           "complaint_id",
           "complaint_reference",
+          "complaint_status",
           "version",
           "question",
           "lines",
+          "similar_complaints",
+          "asks_for_account",
           "expires_at",
           "closed_at",
           "allowed_actions"

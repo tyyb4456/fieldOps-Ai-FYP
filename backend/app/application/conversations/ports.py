@@ -169,6 +169,12 @@ class ConversationRepository(Protocol):
         """Raises ``StaleVersionError``."""
         ...
 
+    def link(self, conversation_id: UUID, complaint_id: UUID, account_id: UUID) -> None:
+        """The problem that was reported in it. Only once, and never changed afterwards: a second
+        one raises ``ConflictError``. From then on only members of this account see the
+        conversation, whatever it was opened for. ``lock`` it first."""
+        ...
+
     def messages_before(
         self, conversation_id: UUID, before_id: UUID | None, *, limit: int
     ) -> Sequence[MessageRecord]:
@@ -190,7 +196,8 @@ class ConversationRepository(Protocol):
         ...
 
     def lock(self, conversation_id: UUID) -> None:
-        """Until the end of the transaction, nobody else adds a message or a run to it.
+        """Until the end of the transaction, nobody else adds a message or a run to it. A ``get``
+        afterwards returns what it is now.
 
         This and ``add_message`` do not check whose conversation it is.
         """

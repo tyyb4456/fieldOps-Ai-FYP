@@ -865,8 +865,9 @@ export interface paths {
          * Confirm Action
          * @description Does what the card shows, with the same rules as the forms and without the assistant. The
          *     answer says what happened: look at `state`, it can be `failed`. A second click shows what the
-         *     first one did. `STALE_VERSION`: the complaint has changed since the card was shown, and
-         *     nothing happened. Load the card again and let the person decide.
+         *     first one did. `STALE_VERSION`: the complaint has changed since the card was shown.
+         *     `POSSIBLE_DUPLICATE`: a similar problem was reported since then. With both, nothing happened.
+         *     Load the card again and let the person decide.
          */
         post: operations["confirm_action"];
         delete?: never;
@@ -1586,26 +1587,36 @@ export interface components {
         ActionButton: "confirm" | "refuse";
         /**
          * ActionConfirm
-         * @description What will be saved is known already, so it cannot be sent.
+         * @description What will be saved is on the card already, so it cannot be sent.
          */
         ActionConfirm: {
             /**
              * Expected Version
-             * @description The `version` that the card has shown.
+             * @description The `version` that the card has shown. Required, except for `create_complaint`, which has none.
              */
-            expected_version: number;
+            expected_version?: number | null;
+            /**
+             * Seen Similar Complaint Ids
+             * @description Only for `create_complaint`: the `similar_complaints` that the card has shown. The click says that this is another problem than these.
+             */
+            seen_similar_complaint_ids?: string[];
+            /**
+             * Customer Account Id
+             * @description Only when the card has `asks_for_account`.
+             */
+            customer_account_id?: string | null;
         };
         /**
          * ActionEffect
          * @description What a click does to the complaint, or has done.
          * @enum {string}
          */
-        ActionEffect: "cancelled" | "cancellation_requested" | "reopened" | "answered" | "completed";
+        ActionEffect: "cancelled" | "cancellation_requested" | "reopened" | "answered" | "completed" | "created";
         /**
          * ActionKind
          * @enum {string}
          */
-        ActionKind: "cancel_complaint" | "reopen_complaint" | "answer_question";
+        ActionKind: "cancel_complaint" | "reopen_complaint" | "answer_question" | "create_complaint";
         /**
          * ActionState
          * @description As the person sees it now.
@@ -3889,16 +3900,18 @@ export interface components {
             effect: components["schemas"]["ActionEffect"] | null;
             /**
              * Complaint Id
-             * Format: uuid
+             * @description `null` for a new problem, until the person has confirmed it.
              */
-            complaint_id: string;
+            complaint_id: string | null;
             /** Complaint Reference */
-            complaint_reference: string;
+            complaint_reference: string | null;
+            /** @description Of the complaint now. */
+            complaint_status: components["schemas"]["ComplaintStatus"] | null;
             /**
              * Version
              * @description Of the complaint now. Send it as `expected_version`.
              */
-            version: number;
+            version: number | null;
             /**
              * Question
              * @description For an answer: what was asked.
@@ -3909,6 +3922,16 @@ export interface components {
              * @description Exactly what will be saved, or was saved.
              */
             lines: components["schemas"]["AnswerLine"][];
+            /**
+             * Similar Complaints
+             * @description Of a new problem that waits. The person confirms that it is another one. Send their IDs as `seen_similar_complaint_ids`.
+             */
+            similar_complaints: components["schemas"]["SimilarComplaintOut"][];
+            /**
+             * Asks For Account
+             * @description The person has several customer accounts and must choose one.
+             */
+            asks_for_account: boolean;
             /**
              * Expires At
              * Format: date-time
