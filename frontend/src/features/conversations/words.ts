@@ -17,6 +17,7 @@ const TOOLS: Record<string, readonly [string, string, string]> = {
   get_customer_assets: forms('your equipment'),
   get_open_information_requests: forms('our questions to you'),
   check_similar_complaints: forms('similar complaints'),
+  create_complaint: card('to report the problem'),
   cancel_complaint: card('to cancel the complaint'),
   reopen_complaint: card('to open the complaint again'),
   submit_requested_information: card('to send your answer'),
@@ -81,12 +82,17 @@ export const CONFIRM: Record<Effect, string> = {
   reopened: 'Open it again',
   answered: 'Send answer',
   completed: 'Yes, it’s fixed',
+  created: 'Send report',
 }
+
+/** The card also shows similar complaints. The click says that this is another problem. */
+export const CONFIRM_DIFFERENT = 'It’s a different problem, send it'
 
 export const REFUSE: Record<Kind, string> = {
   cancel_complaint: 'No, keep it',
   reopen_complaint: 'No, leave it',
   answer_question: 'Don’t send it',
+  create_complaint: 'Don’t send it',
 }
 
 /** What a click does now. */
@@ -97,6 +103,7 @@ export const WILL: Record<Effect, string> = {
   reopened: 'We will open the complaint again, and our team looks at it.',
   answered: 'Our team will get your answer.',
   completed: 'We will close the complaint as fixed.',
+  created: 'Our team will get this report and look at it.',
 }
 
 /** What a click has done. */
@@ -106,19 +113,21 @@ export const DID: Record<Effect, string> = {
   reopened: 'You confirmed this. The complaint was opened again.',
   answered: 'You confirmed this. Our team has your answer.',
   completed: 'You confirmed this. The complaint was closed as fixed.',
+  created: 'You confirmed this. Our team has your report.',
 }
 
 export const REFUSED: Record<Kind, string> = {
   cancel_complaint: 'You said no. The complaint was not cancelled.',
   reopen_complaint: 'You said no. The complaint was not opened again.',
   answer_question: 'You said no. Nothing was sent.',
+  create_complaint: 'You said no. Nothing was reported.',
 }
 
 export const ENDED: Record<Schemas['EndReason'], string> = {
   expired: 'This card has ended, because nobody confirmed it in time. Nothing was changed by it.',
   replaced: 'This card has ended, because a newer one took its place. Nothing was changed by it.',
   not_possible:
-    'This is not possible any more, because the complaint has changed. Nothing was changed by this card.',
+    'This is not possible any more, because something has changed. Nothing was changed by this card.',
 }
 
 /** Below an answer that is not complete. */
