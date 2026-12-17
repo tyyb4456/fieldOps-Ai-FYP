@@ -9,7 +9,7 @@ application logic must remain in control.
 
 The system is conversational-first. Customers explain problems in chat;
 the AI clarifies details and, when the information is sufficient,
-invokes `create_complaint()`. Technicians also interact with AI during
+prepares the report with `create_complaint()`, and the customer confirms it. Technicians also interact with AI during
 assigned work. The AI can help understand manuals, troubleshoot, gather
 execution details, and prepare reports.
 
@@ -216,22 +216,26 @@ multi-agent system.
 conversation. - Ask relevant clarifying questions. - Gather complaint
 details such as affected equipment/asset, location, symptoms, urgency,
 and relevant observations. - Avoid asking for information already
-available and verified in the authorized context. - Summarize the
-complaint details for confirmation when appropriate. - Invoke
-`create_complaint()` once required fields and validation conditions are
-met. - Explain the confirmed complaint identifier/status and next
-steps. - Answer general service questions using approved knowledge and
+available and verified in the authorized context. - Invoke
+`create_complaint()` once it is clear what is wrong and with which
+equipment. It puts a card with the customer's own words into the chat. - Ask
+at most two short questions before that. - Explain the confirmed complaint
+identifier/status and next steps. - Answer general service questions using approved knowledge and
 customer-visible data. - Keep the user informed when the complaint is
 awaiting human review.
 
 **Closing the loop.**
 
--   Before creating a complaint for a known asset, call
-    `check_similar_complaints`. If it returns candidates, show them and ask
-    what the customer wants: add details to the existing complaint,
-    reopen a recent one, or report a new problem. Create a new complaint
-    only after the customer says it is different. The backend enforces
-    this too and does not rely on the agent.
+-   `create_complaint` looks for similar complaints itself. If there are any
+    that the customer was not asked about, it prepares nothing and returns them.
+    Then ask what the customer wants: add details to the existing complaint,
+    reopen a recent one, or report a new problem. The card shows them again, and
+    the click says that it is a different problem. The backend enforces this too
+    and does not rely on the agent.
+-   One conversation has at most one complaint. A second problem needs a new
+    chat or the form.
+-   When a new problem is dangerous, the first answer is only about safety. The
+    report follows in the next one.
 -   Offer `add_complaint_note` when the customer has more details for an
     open complaint. It saves at once, so it takes only an exact part of what
     the customer has written in this chat.
@@ -376,9 +380,8 @@ one agent.
   ----------------------------------------------------------------------------
   Tool                               Purpose              Application use case
   ---------------------------------- -------------------- --------------------
-  `create_complaint`                 Create complaint     Create complaint
-                                     from conversation    
-                                     details              
+  `create_complaint`                 Report a new problem Create complaint
+                                     (confirmed)          
 
   `get_complaint_status`             Retrieve permitted   Read complaint
                                      complaint status     
@@ -441,48 +444,31 @@ and policy-controlled.
 
 ### 6.3 `create_complaint()` contract
 
-The complaint is created through conversation, not through a customer
-complaint form endpoint.
+The tool creates nothing. It prepares a card, and the customer creates the
+complaint with its button, without the model (ADR 0010, Doc 09 §8.5). So the
+tool never returns a reference. The card shows it after the click, and the
+agent finds it in the facts of its next answer.
 
-The tool should accept only the complaint information the model is
-allowed to propose. Customer identity, tenant scope, and caller identity
-come from trusted execution context, not model-supplied identifiers.
+The tool accepts only what the model is allowed to propose (Doc 09 §15).
+Customer identity, tenant scope, account, and caller identity come from trusted
+execution context, not model-supplied identifiers. The description, since when,
+where, and the error code must be exact parts of the customer's messages in this
+chat. The backend joins the parts of the description in the order in which the
+customer wrote them.
 
-Possible input fields (subject to final domain schema):
+The backend validates, when the card is prepared and again with the click: -
+Caller identity and customer scope. - Ownership/access to the selected asset,
+and that it is in use. - Required fields and valid lengths/types. - Business
+rules for complaint creation. - Duplicate/idempotency handling. - That the chat
+has no complaint yet.
 
--   Authorized asset identifier, if applicable
--   Problem description
--   Symptoms and observations
--   Location or service location identifier, if needed
--   Relevant urgency details, expressed as user-provided facts
--   Optional conversation reference or source metadata
+Possible duplicates: if there is a similar complaint on the same asset and the
+model has not named it as different, the tool prepares nothing and returns it.
+The card shows the similar complaints too. One that was reported after the card
+stops the click, and the customer decides again (Doc 09 §27.3).
 
-The backend validates: - Caller identity and customer scope. -
-Ownership/access to the selected asset. - Required fields and valid
-lengths/types. - Business rules for complaint creation. -
-Duplicate/idempotency handling. - Whether complaint creation is allowed
-in the current workflow.
-
-Possible duplicates: the use case checks for a similar
-complaint on the same asset and, unless the customer has confirmed it is a
-different problem, returns `possible_duplicate` with candidates and creates
-nothing (Doc 09 §27.3). The agent then asks the customer what to do.
-
-The tool returns a structured result, for example:
-
-``` json
-{
-  "success": true,
-  "complaint_id": "internal-id",
-  "display_reference": "CMP-10482",
-  "status": "pending_admin_review",
-  "message": "Complaint created and submitted for review."
-}
-```
-
-The values above are illustrative only. The actual identifier, status
-enum, and response contract will be defined in the API and database
-documents.
+The result says `done: false`, which button the customer must press, and what
+happens only then. Or it has `similar_complaints`.
 
 On failure, return a safe, machine-readable error code and a user-safe
 message. Do not expose SQL errors, stack traces, internal secrets, or

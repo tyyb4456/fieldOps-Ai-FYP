@@ -81,6 +81,14 @@ export class Others {
     })
   }
 
+  /** The references of everything that the app finds similar to a new problem with it. */
+  async similar(asset: NonNullable<NewComplaint['asset']>) {
+    const assets = await this.call<Schemas['OwnAssetPage']>(CUSTOMER, `/me/assets?q=${asset}`)
+    const path = `/complaints/similar?asset_id=${assets.items[0]!.id}`
+    const { items } = await this.call<Schemas['SimilarComplaints']>(CUSTOMER, path)
+    return items.map(({ display_reference }) => display_reference)
+  }
+
   private async review(id: string, type: NonNullable<NonNullable<Reviews>['type']>) {
     let found: Schemas['PendingReviewItem'] | undefined
     await expect

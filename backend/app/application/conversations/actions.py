@@ -8,7 +8,7 @@ Locks are taken in the order of all conversations: the complaint, the conversati
 """
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import ClassVar, cast
 from uuid import UUID, uuid4
@@ -19,11 +19,19 @@ from app.application.complaints.cancel import (
     check_cancellation,
 )
 from app.application.complaints.closing import check_version
+from app.application.complaints.create import SimilarComplaint, lock_for_report
 from app.application.complaints.ports import ComplaintRecord
 from app.application.complaints.resolution import check_reopening, reopen_as_customer
 from app.application.context import ActorContext
 from app.application.conversations.action_ports import ActionRecord, NewAction
 from app.application.conversations.ports import CardLink, ConversationRecord, NewMessage
+from app.application.conversations.reports import (
+    SavedLine,
+    account_of,
+    create_from,
+    new_complaint,
+    read_report,
+)
 from app.application.information_requests.actions import is_addressee
 from app.application.information_requests.answer import submit_answer
 from app.application.information_requests.ports import InformationRequestRecord
@@ -41,6 +49,7 @@ from app.common.exceptions import (
     PermissionDeniedError,
     PreparedActionNotOpenError,
 )
+from app.domain.complaints.enums import ComplaintStatus
 from app.domain.complaints.rules import ComplaintAction
 from app.domain.conversations.actions import (
     OPEN_FOR,
@@ -114,15 +123,6 @@ def _answers(content: Mapping[str, object]) -> Mapping[str, object]:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SavedLine:
-    """One thing that will be saved, or was."""
-
-    key: str
-    label: str
-    value: object
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class ActionView:
     id: UUID
     kind: ActionKind
@@ -132,10 +132,12 @@ class ActionView:
     error_code: str | None
     # What a click does now, or has done. None when nothing happens any more.
     effect: ActionEffect | None
-    complaint_id: UUID
-    complaint_reference: str
-    # Of the complaint now. It is sent with the click.
-    version: int
+    # The next four are of the complaint now. A new problem has none before the click.
+    complaint_id: UUID | None
+    complaint_reference: str | None
+    complaint_status: ComplaintStatus | None
+    # It is sent with the click.
+    version: int | None
     # Of an answer: what our team has asked.
     question: str | None
     lines: Sequence[SavedLine]
@@ -143,6 +145,10 @@ class ActionView:
     closed_at: datetime | None
     created_at: datetime
     buttons: tuple[ActionButton, ...]
+    # Of a new problem. The click says that it is another one than these, and names them.
+    similar: Sequence[SimilarComplaint] = ()
+    # The person has several accounts and must choose one with the click.
+    asks_for_whom: bool = False
 
 
 def _lines(action: ActionRecord, question: InformationRequestRecord | None) -> Sequence[SavedLine]:
@@ -172,12 +178,18 @@ def read_actions(
         [one.information_request_id for one in actions.values() if one.information_request_id]
     )
     for action in actions.values():
-        if action.complaint_id not in complaints:
+        if action.kind is ActionKind.CREATE_COMPLAINT:
+            view = _read_new_problem(uow, actor, conversation, action, now=now)
+            if view is not None:
+                views[action.id] = view
+            continue
+        complaint_id = _complaint_of(action)
+        if complaint_id not in complaints:
             try:
-                complaints[action.complaint_id] = uow.lifecycle.get(action.complaint_id)
+                complaints[complaint_id] = uow.lifecycle.get(complaint_id)
             except NotFoundError:
-                complaints[action.complaint_id] = None
-        complaint = complaints[action.complaint_id]
+                complaints[complaint_id] = None
+        complaint = complaints[complaint_id]
         question = (
             None
             if action.information_request_id is None
@@ -191,29 +203,82 @@ def read_actions(
                 effect = _effect(uow, actor, action, complaint, question)
             except (ConflictError, PermissionDeniedError):
                 effect = None
-        state, end_reason = state_of(
-            action.status, expires_at=action.expires_at, possible=effect is not None, now=now
-        )
-        can_write = ConversationAction.SEND_MESSAGE in conversation.allowed_actions
-        views[action.id] = ActionView(
-            id=action.id,
-            kind=action.kind,
-            title=action_title(action.kind, complaint.reference),
-            state=state,
-            end_reason=end_reason,
-            error_code=action.error_code,
-            effect=effect,
-            complaint_id=complaint.id,
-            complaint_reference=complaint.reference,
-            version=complaint.version,
+        views[action.id] = _view_of(
+            conversation,
+            action,
+            complaint,
+            effect,
+            now=now,
             question=None if question is None else question.prompt,
             lines=_lines(action, question),
-            expires_at=action.expires_at,
-            closed_at=action.closed_at,
-            created_at=action.created_at,
-            buttons=tuple(ActionButton) if state is ActionState.OPEN and can_write else (),
         )
     return views
+
+
+def _complaint_of(action: ActionRecord) -> UUID:
+    if action.complaint_id is None:
+        raise RuntimeError("only a new problem has no complaint")
+    return action.complaint_id
+
+
+def _view_of(
+    conversation: ConversationRecord,
+    action: ActionRecord,
+    complaint: ComplaintRecord | None,
+    effect: ActionEffect | None,
+    *,
+    now: datetime,
+    lines: Sequence[SavedLine],
+    question: str | None = None,
+) -> ActionView:
+    state, end_reason = state_of(
+        action.status, expires_at=action.expires_at, possible=effect is not None, now=now
+    )
+    can_write = ConversationAction.SEND_MESSAGE in conversation.allowed_actions
+    return ActionView(
+        id=action.id,
+        kind=action.kind,
+        title=action_title(action.kind, None if complaint is None else complaint.reference),
+        state=state,
+        end_reason=end_reason,
+        error_code=action.error_code,
+        effect=effect,
+        complaint_id=None if complaint is None else complaint.id,
+        complaint_reference=None if complaint is None else complaint.reference,
+        complaint_status=None if complaint is None else complaint.status,
+        version=None if complaint is None else complaint.version,
+        question=question,
+        lines=lines,
+        expires_at=action.expires_at,
+        closed_at=action.closed_at,
+        created_at=action.created_at,
+        buttons=tuple(ActionButton) if state is ActionState.OPEN and can_write else (),
+    )
+
+
+def _read_new_problem(
+    uow: UnitOfWork,
+    actor: ActorContext,
+    conversation: ConversationRecord,
+    action: ActionRecord,
+    *,
+    now: datetime,
+) -> ActionView | None:
+    """None when the person may not see the complaint, or the equipment, any more."""
+    waits = action.status is ActionStatus.OPEN and now < action.expires_at
+    try:
+        complaint = None if action.complaint_id is None else uow.lifecycle.get(action.complaint_id)
+        report = read_report(uow, actor, action, is_open=waits)
+    except NotFoundError:
+        return None
+    effect = action.result
+    if waits and report.is_possible:
+        effect = ActionEffect.CREATED
+    return replace(
+        _view_of(conversation, action, complaint, effect, now=now, lines=report.lines),
+        similar=report.similar,
+        asks_for_whom=report.asks_for_whom,
+    )
 
 
 class ListPreparedActions:
@@ -251,11 +316,19 @@ class Prepared:
     effect: ActionEffect
     # The same was waiting already, so there is no second card.
     was_there: bool
+    # Of a new problem: there are similar complaints, and the button says that it is another one.
+    asks_if_different: bool = False
+    asks_for_whom: bool = False
 
 
-def check_place(conversation: ConversationRecord, complaint_id: UUID) -> None:
+def check_place(conversation: ConversationRecord, complaint_id: UUID | None) -> None:
     """A chat about one complaint changes only this one. So nothing is mixed up, and two clicks
-    at the same time never wait for each other."""
+    at the same time never wait for each other. ``None``: a new problem."""
+    if complaint_id is None and conversation.complaint_id is not None:
+        raise InvalidInputError(
+            f"This chat is about {conversation.complaint_reference} already, and a chat has one"
+            " complaint. For another problem, the customer starts a new chat or uses the form."
+        )
     if conversation.complaint_id not in (None, complaint_id):
         raise InvalidInputError(
             f"In this chat only complaint {conversation.complaint_reference} can be changed. For"
@@ -302,32 +375,56 @@ class _Prepare:
                 expires_at=datetime.now(UTC) + OPEN_FOR,
             )
             effect = _effect(uow, actor, new, complaint, question)
-            uow.conversations.lock(conversation.id)
-            waiting = uow.prepared_actions.open_in(conversation.id)
-            if waiting is not None:
-                if _is_same(waiting, new):
-                    return Prepared(kind=new.kind, effect=effect, was_there=True)
-                uow.prepared_actions.close(waiting.id, ActionStatus.REPLACED)
-            action = uow.prepared_actions.add(new)
-            message_id = uuid4()
-            uow.conversations.add_message(
-                conversation.id,
-                NewMessage(
-                    id=message_id,
-                    type=MessageType.CARD,
-                    content=action_title(new.kind, complaint.reference),
-                    card=CardLink(type=CardType.CONFIRMATION, prepared_action_id=action.id),
-                ),
-            )
-            if not uow.runs.append(
-                place.run_id,
-                RunEventType.CARD_POSTED,
-                {"message_id": str(message_id), "card_type": CardType.CONFIRMATION.value},
-            ):
-                # The person has stopped it, so they get no card. Nothing is saved.
-                raise ConflictError("This answer was stopped.")
-            uow.commit()
-            return Prepared(kind=new.kind, effect=effect, was_there=False)
+            return put_card(uow, place, new, effect, reference=complaint.reference)
+
+
+def put_card(
+    uow: UnitOfWork,
+    place: Place,
+    new: NewAction,
+    effect: ActionEffect,
+    *,
+    reference: str | None,
+    asks_if_different: bool = False,
+    asks_for_whom: bool = False,
+) -> Prepared:
+    """Takes the place of an open one, and commits. What it points to is locked already."""
+    conversation_id = new.conversation_id
+    prepared = Prepared(
+        kind=new.kind,
+        effect=effect,
+        was_there=False,
+        asks_if_different=asks_if_different,
+        asks_for_whom=asks_for_whom,
+    )
+    uow.conversations.lock(conversation_id)
+    # A click may have created a complaint in this chat a moment ago.
+    check_place(uow.conversations.get(conversation_id), new.complaint_id)
+    waiting = uow.prepared_actions.open_in(conversation_id)
+    if waiting is not None:
+        if _is_same(waiting, new):
+            return replace(prepared, was_there=True)
+        uow.prepared_actions.close(waiting.id, ActionStatus.REPLACED)
+    action = uow.prepared_actions.add(new)
+    message_id = uuid4()
+    uow.conversations.add_message(
+        conversation_id,
+        NewMessage(
+            id=message_id,
+            type=MessageType.CARD,
+            content=action_title(new.kind, reference),
+            card=CardLink(type=CardType.CONFIRMATION, prepared_action_id=action.id),
+        ),
+    )
+    if not uow.runs.append(
+        place.run_id,
+        RunEventType.CARD_POSTED,
+        {"message_id": str(message_id), "card_type": CardType.CONFIRMATION.value},
+    ):
+        # The person has stopped it, so they get no card. Nothing is saved.
+        raise ConflictError("This answer was stopped.")
+    uow.commit()
+    return prepared
 
 
 def _is_same(waiting: ActionRecord, new: NewAction) -> bool:
@@ -335,6 +432,8 @@ def _is_same(waiting: ActionRecord, new: NewAction) -> bool:
         waiting.kind is new.kind
         and waiting.complaint_id == new.complaint_id
         and waiting.information_request_id == new.information_request_id
+        and waiting.asset_id == new.asset_id
+        and waiting.follow_up_of_complaint_id == new.follow_up_of_complaint_id
         and waiting.content == new.content
         and datetime.now(UTC) < waiting.expires_at
     )
@@ -406,15 +505,82 @@ class PrepareAnswer(_Prepare):
 _FINAL = (InvalidTransitionError, PermissionDeniedError, InvalidInputError)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Click:
+    """What the person has seen and chosen. What will be saved is on the card already."""
+
+    # Of the complaint. A new problem has none.
+    expected_version: int | None = None
+    # Only for a new problem: the similar complaints on the card. The click says that it is
+    # another problem than these, and not than one that the person has not seen.
+    seen_similar: frozenset[UUID] = frozenset()
+    # Only for a new problem, when the card asks for it.
+    customer_account_id: UUID | None = None
+
+
+def _check_click(uow: UnitOfWork, actor: ActorContext, action: ActionRecord, click: Click) -> None:
+    """A click that does not fit its card is a mistake of the app, and not the end of the card."""
+    is_new = action.kind is ActionKind.CREATE_COMPLAINT
+    if is_new == (click.expected_version is not None):
+        raise InvalidInputError(
+            "A new problem has no version." if is_new else "Send the version that the card shows.",
+            details={"field": "expected_version"},
+        )
+    if not is_new and click.seen_similar:
+        raise InvalidInputError(
+            "Only a new problem has similar complaints.",
+            details={"field": "seen_similar_complaint_ids"},
+        )
+    asks = is_new and action.status is ActionStatus.OPEN and account_of(uow, actor, action) is None
+    if action.status is ActionStatus.OPEN and asks != (click.customer_account_id is not None):
+        raise InvalidInputError(
+            "Choose who this is for." if asks else "The account is known already.",
+            details={"field": "customer_account_id"},
+        )
+
+
+def _lock_subject(uow: UnitOfWork, actor: ActorContext, action: ActionRecord, click: Click) -> None:
+    """What the click changes is always locked before the conversation: the complaint, or the
+    account and the equipment of a new problem."""
+    if action.complaint_id is not None:
+        uow.lifecycle.get(action.complaint_id, lock=True)
+    elif action.status is ActionStatus.OPEN:
+        account_id = account_of(uow, actor, action) or click.customer_account_id
+        lock_for_report(uow, actor, new_complaint(action, account_id))
+
+
 def _perform(
-    uow: UnitOfWork, actor: ActorContext, action: ActionRecord, expected_version: int
+    uow: UnitOfWork, actor: ActorContext, action: ActionRecord, click: Click
+) -> tuple[ActionEffect, UUID]:
+    """What it did, and to which complaint."""
+    if action.kind is ActionKind.CREATE_COMPLAINT:
+        created = create_from(
+            uow,
+            actor,
+            action,
+            chosen_account_id=click.customer_account_id,
+            seen_similar=click.seen_similar,
+        )
+        return ActionEffect.CREATED, created.id
+    if click.expected_version is None:
+        raise RuntimeError("only a new problem has no version")
+    complaint_id = _complaint_of(action)
+    return _change(uow, actor, action, complaint_id, click.expected_version), complaint_id
+
+
+def _change(
+    uow: UnitOfWork,
+    actor: ActorContext,
+    action: ActionRecord,
+    complaint_id: UUID,
+    expected_version: int,
 ) -> ActionEffect:
     """The same code as behind the forms. It checks the rights and the status again."""
     if action.kind is ActionKind.CANCEL_COMPLAINT:
         cancelled = cancel_as_customer(
             uow,
             actor,
-            action.complaint_id,
+            complaint_id,
             reason=str(action.content["reason"]),
             expected_version=expected_version,
         )
@@ -427,7 +593,7 @@ def _perform(
         reopen_as_customer(
             uow,
             actor,
-            action.complaint_id,
+            complaint_id,
             reason=str(action.content["reason"]),
             expected_version=expected_version,
             submitted_via=SubmittedVia.CHAT_TOOL,
@@ -435,7 +601,7 @@ def _perform(
         return ActionEffect.REOPENED
     if action.information_request_id is None:
         raise RuntimeError("an answer always belongs to a question")
-    check_version(uow.lifecycle.get(action.complaint_id, lock=True), expected_version)
+    check_version(uow.lifecycle.get(complaint_id, lock=True), expected_version)
     question, _ = submit_answer(
         uow,
         actor,
@@ -494,7 +660,8 @@ class ConfirmPreparedAction(_Button):
     """The customer has pressed the button. No model takes part.
 
     A second click shows what the first one did. When the complaint has changed since the person
-    saw the card, nothing happens, and the app shows the new state (``StaleVersionError``).
+    saw the card, nothing happens, and the app shows the new state (``StaleVersionError``). The
+    same when somebody has reported a similar problem since (``PossibleDuplicateError``).
     """
 
     required_permission: ClassVar[Permission] = Permission.CONVERSATION_CREATE
@@ -505,17 +672,25 @@ class ConfirmPreparedAction(_Button):
         actor: ActorContext,
         conversation_id: UUID,
         action_id: UUID,
+        click: Click,
         *,
-        expected_version: int,
         idempotency_key: str,
     ) -> ActionView:
         actor.require(self.required_permission)
         actor = self._in_role(actor, conversation_id)
-        request = {
+        request: dict[str, object] = {
             "conversation_id": conversation_id,
             "action_id": action_id,
-            "expected_version": expected_version,
+            "expected_version": click.expected_version,
         }
+        if click.expected_version is None:
+            request |= {
+                "seen_similar": sorted(map(str, click.seen_similar)),
+                "customer_account_id": click.customer_account_id,
+            }
+        with self._open_unit_of_work(actor) as uow:
+            uow.conversations.get(conversation_id)
+            _check_click(uow, actor, uow.prepared_actions.get(conversation_id, action_id), click)
         try:
             with self._open_unit_of_work(actor) as uow:
                 stored = uow.idempotency.begin(
@@ -523,22 +698,28 @@ class ConfirmPreparedAction(_Button):
                 )
                 if stored is not None:
                     return self._view(uow, actor, conversation_id, action_id)
-                # The complaint is always locked before the conversation.
                 uow.conversations.get(conversation_id)
                 action = uow.prepared_actions.get(conversation_id, action_id)
-                uow.lifecycle.get(action.complaint_id, lock=True)
+                _lock_subject(uow, actor, action, click)
                 action = self._lock(uow, conversation_id, action_id)
                 if action.status is not ActionStatus.DONE:
                     _refuse_closed(action)
-                    effect = _perform(uow, actor, action, expected_version)
-                    uow.prepared_actions.close(action_id, ActionStatus.DONE, result=effect)
+                    effect, complaint_id = _perform(uow, actor, action, click)
+                    uow.prepared_actions.close(
+                        action_id,
+                        ActionStatus.DONE,
+                        result=effect,
+                        created_complaint_id=complaint_id
+                        if effect is ActionEffect.CREATED
+                        else None,
+                    )
                     uow.audit.record(
                         action="prepared_action.confirmed",
                         resource_type="prepared_action",
                         resource_id=action_id,
                         changes={
                             "kind": action.kind,
-                            "complaint_id": action.complaint_id,
+                            "complaint_id": complaint_id,
                             "result": effect,
                         },
                     )

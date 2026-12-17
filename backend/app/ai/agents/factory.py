@@ -72,7 +72,7 @@ class _CallModel(AgentMiddleware[Any, AnswerContext, Any]):
             watch.check()
             watch.has_spoken = False
             try:
-                return handler(option)
+                response = handler(option)
             except Exception as error:
                 if not self._models.is_unavailable(error):
                     raise
@@ -88,6 +88,12 @@ class _CallModel(AgentMiddleware[Any, AnswerContext, Any]):
                 )
                 if watch.has_spoken:
                     break  # The person has read the beginning. Another one would start again.
+            else:
+                for message in response.result:
+                    if isinstance(message, AIMessage):
+                        for call in message.tool_calls:
+                            call["args"] = self._models.repair(call["args"])
+                return response
         raise AnswerError(RunError.ASSISTANT_UNAVAILABLE)
 
 

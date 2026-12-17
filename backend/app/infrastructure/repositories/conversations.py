@@ -22,7 +22,7 @@ from app.application.conversations.ports import (
     NewMessage,
     ToolCall,
 )
-from app.common.exceptions import NotFoundError, StaleVersionError
+from app.common.exceptions import ConflictError, NotFoundError, StaleVersionError
 from app.domain.conversations.enums import ConversationScope, ConversationStatus, MessageType
 from app.domain.conversations.rules import PREVIEW_LENGTH
 from app.domain.organizations.enums import Role
@@ -266,12 +266,21 @@ class SqlConversationRepository:
 
     def lock(self, conversation_id: UUID) -> None:
         # "NO KEY UPDATE" does not block rows elsewhere that point to the conversation.
-        self._session.execute(
+        self._session.scalars(
             self._rows.query()
-            .with_only_columns(Conversation.id)
             .where(Conversation.id == conversation_id)
             .with_for_update(key_share=True)
-        )
+            # Not a copy that this session has loaded before it waited.
+            .execution_options(populate_existing=True)
+        ).all()
+
+    def link(self, conversation_id: UUID, complaint_id: UUID, account_id: UUID) -> None:
+        row = self._rows.get(conversation_id)
+        if row.linked_complaint_id is not None:
+            raise ConflictError("This conversation is about a complaint already.")
+        row.linked_complaint_id = complaint_id
+        row.customer_account_id = account_id
+        self._session.flush()
 
     def lock_for_card(
         self,

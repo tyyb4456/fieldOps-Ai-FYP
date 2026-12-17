@@ -21,6 +21,8 @@ def _record(row: PreparedAction) -> ActionRecord:
         kind=row.kind,
         complaint_id=row.complaint_id,
         information_request_id=row.information_request_id,
+        asset_id=row.asset_id,
+        follow_up_of_complaint_id=row.follow_up_of_complaint_id,
         content=row.content,
         status=row.status,
         result=row.result,
@@ -47,6 +49,8 @@ class SqlPreparedActionRepository:
                     kind=new.kind,
                     complaint_id=new.complaint_id,
                     information_request_id=new.information_request_id,
+                    asset_id=new.asset_id,
+                    follow_up_of_complaint_id=new.follow_up_of_complaint_id,
                     content=dict(new.content),
                     status=ActionStatus.OPEN,
                     expires_at=new.expires_at,
@@ -103,10 +107,13 @@ class SqlPreparedActionRepository:
         *,
         result: ActionEffect | None = None,
         error_code: str | None = None,
+        created_complaint_id: UUID | None = None,
     ) -> None:
         row = self._rows.get(action_id)
         row.status = status
         row.result = result
         row.error_code = error_code
+        if created_complaint_id is not None:
+            row.complaint_id = created_complaint_id
         row.closed_at = func.clock_timestamp()
         self._session.flush()

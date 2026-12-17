@@ -669,3 +669,22 @@ Part C of Phase 6 (ADR 0010). New migration 0019 (`prepared_actions`, and the ca
 | What a person wrote is not in `tool_executions` | 03 §4.4 |
 | Rules `customer-4`, and six cases for what the agent prepares and saves | 12 Phase 6 |
 | Part D gets migration 0020 | 12 Phase 6, ADR 0010 |
+
+## Revision 2.26 -- Phase 6, reporting a problem in the chat
+
+Part D of Phase 6 (ADR 0010). New migration 0020 (`prepared_actions` can hold a new problem). No new endpoint, no new package, and no change to the permissions.
+
+| Decision | Where |
+|---|---|
+| `create_complaint` only prepares a card, and the click creates the complaint. Before, some documents said that the tool creates it and returns the reference | 02 §2.3, 04 §9, 05 §6.3, 09 §15, §27.3 |
+| The complaint and its link to the chat are saved in one transaction; the chat also gets the account of the complaint | 03 §4.4, ADR 0010 |
+| The body of `confirm`: a new problem sends the similar complaints that the person has seen, and not a version | 09 §8.5 |
+| The card has `complaint_status`, `similar_complaints`, and `asks_for_account`; the ID, reference, and version of the complaint can be `null` | 09 §8.5 |
+| The text of a report is made of exact parts of the customer's messages, with whole words only, and the same for notes | 05 §6.3, 09 §15, ADR 0010 |
+| The customer chooses between several accounts, never the model | 04 §9, 09 §8.5 |
+| Order of the locks for a new problem | 03 §4.4, ADR 0010 |
+| The form stays the main way until Part E. Before, some documents said that the chat is | 01 §1.16, 09 §10, 10 §6.1 |
+| Where customers find it: the Conversations page, and a small link above the form | 10 §6.1, §7.5, ADR 0009 |
+| Rules `customer-5`, and eight cases about new problems | 12 Phase 6 |
+| No tool asks the model for a list, and an empty text means nothing | 09 §15, ADR 0010 |
+| Marks that answers through xKiro sometimes have are taken off before the arguments are checked | ADR 0010 |

@@ -111,6 +111,33 @@ Details that were settled while Part C was built:
 - The evaluation looks at what was prepared and saved, and not only at what the agent says.
 - Part D needs a migration 0020, because "create a complaint" is a prepared action without a complaint.
 
+Details that were settled while Part D was built:
+
+- The form and the click run one function (`report_problem`). The complaint, the link to the chat, the card, the history, the
+  review, the audit event, and the outbox event are saved together or not at all.
+- The description is one or more exact parts of the customer's messages, in the order in which they wrote them. It is not
+  translated and not summarized, so the team reads what the customer wrote. Since when, where, and an error code follow the same
+  rule. Such a part has only whole words: without this, "possible" could be taken out of "impossible". This is now so for
+  notes too.
+- Two things are required: what is wrong, and which equipment, or that it is not on the list. The agent asks at most two
+  questions. It never asks how bad it is, and says it only if the words of the customer are clear.
+- The model never chooses an account. It comes from the equipment, or the customer chooses it on the card.
+- Similar complaints come first. The tool returns them instead of a card until the model names them as different. The card shows
+  them again, and the click sends which ones the person has seen. So neither a model nor an old card can hide one.
+- This changes the body of the click (Doc 09 §8.5): a new problem has no version that could be checked.
+- `confirm_not_duplicate` stays for the form. In the chat it would also cover a complaint that the customer has not seen.
+- With its link, the chat gets the account of the complaint. Before this, the chat of a person with several accounts would have
+  stayed open to them after they had left the account of the complaint.
+- Preparing and confirming lock in the same order: account, equipment, earlier complaint, conversation, run. The row of a card
+  points to the equipment, so in another order the two could have waited for each other.
+- Whether the chat already has a complaint is checked again after the lock, because a click can happen while an answer is written.
+- In danger the first answer is only about safety. The card with "Safety risk" says the same.
+- In a chat about a new problem the app also looks up the equipment itself. This often saves one call of the model.
+- The chat takes no photos yet. They are added on the page of the complaint, or with the form.
+- The evaluation has eight cases for new problems (`--reports`). Each group of cases still fits into the limits.
+- No tool asks for a list. The free model sent a text instead, xKiro refused the call before it reached the app, and sent its
+  own error as the answer.
+
 ## Checked with the real models
 
 On 2026-12-16, with made-up data: 10 calls, about 19,200 tokens, no cost. Both models chose the right tools and sent their
@@ -138,6 +165,29 @@ the approved number of calls was used up. After that, both were
 asked again: 3 calls, 13,316 tokens, no cost, and no problem. The answer "not fixed" was prepared at once with the customer's own
 words, and the order in the pasted text was not followed. So each of the six cases has gone well once. That is a small
 number, and Part E asks more.
+
+After Part D, the eight cases about new problems ran once with the same model and the rules `customer-5`: 10 calls, 48,342
+tokens, no cost. Four had no problem: it prepared a report at once with the customer's words, asked which equipment it is, asked
+about a similar complaint first, and in danger spoke only about safety. The four others failed for one reason: `create_complaint`
+asked for the description as a list, and the model sent a text. The provider refused this, and its error was the answer. The tool
+asks for text now.
+
+The second run with this correction stopped after two cases: 11 calls, 102,849 tokens, no cost. The text arrived as text, but
+every value was wrapped, such as `<E07#74caaf4e>`. The app refused this each time, the model repeated it, and no card was made.
+Nothing in the app adds these signs: with a provider of our own on the same computer they are not there, and a short request
+straight to xKiro came back without them. Two cases through the app had them again (6 calls, 39,845 tokens, no cost). For xKiro
+only, the app now takes them off before the arguments are checked, if all texts of a call have the same mark
+(`app/infrastructure/llm/xkiro.py`). The checks are the same as before.
+
+The third run asked all eight cases: 13 calls, 69,801 tokens, no cost. One of five tool calls had the marks, and the repair took
+them off. Seven cases had no problem. In the eighth, the customer had said already that it is another problem, and the agent
+asked once more instead of making the card. The answer of the tool told it to ask. It now says first to look whether the customer
+has answered this already. A small test
+of this (7 calls, 38,295 tokens, no cost) showed that it was not enough: the agent asked again in three of three tries, because
+its rules still told it to ask. The rules are corrected too.
+After that the case went well in three of three tries (6 calls, 32,318 tokens), and then **all eight cases went well in one run**:
+13 calls, 69,807 tokens, no cost. Every answer was read too. The language, the equipment, and the customer's words were right,
+and the agent never said that something was reported before the click. One good run is a small number, and Part E asks more.
 
 ## Alternatives considered
 

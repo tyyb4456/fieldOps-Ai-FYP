@@ -216,17 +216,20 @@ export function useStop(id: string) {
   )
 }
 
+/** What the person has seen on the card, and chosen. Not what will be saved. */
+type Click = Partial<Schemas['ActionConfirm']>
+
 /** The buttons of a card that the assistant has prepared. They are in an open chat only. */
 export function useConfirmAction(conversationId: string) {
   const api = useApi()
-  return useAction(({ actionId, version }: { actionId: string; version: number }, key) =>
+  return useAction(({ actionId, ...click }: { actionId: string } & Click, key) =>
     send(
       api.POST('/api/v1/conversations/{conversation_id}/actions/{action_id}/confirm', {
         params: {
           path: { conversation_id: conversationId, action_id: actionId },
           header: header(key),
         },
-        body: { expected_version: version },
+        body: click,
       }),
     ),
   )

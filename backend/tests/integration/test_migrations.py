@@ -383,3 +383,47 @@ def test_conversations_migration_keeps_existing_rows(database_url: str, engine: 
         ("technician", "active"),
     ]
     command.upgrade(config, "head")
+
+
+def test_going_back_deletes_only_the_cards_of_new_problems(
+    database_url: str, engine: Engine
+) -> None:
+    """0020: the complaints that were reported in a chat stay. Links are not checked here."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0020")
+    with engine.begin() as connection:
+        connection.execute(text("SET session_replication_role = replica"))
+        connection.execute(
+            text(
+                """
+                INSERT INTO prepared_actions (id, organization_id, conversation_id, run_id, kind,
+                    complaint_id, asset_id, content, status, result, expires_at, closed_at)
+                SELECT md5(kind || status)::uuid, md5('org')::uuid, gen_random_uuid(),
+                       gen_random_uuid(), kind, complaint, asset, '{}', status, result, now(),
+                       CASE WHEN status = 'done' THEN now() END
+                FROM (VALUES
+                    ('create_complaint', 'open', NULL, NULL::uuid, gen_random_uuid()),
+                    ('create_complaint', 'done', 'created', gen_random_uuid(), NULL),
+                    ('cancel_complaint', 'open', NULL, gen_random_uuid(), NULL)
+                ) AS rows(kind, status, result, complaint, asset);
+                INSERT INTO messages (id, organization_id, conversation_id, sequence, message_type,
+                    content, card_type, prepared_action_id)
+                SELECT gen_random_uuid(), organization_id, conversation_id, 1, 'card', 'A card',
+                       'confirmation', id
+                FROM prepared_actions;
+                """
+            )
+        )
+
+    command.downgrade(config, "0019")
+
+    with engine.connect() as connection:
+        kept = connection.execute(
+            text(
+                "SELECT a.kind FROM messages m JOIN prepared_actions a"
+                " ON a.id = m.prepared_action_id"
+            )
+        ).all()
+        cards = connection.scalar(text("SELECT count(*) FROM messages"))
+    assert ([tuple(row) for row in kept], cards) == ([("cancel_complaint",)], 1)
+    command.upgrade(config, "head")

@@ -26,7 +26,7 @@ describe('the list', () => {
     await heading(name)
     expect(await screen.findByText(empty)).toBeInTheDocument()
     expect(screen.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
-    // A customer reports a new problem with the form.
+    // A customer does not chat about anything, but about a problem.
     const newChat = screen.queryByRole('button', { name: 'New chat' })
     if (role === 'customer') expect(newChat).toBeNull()
     else expect(newChat).toBeInTheDocument()

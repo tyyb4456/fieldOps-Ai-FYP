@@ -66,9 +66,13 @@ function List({ area, openId }: AreaProps & { openId?: string }) {
     <Page
       title={PAGE_NAMES[area]}
       hasOwnTitle={openId === undefined}
-      // Customers report a new problem with the form (ADR 0009, decision 18).
       action={
-        area !== 'customer' && (
+        area === 'customer' ? (
+          // The form stays the main way (ADR 0010, decision 9).
+          <OpenChatButton area={area} about={{ newProblem: true }} variant="outline">
+            Report a problem in the chat
+          </OpenChatButton>
+        ) : (
           <OpenChatButton area={area} about="general">
             New chat
           </OpenChatButton>

@@ -178,6 +178,10 @@ class ComplaintLifecycleRepository(Protocol):
         """Any asset of the organization. The caller checks whose it is."""
         ...
 
+    def asset_summary(self, asset_id: UUID) -> AssetSummary:
+        """Also of one that is no longer in use. The caller checks whose it is."""
+        ...
+
     def own_assets(
         self,
         *,

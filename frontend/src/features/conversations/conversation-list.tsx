@@ -95,7 +95,7 @@ function NoneYet({ area }: { area: Role }) {
           </Button>
         }
       >
-        Open one of your complaints to chat about it.
+        Report a problem in the chat, or open one of your complaints to chat about it.
       </EmptyState>
     )
   }

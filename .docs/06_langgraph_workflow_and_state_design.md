@@ -534,8 +534,9 @@ Complaint creation and workflow initiation must be coordinated reliably.
 
 Recommended sequence:
 
-1.  Agent calls `create_complaint()` tool.
-2.  Tool invokes application use case.
+1.  The customer sends the form, or confirms the card that the agent prepared
+    with `create_complaint()` (Doc 09 §8.5).
+2.  Both run the same function.
 3.  Application validates and creates the complaint, its status history, and its review (approval) request in one database transaction.
 4.  The same transaction records an outbox event such as
     `ComplaintCreated`.

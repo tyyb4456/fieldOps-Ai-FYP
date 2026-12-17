@@ -182,7 +182,7 @@ describe('how it can end', () => {
 
   it('shows nothing of a complaint that is not theirs any more', async () => {
     const shown = await show(null)
-    expect(shown).toHaveTextContent('You cannot see this complaint any more.')
+    expect(shown).toHaveTextContent('You cannot see this any more.')
     expect(buttons()).toHaveLength(0)
   })
 

@@ -217,6 +217,7 @@ function OpenChat({ conversation }: { conversation: Conversation }) {
                 query={messages}
                 answer={answer}
                 newestRun={run}
+                empty={isNewProblem(conversation) && <HowToReport />}
               >
                 {run?.allowed_actions.includes('retry') && !busy && (
                   <Button
@@ -288,6 +289,25 @@ function OpenChat({ conversation }: { conversation: Conversation }) {
     </>
   )
 }
+
+const isNewProblem = ({ area, scope, linked_complaint_id }: Conversation) =>
+  area === 'customer' && scope === 'complaint' && linked_complaint_id === null
+
+const HowToReport = () => (
+  <>
+    <p>Tell us what is wrong, and with which equipment.</p>
+    <p>
+      You can also{' '}
+      <Link
+        to="/customer/complaints/new"
+        className="inline-flex min-h-6 items-center rounded-sm underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        use the form
+      </Link>
+      , for example to send photos.
+    </p>
+  </>
+)
 
 /** A customer can always go on without the chat. */
 function WithoutAssistant({ conversation }: { conversation: Conversation }) {

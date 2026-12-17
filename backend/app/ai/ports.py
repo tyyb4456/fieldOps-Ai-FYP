@@ -1,6 +1,6 @@
 """What an agent needs from outside."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from langchain_core.language_models import BaseChatModel
@@ -14,6 +14,8 @@ class ChatModels:
     # Says whether an error means that the provider does not work now: no connection, a wrong
     # key, a limit. Everything else is a fault of ours.
     is_unavailable: Callable[[Exception], bool]
+    # Repairs what the provider has done to the arguments of a tool, before they are checked.
+    repair: Callable[[Mapping[str, object]], dict[str, object]] = dict
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

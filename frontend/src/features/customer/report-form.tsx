@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { Complaint } from '@/features/complaints/queries'
+import { OpenChatButton } from '@/features/conversations/open-chat-button'
 import { FilePicker } from '@/features/files/file-picker'
 import { useUploads, type Uploads } from '@/features/files/use-uploads'
 import { useSession } from '@/features/identity/session'
@@ -67,6 +68,19 @@ export function ReportForm({ followUpOf }: { followUpOf: Complaint | null }) {
 
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-8">
+      {!followUpOf && (
+        <div className="-my-4">
+          <OpenChatButton
+            area="customer"
+            about={{ newProblem: true, assetId: assetId === NOT_LISTED ? null : assetId || null }}
+            startWith={form.watch('description')}
+            variant="link"
+            className="px-0 md:px-0"
+          >
+            Tell the assistant instead
+          </OpenChatButton>
+        </div>
+      )}
       {earlier && (
         <p className="rounded-lg bg-muted px-4 py-3">
           This goes on with <strong>{earlier.display_reference}</strong>. Our team will see both.

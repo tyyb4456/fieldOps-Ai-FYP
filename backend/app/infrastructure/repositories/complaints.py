@@ -119,6 +119,10 @@ class SqlComplaintLifecycleRepository:
             active=row.status is AssetStatus.ACTIVE,
         )
 
+    def asset_summary(self, asset_id: UUID) -> AssetSummary:
+        asset = self._rows(Asset).get(asset_id)
+        return _asset_summary(asset, self._rows(AssetType).get(asset.asset_type_id).name)
+
     def own_assets(
         self,
         *,
@@ -333,7 +337,7 @@ class SqlComplaintLifecycleRepository:
             complaint=complaint_record(complaint),
             account_name=account.name,
             reported_by=reporter.display_name,
-            asset=self._asset(complaint.asset_id),
+            asset=None if complaint.asset_id is None else self.asset_summary(complaint.asset_id),
             work_started=self._exists(
                 WorkOrder.complaint_id == complaint_id,
                 WorkOrder.status.not_in(CLOSED_WORK),
@@ -355,12 +359,6 @@ class SqlComplaintLifecycleRepository:
             ],
             notes=self._notes(ComplaintNote.complaint_id == complaint_id),
         )
-
-    def _asset(self, asset_id: UUID | None) -> AssetSummary | None:
-        if asset_id is None:
-            return None
-        asset = self._rows(Asset).get(asset_id)
-        return _asset_summary(asset, self._rows(AssetType).get(asset.asset_type_id).name)
 
     def page(
         self, wanted: ComplaintFilter, *, after_id: UUID | None, limit: int

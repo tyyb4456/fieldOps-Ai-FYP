@@ -13,6 +13,7 @@ class ActionKind(StrEnum):
     CANCEL_COMPLAINT = "cancel_complaint"
     REOPEN_COMPLAINT = "reopen_complaint"
     ANSWER_QUESTION = "answer_question"
+    CREATE_COMPLAINT = "create_complaint"
 
 
 class ActionStatus(StrEnum):
@@ -35,6 +36,8 @@ class ActionEffect(StrEnum):
     REOPENED = "reopened"
     ANSWERED = "answered"
     COMPLETED = "completed"
+    # The complaint did not exist before.
+    CREATED = "created"
 
 
 class ActionState(StrEnum):
@@ -50,7 +53,7 @@ class ActionState(StrEnum):
 class EndReason(StrEnum):
     EXPIRED = "expired"
     REPLACED = "replaced"
-    # The complaint has changed, for example because the person has used its page.
+    # Something has changed, for example because the person has used the page of the complaint.
     NOT_POSSIBLE = "not_possible"
 
 
@@ -64,11 +67,13 @@ _TITLES: Mapping[ActionKind, str] = MappingProxyType(
         ActionKind.CANCEL_COMPLAINT: "Cancel complaint {}?",
         ActionKind.REOPEN_COMPLAINT: "Open complaint {} again?",
         ActionKind.ANSWER_QUESTION: "Send your answer for complaint {}?",
+        ActionKind.CREATE_COMPLAINT: "Report this problem?",
     }
 )
 
 
-def action_title(kind: ActionKind, reference: str) -> str:
+def action_title(kind: ActionKind, reference: str | None) -> str:
+    """A new problem has no reference yet, and its title stays the same afterwards."""
     return _TITLES[kind].format(reference)
 
 

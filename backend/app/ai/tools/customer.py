@@ -25,7 +25,7 @@ from app.ai.tools.customer_words import (
     SEVERITY,
     STATUS,
 )
-from app.application.complaints.create import CheckSimilarComplaints
+from app.application.complaints.create import CheckSimilarComplaints, SimilarComplaint
 from app.application.complaints.ports import AssetSummary, ListedComplaint, TimelineEntry
 from app.application.complaints.read import (
     CancellationRequest,
@@ -40,7 +40,7 @@ from app.application.information_requests.ports import InformationRequestRecord
 from app.common.exceptions import InvalidInputError, NotFoundError
 from app.common.types import ActorType
 from app.domain.complaints.rules import ComplaintAction
-from app.domain.conversations.actions import ActionState
+from app.domain.conversations.actions import ActionEffect, ActionState
 from app.domain.conversations.cards import QUESTION_TITLES
 from app.domain.information_requests.enums import InformationRequestStatus
 from app.domain.organizations.enums import Role
@@ -191,6 +191,8 @@ def _card(card: ActionView) -> dict[str, object]:
         result = ENDED[card.end_reason]
     elif card.state is ActionState.DONE and card.effect is not None:
         result = DID[card.effect]
+        if card.effect is ActionEffect.CREATED:
+            result = f"{result} Its reference is {card.complaint_reference}."
     else:
         result = CARD[card.state]
     return {"on": _day(card.created_at), "card": card.title, "result": result}
@@ -220,12 +222,23 @@ def written_reference(text: str) -> str:
     return f"{letters}-{number}"
 
 
+def written_references(text: str) -> frozenset[str]:
+    """All of them, such as in "FO-3 and fo 5"."""
+    return frozenset(
+        f"{letters}-{int(number)}" for letters, number in _REFERENCE.findall(text.upper())
+    )
+
+
 def complaint_of(context: AnswerContext, wanted: AboutComplaint) -> UUID:
     if wanted.reference is None:
         if context.question.conversation.complaint_id is None:
             raise InvalidInputError("This chat is not about one complaint. Give a reference.")
         return context.question.conversation.complaint_id
-    reference = written_reference(wanted.reference)
+    return find_complaint(context, wanted.reference)
+
+
+def find_complaint(context: AnswerContext, written: str) -> UUID:
+    reference = written_reference(written)
     complaints = ListComplaints(context.open_unit_of_work)
     last: UUID | None = None
     while True:
@@ -359,19 +372,21 @@ def _similar(context: AnswerContext, wanted: AboutAsset) -> dict[str, object]:
     found = CheckSimilarComplaints(context.open_unit_of_work).execute(
         context.question.actor, asset_id
     )
-    return {
-        "similar_complaints": [
-            {
-                "reference": one.reference,
-                "status": STATUS[one.status],
-                "problem": shorten(one.description, _IN_A_LIST),
-                "reported_on": _day(one.created_at),
-                "why": MATCH[one.match_reason],
-                "buttons_on_the_page_of_the_complaint": _buttons(one.allowed_actions),
-            }
-            for one in found
-        ]
-    }
+    return {"similar_complaints": similar_ones(found)}
+
+
+def similar_ones(found: Sequence[SimilarComplaint]) -> list[dict[str, object]]:
+    return [
+        {
+            "reference": one.reference,
+            "status": STATUS[one.status],
+            "problem": shorten(one.description, _IN_A_LIST),
+            "reported_on": _day(one.created_at),
+            "why": MATCH[one.match_reason],
+            "buttons_on_the_page_of_the_complaint": _buttons(one.allowed_actions),
+        }
+        for one in found
+    ]
 
 
 GET_MY_COMPLAINTS = AgentTool(
@@ -412,7 +427,7 @@ GET_CUSTOMER_ASSETS = AgentTool(
 CHECK_SIMILAR_COMPLAINTS = AgentTool(
     name="check_similar_complaints",
     description="Complaints about the same equipment that are open or were finished a short time"
-    " ago. Use it when the customer describes a problem, before you point them to the form.",
+    " ago. create_complaint looks for them too, so use this only if the customer asks about them.",
     arguments=AboutAsset,
     run=_similar,
 )

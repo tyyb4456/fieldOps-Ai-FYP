@@ -78,7 +78,8 @@ Details that were settled while Part B was built:
 
 17. **No package for shared state or for long lists.** Pages of messages are enough, and nothing needs Zustand yet. (C)
 18. **The report form stays the main way to report a problem** until the Customer Agent exists. The API can already open a
-    conversation about a new problem, but no button leads there. (A, C)
+    conversation about a new problem, but no button leads there. (A, C) *Since Phase 6, Part D, there is a button. The form is
+    still the main way (ADR 0010, decision 9).*
 
 Details that were settled while Part C was built:
 

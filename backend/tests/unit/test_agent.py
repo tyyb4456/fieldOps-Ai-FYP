@@ -3,7 +3,7 @@
 import json
 import logging
 import threading
-from collections.abc import Generator, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -48,6 +48,7 @@ from app.domain.conversations.enums import (
 )
 from app.domain.organizations.enums import Role
 from app.infrastructure.llm.models import build_chat_models, is_unavailable
+from app.infrastructure.llm.xkiro import unwrapped
 from app.infrastructure.observability.logging import configure_logging
 from app.infrastructure.observability.tracing import turn_tracing_off
 from devtools.fake_model import Call, FakeChatModel, Piece
@@ -102,12 +103,18 @@ class Agent:
         self.reserve = reserve
         self.directory = Directory()
         self.now = 0.0
+        self.repair: Callable[[Mapping[str, object]], dict[str, object]] = dict
 
     def responder(self, profile: AgentProfile = PROFILE) -> AgentResponder:
         return AgentResponder(
             cast("Any", None),
             cast("Any", self.directory),
-            ChatModels(main=self.model, reserve=self.reserve, is_unavailable=is_unavailable),
+            ChatModels(
+                main=self.model,
+                reserve=self.reserve,
+                is_unavailable=is_unavailable,
+                repair=self.repair,
+            ),
             [profile],
             TokenLimits(per_day=1000, per_person_per_day=500),
             clock=lambda: self.now,
@@ -195,6 +202,55 @@ def test_it_looks_something_up_and_then_goes_on() -> None:
     assert len([one for one in outputs if isinstance(one, ModelCalled)]) == 2
     # The person comes from the trusted context, and the model did not name anybody.
     assert result(agent) == {"seen": "x", "by": str(ACTOR.user_id)}
+
+
+def test_arguments_are_repaired_before_anybody_sees_them() -> None:
+    agent = Agent([Call("look", '{"what": "<x#74caaf4e>"}')], ["Found it."])
+    agent.repair = unwrapped
+    outputs = list(agent.answer())
+
+    assert [one.arguments for one in outputs if isinstance(one, ToolStarted)] == [{"what": "x"}]
+    assert result(agent)["seen"] == "x"
+    # The model also sees its own call without them, so it does not copy them.
+    assert "74caaf4e" not in str(agent.model.heard[-1])
+
+
+@pytest.mark.parametrize(
+    ("sent", "repaired"),
+    [
+        (
+            {"a": "<E07#74caaf4e>", "b": "<two\nlines <3#74caaf4e>", "c": True, "d": None},
+            {"a": "E07", "b": "two\nlines <3", "c": True, "d": None},
+        ),
+        ({"a": "<#74caaf4e>", "b": ""}, {"a": "", "b": ""}),
+        # Not all of them, or not the same: then it is what somebody has written.
+        ({"a": "<E07#74caaf4e>", "b": "x"}, None),
+        ({"a": "<E07#74caaf4e>", "b": "<x#31ec9567>"}, None),
+        ({"a": "<E07#12>"}, None),
+        ({"a": "E07 <x#74caaf4e>"}, None),
+        ({"a": 1}, None),
+        ({}, None),
+    ],
+)
+def test_only_the_marks_of_xkiro_are_taken_off(
+    sent: dict[str, object], repaired: dict[str, object] | None
+) -> None:
+    assert unwrapped(sent) == (sent if repaired is None else repaired)
+
+
+def test_only_xkiro_is_repaired() -> None:
+    for provider, is_repaired in ((LlmProvider.XKIRO, True), (LlmProvider.OPENAI, False)):
+        models = build_chat_models(
+            Settings(
+                _env_file=None,
+                llm_provider=provider,
+                llm_model="qwen/qwen3.7-max:free" if is_repaired else "some-model",
+                xkiro_api_key=SecretStr("k"),
+                openai_api_key=SecretStr("k"),
+            )
+        )
+        assert models is not None
+        assert (models.repair({"a": "<x#74caaf4e>"}) == {"a": "x"}) is is_repaired
 
 
 @pytest.mark.parametrize(
@@ -366,6 +422,7 @@ def test_the_customer_agent_has_only_its_tools() -> None:
         "get_open_information_requests",
         "get_customer_assets",
         "check_similar_complaints",
+        "create_complaint",
         "cancel_complaint",
         "reopen_complaint",
         "submit_requested_information",

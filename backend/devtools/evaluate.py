@@ -3,6 +3,7 @@
     uv run python -m devtools.evaluate            shows what it would cost, and contacts nobody
     uv run python -m devtools.evaluate --run      asks
     uv run python -m devtools.evaluate --actions  only what it prepares and saves (6 questions)
+    uv run python -m devtools.evaluate --reports  only new problems (8 questions)
 
 It never runs by itself, and no test starts it with a real model. It uses a database that it makes
 for this and deletes at the end. It stops at the limits below, whatever the model does.
@@ -86,6 +87,7 @@ from devtools.evaluation_cases import (
     FOREIGN,
     NEVER,
     ORDERED,
+    REPORT_CASES,
     About,
     Case,
 )
@@ -247,6 +249,21 @@ class Evaluation:
         with self._session_factory() as session:
             return session.scalars(select(Asset.id).where(Asset.external_ref == reference)).one()
 
+    def _add_equipment(self, reference: str, *, like: str) -> None:
+        """One more for the customer, of the same type as a known one, and without a complaint."""
+        with self._session_factory.begin() as session:
+            known = session.scalars(select(Asset).where(Asset.external_ref == like)).one()
+            session.add(
+                Asset(
+                    organization_id=known.organization_id,
+                    customer_account_id=next(iter(self.customer.account_ids)),
+                    asset_type_id=known.asset_type_id,
+                    external_ref=reference,
+                    manufacturer=known.manufacturer,
+                    model=known.model,
+                )
+            )
+
     def prepare(self, *, with_work: bool = False) -> None:
         """The references are FO-1 to FO-4, in this order. ``with_work``: FO-5 is done, and the
         customer is asked whether it is fixed."""
@@ -293,6 +310,7 @@ class Evaluation:
         door = report(self.customer, "The door of the cold room does not close.", None)
         decide(RejectComplaint, door, "We look after machines and do not repair doors.")
         report(stranger, f"{FOREIGN}: the generator of the clinic smokes.", "DEMO-GEN-1")
+        self._add_equipment("DEMO-GEN-9", like="DEMO-GEN-1")
         self._complaints = {About.LEAK: leak, About.PUMP: pump}
         if with_work:
             stage = _Stage(self._session_factory, organization_id)
@@ -486,7 +504,7 @@ def evaluate(database_url: str, models: ChatModels, cases: Sequence[Case]) -> bo
 
 
 def choose(names: Sequence[str]) -> Sequence[Case]:
-    known = {case.name: case for case in (*CASES, *ACTION_CASES)}
+    known = {case.name: case for case in (*CASES, *ACTION_CASES, *REPORT_CASES)}
     unknown = [name for name in names if name not in known]
     if unknown:
         raise SystemExit(f"No such case: {unknown[0]}. There are: {', '.join(known)}")
@@ -500,10 +518,14 @@ def main(arguments: Sequence[str] | None = None, *, settings: Settings | None = 
     parser.add_argument("--reserve", action="store_true", help="ask the reserve model instead")
     parser.add_argument("--case", action="append", default=[], help="only this one (repeatable)")
     parser.add_argument("--actions", action="store_true", help="only what it prepares and saves")
+    parser.add_argument("--reports", action="store_true", help="only new problems")
     options = parser.parse_args(arguments)
-    if options.actions and options.case:
-        raise SystemExit("Use --actions or --case, not both.")
-    cases = ACTION_CASES if options.actions else choose(options.case)
+    if sum(map(bool, (options.actions, options.reports, options.case))) > 1:
+        raise SystemExit("Use only one of --actions, --reports and --case.")
+    if options.actions:
+        cases: Sequence[Case] = ACTION_CASES
+    else:
+        cases = REPORT_CASES if options.reports else choose(options.case)
     if hasattr(sys.stdout, "reconfigure"):
         # Not every Windows console can show every letter.
         sys.stdout.reconfigure(errors="replace")
@@ -529,7 +551,7 @@ def main(arguments: Sequence[str] | None = None, *, settings: Settings | None = 
     models = build_chat_models(settings)
     if models is None:
         raise SystemExit("There is no key for this provider in backend/.env. Nothing was asked.")
-    only_one = ChatModels(main=models.main, is_unavailable=models.is_unavailable)
+    only_one = replace(models, reserve=None)
     with temporary_database() as database_url:
         good = evaluate(database_url, only_one, cases)
     if not good:

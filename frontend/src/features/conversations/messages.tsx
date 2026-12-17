@@ -14,6 +14,8 @@ interface MessagesProps {
   /** Shown as long as the messages from the server do not have it. */
   answer: Answer | null
   newestRun: Run | null
+  /** Instead of the usual text, as long as there is nothing. */
+  empty?: ReactNode
   /** Below the last message. */
   children?: ReactNode
   ref?: Ref<HTMLElement>
@@ -32,6 +34,7 @@ export function Messages({
   query,
   answer,
   newestRun,
+  empty,
   children,
   ref,
 }: MessagesProps) {
@@ -53,9 +56,9 @@ export function Messages({
           />
         )}
         {entries.length === 0 && (
-          <p className="py-8 text-center text-muted-foreground">
-            There are no messages yet. Write the first one below.
-          </p>
+          <div className="py-8 text-center text-muted-foreground">
+            {empty || <p>There are no messages yet. Write the first one below.</p>}
+          </div>
         )}
         {entries.map(({ key, ...entry }) => {
           if ('card' in entry) return <ChatCard key={key} chatId={chatId} {...entry} />
