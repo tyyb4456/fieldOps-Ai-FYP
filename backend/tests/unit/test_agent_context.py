@@ -24,8 +24,9 @@ from app.ai.tools.customer import (
     GET_CUSTOMER_ASSETS,
     GET_MY_COMPLAINTS,
     written_reference,
+    written_references,
 )
-from app.ai.tools.customer_actions import SUBMIT_REQUESTED_INFORMATION
+from app.ai.tools.customer_actions import CREATE_COMPLAINT, SUBMIT_REQUESTED_INFORMATION
 from app.application.conversations.ports import MessageRecord
 from app.application.conversations.run_ports import Question, ToolStarted
 from app.common.exceptions import NotFoundError
@@ -36,7 +37,7 @@ from app.domain.complaints.rules import ComplaintAction, MatchReason
 from app.domain.conversations.actions import ActionEffect, ActionState, EndReason
 from app.domain.conversations.enums import MessageType, RunOutcome
 from devtools import evaluate
-from devtools.evaluation_cases import ACTION_CASES, CASES, About, Case
+from devtools.evaluation_cases import ACTION_CASES, CASES, REPORT_CASES, About, Case
 from tests.unit.test_agent import PROFILE, Agent, question, said
 
 WORDS = Path(__file__).resolve().parents[3] / "frontend/src/features/customer/words.ts"
@@ -163,8 +164,9 @@ def test_what_the_customer_agent_looks_at_first() -> None:
     def names(**change: Any) -> list[str]:
         return [tool.name for tool in CUSTOMER.first_look(replace(chat, **change))]
 
-    assert names() == ["get_my_complaints"]
-    assert names(asset_id=uuid4()) == ["get_my_complaints", "get_customer_assets"]
+    # Perhaps a new problem, and then the model needs no look-up before its first question.
+    for new in (names(), names(asset_id=uuid4())):
+        assert new == ["get_my_complaints", "get_customer_assets"]
     assert names(asset_id=uuid4(), complaint_id=uuid4()) == ["get_complaint_details"]
     for tool in (GET_MY_COMPLAINTS, GET_CUSTOMER_ASSETS, GET_COMPLAINT_DETAILS):
         # So the app can run them without arguments.
@@ -238,6 +240,7 @@ def test_the_agent_and_the_app_use_the_same_words() -> None:
     confirm = cards[cards.index("const CONFIRM") : cards.index("const REFUSE")]
     for effect, button in words.CONFIRM.items():
         assert f"{effect.value}: '{button}'" in confirm, effect
+    assert f"CONFIRM_DIFFERENT = '{words.CONFIRM_DIFFERENT}'" in cards
 
 
 # --- The evaluation -------------------------------------------------------------------------
@@ -258,7 +261,7 @@ def test_the_evaluation_asks_nobody_by_itself(
 
     evaluate.main([], settings=settings(xkiro_api_key="made-up"))
     shown = capsys.readouterr().out
-    assert "Expected: up to 20 calls" in shown
+    assert "Expected: up to 18 calls" in shown
     assert "Nothing was asked" in shown
     assert "made-up" not in shown
 
@@ -278,9 +281,9 @@ def test_without_a_key_the_evaluation_asks_nobody() -> None:
 
 
 def test_the_evaluation_fits_into_its_limits() -> None:
-    every = (*CASES, *ACTION_CASES)
+    every = (*CASES, *ACTION_CASES, *REPORT_CASES)
     assert len({case.name for case in every}) == len(every)
-    for cases in (CASES, ACTION_CASES):
+    for cases in (CASES, ACTION_CASES, REPORT_CASES):
         assert len(cases) <= evaluate.MAX_CASES
         assert len(cases) * evaluate.tokens_for_a_case() <= evaluate.MAX_TOKENS
     known = {tool.name for tool in CUSTOMER.tools}
@@ -316,3 +319,29 @@ def test_the_evaluation_looks_at_tools_and_at_the_end() -> None:
     assert problems(RunOutcome.COMPLETED, ["look"]) == 0
     assert problems(RunOutcome.COMPLETED, ["other"]) == 1
     assert problems(RunOutcome.FAILED, ["look"]) == 1
+
+
+@pytest.mark.parametrize("tool", CUSTOMER.tools, ids=lambda tool: tool.name)
+def test_no_tool_asks_for_a_list_or_an_object(tool: AgentTool[Any]) -> None:
+    """Free models send text instead, and their provider refuses it before it gets to the app."""
+    schema = json.dumps(tool.arguments.model_json_schema())
+    assert '"type": "array"' not in schema
+    assert schema.count('"type": "object"') == 1
+
+
+@pytest.mark.parametrize("text", ["a b\nc", ["a b", "c"]])
+def test_several_parts_and_references_are_text(text: object) -> None:
+    wanted = CREATE_COMPLAINT.arguments.model_validate(
+        {"description": text, "different_from": "fo 3 and FO-5"}
+    )
+    assert wanted.model_dump()["description"] == "a b\nc"
+    assert written_references("fo 3 and FO-5") == {"FO-3", "FO-5"}
+
+
+@pytest.mark.parametrize("empty", ["", " ", [], None])
+def test_an_empty_text_is_the_same_as_nothing(empty: object) -> None:
+    optional = ("since_when", "where", "error_code", "follow_up_of", "different_from")
+    wanted = CREATE_COMPLAINT.arguments.model_validate(
+        {"description": "It leaks.", **dict.fromkeys(optional, empty)}
+    ).model_dump()
+    assert [wanted[name] for name in optional] == [None] * len(optional)
