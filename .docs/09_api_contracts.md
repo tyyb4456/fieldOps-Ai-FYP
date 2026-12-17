@@ -243,7 +243,7 @@ optional UX tag (`intake`, `support`, `review`, `assignment_review`,
 actor: customers use `complaint` scope (intake, status, support);
 `general` scope is available to admins and technicians. For complaint
 intake, a complaint may not yet exist; the backend links the conversation
-after `create_complaint` succeeds. The client never submits an authoritative role,
+when the customer confirms the report (§8.5). The client never submits an authoritative role,
 organization ID, technician ID, or tool allowlist. Unknown fields are refused.
 
 `area` says in which of their own roles the person is working (`customer`,
@@ -294,10 +294,11 @@ get-or-create:
   how an admin opens the chat for a complaint, and how a technician opens
   the chat for a job.
 - `general` scope always creates a new conversation ("New chat").
-- Intake (no linked entity) always creates a new conversation. After
-  `create_complaint` succeeds the backend links it to the complaint
-  (immutable; one complaint per conversation, so a new problem needs a new
-  intake conversation).
+- Intake (no linked entity) always creates a new conversation. When the
+  customer confirms the report (§8.5), the backend links it to the complaint in
+  the same transaction (immutable; one complaint per conversation, so a new
+  problem needs a new intake conversation). Opening a chat with this
+  `complaint_id` then returns the same conversation.
 - Access is checked at resolve time. Notification deep links carry only
   IDs and a route (Doc 08 §14.1): the app calls this endpoint and then
   opens the returned conversation.
@@ -407,7 +408,7 @@ answered card shows its outcome with no buttons.
 | `information_request` | `information_request` | `request`: the whole question as in §10.5, with its `status` and `allowed_actions`; `null` when the reader may not see it any more. `answer`: the filled-in `lines`, `answered_by`, `answered_at` |
 | `status_update` | `complaint` | The complaint's `status` and `version` now, `summary` (why), and `reopen_deadline` while the customer can reopen. No actions |
 | `status_update` | `approval_request` | The customer's request to cancel: its `status` and `version` now, `summary` (the customer's reason), and `reply` (the answer of the admin). No actions |
-| `confirmation` | `prepared_action` | `action`: what the assistant has prepared (§8.5); `null` when the reader may not see its complaint any more |
+| `confirmation` | `prepared_action` | `action`: what the assistant has prepared (§8.5); `null` when the reader may not see its complaint, or the equipment of a new problem, any more |
 
 The rights are those of the conversation's role only. A person who is an admin
 too sees and does no more in a customer's chat.
@@ -529,9 +530,21 @@ POST /api/v1/conversations/{conversation_id}/actions/{action_id}/refuse
 ```
 
 Both need an `Idempotency-Key` and `conversation:create`. `confirm` has the body
-`{ "expected_version": 5 }`, the `version` that the card has shown. Nothing else
-can be sent: what will be saved is on the card already. Both answer with the
-action, in the form that the card has in `action`:
+`{ "expected_version": 5 }`, the `version` that the card has shown. A new problem
+(`create_complaint`) has no version. It has this body instead:
+
+``` json
+{
+  "seen_similar_complaint_ids": ["cmp_01..."],
+  "customer_account_id": null
+}
+```
+
+`seen_similar_complaint_ids` are the `similar_complaints` of the card. The click
+says that this is a different problem than these. `customer_account_id` is only
+sent when the card has `asks_for_account`. A field that does not fit the kind is a
+`422`. Nothing else can be sent: what will be saved is on the card already. Both
+answer with the action, in the form that the card has in `action`:
 
 ``` json
 {
@@ -544,29 +557,38 @@ action, in the form that the card has in `action`:
   "effect": "cancelled",
   "complaint_id": "cmp_01...",
   "complaint_reference": "FO-12",
+  "complaint_status": "pending_admin_review",
   "version": 5,
   "question": null,
   "lines": [{ "key": "reason", "label": "Reason", "value": "Humne naya AC khareed liya hai." }],
+  "similar_complaints": [],
+  "asks_for_account": false,
   "expires_at": "2026-12-17T09:00:00Z",
   "closed_at": null,
   "allowed_actions": ["confirm", "refuse"]
 }
 ```
 
-`kind` is `cancel_complaint`, `reopen_complaint`, or `answer_question`, and then
-`question` is what was asked.
+`kind` is `cancel_complaint`, `reopen_complaint`, `create_complaint`, or
+`answer_question`, and then `question` is what was asked. For `create_complaint`,
+the complaint ID, reference, status, and version are `null` until it is confirmed.
+While it waits, `similar_complaints` has the form of §27.2.
 
 | `state` | Meaning |
 |---|---|
-| `open` | It waits. `effect` is what a click does **now**: `cancelled`, `cancellation_requested` (work has started), `reopened`, `answered`, or `completed` |
+| `open` | It waits. `effect` is what a click does **now**: `cancelled`, `cancellation_requested` (work has started), `reopened`, `answered`, `completed`, or `created` |
 | `done` | It was confirmed, and `effect` is what it did |
 | `refused` | The person said no |
-| `ended` | Nobody confirmed it. `end_reason`: `expired` (24 hours), `replaced` (by a newer card), or `not_possible` (the complaint has changed) |
+| `ended` | Nobody confirmed it. `end_reason`: `expired` (24 hours), `replaced` (by a newer card), or `not_possible` (the complaint has changed, or the equipment is not in use any more) |
 | `failed` | It was confirmed but was not possible any more. `error_code` is the code that the form would have got. Nothing was changed |
 
 - The click runs the same code as the form, with the rights of the person who
   clicks, and without the assistant. It also works while the assistant does not.
-- The complaint and the action are saved in one transaction.
+- The complaint and the action are saved in one transaction. For a new problem, the
+  link to the conversation is saved in it too.
+- `409 POSSIBLE_DUPLICATE`: a similar complaint that the card has not shown.
+  Nothing was created, and the action stays open. The app loads the card again,
+  which now shows it, and the person decides again.
 - A second `confirm` answers with what the first one did. A click on an action
   that is closed in another way is a `409 PREPARED_ACTION_NOT_OPEN`.
 - `409 STALE_VERSION`: the complaint has changed since the card was shown.
@@ -663,7 +685,7 @@ and `operation_failed`: what it prepares is a card (`card_posted` with the
 
 ## 10. Complaint APIs
 
-These APIs support authorized complaint reads and management. The primary customer complaint-creation path remains the conversational `create_complaint()` tool; a thin fallback endpoint (§10.4) calls the same use case.
+These APIs support authorized complaint reads and management. Customers create a complaint with the form (§10.4), or with a click on a card that the assistant has prepared in the chat (§8.5). Both run the same function.
 
 ### 10.1 List complaints
 
@@ -1290,21 +1312,30 @@ this chat. `get_complaint_details` and `get_my_complaints` also say what became 
 the last three cards that the assistant has prepared in this chat. Long texts are cut. The results have no names of people and no
 addresses, and a status is in the words of the app.
 
-The tools that do something (ADR 0010). The first three only **prepare**: they put a
+The tools that do something (ADR 0010). The first four only **prepare**: they put a
 card into the chat, and the customer confirms it (§8.5).
 
 | Tool | Arguments | What it needs |
 |---|---|---|
+| `create_complaint` | `description`, `asset_id` or `not_in_the_list`, `since_when`, `where`, `error_code`, `how_bad`, `follow_up_of`, `different_from` | A chat without a complaint, and equipment in use |
 | `cancel_complaint` | `reference`, `reason` | The status allows to cancel, or to ask for it |
 | `reopen_complaint` | `reference`, `reason` | The complaint can be reopened now |
 | `submit_requested_information` | `reference`, `answer`, `fixed` | A question that waits for the customer. `fixed` is only for "Is it fixed?" |
 | `add_complaint_note` | `reference`, `text` | Saves at once. `text` is an exact part of a message that the customer wrote in this chat |
 
+For `create_complaint`, only `description` is required, and the equipment, unless
+the chat was opened for one. `description` is one text: one or more exact parts of the
+customer's messages, each on its own line. No tool asks for a list (ADR 0010). `since_when`, `where`, and `error_code` are such parts too, and
+they are saved as symptoms. `different_from` has the references of similar
+complaints that the customer has called another problem. If there are others, the
+tool prepares nothing and returns `similar_complaints`. `follow_up_of` is a completed
+complaint that cannot be reopened any more. The account is never an argument.
+
 `reference` can be left out. In a chat about one complaint, only this one can be
 changed. A question is named by its complaint, because a complaint never has two
 open questions to the customer. A message gives at most one note to a complaint, and
-the same text is not saved twice, also when an answer is tried again. The texts are
-not in the record of the tools.
+the same text is not saved twice, also when an answer is tried again. An exact part
+always has whole words. The texts are not in the record of the tools.
 
 ### Admin Agent
 
@@ -1785,7 +1816,7 @@ Needs `complaint:create`. Returns the possible duplicates by the rule in Doc 03 
 
 ### 27.3 Creating a complaint (changes to §10.4 and §16)
 
-The fallback endpoint and the `create_complaint` tool accept two more fields:
+The form endpoint accepts two more fields:
 
 ``` json
 {
@@ -1796,9 +1827,10 @@ The fallback endpoint and the `create_complaint` tool accept two more fields:
 }
 ```
 
-- If candidates exist and `confirm_not_duplicate` is false, nothing is created. The endpoint returns `409 POSSIBLE_DUPLICATE`; the tool returns `{ "success": false, "result": "possible_duplicate", "candidates": [...] }`.
+- If candidates exist and `confirm_not_duplicate` is false, nothing is created. The endpoint returns `409 POSSIBLE_DUPLICATE`.
 - After the customer says it is a different problem, the client retries with `confirm_not_duplicate: true` and a new `Idempotency-Key`.
 - `follow_up_of_complaint_id` must name a completed complaint of the same account. The new complaint is linked to it (`follow_up`), and the admin sees the link. It is never a candidate itself, so a follow-up needs `confirm_not_duplicate` only when there is another similar complaint.
+- The chat has no `confirm_not_duplicate`, and the agent cannot say it for the customer. The click names the similar complaints that the person has seen (§8.5). Those that were really similar are in the audit event, as `different_from`.
 
 ### 27.4 Add details
 

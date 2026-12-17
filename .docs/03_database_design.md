@@ -193,8 +193,11 @@ scopes, there is at most one active conversation per (actor, role, scope,
 linked entity), enforced by partial unique indexes (migration 0015). A person
 with two roles has one for each (ADR 0009). `general` scope can
 have any number of conversations. Intake starts a new, unlinked
-conversation; after `create_complaint` succeeds the backend links it to
-the complaint (set once, immutable). One conversation links to at most one
+conversation. When the customer confirms the card of a new problem, the
+complaint and its link to the conversation are saved in one transaction
+(set once, immutable): `conversations.linked_complaint_id` and
+`complaints.conversation_id`. The conversation also gets the customer account
+of the complaint, so only members of this account see it from then on. One conversation links to at most one
 complaint: a new problem starts a new intake conversation. This is what
 lets the customer resume the same conversation after submitting.
 
@@ -222,9 +225,9 @@ The stream reads this table. A partial unique index allows only one last event. 
 
 **tool_executions** (migration 0016) - ID, organization ID, run ID, tool name, checked arguments (only IDs and filters; what a person wrote, such as a reason or a note, is left out), `status` (`running`, `succeeded`, `failed`, `cancelled`), error code, timestamps - no results, no secrets, and no personal data
 
-**prepared_actions** (migration 0019) - ID, organization ID, conversation ID, `run_id` (the answer that prepared it), `kind` (`cancel_complaint`, `reopen_complaint`, `answer_question`), complaint ID, `information_request_id` (only for an answer), `content` (the `reason`, or the `answers`: exactly what will be saved), `status` (`open`, `done`, `refused`, `replaced`, `failed`), `result` (only when done: `cancelled`, `cancellation_requested`, `reopened`, `answered`, `completed`), `error_code` (only when failed), `expires_at` (24 hours after it was prepared), `closed_at`, timestamps
+**prepared_actions** (migrations 0019 and 0020) - ID, organization ID, conversation ID, `run_id` (the answer that prepared it), `kind` (`cancel_complaint`, `reopen_complaint`, `answer_question`, `create_complaint`), complaint ID (empty for a new problem until it is confirmed), `information_request_id` (only for an answer), `asset_id` and `follow_up_of_complaint_id` (only for a new problem, and both can be empty), `content` (the `reason`, the `answers`, or the description, symptoms, and severity of a new problem: exactly what will be saved), `status` (`open`, `done`, `refused`, `replaced`, `failed`), `result` (only when done: `cancelled`, `cancellation_requested`, `reopened`, `answered`, `completed`, `created`), `error_code` (only when failed), `expires_at` (24 hours after it was prepared), `closed_at`, timestamps
 
-What the assistant has prepared and the customer confirms with a button on a card (ADR 0010). It changes nothing by itself. A partial unique index allows one `open` row per conversation; a new one makes the old one `replaced`. The click locks the complaint, the conversation, and then changes both the complaint and this row in one transaction. Whether an `open` row has expired, or is not possible any more because the complaint has changed, is worked out when it is read, so nothing has to run for it. A conversation about a complaint prepares actions only for this complaint.
+What the assistant has prepared and the customer confirms with a button on a card (ADR 0010). It changes nothing by itself. A partial unique index allows one `open` row per conversation; a new one makes the old one `replaced`. The click locks the complaint, then the conversation, and changes both the complaint and this row in one transaction. A new problem has no complaint to lock: preparing and confirming both lock the customer account, the equipment, the earlier complaint (of a follow-up), the conversation, and then the run. Whether an `open` row has expired, or is not possible any more because the complaint has changed, is worked out when it is read, so nothing has to run for it. A conversation about a complaint prepares actions only for this complaint.
 
 ### 4.5 Complaints
 
@@ -235,9 +238,9 @@ severity (`safety_risk`, `not_working`, `partly_working`, `minor`; reported by t
 **reference_counters** - ID, organization ID, `prefix` (`FO` for complaints, `WO` for work orders), last number used.
 Unique on (organization, prefix). The row is locked while a number is taken, so no number is used twice.
 
-Customer intake is conversational first (a thin fallback endpoint calls the same use case; Doc 09 §10.4). The
-agent calls `create_complaint()`, which delegates to an application use
-case. The use case validates server-derived identity/account context,
+A problem is reported with the form (Doc 09 §10.4) or in the chat. There, the
+agent calls `create_complaint()`, which only prepares a card, and the click of
+the customer creates the complaint (Doc 09 §8.5). Both run the same function. It validates server-derived identity/account context,
 required fields, asset ownership, and business policy before inserting.
 
 Do not trust model-provided identity, permissions, or arbitrary
@@ -703,10 +706,10 @@ conversations/files.
 
 ## 6. Complaint Creation: Transaction and Idempotency
 
-Primary intake is chat. The agent invokes `create_complaint()` when it
-has enough information; the tool calls an application use case.
+The form and the click on a card in the chat run the same function
+(`report_problem`).
 
-The use case: 1. derives authenticated customer, account, and organization context from the server; 2. validates structured complaint input; 3. checks asset
+It: 1. derives authenticated customer, account, and organization context from the server; 2. validates structured complaint input; 3. checks asset
 existence/ownership if referenced; 4. applies business rules; 5. inserts
 complaint and initial status-history record; 6. creates its approval
 request; 7. inserts an outbox event for notifications/workflow
@@ -960,8 +963,8 @@ immediately.
 ## 16. Summary
 
 -   PostgreSQL is authoritative for operational business state.
--   Customer intake is conversational; `create_complaint()` is a
-    server-side tool that invokes an application use case. A thin fallback endpoint calls the same use case when chat is unavailable.
+-   Customers report a problem with the form or in the chat. In the chat,
+    `create_complaint()` only prepares it, and the customer confirms.
 -   Complaints, approval decisions, assignments, job updates, evidence
     metadata, reports, and audit history are durable relational records.
 -   Workflow checkpoints preserve execution progress but do not replace

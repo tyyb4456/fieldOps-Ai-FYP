@@ -595,9 +595,16 @@ on.
     context.
 -   The tool input contains complaint details gathered in conversation,
     not user identity or role.
--   Application use case validates the account and references.
--   Idempotency protects retries.
--   The tool returns a confirmed result only after persistence succeeds.
+-   It only prepares a card (`complaint:create`). The customer's click creates
+    the complaint, with the rights that this person has then (ADR 0010).
+-   The account comes from the equipment. If the equipment is not on the list
+    and the person has several accounts, the person chooses one on the card,
+    never the model. The backend accepts only an account of this person.
+-   Every text is an exact part of what the customer wrote in this chat.
+-   The complaint and its link to the conversation are saved in one
+    transaction. From then on only members of the account of the complaint see
+    the conversation.
+-   Two clicks, in whatever tab, create one complaint.
 
 ### Closing-the-loop tools
 

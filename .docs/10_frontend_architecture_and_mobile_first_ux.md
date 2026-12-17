@@ -223,7 +223,7 @@ A compact mobile structure:
 - **Complaints**: complaint records and status/timeline, with the actions in §6.5 (confirm, add details, cancel, reopen).
 - **Profile**: account and preferences.
 
-Primary action is “Tell us what happened” or “Start a conversation,” not a long complaint form. A short structured fallback form (Doc 09 §10.4) is shown only when chat is unavailable.
+The primary action is “Report a problem”, which opens a short form (Doc 09 §10.4). It always stays. While the assistant answers, a problem can also be reported in the chat: with “Report a problem in the chat” on the Conversations page, and with the small link “Tell the assistant instead” above the form, which takes the chosen equipment and the typed text along. The chat becomes the first choice only after the evaluation of Phase 6 (ADR 0010, decision 9).
 
 ### 6.2 Admin navigation
 
@@ -447,7 +447,7 @@ Streaming implementation should be isolated behind a transport abstraction. Reac
 
 - Addresses are the same in each area: `/{area}/conversations` and `/{area}/conversations/{id}`. While the chat is off, they do not exist, and no link leads there.
 - On a phone and a tablet, the list and the chat are two pages. From 1024px they are beside each other. An open chat fills the screen, and on a phone the navigation at the bottom is hidden.
-- The chat is opened with a button on a complaint ("Chat about this complaint") and on a job ("Ask about this job"). Admins and technicians also have "New chat". Customers do not: they report a new problem with the form (ADR 0009).
+- The chat is opened with a button on a complaint ("Chat about this complaint") and on a job ("Ask about this job"). Admins and technicians also have "New chat". Customers have "Report a problem in the chat" instead (Phase 6). An empty chat of this kind says what we need to know, and has a link to the form, for example for photos.
 - While an answer comes, the person can write on, but not send. Enter sends where there is a mouse or trackpad, and makes a new line on a phone.
 - A chat that can only be read says so. Text that was not sent is shown so that it can be copied.
 - When the assistant does not work (`ASSISTANT_UNAVAILABLE`), the chat says so and that the message is saved. Beside "Try again", a customer gets a link to the form, or to the complaint that the chat is about.
@@ -482,6 +482,7 @@ approval and assignment reviews appear as pinned cards at the top.
 - A technician who lost the job sees that there was a question, but not what was asked.
 - What the assistant has prepared is a third kind of card (Phase 6, `confirmation.tsx`). It shows what a click does now, and word for word what will be saved. It is amber only while it has buttons. The button has the name of what it does ("Yes, cancel it", "Ask to cancel"), and the other one is never "Cancel". The assistant names the same buttons, and a test compares them.
 - The card says "You confirmed this" only with the answer of the server. If the complaint has changed, it says that nothing was done, and shows the new state and the new button. After a click, the focus goes to the chat. When the connection broke, pressing again uses the same `Idempotency-Key`.
+- The card of a new problem shows the equipment and every word that will be sent. It also shows similar complaints ("Is it one of these?"), and then the button is "It’s a different problem, send it". Somebody with several customer accounts chooses one on the card, if the equipment does not say which. A card with "Safety risk" says first to move to safety and to call the emergency number. After the click it shows the reference and the status of the complaint, and where photos can be added. Nothing can be edited on the card: the customer writes what is wrong, and gets a new one.
 - Not built yet, because they need notifications: badges in the list of chats, and opening a chat at a certain card.
 
 **Notification taps.** The notification opens a URL; React Router handles the deep link, the app resolves the

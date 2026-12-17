@@ -823,7 +823,7 @@ the other document should be corrected.
 | # | Topic | Decision | Detail in |
 |---|-------|----------|-----------|
 | 1 | Tenancy | Tenant = organization (the service company). Customer accounts belong to one organization; staff join through organization membership. Every operational row carries `organization_id`. RLS is deferred. | 03 §4.0, 04 §6, 11 §5 |
-| 2 | Complaint intake | Chat-first via `create_complaint()`. A thin `POST /api/v1/complaints` fallback calls the same use case for degraded mode and integrations. | 02 §2.3, 09 §10.4 |
+| 2 | Complaint intake | Two ways with one function behind them: the form (`POST /api/v1/complaints`), and the chat, where `create_complaint` prepares a card and the customer's click creates the complaint. The form always stays. The chat becomes the first choice only after the evaluation of Phase 6, Part E (ADR 0010, decision 9). | 02 §2.3, 09 §8.5, §10.4 |
 | 3 | Frontend | One responsive React web app (React + Vite + TypeScript, Tailwind CSS, shadcn/ui) for customers, technicians, and admins; mobile-first layouts, installable as a PWA. No native app in the MVP (ADR 0001, replaces the earlier Expo decision). | 10 §3.1 |
 | 4 | Async dispatch | Business change plus outbox row in one transaction, then dispatcher, Celery task, graph start/resume. Lifecycle graphs run only in Celery workers; chat agents run in the API process. | 02 §2.18, 06 §9, 08 |
 | 5 | Approval ownership | Application use cases are the only writers of approval requests and decisions. `CreateComplaint` creates the review request; workflow nodes verify and load, never re-persist. | 03 §4.7, 06 §5 |

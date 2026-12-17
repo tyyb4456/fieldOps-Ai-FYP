@@ -58,14 +58,15 @@ Customer Chat UI
   -> Chat API
   -> Conversation Use Case
   -> Customer Agent
-  -> create_complaint() tool
-  -> CreateComplaint application use case
+  -> create_complaint() tool: prepares a card, and creates nothing
+  -> The customer confirms with the button of the card (Doc 09 §8.5)
+  -> The same function as behind the form (`report_problem`)
 ```
 
-The agent tool calls the application use case, which derives trusted
-actor/account context, validates input and asset scope, applies business
-rules, persists the complaint and outbox event, and returns the
-confirmed result. A thin fallback endpoint (`POST /api/v1/complaints`, Doc 09 §10.4) calls the same use case for degraded mode (LLM unavailable) and integrations; it is not the primary product flow.
+That function derives trusted actor/account context, validates input and asset
+scope, applies business rules, and persists the complaint and outbox event. The
+form (`POST /api/v1/complaints`, Doc 09 §10.4) uses the same one. It always
+stays, and it is the main way until the evaluation of Phase 6 (ADR 0010).
 
 The API layer should remain thin. Avoid giant endpoints containing
 customer validation, asset queries, priority decisions, LLM calls,
@@ -523,7 +524,11 @@ Tool call: create_complaint
  ↓
 Tool handler
  ↓
-CreateComplaintUseCase
+PrepareReport: a card in the chat
+ ↓
+The customer presses the button
+ ↓
+ConfirmPreparedAction -> report_problem
  ↓
 Validation
  ↓
@@ -545,13 +550,14 @@ Customer Chat UI
   -> Conversation Use Case / Context Assembly
   -> Customer Agent (create_agent)
   -> create_complaint() tool
-  -> CreateComplaint application use case
+  -> A card in the chat (`prepared_actions`), and nothing is created
+  -> The customer confirms with its button
   -> Domain validation + authorization + idempotency
-  -> PostgreSQL transaction + Outbox event
-  -> Confirmed result returned to agent
+  -> PostgreSQL transaction: complaint, link to the chat, card, Outbox event
+  -> The card shows the reference and the status, and the agent learns it in its next answer
 ```
 
-The thin fallback `POST /api/v1/complaints` endpoint (Doc 09 §10.4) calls the same use case for degraded mode and integrations. For idempotency, complaint creation uses an operation key supplied by the trusted chat and tool execution layer and persisted by the application. The fallback endpoint uses the client-supplied `Idempotency-Key`.
+The form (`POST /api/v1/complaints`, Doc 09 §10.4) runs the same function. Both use the `Idempotency-Key` of the client, and a card creates at most one complaint, whatever the key is.
 
 ### Role-scoped conversations
 
@@ -933,10 +939,10 @@ success.
 Example:
 
 ``` text
-AI: "I'll submit your complaint now."
-Tool: create_complaint()
+AI: "Please read the card and press "Send report"."
+Customer: presses the button
 Backend: Complaint successfully created
-AI: "Your complaint has been submitted."
+Card: "You confirmed this. Our team has your report." and the reference
 ```
 
 Streaming protocol and chat architecture are further specified in
