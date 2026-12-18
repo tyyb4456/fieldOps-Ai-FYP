@@ -1,0 +1,130 @@
+# ADR 0011 — Lifecycle orchestration and asynchronous execution decisions
+
+- **Status:** Accepted (2026-12-18)
+- **Date:** 2026-12-18
+- **Deciders:** Project owner
+- **Related docs:** Doc 03 §4.15, §8; Doc 06 §8, §13, §14; Doc 08 §7, §8, §11, §17; Doc 12 Phase 7;
+  ADR 0002, ADR 0003, ADR 0006, ADR 0008, ADR 0010
+
+## Context
+
+Until Phase 7 a stand-in turns each lifecycle event into one use case, inside the dispatcher. Phase 7 replaces it
+with a LangGraph graph that runs in Celery workers, saves its progress in PostgreSQL, and stops at each decision of a
+person. Spike A (ADR 0002) proved the loop with a throwaway prototype.
+
+The phase is built in four parts:
+
+- **A.** The running foundation: checkpointer, leases with fencing, the executor, the `workflow` queue, retries, and
+  failed tasks. Tested with a small test graph; the stand-in still runs the lifecycle.
+- **B.** The lifecycle graph. New runs use it; runs of the stand-in finish on the stand-in.
+- **C.** Investigation and the recommendation of a technician, with the assignment review screen.
+- **D.** Recovery and proof: reconciler, sweep, commands for stalled runs, the Spike A scenarios as permanent tests,
+  and Linux.
+
+The owner accepted the plan and its 20 recommendations on 2026-12-18. Each decision names the part that builds it.
+
+## Decision
+
+### Accepted recommendations
+
+1. **Two new packages:** `langgraph-checkpoint-postgres==3.3.0` and `psycopg-pool==3.3.4`. uv locks
+   `langgraph-checkpoint` at 4.4.0 (the spike used 4.3.2); the spike's facts were tested again on 4.4.0 and hold. (A)
+2. **Four parts**, A to D, each on its own branch. (all)
+3. **Migrations 0021 (A) and 0022 (C).** Going down from 0021 removes the `langgraph` schema with its checkpoints;
+   only CI does that. (A, C)
+4. **Runs of the stand-in** (`graph_version='stand-in'`) finish on the stand-in; new runs use the graph. No data is
+   deleted or changed. (B)
+5. **No notification nodes** in Phase 7. The use cases post the cards; notifications are Phase 11. (B)
+6. **Generated `completion_reports` move to Phase 11.** The admin keeps reviewing the technician's report. This
+   changes the "Phase 7" note in ADR 0006, decision 3. (B)
+7. **`INVESTIGATION_MODEL=off` by default.** Then the node saves a plain report. A failing model or a used-up budget
+   saves the report as `unavailable`, and the lifecycle goes on. (C)
+8. **Limits of the investigation:** 5 searches, 6 model calls, 90 seconds; a citation must be an evidence ID of the
+   same run; its tokens count against the daily limit of the server. (C)
+9. **Ranking without a model** in Phase 7: skill match, preferred skills, and open jobs, with reasons from these
+   facts. (C)
+10. **No `proposed` assignments.** The recommendation holds the ranked list, and `ApproveAssignment` stays. This changes
+    the "Phase 7" note in ADR 0006, decision 24. (C)
+11. **"Needs revision" is the existing reject**, with a comment. At most 3 rejections per work order, counted since it
+    was created or since the last release. (C)
+12. **Manual selection** after the cap: a review marked `manual_selection`, on the same endpoint. A technician who is
+    not eligible still gets `409`. (C)
+13. **Retries:** transient errors are tried again 5 times, 5 to 60 seconds apart, with jitter. Permanent errors are
+    saved in `task_failures` and not tried again. (A)
+14. **Schedule and limits:** the reconciler every minute and the sweep every 10 minutes, on `general`. A run stops
+    after 50 steps; tasks have limits of 9 and 10 minutes. Workers with `-Q workflow` serve the new queue. (A, D)
+15. **Stalled runs and recovery are commands only:** `workflows status`, `stalled`, `recover <run>`,
+    `retry-event <event>`, each audited with a reason. (D)
+16. **Checkpoints of finished runs are deleted after 30 days** by an hourly job. The business records stay. (D)
+17. **Tool calls of the investigation are not saved in `tool_executions`.** Only counts and evidence IDs. Tracing stays
+    off. (C)
+18. **A Linux test** in CI (Ubuntu, `solo` and `prefork`) and once here in a throwaway container made from
+    `pgvector/pgvector:pg17`. (D)
+19. **The assignment review screen** shows the ranked list with reasons, a short investigation summary, "attempt 2 of
+    3", and a notice when the selection is manual. (C)
+20. **No real model calls** in Phase 7. (all)
+
+### Decisions made while building Part A
+
+21. **The checkpoint tables are a deploy step.** Migration 0021 creates the schema `langgraph` and takes all rights on
+    it from `PUBLIC`. The command `python -m app.commands setup-checkpointer` then calls `PostgresSaver.setup()` on an
+    autocommit connection, after `alembic upgrade head`. A second run changes nothing. CI runs it, also twice after a
+    full downgrade and upgrade. The application never runs it.
+22. **One pool of checkpoint connections per worker process**, made the first time a task needs it (the prefork pool
+    starts processes after the import), with at most `CHECKPOINT_POOL_SIZE` (4) connections and the settings of Spike
+    A. Its connections are named `fieldops-checkpoints` in `pg_stat_activity`.
+23. **The executor knows no graph.** A definition gives the version, the graph, the first input, the stage, and the
+    final status. The run's `graph_version` chooses it; an unknown version is permanent. Part A has only the test
+    graph; `DEFINITIONS` is empty until Part B.
+24. **The lease is a row in `workflow_leases`.** Taking it is one `INSERT … ON CONFLICT DO UPDATE` that succeeds only
+    when the lease is free or ran out, and raises the token by one. Time comes from the database, never from the
+    worker. A thread renews it every third of its time. A worker that finds the lease taken raises `WORKFLOW_BUSY`
+    and is tried again; a worker that lost it writes nothing more and raises `WORKFLOW_LEASE_LOST`.
+25. **The fence is checked in the use case's transaction.** `CreateWorkOrder`, `PrepareAssignmentReview`,
+    `RequestCompletionDetails`, `FinalizeWorkOrder`, and `EndWorkflowRun` accept a fence. They lock the complaint
+    first, then read the lease row `FOR SHARE`. A takeover therefore waits until that write is committed, and a
+    worker with an old token gets `WORKFLOW_LEASE_LOST` with nothing written. Without a fence (the stand-in) they
+    work as before.
+26. **What the interrupt holds:** only `wake_key` and `waiting` (`human` or `external`). `workflow_runs.waiting_for`
+    holds the key, and the status is `waiting_for_human` or `waiting_for_external`. A wake event with another key is
+    `ignored_stale`.
+27. **Outcomes in the receipt** (consumer `workflow`): `started`, `resumed`, `recovered`, `ignored_stale`,
+    `ignored_not_started`, `ignored_cancelled`, `ignored_finished`. A duplicate gets no second receipt.
+28. **A permanent error marks the run `failed`**, with the class of the error as `last_error_code`, never its
+    message. A transient error leaves the run as it is, and the next try continues from the checkpoint.
+29. **The envelope of a workflow event** (version 1) has the event's IDs, its type, its organization, its correlation
+    ID, and only the short values of its payload. The worker checks that the organization of the run is the
+    organization of the envelope. The event ID is the task ID.
+30. **Each event type has one consumer.** The dispatcher refuses to start when a type is both a workflow event and a
+    job.
+31. **`task_failures` holds IDs only.** Its reference may hold only `event_id`, `event_type`, `record_id`, `run_id`,
+    `workflow_id`, `complaint_id`, and `task_id`. One open row per task and reference counts `attempts`. Every Celery
+    task that fails for good, and every outbox event that the dispatcher gives up on, adds a row. Saving it never
+    makes a task fail. It is not a tenant table, because a failure may have no organization.
+32. **The dispatcher's wait has jitter:** a random value between half and all of the wait.
+33. **Graphs live in `app/workflows`**, which may import LangGraph, the domain, and the application, but no database,
+    no Celery, and no configuration (tested in `test_architecture.py`). Only the checkpointer factory imports the
+    Postgres saver.
+
+## Consequences
+
+- A run that waits holds no worker, no transaction, and no lease.
+- Two workers never advance the same run, and a worker that was too slow cannot write after a takeover.
+- A failed task is visible in the database, without the text of a person.
+- Deploys have one more step after the migrations: `setup-checkpointer`.
+- Until Part B, nothing in the app sends events to the `workflow` queue.
+
+## Real model calls
+
+None in Phase 7 so far.
+
+| Date | Part | Model | Calls | Tokens | Why |
+|---|---|---|---|---|---|
+| — | — | — | 0 | 0 | — |
+
+## Not done in Part A
+
+- The lifecycle graph and its router (Part B).
+- `recover_count`, the reconciler, the sweep, the commands for stalled runs and for `task_failures`, and the deletion
+  of old checkpoints (Part D). The column `recover_count` exists already.
+- The Spike A scenarios with real worker processes, and Linux (Part D).

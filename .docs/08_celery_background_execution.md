@@ -297,6 +297,12 @@ Illustrative envelope:
 }
 ```
 
+Built in Phase 7, Part A (ADR 0011): the task `workflow.run_event` gets a
+`WorkflowEnvelope` with `version` 1, `event_id`, `organization_id`,
+`event_type`, `aggregate_id`, `correlation_id`, and `ids`: only the values of the
+event that are short text, numbers, or empty, never a list or an object. A
+router of the workflow turns it into a start, a wake, or a recovery.
+
 Payloads should contain references, not authority: - IDs. -
 Trigger/event references. - Schema version. - Correlation information.
 
@@ -338,6 +344,11 @@ does what the table calls maintenance, so that queue does not exist.
 `validate_import` and `commit_import` run on `general`; `send_invitation` and
 `revoke_clerk_invitation` run on `notifications`. A worker without `-Q` listens
 to both.
+
+Phase 7, Part A adds `workflow` (ADR 0011). It has only `workflow.run_event`.
+Run its workers on their own: `celery -A app.workers.celery_app worker -Q
+workflow`. Each event type has exactly one consumer: the dispatcher refuses to
+start when a type is both a workflow event and a job.
 
 Queue names and count are provisional. Avoid creating a queue for every
 task type before workload measurements justify it.
@@ -472,6 +483,13 @@ Retries should distinguish transient from permanent failures.
 -   Persist attempt/error metadata.
 -   Escalate exhausted tasks to operational recovery.
 -   Ensure task retry is safe.
+
+Built in Phase 7, Part A (ADR 0011): the transient errors are
+`ServiceUnavailableError` (with `WORKFLOW_BUSY` and `WORKFLOW_LEASE_LOST`),
+lost or refused database connections, a full pool, and timeouts. All others
+are permanent. The workflow task tries transient errors again with an
+exponential wait and jitter; the dispatcher's wait has jitter too (a random
+value between half and all of it).
 
 Do not retry an authorization failure by changing the identity or scope.
 Do not blindly retry a mutation after an ambiguous timeout; first
@@ -769,7 +787,14 @@ count. - Related workflow/document/notification ID. - Correlation ID. -
 Failure time. - Recovery status. - Operator action/audit if manually
 retried.
 
-Do not store sensitive full payloads in a broadly accessible failure queue. From Phase 7, failed tasks are persisted in `task_failures` (Doc 03 §4.15) with IDs only. Until then there is no such table (ADR 0008).
+Do not store sensitive full payloads in a broadly accessible failure queue. From Phase 7, failed tasks are persisted in `task_failures` (Doc 03 §4.15) with IDs only.
+
+Built in Phase 7, Part A (ADR 0011): every task that fails for good, and every
+outbox event that the dispatcher gives up on, adds a row, or counts up the
+`attempts` of the open row with the same key (the task name and the reference).
+The reference may hold only `event_id`, `event_type`, `record_id`, `run_id`,
+`workflow_id`, `complaint_id`, and `task_id`. Saving it never makes the task
+fail. Showing and resolving the rows comes in Part D.
 
 ## 18. Security
 

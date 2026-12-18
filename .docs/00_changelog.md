@@ -706,3 +706,21 @@ Part E of Phase 6 (ADR 0010). No new migration, no new endpoint, no new package,
 | Rules `customer-8`: in danger, the emergency number never has a condition, and a complaint that is not in the list is looked up | ADR 0010 |
 | The list of complaints says whether it has the open or the finished ones | ADR 0010 |
 | The app itself looks up the complaints that a customer names in the message | 05 §8.1, ADR 0010 |
+
+## Revision 2.28 -- Phase 7, the running of workflows
+
+Part A of Phase 7 (ADR 0011). New migration 0021 (the `langgraph` schema, `workflow_leases`, `task_failures`, and `workflow_runs.waiting_for` and `recover_count`). Two new packages: `langgraph-checkpoint-postgres` and `psycopg-pool`. A new command and a new queue. No new endpoint, and no change to the permissions.
+
+| Decision | Where |
+|---|---|
+| The plan of Phase 7 in four parts, and its 20 recommendations | 12 Phase 7, ADR 0011 |
+| The checkpoint tables are made by the command `setup-checkpointer` after the migrations; CI runs it too | 06 §8, ADR 0011 |
+| `langgraph-checkpoint` is 4.4.0; the facts of Spike A hold on it | 06 §8, ADR 0011 |
+| The lease is taken and renewed with the time of the database; a takeover raises the token | 03 §8, ADR 0011 |
+| Use cases of the workflow check the fence after they lock the complaint, with `FOR SHARE` | 03 §8, 08 §10.2, ADR 0011 |
+| The outcomes of the executor, and `ignored_finished` | 06 §13.2, ADR 0011 |
+| A run that waits has `waiting_for`; an interrupt holds only its key and what it waits for | 03 §8, 06 §13.2, ADR 0011 |
+| Transient and permanent errors; jitter for every retry | 08 §11, ADR 0011 |
+| The envelope of a workflow event, and the `workflow` queue; each event type has one consumer | 08 §7, §8, ADR 0011 |
+| `task_failures` is built, with IDs only, and counts repeats | 03 §4.15, 08 §17, ADR 0011 |
+| Generated completion reports move to Phase 11, and there are no `proposed` assignments (notes of ADR 0006) | ADR 0011 |

@@ -47,6 +47,7 @@ cp .env.example .env          # edit if your ports differ
 uv sync                       # creates .venv and installs everything
 # fill in the Clerk values in .env (see "Sign-in with Clerk" below)
 uv run alembic upgrade head   # creates the tables
+uv run python -m app.commands setup-checkpointer   # the tables of the workflow's checkpoints
 uv run fastapi dev app/main.py   # http://localhost:8000  (docs at /docs)
 
 # 3. Frontend (new terminal)
@@ -141,6 +142,14 @@ uv run celery -A app.workers.celery_app worker          # 2. the worker
 uv run celery -A app.workers.celery_app beat            # 3. the clock
 ```
 
+The workflow has its own queue, `workflow`, from Phase 7. A worker without `-Q` does not listen to it. Start a fourth one for it:
+
+```bash
+uv run celery -A app.workers.celery_app worker -Q workflow   # add --pool=threads on Windows
+```
+
+Until Phase 7, Part B, nothing is sent to this queue.
+
 **On Windows,** start the worker with threads, because Celery's default does not work there:
 
 ```powershell
@@ -215,6 +224,7 @@ Run these in `backend/`. The database URL comes from `DATABASE_URL`.
 
 ```bash
 uv run alembic upgrade head                                          # apply all migrations
+uv run python -m app.commands setup-checkpointer                     # after each upgrade; safe to repeat
 uv run alembic revision --autogenerate --rev-id 0008 -m "short name" # draft a new one from the models
 uv run alembic check                                                 # do models and migrations agree?
 ```

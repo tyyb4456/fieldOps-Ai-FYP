@@ -544,12 +544,18 @@ table with the fixed name `upsertion_record`.
 
 ### 4.15 Task failures
 
-Not built. Until Phase 7, a failed task is in the logs, and its result is on the
-record itself, for example on the invitation (ADR 0008).
+Built in Phase 7, Part A (migration 0021, ADR 0011). Before, a failed task was
+only in the logs, and its result on the record itself (ADR 0008).
 
 **task_failures** - ID, organization ID (nullable), task name, safe
 payload reference (IDs only), error class, attempts, first/last failure
 timestamps, resolution status (Doc 08 §17).
+
+As built: `failure_key` (the task name and the reference) has a partial unique
+index on the open rows, so a repeat counts up `attempts`. The status is `open`,
+`resolved`, or `ignored`, and `resolved_at` is set exactly when it is not
+`open`. It is not a tenant table, because a failure may belong to no
+organization; the commands to show and resolve rows come in Part D.
 
 ### 4.16 Information requests
 
@@ -778,6 +784,13 @@ started, finished, created, and updated timestamps.
 token (plus one on each takeover), `lease_until`. One row per run; only the
 worker holding the lease may advance the graph (Doc 06 §13). Added in Doc 12
 Phase 7.
+
+As built (migration 0021, ADR 0011): the lease also has `heartbeat_at`, and
+`owner` and `lease_until` are both set or both empty (released). The token
+is above zero. `workflow_runs` gets `waiting_for` (the `wake_key` it waits for)
+and `recover_count`. A use case that the workflow calls with a fence locks the
+complaint first, and then reads the lease row with `FOR SHARE`; a takeover
+waits until that write is committed.
 
 Decision: the LangGraph checkpointer is PostgreSQL-backed, in a dedicated schema (Doc 06 §8). Domain tables and checkpoint records keep separate responsibilities.
 

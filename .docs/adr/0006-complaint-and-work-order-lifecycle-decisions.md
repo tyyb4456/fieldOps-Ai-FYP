@@ -25,7 +25,7 @@ below names the part that builds it, unless it is about all of them.
 2. **A completion is complete** with at least one "work performed" entry, at least one "observation" entry, and an
    `outcome`: `fixed`, or `not_fixed` with an explanation. Parts are optional. (C)
 3. **An admin reviews every report.** The admin reviews the `completion_submissions` row itself. Generated
-   `completion_reports` come on top of it in Phase 7. A report with `not_fixed` cannot be accepted: the admin requests
+   `completion_reports` come on top of it in Phase 11 (moved from Phase 7 by ADR 0011). A report with `not_fixed` cannot be accepted: the admin requests
    changes, and the technician continues, or releases the technician. (C)
 4. **An admin can release a technician** (`ReleaseAssignment`) from `assigned`, `in_progress`, and
    `awaiting_completion_details`, and from `pending_report_review` only when the report says `not_fixed`. (C)
@@ -82,8 +82,8 @@ below names the part that builds it, unless it is about all of them.
     copies never take the same event, and every handler can run twice without a second effect. Automatic closing is the
     command `close-unconfirmed`.
 24. **An assignment review needs a work order, not a technician,** because it also exists when nobody is eligible.
-    `ApproveAssignment` creates the assignment directly as `approved`. `proposed` and `pending_approval` are first used in
-    Phase 7, together with the retry cap.
+    `ApproveAssignment` creates the assignment directly as `approved`. ADR 0011 keeps this in Phase 7: there are no
+    `proposed` assignments, the recommendation holds the ranked list, and the retry cap counts rejected reviews.
 25. **`FinalizeWorkOrder` also creates the "Is it fixed?" request,** in one transaction. A crash between two steps would
     leave the complaint open forever.
 26. **Information requests point to their source with real foreign keys,** as ADR 0004 does for approval subjects.
