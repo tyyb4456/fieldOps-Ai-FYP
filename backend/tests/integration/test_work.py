@@ -881,7 +881,8 @@ def test_an_incomplete_report_leads_to_a_question(work: Work) -> None:
     assert report is not None
     assert (report.version, report.validation_result) == (2, ValidationResult.COMPLETE)
     assert report.content == replace(FIXED, observations=("It drains.", "No noise."))
-    assert work.intake.events(complaint_id)[-3:] == [
+    # One transaction saves all three, with the same time, so their order is not defined.
+    assert sorted(work.intake.events(complaint_id)[-3:]) == [
         "ApprovalRequested",
         "CompletionSubmitted",
         "InformationRequestAnswered",
