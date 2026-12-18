@@ -6,7 +6,7 @@ from langchain_openai import ChatOpenAI
 
 from app.ai.ports import ChatModels
 from app.config import LlmProvider, Settings
-from app.infrastructure.llm.xkiro import unwrapped
+from app.infrastructure.llm.xkiro import ERROR_AS_ANSWER, unwrapped
 from app.infrastructure.observability.tracing import turn_tracing_off
 
 _BASE_URLS = {
@@ -33,6 +33,7 @@ def build_chat_models(settings: Settings) -> ChatModels | None:
     if key is None:
         return None
     reserve_name = settings.llm_reserve_model
+    is_xkiro = settings.llm_provider is LlmProvider.XKIRO
 
     def model(name: str) -> ChatOpenAI:
         return ChatOpenAI(
@@ -46,12 +47,13 @@ def build_chat_models(settings: Settings) -> ChatModels | None:
             max_tokens=_MAX_OUTPUT_TOKENS,
             stream_usage=True,
             # The free models would think for a long time otherwise.
-            reasoning_effort="none" if settings.llm_provider is LlmProvider.XKIRO else None,
+            reasoning_effort="none" if is_xkiro else None,
         )
 
     return ChatModels(
         main=model(settings.llm_main_model),
         reserve=None if reserve_name is None else model(reserve_name),
         is_unavailable=is_unavailable,
-        repair=unwrapped if settings.llm_provider is LlmProvider.XKIRO else dict,
+        repair=unwrapped if is_xkiro else dict,
+        error_as_answer=ERROR_AS_ANSWER if is_xkiro else None,
     )

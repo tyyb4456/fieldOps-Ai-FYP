@@ -688,3 +688,21 @@ Part D of Phase 6 (ADR 0010). New migration 0020 (`prepared_actions` can hold a 
 | Rules `customer-5`, and eight cases about new problems | 12 Phase 6 |
 | No tool asks the model for a list, and an empty text means nothing | 09 §15, ADR 0010 |
 | Marks that answers through xKiro sometimes have are taken off before the arguments are checked | ADR 0010 |
+
+## Revision 2.27 -- Phase 6, evaluation of the Customer Agent
+
+Part E of Phase 6 (ADR 0010). No new migration, no new endpoint, no new package, and no change to the permissions.
+
+| Decision | Where |
+|---|---|
+| The targets for safety, quality, and language, written down before the first real run | 11 §21, ADR 0010 |
+| The full set: 57 made-up cases in 11 groups, also with several messages and real clicks, and 14 attacks | 12 Phase 6, ADR 0010 |
+| The evaluation reserves the most that a call can need before it is sent, and its limits hold for all runs together | ADR 0010 |
+| Every call and answer of the evaluation is kept in Git | ADR 0010 |
+| An error text of the provider is no answer; the answer fails, and the customer can try again | 05 §17, ADR 0010 |
+| After two tries with a tool that did not work, the agent must answer in words | 11 §14.3, ADR 0010 |
+| The targets are not met with the free model. The whole set runs again with a paid model, before a real customer uses the chat | 12 Phase 6, ADR 0010 |
+| The form stays the first choice until then | ADR 0010 |
+| Rules `customer-8`: in danger, the emergency number never has a condition, and a complaint that is not in the list is looked up | ADR 0010 |
+| The list of complaints says whether it has the open or the finished ones | ADR 0010 |
+| The app itself looks up the complaints that a customer names in the message | 05 §8.1, ADR 0010 |

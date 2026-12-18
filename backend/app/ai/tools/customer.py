@@ -57,6 +57,9 @@ _DESCRIPTION = 1500
 _SYMPTOM = 100
 
 
+_CARD_ELSEWHERE = {"card_of_the_question": "Not in this chat. Offer to prepare the answer."}
+
+
 class NoArguments(Arguments):
     pass
 
@@ -277,6 +280,7 @@ def _my_complaints(context: AnswerContext, wanted: ListMyComplaints) -> dict[str
     )
     return {
         "today": _today(),
+        "these_are": "only the finished ones" if wanted.finished else "only the open ones",
         "complaints": [_short(complaint) for complaint in found[:_AT_MOST]],
         "there_are_more": len(found) > _AT_MOST,
         **_cards(context),
@@ -302,6 +306,7 @@ def _complaint_details(context: AnswerContext, wanted: AboutComplaint) -> dict[s
     complaint_id = complaint_of(context, wanted)
     details = GetComplaint(context.open_unit_of_work).execute(context.question.actor, complaint_id)
     view, deadline = details.view, details.reopen_deadline
+    is_this_chat = context.question.conversation.complaint_id == complaint_id
     complaint = view.complaint
     symptoms = list((complaint.symptoms or {}).items())[:_AT_MOST]
     return {
@@ -329,6 +334,7 @@ def _complaint_details(context: AnswerContext, wanted: AboutComplaint) -> dict[s
         "questions_waiting_for_the_customer": [
             _question(request) for request in details.open_requests[:_NEWEST]
         ],
+        **(_CARD_ELSEWHERE if details.open_requests and not is_this_chat else {}),
         "last_changes": [_change(entry) for entry in _last_changes(context, complaint_id)],
         "buttons_on_the_page_of_the_complaint": _buttons(details.allowed_actions),
         **_cards(context),

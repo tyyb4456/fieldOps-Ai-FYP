@@ -141,12 +141,15 @@ def test_the_own_complaints(assistant: Assistant) -> None:
     listed = assistant.found()
     assert "The fan is loud." in [one["problem"] for one in listed["complaints"]]
     assert listed["there_are_more"] is False
+    # Otherwise a model says that a finished complaint does not exist.
+    assert listed["these_are"] == "only the open ones"
     assert created.complaint_id is not None
 
     assistant.ask(
         general.conversation.id, [Call("get_my_complaints", '{"finished": true}')], ["None."]
     )
     assert assistant.found()["complaints"] == []
+    assert assistant.found()["these_are"] == "only the finished ones"
 
     # Without a complaint in the chat, the model must say which one.
     assistant.ask(general.conversation.id, [Call("get_complaint_status")], ["Which one?"])

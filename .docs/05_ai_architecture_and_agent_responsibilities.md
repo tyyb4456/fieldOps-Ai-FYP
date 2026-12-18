@@ -593,7 +593,9 @@ Do not indiscriminately include every source in every turn.
 **Built for the Customer Agent (ADR 0010).** Sources 1 to 3, 6, and 9. Before
 the model is asked, the app runs the tools that show what the chat is about:
 `get_complaint_details`, or `get_my_complaints` (and `get_customer_assets` when
-the chat was opened for equipment). Their results follow the question of the
+the chat was opened for equipment). It also looks up the complaints that the
+person names in the message, at most three. What is not found, or belongs to
+somebody else, is left out. Their results follow the question of the
 person as tool results and never become a part of the system instructions.
 
 ### 8.2 Context assembly flow
@@ -916,8 +918,8 @@ app/
 Built in Phase 6 (ADR 0010): `agents/` (the factory and one profile for each role),
 `tools/` (`base.py` with the one way to run a tool, and one file for each role),
 `prompts/` (with a version that is saved with every answer), `services/responder.py`
-(what the chat calls), `services/messages.py` (the context of an answer), and
-`context.py`. The models come from `infrastructure/llm/models.py`. The evaluation
+(what the chat calls), `services/messages.py` (the context of an answer),
+`services/spoken.py` (keeps errors of a provider out of an answer), and `context.py`. The models come from `infrastructure/llm/models.py`. The evaluation
 is in `devtools/`, because the application does not need it.
 
 Keep agent prompts, schemas, tool adapters, context assembly, and

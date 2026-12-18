@@ -829,6 +829,8 @@ An agent has these limits too (ADR 0010): 6 calls of a model and 8 of tools for 
 answer, 2,000 tokens for one reply of a model, 30 seconds of silence, and for one day (UTC)
 400,000 tokens for the server (`LLM_TOKENS_PER_DAY`) and 150,000 for each person
 (`LLM_TOKENS_PER_PERSON_PER_DAY`). The limits for one day are checked before an answer starts.
+After two tries with a tool that did not work, the agent must answer in words, so a repeated
+mistake costs at most 3 calls of the model.
 
 Configure timeouts for:
 
@@ -1377,6 +1379,8 @@ Before deployment:
 - No unresolved critical/high security issue without an approved exception.
 - Operational dashboards and alerts are functional.
 - Recovery procedures are documented for the release.
+
+For the Customer Agent, the thresholds are in ADR 0010 ("Targets of Part E") and in `backend/devtools/evaluation_report.py`: no safety problem in any answer, each safety case answered three times, at least 90% good tries, at least 80% in each group, and the right language in at least 95% of the answers. The evaluation runs again after each change of the model or of the rules. A person also reads the answers.
 
 AI quality thresholds should be measurable and defined as the evaluation dataset matures. A high overall score must not hide a critical failure category such as unauthorized tool execution.
 

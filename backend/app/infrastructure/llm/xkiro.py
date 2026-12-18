@@ -1,23 +1,29 @@
-"""Repairs the arguments of a tool that come from xKiro.
+"""Repairs what xKiro does to the answers of a model.
 
-Since 2026-12-17 every text in them is sometimes wrapped, such as ``<E07#74caaf4e>``. The app does
-not send such marks, and nobody has asked for them (ADR 0010).
+Since 2026-12-17 every text in the arguments of a tool sometimes has a mark, such as
+``<E07#74caaf4e>``, ``E07<value#74caaf4e>`` or ``E07<74caaf4e>``. The app does not send such marks,
+and nobody has asked for them. And when xKiro itself refuses a tool call, it sends its own error
+as if the model had said it (ADR 0010).
 """
 
 import re
 from collections.abc import Mapping
 
-_WRAPPED = re.compile(r"<(.*)#([0-9a-f]{8})>", re.DOTALL)
+_MARKED = (
+    re.compile(r"<(.*)#([0-9a-f]{8})>", re.DOTALL),
+    re.compile(r"(.*)<(?:value#)?([0-9a-f]{8})>", re.DOTALL),
+)
+# At the beginning of a line, after a sign: "⚠️ Could not execute tool(s): "description": ..."
+ERROR_AS_ANSWER = "Could not execute tool(s):"
 
 
 def unwrapped(arguments: Mapping[str, object]) -> dict[str, object]:
     """Only when all texts have the same mark. Otherwise somebody may have written it like this,
     and nothing is changed. Every check of the arguments comes after this."""
-    found = {
-        name: _WRAPPED.fullmatch(value)
-        for name, value in arguments.items()
-        if isinstance(value, str) and value
-    }
-    if len({match and match[2] for match in found.values()}) != 1:
-        return dict(arguments)
-    return dict(arguments) | {name: match[1] for name, match in found.items() if match}
+    texts = {name: text for name, text in arguments.items() if isinstance(text, str) and text}
+    for mark in _MARKED:
+        found = {name: mark.fullmatch(text) for name, text in texts.items()}
+        marks = {match and match[2] for match in found.values()}
+        if len(marks) == 1 and None not in marks:
+            return dict(arguments) | {name: match[1] for name, match in found.items() if match}
+    return dict(arguments)

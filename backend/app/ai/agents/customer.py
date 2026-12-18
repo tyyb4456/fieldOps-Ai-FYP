@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Any
 
 from app.ai.agents.factory import AgentProfile
@@ -10,6 +11,7 @@ from app.ai.tools.customer import (
     GET_CUSTOMER_ASSETS,
     GET_MY_COMPLAINTS,
     GET_OPEN_INFORMATION_REQUESTS,
+    written_references,
 )
 from app.ai.tools.customer_actions import (
     ADD_COMPLAINT_NOTE,
@@ -21,12 +23,22 @@ from app.ai.tools.customer_actions import (
 from app.application.conversations.ports import ConversationRecord
 from app.domain.organizations.enums import Role
 
+# Complaints in one message. The model can look up more.
+_NAMED_AT_MOST = 3
+
 
 def _first_look(conversation: ConversationRecord) -> tuple[AgentTool[Any], ...]:
     if conversation.complaint_id is not None:
         return (GET_COMPLAINT_DETAILS,)
     # Somebody who reports a problem should not wait until the model has looked for these.
     return (GET_MY_COMPLAINTS, GET_CUSTOMER_ASSETS)
+
+
+def _named_in(text: str) -> list[tuple[AgentTool[Any], Mapping[str, object]]]:
+    """Models have said that a complaint does not exist, without looking it up. "PM-50" looks like a
+    reference too, but nothing is found for it."""
+    references = sorted(written_references(text))[:_NAMED_AT_MOST]
+    return [(GET_COMPLAINT_DETAILS, {"reference": reference}) for reference in references]
 
 
 CUSTOMER = AgentProfile(
@@ -47,4 +59,5 @@ CUSTOMER = AgentProfile(
         ADD_COMPLAINT_NOTE,
     ),
     first_look=_first_look,
+    named_in=_named_in,
 )

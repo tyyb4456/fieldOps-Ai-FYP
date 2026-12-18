@@ -1,5 +1,6 @@
 """Lets an agent answer a message. What it says goes out piece by piece."""
 
+import logging
 import time
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import closing
@@ -7,10 +8,11 @@ from typing import Any, cast
 
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
-from app.ai.agents.factory import Agent, AgentProfile, build_agent
+from app.ai.agents.factory import Agent, AgentProfile, build_agent, may_use_tools
 from app.ai.context import AnswerContext, Watch, WatchModel
 from app.ai.ports import ChatModels, TokenLimits
 from app.ai.services.messages import build_messages
+from app.ai.services.spoken import SpokenText
 from app.application.conversations.run_ports import (
     AnswerError,
     ModelCalled,
@@ -25,6 +27,11 @@ from app.application.ports import UnitOfWorkFactory
 from app.domain.conversations.enums import RunError, ToolStatus
 from app.domain.conversations.runs import TIME_LIMIT
 from app.domain.organizations.enums import Role
+
+logger = logging.getLogger(__name__)
+
+# It ends in the middle, so it is no whole answer.
+_CUT_OFF = frozenset({"length", "content_filter", "error"})
 
 
 class AgentResponder:
@@ -44,6 +51,7 @@ class AgentResponder:
     ) -> None:
         self._open_unit_of_work = open_unit_of_work
         self._directory = directory
+        self._error_as_answer = models.error_as_answer
         self._agents = {profile.role: build_agent(profile, models) for profile in profiles}
         self._limits = limits
         self._clock = clock
@@ -67,7 +75,7 @@ class AgentResponder:
         )
         with closing(cast("Generator[tuple[str, Any]]", steps)):
             try:
-                yield from _outputs(agent, steps)
+                yield from _outputs(agent, steps, self._error_as_answer)
             finally:
                 # A model that is still at work stops at its next piece.
                 watch.stopped.set()
@@ -81,33 +89,58 @@ class AgentResponder:
             raise AnswerError(RunError.ASSISTANT_UNAVAILABLE)
 
 
-def _outputs(agent: Agent, steps: Any) -> Generator[Output]:
+def _outputs(agent: Agent, steps: Any, error_as_answer: str | None) -> Generator[Output]:
     speaking: str | None = None
     ends_line = False
+    spoken = SpokenText(error_as_answer)
     open_calls: set[str] = set()
+    results: list[object] = []
+
+    def pieces(text: str) -> Generator[Output]:
+        nonlocal ends_line
+        if text:
+            ends_line = text.endswith("\n")
+            yield TextPiece(text)
+
     for kind, data in steps:
         if kind == "messages":
             piece = data[0]
             if isinstance(piece, AIMessageChunk) and piece.text:
-                if speaking not in (None, piece.id) and not ends_line:
-                    # It said something before it looked something up.
-                    yield TextPiece("\n\n")
-                speaking = piece.id
-                ends_line = piece.text.endswith("\n")
-                yield TextPiece(piece.text)
+                if speaking != piece.id:
+                    if speaking is not None and not ends_line:
+                        # It said something before it looked something up.
+                        yield TextPiece("\n\n")
+                    speaking, spoken = piece.id, SpokenText(error_as_answer)
+                yield from pieces(spoken.add(piece.text))
             continue
         for message in _messages(data):
             if isinstance(message, AIMessage):
+                yield from pieces(spoken.rest())
                 yield _called(agent, message)
-                if message.response_metadata.get("finish_reason") == "length":
-                    # It ends in the middle of a sentence, so it is no whole answer.
+                if (
+                    spoken.is_error
+                    or message.response_metadata.get("finish_reason") in _CUT_OFF
+                    # It was told to answer in words, and uses a tool again.
+                    or (message.tool_calls and not may_use_tools(results))
+                ):
+                    # Never the text: it can contain parts of the request.
+                    logger.warning(
+                        "the model gave no whole answer",
+                        extra={
+                            "provider_error": spoken.is_error,
+                            "finish_reason": message.response_metadata.get("finish_reason"),
+                        },
+                    )
                     raise AnswerError(RunError.ANSWER_FAILED)
+                results.append(message)
                 for output in _started(agent, message):
                     open_calls.add(output.call_id)
                     yield output
-            elif isinstance(message, ToolMessage) and message.tool_call_id in open_calls:
-                open_calls.remove(message.tool_call_id)
-                yield _ended(message)
+            elif isinstance(message, ToolMessage):
+                results.append(message)
+                if message.tool_call_id in open_calls:
+                    open_calls.remove(message.tool_call_id)
+                    yield _ended(message)
 
 
 def _messages(update: Mapping[str, Any]) -> list[object]:
