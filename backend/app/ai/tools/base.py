@@ -8,6 +8,7 @@ import json
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from langchain_core.tools import BaseTool, StructuredTool
@@ -78,8 +79,17 @@ class ToolAnswer:
     error_code: str | None = None
 
 
-def _refused(code: str, message: str) -> ToolAnswer:
-    return ToolAnswer(json.dumps({"error": code, "message": message}), code)
+_NOW_SAY_SO = (
+    "Use no other tool in this answer. Tell the customer in their language what did not work, and"
+    " that they can use the page of the complaint or the form instead."
+)
+
+
+def _refused(code: str, message: str, *, is_last_try: bool) -> ToolAnswer:
+    told = {"error": code, "message": message}
+    if is_last_try:
+        told["what_to_do_now"] = _NOW_SAY_SO
+    return ToolAnswer(json.dumps(told), code)
 
 
 def run_tool(
@@ -87,24 +97,29 @@ def run_tool(
     name: str,
     values: Mapping[str, object],
     context: AnswerContext,
+    *,
+    is_last_try: bool = False,
 ) -> ToolAnswer:
-    """Never raises for a tool that fails: the model must be able to say so."""
+    """Never raises for a tool that fails: the model must be able to say so. ``is_last_try``: it
+    gets no other one when this fails."""
     context.watch.check()
+    refused = partial(_refused, is_last_try=is_last_try)
     tool = tools.get(name)
     if tool is None:
-        return _refused(UNKNOWN_TOOL, "There is no such tool.")
+        return refused(UNKNOWN_TOOL, "There is no such tool.")
     arguments = tool.checked(values)
     if arguments is None:
-        return _refused(
+        return refused(
             INVALID_ARGUMENTS,
             f"The arguments do not fit this tool. {tool.what_is_wrong(values)}. This is a mistake"
-            " of yours and not of the customer: correct it and use the tool again.",
+            " of yours and not of the customer"
+            + ("." if is_last_try else ": correct it and use the tool again."),
         )
     try:
         found = tool.run(context, arguments)
     except AppError as error:
-        return _refused(error.code, error.message)
+        return refused(error.code, error.message)
     except Exception:
         logger.exception("a tool failed", extra={"tool": name})
-        return _refused(INTERNAL_ERROR, "This did not work. Nothing is known about the result.")
+        return refused(INTERNAL_ERROR, "This did not work. Nothing is known about the result.")
     return ToolAnswer(json.dumps(found, ensure_ascii=False))

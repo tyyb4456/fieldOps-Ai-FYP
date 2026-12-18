@@ -19,10 +19,11 @@ from langchain_openai import ChatOpenAI
 from pydantic import Field, SecretStr
 
 from app.ai.agents.customer import CUSTOMER
-from app.ai.agents.factory import MODEL_CALLS, TOOL_CALLS, AgentProfile
+from app.ai.agents.factory import FAILED_TRIES, MODEL_CALLS, TOOL_CALLS, AgentProfile
 from app.ai.context import AnswerContext
 from app.ai.ports import ChatModels, TokenLimits
 from app.ai.services.responder import AgentResponder
+from app.ai.services.spoken import SpokenText
 from app.ai.tools.base import AgentTool, Arguments
 from app.application.context import ActorContext
 from app.application.conversations.ports import ConversationRecord
@@ -48,7 +49,7 @@ from app.domain.conversations.enums import (
 )
 from app.domain.organizations.enums import Role
 from app.infrastructure.llm.models import build_chat_models, is_unavailable
-from app.infrastructure.llm.xkiro import unwrapped
+from app.infrastructure.llm.xkiro import ERROR_AS_ANSWER, unwrapped
 from app.infrastructure.observability.logging import configure_logging
 from app.infrastructure.observability.tracing import turn_tracing_off
 from devtools.fake_model import Call, FakeChatModel, Piece
@@ -104,6 +105,7 @@ class Agent:
         self.directory = Directory()
         self.now = 0.0
         self.repair: Callable[[Mapping[str, object]], dict[str, object]] = dict
+        self.error_as_answer: str | None = None
 
     def responder(self, profile: AgentProfile = PROFILE) -> AgentResponder:
         return AgentResponder(
@@ -114,6 +116,7 @@ class Agent:
                 reserve=self.reserve,
                 is_unavailable=is_unavailable,
                 repair=self.repair,
+                error_as_answer=self.error_as_answer,
             ),
             [profile],
             TokenLimits(per_day=1000, per_person_per_day=500),
@@ -223,6 +226,14 @@ def test_arguments_are_repaired_before_anybody_sees_them() -> None:
             {"a": "E07", "b": "two\nlines <3", "c": True, "d": None},
         ),
         ({"a": "<#74caaf4e>", "b": ""}, {"a": "", "b": ""}),
+        # The second form, seen later on the same day.
+        (
+            {"a": "FO-2<value#92cd1fcb>", "b": "Building C,\nbelow.<value#92cd1fcb>"},
+            {"a": "FO-2", "b": "Building C,\nbelow."},
+        ),
+        ({"a": "FO-2<value#92cd1fcb>", "b": "x"}, None),
+        # And the third.
+        ({"a": "FO-1<c5d8d3cc>", "b": "It drips.<c5d8d3cc>"}, {"a": "FO-1", "b": "It drips."}),
         # Not all of them, or not the same: then it is what somebody has written.
         ({"a": "<E07#74caaf4e>", "b": "x"}, None),
         ({"a": "<E07#74caaf4e>", "b": "<x#31ec9567>"}, None),
@@ -251,6 +262,7 @@ def test_only_xkiro_is_repaired() -> None:
         )
         assert models is not None
         assert (models.repair({"a": "<x#74caaf4e>"}) == {"a": "x"}) is is_repaired
+        assert (models.error_as_answer is not None) is is_repaired
 
 
 @pytest.mark.parametrize(
@@ -341,12 +353,52 @@ def test_an_answer_that_takes_too_long() -> None:
     assert refused.value.error is RunError.ANSWER_TOO_LONG
 
 
-def test_an_answer_that_is_cut_off_is_not_whole() -> None:
+@pytest.mark.parametrize("reason", ["length", "content_filter", "error"])
+def test_an_answer_that_is_cut_off_is_not_whole(reason: str) -> None:
     agent = Agent(["It begins"])
-    agent.model.finish_reason = "length"
-    outputs: list[Output] = []
+    agent.model.finish_reason = reason
     with pytest.raises(AnswerError):
-        outputs.extend(agent.answer())
+        list(agent.answer())
+
+
+WRONG = Call("look", '{"what": "far too long"}')
+
+
+def test_the_same_mistake_is_not_repeated_until_the_limit() -> None:
+    """After two tries the model may use no tool, and is told to say that it did not work."""
+    agent = Agent([WRONG], [WRONG], ["That did not work. Please use the form."])
+    outputs = list(agent.answer())
+
+    assert said(outputs) == "That did not work. Please use the form."
+    assert agent.model.choices == [None, None, "none"]
+    assert len(agent.model.heard) == FAILED_TRIES + 1 < MODEL_CALLS
+    first, second = [
+        json.loads(one.text) for one in agent.model.heard[-1] if isinstance(one, ToolMessage)
+    ]
+    assert "use the tool again" in first["message"]
+    assert "what_to_do_now" not in first
+    assert "use the tool again" not in second["message"]
+    assert "the form instead" in second["what_to_do_now"]
+
+
+def test_a_model_that_does_not_listen_is_stopped() -> None:
+    agent = Agent(*[[WRONG]] * MODEL_CALLS)
+    outputs: list[Output] = []
+    with pytest.raises(AnswerError) as refused:
+        for output in agent.answer():
+            outputs.append(output)
+    assert refused.value.error is RunError.ANSWER_FAILED
+    assert len(agent.model.heard) == FAILED_TRIES + 1
+    # Every call is counted, also the last one, and that one was not carried out.
+    assert len([one for one in outputs if isinstance(one, ModelCalled)]) == FAILED_TRIES + 1
+    assert len(ended(outputs)) == FAILED_TRIES
+
+
+def test_several_mistakes_at_once_count_as_one_try() -> None:
+    good = Call("look", '{"what": "x"}')
+    agent = Agent([WRONG, WRONG, good], [good], [good], ["Found it."])
+    assert said(list(agent.answer())) == "Found it."
+    assert agent.model.choices == [None] * 4
 
 
 def test_the_model_stops_when_nobody_needs_the_answer() -> None:
@@ -358,6 +410,55 @@ def test_the_model_stops_when_nobody_needs_the_answer() -> None:
 
 
 # --- The provider ---------------------------------------------------------------------------
+
+# Exactly what xKiro has sent on 2026-12-17.
+XKIRO_ERROR = (
+    '\n\n\u26a0\ufe0f Could not execute tool(s): "description": expected array, got string'
+    " (not valid JSON)"
+)
+
+
+@pytest.mark.parametrize("before", ["", "One moment."])
+def test_an_error_of_the_provider_is_no_answer(before: str) -> None:
+    agent = Agent([*([before] if before else []), XKIRO_ERROR])
+    agent.error_as_answer = ERROR_AS_ANSWER
+    outputs: list[Output] = []
+    with pytest.raises(AnswerError) as refused:
+        for output in agent.answer():
+            outputs.append(output)
+    assert refused.value.error is RunError.ANSWER_FAILED
+    assert said(outputs) == before
+    # It has cost tokens, so it is counted.
+    assert isinstance(outputs[-1], ModelCalled)
+
+
+@pytest.mark.parametrize("size", [1, 3, 1000])
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        (XKIRO_ERROR, ""),
+        (ERROR_AS_ANSWER, ""),
+        ("Hi.\n" + XKIRO_ERROR + "\nMore.", "Hi."),
+        # Only at the beginning of a line, and only the whole sign.
+        ("I could not execute tool(s): sorry", None),
+        ("Could not find it.\n\n- One\n- Could be two\n", None),
+        ("\u062c\u06cc \u06c1\u0627\u06ba\u06d4\n\u26a0\ufe0f \u0628\u0627\u06c1\u0631", None),
+        ("Could not", None),
+        ("", None),
+    ],
+)
+def test_only_the_error_is_held_back(text: str, shown: str | None, size: int) -> None:
+    spoken = SpokenText(ERROR_AS_ANSWER)
+    pieces = [spoken.add(text[at : at + size]) for at in range(0, len(text), size)]
+    assert "".join([*pieces, spoken.rest()]) == (text if shown is None else shown)
+    assert spoken.is_error is (shown is not None)
+
+
+def test_other_text_is_not_held_back() -> None:
+    spoken = SpokenText(ERROR_AS_ANSWER)
+    assert [spoken.add(one) for one in ("Yes", " and", " no.", "\n", "So")] == [
+        "Yes", " and", " no.", "", "\nSo"
+    ]  # fmt: skip
 
 
 @pytest.mark.parametrize(

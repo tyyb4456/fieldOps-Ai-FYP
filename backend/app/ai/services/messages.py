@@ -6,7 +6,7 @@ of the model can be enough. They come as the result of a tool and never as a par
 because texts of people are in them. A person cannot write such a result.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 
@@ -58,21 +58,25 @@ def _remembered(earlier: Sequence[MessageRecord]) -> list[AnyMessage]:
 
 
 def _first_look(agent: Agent, context: AnswerContext) -> list[AnyMessage]:
-    tools = agent.profile.first_look(context.question.conversation)
-    if not tools:
+    question = context.question
+    found: list[tuple[str, Mapping[str, object], str]] = []
+    for tool in agent.profile.first_look(question.conversation):
+        found.append((tool.name, {}, run_tool(agent.tools, tool.name, {}, context).content))
+    for tool, values in agent.profile.named_in(question.text):
+        answer = run_tool(agent.tools, tool.name, values, context)
+        # The complaint of this chat is there already.
+        if answer.error_code is None and answer.content not in [content for *_, content in found]:
+            found.append((tool.name, values, answer.content))
+    if not found:
         return []
     calls = [
-        ToolCall(name=tool.name, args={}, id=f"app_{place}", type="tool_call")
-        for place, tool in enumerate(tools, start=1)
+        ToolCall(name=name, args=dict(values), id=f"app_{place}", type="tool_call")
+        for place, (name, values, _) in enumerate(found, start=1)
     ]
     return [
         AIMessage(content="", tool_calls=calls),
         *(
-            ToolMessage(
-                run_tool(agent.tools, call["name"], call["args"], context).content,
-                name=call["name"],
-                tool_call_id=call["id"],
-            )
-            for call in calls
+            ToolMessage(content, name=call["name"], tool_call_id=call["id"])
+            for call, (*_, content) in zip(calls, found, strict=True)
         ),
     ]

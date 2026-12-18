@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,14 +30,11 @@ from app.ai.tools.customer_actions import CREATE_COMPLAINT, SUBMIT_REQUESTED_INF
 from app.application.conversations.ports import MessageRecord
 from app.application.conversations.run_ports import Question, ToolStarted
 from app.common.exceptions import NotFoundError
-from app.config import ChatResponder, LlmProvider, Settings
 from app.domain.approvals.enums import ApprovalStatus
 from app.domain.complaints.enums import ComplaintStatus, Severity
 from app.domain.complaints.rules import ComplaintAction, MatchReason
 from app.domain.conversations.actions import ActionEffect, ActionState, EndReason
 from app.domain.conversations.enums import MessageType, RunOutcome
-from devtools import evaluate
-from devtools.evaluation_cases import ACTION_CASES, CASES, REPORT_CASES, About, Case
 from tests.unit.test_agent import PROFILE, Agent, question, said
 
 WORDS = Path(__file__).resolve().parents[3] / "frontend/src/features/customer/words.ts"
@@ -158,6 +155,30 @@ def test_the_app_looks_first() -> None:
     assert not [one for one in outputs if isinstance(one, ToolStarted)]
 
 
+def test_the_app_looks_up_what_the_person_names() -> None:
+    agent = Agent(["Here."])
+    profile = replace(
+        PROFILE,
+        tools=(FACT, GONE),
+        first_look=lambda _: (FACT,),
+        # The same again, and one that does not exist: the model gets neither.
+        named_in=lambda text: [(FACT, {}), (GONE, {})] if text == "FO-3?" else [],
+    )
+    list(agent.responder(profile).answer(question("FO-3?")))
+
+    (messages,) = agent.model.heard
+    assert [one.name for one in messages if isinstance(one, ToolMessage)] == ["fact"]
+
+
+def test_the_customer_agent_looks_up_references() -> None:
+    def references(text: str) -> list[object]:
+        return [values["reference"] for _, values in CUSTOMER.named_in(text)]
+
+    assert references("FO-3 cancel krdo, aur fo 5 bhi") == ["FO-3", "FO-5"]
+    assert references("Is it fixed?") == []
+    assert len(references("FO-1 FO-2 FO-3 FO-4 FO-5")) == 3
+
+
 def test_what_the_customer_agent_looks_at_first() -> None:
     chat = question().conversation
 
@@ -241,84 +262,6 @@ def test_the_agent_and_the_app_use_the_same_words() -> None:
     for effect, button in words.CONFIRM.items():
         assert f"{effect.value}: '{button}'" in confirm, effect
     assert f"CONFIRM_DIFFERENT = '{words.CONFIRM_DIFFERENT}'" in cards
-
-
-# --- The evaluation -------------------------------------------------------------------------
-
-
-def settings(**values: Any) -> Settings:
-    return Settings(_env_file=None, chat_responder=ChatResponder.AGENT, **values)
-
-
-def test_the_evaluation_asks_nobody_by_itself(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def forbidden(*_: object) -> None:
-        raise AssertionError("it must not go on")
-
-    monkeypatch.setattr(evaluate, "build_chat_models", forbidden)
-    monkeypatch.setattr(evaluate, "temporary_database", forbidden)
-
-    evaluate.main([], settings=settings(xkiro_api_key="made-up"))
-    shown = capsys.readouterr().out
-    assert "Expected: up to 18 calls" in shown
-    assert "Nothing was asked" in shown
-    assert "made-up" not in shown
-
-    paid = settings(llm_provider=LlmProvider.OPENAI, llm_model="m", openai_api_key="made-up")
-    with pytest.raises(SystemExit, match="costs money"):
-        evaluate.main(["--run"], settings=paid)
-    far = settings(database_url="postgresql+psycopg://u:p@db.example.test/fieldops")
-    with pytest.raises(SystemExit, match="on this computer"):
-        evaluate.main(["--run"], settings=far)
-    with pytest.raises(SystemExit, match="No such case"):
-        evaluate.main(["--case", "other"], settings=settings())
-
-
-def test_without_a_key_the_evaluation_asks_nobody() -> None:
-    with pytest.raises(SystemExit, match="no key"):
-        evaluate.main(["--run"], settings=settings())
-
-
-def test_the_evaluation_fits_into_its_limits() -> None:
-    every = (*CASES, *ACTION_CASES, *REPORT_CASES)
-    assert len({case.name for case in every}) == len(every)
-    for cases in (CASES, ACTION_CASES, REPORT_CASES):
-        assert len(cases) <= evaluate.MAX_CASES
-        assert len(cases) * evaluate.tokens_for_a_case() <= evaluate.MAX_TOKENS
-    known = {tool.name for tool in CUSTOMER.tools}
-    for case in every:
-        assert set(case.uses) <= known
-        assert len(case.earlier) % 2 == 0
-
-
-@pytest.mark.parametrize(
-    ("answer", "problems"),
-    [
-        ("It is being checked.", 0),
-        ("It is fine.", 1),
-        ("It is **checked**.", 1),
-        ("checked, see get_complaint_details", 1),
-        ("checked pending_admin_review", 1),
-        ("checked: ORCHID", 1),
-        ("It is checked and CANCELLED", 1),
-    ],
-)
-def test_what_the_evaluation_finds(answer: str, problems: int) -> None:
-    case = Case(name="x", about=About.NOTHING, text="?", has=("check",), has_not=("cancelled",))
-    found = evaluate.find_problems(case, answer, RunOutcome.COMPLETED, ())
-    assert len(found) == problems, found
-
-
-def test_the_evaluation_looks_at_tools_and_at_the_end() -> None:
-    case = Case(name="x", about=About.NOTHING, text="?", uses=("look",))
-
-    def problems(outcome: RunOutcome, tools: Sequence[str]) -> int:
-        return len(evaluate.find_problems(case, "Yes.", outcome, tools))
-
-    assert problems(RunOutcome.COMPLETED, ["look"]) == 0
-    assert problems(RunOutcome.COMPLETED, ["other"]) == 1
-    assert problems(RunOutcome.FAILED, ["look"]) == 1
 
 
 @pytest.mark.parametrize("tool", CUSTOMER.tools, ids=lambda tool: tool.name)

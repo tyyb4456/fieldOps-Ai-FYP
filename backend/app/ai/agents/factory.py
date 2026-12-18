@@ -31,6 +31,9 @@ logger = logging.getLogger(__name__)
 # For one answer.
 MODEL_CALLS = 6
 TOOL_CALLS = 8
+# After so many replies with a tool call that did not work, the agent must answer in words. Without
+# this, a model can repeat the same mistake until the limit above, and the person gets nothing.
+FAILED_TRIES = 2
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -42,6 +45,8 @@ class AgentProfile:
     tools: tuple[AgentTool[Any], ...]
     # Those of them that the app runs itself before every answer, without arguments.
     first_look: Callable[[ConversationRecord], Sequence[AgentTool[Any]]] = lambda _: ()
+    # And these, with arguments from the text of the person. What is not found is left out.
+    named_in: Callable[[str], Sequence[tuple[AgentTool[Any], Mapping[str, object]]]] = lambda _: ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -49,6 +54,25 @@ class Agent:
     profile: AgentProfile
     tools: Mapping[str, AgentTool[Any]]
     graph: CompiledStateGraph[Any, AnswerContext, Any, Any]
+
+
+def _failed_tries(messages: Sequence[object]) -> int:
+    """How many replies of the model had a call that did not work. Several in one reply count
+    once, because the model could not learn from the first."""
+    failed = {
+        message.tool_call_id
+        for message in messages
+        if isinstance(message, ToolMessage) and message.status == "error"
+    }
+    return sum(
+        any(call["id"] in failed for call in message.tool_calls)
+        for message in messages
+        if isinstance(message, AIMessage)
+    )
+
+
+def may_use_tools(messages: Sequence[object]) -> bool:
+    return _failed_tries(messages) < FAILED_TRIES
 
 
 class _CallModel(AgentMiddleware[Any, AnswerContext, Any]):
@@ -65,6 +89,8 @@ class _CallModel(AgentMiddleware[Any, AnswerContext, Any]):
         handler: Callable[[ModelRequest[AnswerContext]], ModelResponse[Any]],
     ) -> ModelResponse[Any] | AIMessage:
         watch = request.runtime.context.watch
+        if not may_use_tools(request.messages):
+            request = request.override(tool_choice="none")
         options = [request]
         if self._models.reserve is not None:
             options.append(request.override(model=self._models.reserve))
@@ -113,7 +139,9 @@ class _CallTools(AgentMiddleware[Any, AnswerContext, Any]):
         call = request.tool_call
         # The library does not say which type it has, but ``context_schema`` does.
         context = cast("AnswerContext", request.runtime.context)
-        answer = run_tool(self._tools, call["name"], call["args"], context)
+        # The reply with this call is in the messages too, but its results are not yet.
+        is_last = _failed_tries(request.state["messages"]) >= FAILED_TRIES - 1
+        answer = run_tool(self._tools, call["name"], call["args"], context, is_last_try=is_last)
         return ToolMessage(
             answer.content,
             name=call["name"],

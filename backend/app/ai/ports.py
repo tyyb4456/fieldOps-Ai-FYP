@@ -16,6 +16,8 @@ class ChatModels:
     is_unavailable: Callable[[Exception], bool]
     # Repairs what the provider has done to the arguments of a tool, before they are checked.
     repair: Callable[[Mapping[str, object]], dict[str, object]] = dict
+    # How a line begins when the provider sends its own error as if the model had said it.
+    error_as_answer: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
