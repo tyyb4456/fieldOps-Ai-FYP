@@ -35,6 +35,8 @@ from app.infrastructure.database.models.reliability import (
     EventReceipt,
     IdempotencyRecord,
     OutboxEvent,
+    TaskFailure,
+    WorkflowLease,
     WorkflowRun,
 )
 from app.infrastructure.database.models.technicians import (
@@ -85,6 +87,7 @@ __all__ = [
     "ReferenceCounter",
     "ServiceRegion",
     "Skill",
+    "TaskFailure",
     "TechnicianAssignment",
     "TechnicianProfile",
     "TechnicianRegion",
@@ -97,5 +100,6 @@ __all__ = [
     "WorkOrder",
     "WorkOrderRequiredSkill",
     "WorkOrderUpdate",
+    "WorkflowLease",
     "WorkflowRun",
 ]

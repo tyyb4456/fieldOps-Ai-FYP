@@ -317,6 +317,19 @@ class PostponedError(ServiceUnavailableError):
         self.wait = wait
 
 
+class WorkflowBusyError(ServiceUnavailableError):
+    """Another worker advances this workflow now. Trying again later is right."""
+
+    default_code = "WORKFLOW_BUSY"
+
+
+class WorkflowLeaseLostError(ServiceUnavailableError):
+    """This worker no longer holds the workflow's lease, so it must not write (Doc 06 §13).
+    Whoever holds it now continues, and a later try finds out what is left."""
+
+    default_code = "WORKFLOW_LEASE_LOST"
+
+
 class RateLimitedError(AppError):
     """``details.remaining`` is how many more are possible now."""
 

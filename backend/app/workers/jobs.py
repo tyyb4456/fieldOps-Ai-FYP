@@ -55,6 +55,9 @@ class Queue(StrEnum):
     GENERAL = "general"
     # Talks to other services, so it mostly waits.
     NOTIFICATIONS = "notifications"
+    # Runs of the lifecycle graph (Doc 08 §8). Its own workers, so a long import never holds
+    # up a decision.
+    WORKFLOW = "workflow"
 
 
 @dataclass(frozen=True, slots=True)

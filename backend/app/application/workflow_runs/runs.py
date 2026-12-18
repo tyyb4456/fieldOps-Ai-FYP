@@ -11,6 +11,7 @@ from app.application.complaints.ports import ComplaintRecord
 from app.application.context import ActorContext
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWorkFactory
+from app.application.workflow_runs.ports import Fence
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.lifecycle import FINISHED
 from app.domain.workflows.enums import WorkflowExecutionStatus, WorkflowRunKind
@@ -40,7 +41,14 @@ class StartWorkflowRun:
     def __init__(self, open_unit_of_work: UnitOfWorkFactory) -> None:
         self._open_unit_of_work = open_unit_of_work
 
-    def execute(self, actor: ActorContext, complaint_id: UUID, run_number: int) -> UUID | None:
+    def execute(
+        self,
+        actor: ActorContext,
+        complaint_id: UUID,
+        run_number: int,
+        *,
+        graph_version: str = STAND_IN_VERSION,
+    ) -> UUID | None:
         """The ID of the run. None when this pass is already over."""
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
@@ -58,7 +66,7 @@ class StartWorkflowRun:
                 complaint_id,
                 run_number,
                 WorkflowRunKind.INITIAL if run_number == 1 else WorkflowRunKind.REOPEN,
-                graph_version=STAND_IN_VERSION,
+                graph_version=graph_version,
             )
             uow.commit()
             return run.id
@@ -79,10 +87,14 @@ class EndWorkflowRun:
         complaint_id: UUID,
         run_number: int,
         status: WorkflowExecutionStatus,
+        *,
+        fence: Fence | None = None,
     ) -> None:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
             uow.lifecycle.get(complaint_id, lock=True)
+            if fence is not None:
+                uow.leases.check(fence)
             run = uow.workflow_runs.find(complaint_id, run_number)
             if run is None or run.execution_status not in _OPEN:
                 return

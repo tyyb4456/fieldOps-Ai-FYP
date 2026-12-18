@@ -33,6 +33,14 @@ class OutboxStatus(StrEnum):
     FAILED = "failed"
 
 
+class TaskFailureStatus(StrEnum):
+    """A failed task waits for a person (Doc 08 §17)."""
+
+    OPEN = "open"
+    RESOLVED = "resolved"
+    IGNORED = "ignored"
+
+
 class IdempotencyStatus(StrEnum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"

@@ -1,0 +1,97 @@
+"""LangGraph's checkpointer in the ``langgraph`` schema (Doc 06 §8, ADR 0002).
+
+The saver writes table names without a schema, so the schema comes from ``search_path`` on its
+own connections. These are not SQLAlchemy's: the saver needs autocommit, dict rows, and no
+prepared statements. A broken connection is checked and dropped before it is handed out, so
+the pool recovers by itself after the database was away.
+
+``setup_checkpointer`` creates the saver's tables. It is a step of the deploy, after
+``alembic upgrade``, and never runs when the app starts.
+"""
+
+import os
+import threading
+
+import psycopg
+from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg.rows import DictRow, dict_row
+from psycopg_pool import ConnectionPool
+from sqlalchemy.engine import make_url
+
+from app.config import Settings
+
+CHECKPOINT_SCHEMA = "langgraph"
+
+
+def checkpoint_conninfo(settings: Settings) -> str:
+    """The same database as the app, in the form that psycopg reads."""
+    url = make_url(settings.database_url.get_secret_value()).set(drivername="postgresql")
+    return url.render_as_string(hide_password=False)
+
+
+def _options(settings: Settings) -> str:
+    return (
+        f"-c search_path={CHECKPOINT_SCHEMA}"
+        f" -c statement_timeout={settings.db_statement_timeout_ms} -c timezone=UTC"
+    )
+
+
+def setup_checkpointer(settings: Settings) -> None:
+    """Creates or updates the saver's tables. Doing it again changes nothing."""
+    with psycopg.connect(
+        checkpoint_conninfo(settings),
+        autocommit=True,
+        prepare_threshold=0,
+        row_factory=dict_row,
+        connect_timeout=settings.db_connect_timeout_s,
+        # Its indexes are made concurrently, which can take longer than a normal statement.
+        options=f"-c search_path={CHECKPOINT_SCHEMA} -c timezone=UTC",
+        application_name="fieldops-setup-checkpointer",
+    ) as connection:
+        PostgresSaver(connection).setup()
+
+
+class Checkpoints:
+    """One pool and one saver for each process.
+
+    A Celery worker forks its children after it has imported the app, and a connection must
+    never be shared between two processes. So the pool is made on first use, in the process that
+    uses it.
+    """
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._lock = threading.Lock()
+        self._pid: int | None = None
+        self._pool: ConnectionPool[psycopg.Connection[DictRow]] | None = None
+        self._saver: PostgresSaver | None = None
+
+    def saver(self) -> PostgresSaver:
+        with self._lock:
+            if self._saver is None or self._pid != os.getpid():
+                self._pool = ConnectionPool(
+                    checkpoint_conninfo(self._settings),
+                    min_size=1,
+                    max_size=self._settings.checkpoint_pool_size,
+                    kwargs={
+                        "autocommit": True,
+                        "prepare_threshold": 0,
+                        "row_factory": dict_row,
+                        "connect_timeout": self._settings.db_connect_timeout_s,
+                        "options": _options(self._settings),
+                        "application_name": "fieldops-checkpoints",
+                    },
+                    check=ConnectionPool.check_connection,
+                    timeout=self._settings.db_connect_timeout_s,
+                    open=True,
+                )
+                self._saver = PostgresSaver(self._pool)
+                self._pid = os.getpid()
+            return self._saver
+
+    def close(self) -> None:
+        with self._lock:
+            if self._pool is not None and self._pid == os.getpid():
+                self._pool.close()
+            self._pool = None
+            self._saver = None

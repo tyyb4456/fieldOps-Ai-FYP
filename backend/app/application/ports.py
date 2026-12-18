@@ -33,7 +33,7 @@ from app.application.setup.ports import (
 )
 from app.application.setup.views import SetupViews
 from app.application.work_orders.ports import WorkRepository
-from app.application.workflow_runs.ports import WorkflowRunRepository
+from app.application.workflow_runs.ports import WorkflowLeases, WorkflowRunRepository
 from app.common.types import AuditOutcome
 
 # Event payloads hold references, not records (Doc 08 §7), so values are scalars.
@@ -153,6 +153,8 @@ class UnitOfWork(Protocol):
     def information_requests(self) -> InformationRequestRepository: ...
     @property
     def workflow_runs(self) -> WorkflowRunRepository: ...
+    @property
+    def leases(self) -> WorkflowLeases: ...
     @property
     def evidence(self) -> EvidenceRepository: ...
     @property

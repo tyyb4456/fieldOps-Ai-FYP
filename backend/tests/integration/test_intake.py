@@ -625,7 +625,11 @@ def test_a_question_is_answered_and_the_review_comes_back(intake: Intake) -> Non
     assert [(a.prompt, a.answers) for a in details.answers] == [
         ("Which room?", {"details": "Room 204."})
     ]
-    assert intake.events(complaint_id)[-2:] == ["ApprovalRequested", "InformationRequestAnswered"]
+    # One transaction saves both, with the same time, so their order is not defined.
+    assert sorted(intake.events(complaint_id)[-2:]) == [
+        "ApprovalRequested",
+        "InformationRequestAnswered",
+    ]
     (audit,) = intake.audit(request_id)
     assert audit.action == "information_request.answered"
     assert "204" not in str(audit.changes)

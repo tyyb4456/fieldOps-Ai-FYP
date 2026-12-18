@@ -16,6 +16,25 @@ class WorkflowRunRecord:
     execution_status: WorkflowExecutionStatus
 
 
+@dataclass(frozen=True, slots=True)
+class Fence:
+    """Proof that the workflow holds the lease of a run (Doc 06 §13, Doc 08 §10.2)."""
+
+    run_id: UUID
+    token: int
+
+
+class WorkflowLeases(Protocol):
+    def check(self, fence: Fence) -> None:
+        """Raises ``WorkflowLeaseLostError`` unless the run's lease still has this token.
+
+        The lease row stays share-locked until the transaction ends, so nobody can take the lease
+        over before this transaction is committed. Call it after the complaint is locked, to keep
+        the lock order (ADR 0006, decision 19).
+        """
+        ...
+
+
 class WorkflowRunRepository(Protocol):
     """The caller has read the complaint, which checks who may see it."""
 

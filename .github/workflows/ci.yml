@@ -58,12 +58,17 @@ jobs:
       - name: Unit tests
         run: uv run pytest --cov=app --cov-report=term-missing
       # The service database is empty here, as a new environment would be.
+      # The checkpoint tables are a deploy step after the migrations (Doc 06 §8). A second run
+      # must change nothing.
       - name: Migrations (empty database to head, models in sync, down and up again)
         run: |
           uv run alembic upgrade head
+          uv run python -m app.commands setup-checkpointer
           uv run alembic check
           uv run alembic downgrade base
           uv run alembic upgrade head
+          uv run python -m app.commands setup-checkpointer
+          uv run python -m app.commands setup-checkpointer
       - name: Integration tests
         run: uv run pytest -m integration
 

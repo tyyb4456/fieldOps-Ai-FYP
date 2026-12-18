@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.auth import build_auth
 from app.config import AppEnv, Settings
+from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.main import create_app
 from tests.clerk import build_verifier, key_server
@@ -26,7 +27,7 @@ def db_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Settings]:
     """
     with temporary_database() as url:
         command.upgrade(alembic_config(url), "head")
-        yield Settings(
+        settings = Settings(
             app_env=AppEnv.TEST,
             database_url=SecretStr(url),
             storage_folder=tmp_path_factory.mktemp("storage"),
@@ -34,6 +35,9 @@ def db_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Settings]:
             redis_url="redis://localhost:1/0",
             _env_file=None,
         )
+        # The deploy step after the migrations (Doc 06 §8).
+        setup_checkpointer(settings)
+        yield settings
 
 
 @pytest.fixture(scope="session")

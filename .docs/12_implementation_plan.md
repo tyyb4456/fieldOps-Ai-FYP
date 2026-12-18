@@ -822,6 +822,17 @@ The exact graph may evolve, but the first version should support (see Doc 06 §3
 - Human approval/resume.
 - Retry and recovery behavior.
 
+### Parts
+
+ADR 0011 has the decisions. Each part has its own branch and pull request.
+
+- **A. Running foundation:** the checkpointer and its deploy step, `workflow_leases` with fencing tokens, the executor, the `workflow` queue, retries with jitter, and `task_failures` (tasks 5, 7 to 10, 14, 21 without the reconciler and the sweep). Migration 0021.
+- **B. The lifecycle graph:** all nodes and edges; the stand-in only finishes its own runs (tasks 1 to 4, 6, 11 to 13).
+- **C. Investigation and recommendation:** the stub of `search_technical_knowledge`, the investigation agent, ranking, the cap, manual selection, and the assignment review screen (tasks 18, 20). Migration 0022.
+- **D. Proof and recovery:** the reconciler, the sweep, commands for stalled runs, the Spike A scenarios as permanent tests, and Linux (tasks 15 to 17, 19, the rest of 21).
+
+Part A is built. A small test graph proves the executor: a run waits without holding a worker, the right key wakes it and a wrong one does not, a decision before the wait is found, a run that died goes on from its checkpoint, a permanent error marks it as failed, and two workers never advance one run at once. A worker with an old fencing token cannot write through a real use case, and a takeover waits for a write that checked the lease. The checkpointer recovers after its connections were cut, and its setup can run again. The facts of Spike A hold on `langgraph-checkpoint` 4.4.0. A workflow event goes through the outbox, Redis, and a worker on the `workflow` queue. Failed tasks and events that the dispatcher gives up on are saved in `task_failures`. The stand-in still runs the lifecycle, and nothing sends events to the `workflow` queue yet.
+
 ### Exit criteria
 
 The lifecycle can pause for human approval without occupying a worker, persist its state, resume after a decision, survive task retries, and avoid duplicate business effects.

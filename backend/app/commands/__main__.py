@@ -7,6 +7,7 @@
     uv run python -m app.commands dispatch-outbox --watch
     uv run python -m app.commands close-unconfirmed
     uv run python -m app.commands demo-lifecycle --pause
+    uv run python -m app.commands setup-checkpointer      # after every alembic upgrade
 """
 
 import argparse
@@ -26,6 +27,7 @@ from app.commands.workflow import event_handlers
 from app.common.exceptions import AppError, IdentityProviderRejectedError
 from app.common.types import ActionSource
 from app.config import Settings, get_settings
+from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.observability.logging import configure_logging
@@ -73,6 +75,12 @@ def _parser() -> argparse.ArgumentParser:
         help="close complaints whose customer did not say in time whether it is fixed",
     )
 
+    commands.add_parser(
+        "setup-checkpointer",
+        help="create or update the workflow's checkpoint tables; a deploy step after"
+        " 'alembic upgrade head' (Doc 06 §8)",
+    )
+
     demo = commands.add_parser(
         "demo-lifecycle",
         help="play complaints from start to end in the demo organization (not in production)",
@@ -98,6 +106,8 @@ def run(
         env=settings.app_env.value,
         include_exception_messages=not settings.is_deployed,
     )
+    if options.command == "setup-checkpointer":
+        return _setup_checkpointer(settings)
     if options.command == "seed-demo":
         return _seed_demo(settings)
     if options.command == "dispatch-outbox":
@@ -201,6 +211,17 @@ def _demo_lifecycle(settings: Settings, story: str | None, *, pause: bool) -> in
         return 1
     finally:
         engine.dispose()
+    return 0
+
+
+def _setup_checkpointer(settings: Settings) -> int:
+    """Doing it again changes nothing. The app itself never does it (ADR 0002)."""
+    try:
+        setup_checkpointer(settings)
+    except Exception as error:  # The operator needs a clear line and an exit code.
+        print(f"The checkpoint tables were not set up: {type(error).__name__}.", file=sys.stderr)
+        return 1
+    print("The checkpoint tables are ready.")
     return 0
 
 

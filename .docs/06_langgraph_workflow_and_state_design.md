@@ -520,7 +520,16 @@ Decision: use the PostgreSQL-backed LangGraph checkpointer in a dedicated schema
 -   **Creating the tables:** Alembic creates the `langgraph` schema and its grants, and ignores the tables in it. A deploy step, in the same job that runs `alembic upgrade`, then calls `PostgresSaver.setup()` on an autocommit connection. `setup()` runs `CREATE INDEX CONCURRENTLY`, so it cannot run inside a migration transaction. The application never calls it at startup.
 -   **Durability:** every run passes `durability="sync"`. The default writes checkpoints in the background, and a killed worker could lose a step that already had side effects.
 
-Pinned versions: langgraph 1.3.2, langgraph-checkpoint 4.3.2, langgraph-checkpoint-postgres 3.3.0, psycopg 3.3.10, psycopg-pool 3.3.4, celery 5.7.0, kombu 5.7.0, redis (Python) 8.2.0.
+Pinned versions: langgraph 1.3.2, langgraph-checkpoint 4.4.0 (the spike used 4.3.2; the facts
+were checked again in Phase 7, `tests/integration/test_checkpointer_facts.py`), langgraph-checkpoint-postgres 3.3.0, psycopg 3.3.10, psycopg-pool 3.3.4, celery 5.7.0, kombu 5.7.0, redis (Python) 8.2.0.
+
+**Built in Phase 7, Part A (ADR 0011):** the deploy step is the command
+`python -m app.commands setup-checkpointer`, run after `alembic upgrade head`; a
+second run changes nothing. Migration 0021 creates the `langgraph` schema and takes
+all rights on it from `PUBLIC`. The pool belongs to one worker process, has at most
+`CHECKPOINT_POOL_SIZE` connections (4), and is made the first time a task needs it.
+Only workers and that command import the Postgres saver; the graphs in
+`app/workflows` see only LangGraph.
 
 Important requirements: - Stable workflow/thread identity. - Durable
 checkpoints. - Access controls for checkpoint storage. - Retention and
@@ -710,6 +719,30 @@ with the adjustments now written into §5.1, §6.2, §8, §13, and §14 (ADR
 prefork pool, and a connection pooler in front of PostgreSQL.
 
 The spike scenarios become permanent tests in Doc 12 Phase 7 (§17).
+
+### 13.2 The executor as built (Phase 7, Part A)
+
+`app/workflows/executor.py` follows the table above, for any graph that has a
+definition: a version, the graph, its first input, its stage, and its final status.
+The run's `graph_version` chooses the definition; an unknown version is a
+permanent error. Further rules (ADR 0011):
+
+-   The receipt has the consumer `workflow`. Its outcome is one of `started`,
+    `resumed`, `recovered`, `ignored_stale`, `ignored_not_started`,
+    `ignored_cancelled`, and `ignored_finished`. A duplicate gets no new receipt.
+-   A run that is waiting has `execution_status` `waiting_for_human` or
+    `waiting_for_external`, and `workflow_runs.waiting_for` holds the `wake_key`
+    of its interrupt. The value of an interrupt is only `wake_key` and `waiting`.
+-   Every invoke gets `durability="sync"`, a step limit (`WORKFLOW_STEP_LIMIT`,
+    50), and the runtime context: the run, the fence, the event ID, and the
+    correlation ID. Nodes pass the fence to the use cases.
+-   The lease is taken before the checkpoint is read, renewed every third of its
+    time by a thread, and released at the end. If it was lost, nothing more is
+    written, and the task is tried again.
+-   A transient error (Doc 08 §11) leaves the run as it is; the task is tried
+    again and the run is `recovered`. A permanent error marks the run `failed`
+    with the class of the error as `last_error_code`, never its message.
+-   `recover_count` and the reconciler come in Part D.
 
 ## 14. Failure handling and recovery
 
