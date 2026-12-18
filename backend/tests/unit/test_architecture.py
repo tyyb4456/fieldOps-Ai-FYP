@@ -54,6 +54,23 @@ FORBIDDEN = {
         "app.config",
     ),
     "infrastructure": ("fastapi", "app.api"),
+    # The lifecycle graphs and their executor (Doc 06 §18). They reach data through use cases
+    # and ports, and never choose a model provider.
+    "workflows": (
+        "fastapi",
+        "starlette",
+        "sqlalchemy",
+        "psycopg",
+        "redis",
+        "celery",
+        "langsmith",
+        "openai",
+        "langchain_openai",
+        "app.api",
+        "app.infrastructure",
+        "app.config",
+        "app.workers",
+    ),
 }
 
 
@@ -83,11 +100,16 @@ def test_only_these_places_know_the_ai_libraries() -> None:
     allowed = {
         "app/infrastructure/llm/models.py": {"langchain_openai", "openai"},
         "app/infrastructure/observability/tracing.py": {"langsmith"},
+        # The checkpointer of the lifecycle workflow (Doc 06 §8).
+        "app/infrastructure/checkpointing/factory.py": {"langgraph.checkpoint.postgres"},
     }
     for path in (BACKEND / "app").rglob("*.py"):
         name = path.relative_to(BACKEND).as_posix()
         used = {module for module in _imports(path) if module.startswith(AI_LIBRARIES)}
-        if name.startswith("app/ai/"):
+        if name.startswith("app/workflows/"):
+            # LangGraph runs the graph; a model comes only from app/ai.
+            assert all(m.startswith("langgraph") for m in used), name
+        elif name.startswith("app/ai/"):
             # No provider: an agent gets its model from outside.
             assert not {m for m in used if m.startswith("langchain_") and "_core" not in m}, name
         else:

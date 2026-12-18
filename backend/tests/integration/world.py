@@ -80,6 +80,7 @@ from app.infrastructure.database.models import (
     ToolExecution,
     User,
     UserInvitation,
+    WorkflowLease,
     WorkflowRun,
     WorkOrder,
     WorkOrderRequiredSkill,
@@ -425,13 +426,15 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 submitted_role=Role.TECHNICIAN,
             )
         )
-        add(
+        workflow_run = add(
             WorkflowRun(
                 complaint_id=complaint.id,
                 run_number=1,
                 run_kind=WorkflowRunKind.INITIAL,
             )
         )
+        # Released: the tests of the workflow can take it at once.
+        add(WorkflowLease(id=workflow_run.id, fencing_token=1))
         add(
             OutboxEvent(
                 event_type="ComplaintCreated",

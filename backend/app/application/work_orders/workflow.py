@@ -21,6 +21,7 @@ from app.application.lifecycle import (
 )
 from app.application.permissions import Permission
 from app.application.ports import EventPayload, UnitOfWork, UnitOfWorkFactory
+from app.application.workflow_runs.ports import Fence
 from app.application.workflow_runs.runs import current_run_number
 from app.common.exceptions import WorkOrderStateError
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType
@@ -48,6 +49,13 @@ class _WorkflowStep:
         stored = uow.idempotency.begin(operation=self._operation, key=key, request=request)
         return None if stored is None else stored.resource_id
 
+    @staticmethod
+    def _fenced(uow: UnitOfWork, fence: Fence | None) -> None:
+        """Called by the workflow, the step writes only while it holds the run's lease. Called
+        after the complaint is locked, so the lock order stays the same."""
+        if fence is not None:
+            uow.leases.check(fence)
+
     def _complete(self, uow: UnitOfWork, key: str, resource_id: UUID) -> UUID:
         uow.idempotency.complete(
             operation=self._operation, key=key, resource_id=resource_id, result={}
@@ -63,7 +71,14 @@ class CreateWorkOrder(_WorkflowStep):
     required_permission: ClassVar[Permission] = Permission.WORK_ORDER_CREATE
     _operation = "work_order.create"
 
-    def execute(self, actor: ActorContext, complaint_id: UUID, *, idempotency_key: str) -> UUID:
+    def execute(
+        self,
+        actor: ActorContext,
+        complaint_id: UUID,
+        *,
+        idempotency_key: str,
+        fence: Fence | None = None,
+    ) -> UUID:
         """The ID of the work order."""
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
@@ -71,6 +86,7 @@ class CreateWorkOrder(_WorkflowStep):
             if done is not None:
                 return done
             complaint = uow.lifecycle.get(complaint_id, lock=True)
+            self._fenced(uow, fence)
             # First the status: it says whether a work order may be created at all.
             moved = move_complaint(
                 uow,
@@ -124,7 +140,14 @@ class PrepareAssignmentReview(_WorkflowStep):
     required_permission: ClassVar[Permission] = Permission.LIFECYCLE_ADVANCE
     _operation = "assignment.prepare_review"
 
-    def execute(self, actor: ActorContext, complaint_id: UUID, *, idempotency_key: str) -> UUID:
+    def execute(
+        self,
+        actor: ActorContext,
+        complaint_id: UUID,
+        *,
+        idempotency_key: str,
+        fence: Fence | None = None,
+    ) -> UUID:
         """The ID of the review."""
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
@@ -132,6 +155,7 @@ class PrepareAssignmentReview(_WorkflowStep):
             if done is not None:
                 return done
             complaint = uow.lifecycle.get(complaint_id, lock=True)
+            self._fenced(uow, fence)
             moved = move_complaint(
                 uow,
                 complaint,
@@ -169,7 +193,14 @@ class RequestCompletionDetails(_WorkflowStep):
     required_permission: ClassVar[Permission] = Permission.LIFECYCLE_ADVANCE
     _operation = "information_request.completion_details"
 
-    def execute(self, actor: ActorContext, submission_id: UUID, *, idempotency_key: str) -> UUID:
+    def execute(
+        self,
+        actor: ActorContext,
+        submission_id: UUID,
+        *,
+        idempotency_key: str,
+        fence: Fence | None = None,
+    ) -> UUID:
         """The ID of the question."""
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
@@ -179,6 +210,7 @@ class RequestCompletionDetails(_WorkflowStep):
             submission = uow.work.submission(submission_id)
             complaint_id = uow.work.get(submission.work_order_id).complaint_id
             uow.lifecycle.get(complaint_id, lock=True)
+            self._fenced(uow, fence)
             work_order = uow.work.get(submission.work_order_id, lock=True)
             latest = uow.work.latest_submission(work_order.id)
             assignment = uow.work.open_assignment(work_order.id)
@@ -236,7 +268,14 @@ class FinalizeWorkOrder(_WorkflowStep):
     required_permission: ClassVar[Permission] = Permission.LIFECYCLE_ADVANCE
     _operation = "work_order.finalize"
 
-    def execute(self, actor: ActorContext, work_order_id: UUID, *, idempotency_key: str) -> UUID:
+    def execute(
+        self,
+        actor: ActorContext,
+        work_order_id: UUID,
+        *,
+        idempotency_key: str,
+        fence: Fence | None = None,
+    ) -> UUID:
         """The ID of the question to the customer."""
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
@@ -245,6 +284,7 @@ class FinalizeWorkOrder(_WorkflowStep):
                 return done
             complaint_id = uow.work.get(work_order_id).complaint_id
             complaint = uow.lifecycle.get(complaint_id, lock=True)
+            self._fenced(uow, fence)
             work_order = uow.work.get(work_order_id, lock=True)
             submission = uow.work.latest_submission(work_order_id)
             review = None if submission is None else uow.reviews.for_submission(submission.id)

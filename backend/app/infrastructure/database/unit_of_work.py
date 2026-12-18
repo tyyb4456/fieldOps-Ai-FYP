@@ -36,7 +36,10 @@ from app.infrastructure.repositories.setup import SqlPeopleRepository, SqlSetupR
 from app.infrastructure.repositories.setup_views import SqlSetupViews
 from app.infrastructure.repositories.technicians import SqlTechnicianRepository
 from app.infrastructure.repositories.work_orders import SqlWorkRepository
-from app.infrastructure.repositories.workflow_runs import SqlWorkflowRunRepository
+from app.infrastructure.repositories.workflow_runs import (
+    SqlWorkflowLeases,
+    SqlWorkflowRunRepository,
+)
 
 
 class SqlUnitOfWork:
@@ -73,6 +76,7 @@ class SqlUnitOfWork:
         self.technicians = SqlTechnicianRepository(self._session, self._actor.organization_id)
         self.reviews = SqlReviewRepository(self._session, self._actor)
         self.workflow_runs = SqlWorkflowRunRepository(self._session, self._actor.organization_id)
+        self.leases = SqlWorkflowLeases(self._session, self._actor.organization_id)
         self.runs = SqlRunRepository(self._session, self._actor.organization_id)
         self.prepared_actions = SqlPreparedActionRepository(
             self._session, self._actor.organization_id

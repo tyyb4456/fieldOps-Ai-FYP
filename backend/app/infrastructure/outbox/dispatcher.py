@@ -27,10 +27,14 @@ from app.common.exceptions import AppError, PostponedError
 from app.common.types import OutboxStatus
 from app.infrastructure.database.base import JsonObject
 from app.infrastructure.database.models import OutboxEvent
+from app.infrastructure.execution.failures import add_task_failure
+from app.infrastructure.execution.retries import jittered
 
 logger = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 8
+# In ``task_failures``.
+DISPATCH_TASK = "outbox.dispatch"
 CLAIM_TIME = timedelta(minutes=1)
 FIRST_RETRY = timedelta(seconds=5)
 LONGEST_RETRY = timedelta(minutes=10)
@@ -197,7 +201,12 @@ class OutboxDispatcher:
                 self._finish(event, status=OutboxStatus.FAILED, last_error=reason)
                 counts.failed += 1
             else:
-                wait = min(FIRST_RETRY * 2 ** (claim.attempt - 1), LONGEST_RETRY)
+                # Random, so events that failed together do not all come back together.
+                wait = timedelta(
+                    seconds=jittered(
+                        min(FIRST_RETRY * 2 ** (claim.attempt - 1), LONGEST_RETRY).total_seconds()
+                    )
+                )
                 self._finish(event, last_error=reason, available_at=func.now() + wait)
                 counts.to_retry += 1
         else:
@@ -207,7 +216,7 @@ class OutboxDispatcher:
 
     def _finish(self, event: SavedEvent, **values: object) -> None:
         with self.session_factory.begin() as session:
-            session.execute(
+            marked = session.execute(
                 update(OutboxEvent)
                 .where(
                     OutboxEvent.id == event.id,
@@ -215,4 +224,14 @@ class OutboxDispatcher:
                     OutboxEvent.claimed_by == self.name,
                 )
                 .values(claimed_by=None, claimed_until=None, **values)
-            )
+                .returning(OutboxEvent.id)
+            ).one_or_none()
+            if marked is not None and values.get("status") is OutboxStatus.FAILED:
+                # Somebody has to look at it (Doc 08 §17).
+                add_task_failure(
+                    session,
+                    task_name=DISPATCH_TASK,
+                    organization_id=event.organization_id,
+                    reference={"event_id": str(event.id), "event_type": event.event_type},
+                    error_class=str(values.get("last_error") or "TOO_MANY_ATTEMPTS"),
+                )

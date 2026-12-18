@@ -88,6 +88,14 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6379/0"
 
+    # The lifecycle workflow (Doc 06 §8, §13; ADR 0002). Connections for the checkpointer, in
+    # each worker process.
+    checkpoint_pool_size: int = Field(default=4, ge=1, le=50)
+    # Who advances a run holds its lease this long, and renews it three times in that time.
+    workflow_lease_seconds: int = Field(default=30, ge=3, le=600)
+    # Steps of the graph in one task. More than that is a fault, not a long workflow.
+    workflow_step_limit: int = Field(default=50, ge=5, le=500)
+
     # Clerk (ADR 0005). Without these the app starts, but nobody can sign in.
     clerk_issuer: str | None = None
     clerk_jwks_url: str | None = None

@@ -1,18 +1,25 @@
-"""Workflow runs, outbox, idempotency, and audit (Doc 03 §6 to §8, §12).
-
-``workflow_leases`` arrives in Phase 7 (ADR 0004).
-"""
+"""Workflow runs and leases, outbox, idempotency, audit, and failed tasks (Doc 03 §4.15, §6 to
+§8, §12)."""
 
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, func, text
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.common.types import ActionSource, ActorType, AuditOutcome, IdempotencyStatus, OutboxStatus
+from app.common.types import (
+    ActionSource,
+    ActorType,
+    AuditOutcome,
+    IdempotencyStatus,
+    OutboxStatus,
+    TaskFailureStatus,
+)
 from app.domain.workflows.enums import WorkflowExecutionStatus, WorkflowRunKind
 from app.infrastructure.database.base import (
+    Base,
     CreatedAtMixin,
+    IdMixin,
     JsonObject,
     TenantBase,
     TimestampMixin,
@@ -26,6 +33,7 @@ class WorkflowRun(TimestampMixin, TenantBase):
 
     __tablename__ = "workflow_runs"
     __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
         UniqueConstraint("complaint_id", "run_number"),
         tenant_fk("workflow_runs", "complaint_id", "complaints"),
         CheckConstraint("run_number > 0", name="run_number_positive"),
@@ -48,9 +56,71 @@ class WorkflowRun(TimestampMixin, TenantBase):
         default=WorkflowExecutionStatus.PENDING,
     )
     current_stage: Mapped[str | None]
+    # The wake key of the interrupt the run waits in, such as ``review:<id>``. Only for people
+    # who look; the checkpoint decides.
+    waiting_for: Mapped[str | None]
+    # How often the reconciler had to continue it (Doc 08 §15).
+    recover_count: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     last_error_code: Mapped[str | None]
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
+
+
+class WorkflowLease(TimestampMixin, TenantBase):
+    """Who may advance a run now (Doc 06 §13). ``id`` is the run's ID.
+
+    The fencing token goes up by one with each new holder. A use case that writes for the
+    workflow checks it in its own transaction, so a worker that lost the lease cannot write.
+    """
+
+    __tablename__ = "workflow_leases"
+    __table_args__ = (
+        tenant_fk("workflow_leases", "id", "workflow_runs"),
+        CheckConstraint("fencing_token > 0", name="fencing_token_positive"),
+        CheckConstraint("(owner IS NULL) = (lease_until IS NULL)", name="lease_is_complete"),
+        Index(None, "lease_until"),
+    )
+
+    owner: Mapped[str | None]
+    fencing_token: Mapped[int] = mapped_column(BigInteger)
+    lease_until: Mapped[datetime | None]
+    heartbeat_at: Mapped[datetime | None]
+
+
+class TaskFailure(IdMixin, Base):
+    """A task or event that gave up, with IDs only (Doc 08 §17).
+
+    One open row per failing thing: a repeat raises ``attempts``. Some tasks belong to no
+    organization, so this is not a tenant table, and only infrastructure code writes it.
+    """
+
+    __tablename__ = "task_failures"
+    __table_args__ = (
+        Index(
+            "uq_task_failures_open_key",
+            "failure_key",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+        CheckConstraint("attempts > 0", name="attempts_positive"),
+        CheckConstraint("(status = 'open') = (resolved_at IS NULL)", name="resolved_has_time"),
+        Index(None, "status", "last_failed_at"),
+    )
+
+    organization_id: Mapped[UUID | None] = mapped_column(ForeignKey("organizations.id"))
+    task_name: Mapped[str]
+    # The task name and the IDs of what failed.
+    failure_key: Mapped[str]
+    # IDs only, never text of a person.
+    reference: Mapped[JsonObject]
+    error_class: Mapped[str]
+    attempts: Mapped[int] = mapped_column(default=1)
+    first_failed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    last_failed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    status: Mapped[TaskFailureStatus] = mapped_column(
+        enum_type(TaskFailureStatus, "status"), default=TaskFailureStatus.OPEN
+    )
+    resolved_at: Mapped[datetime | None]
 
 
 class OutboxEvent(CreatedAtMixin, TenantBase):
