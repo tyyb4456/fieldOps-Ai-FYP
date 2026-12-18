@@ -31,6 +31,8 @@ class FakeChatModel(BaseChatModel):
     heard: list[list[BaseMessage]] = Field(default_factory=list)
     # The tools that it was offered.
     offered: list[str] = Field(default_factory=list)
+    # Whether it may use them, each time that it is asked. None: as it likes.
+    choices: list[object] = Field(default_factory=list)
     model_name: str = "fake"
     tokens: tuple[int, int] = (100, 10)
     finish_reason: str = "stop"
@@ -41,8 +43,9 @@ class FakeChatModel(BaseChatModel):
         return "fake"
 
     @override
-    def bind_tools(self, tools: Sequence[Any], **_: Any) -> Runnable[Any, Any]:
+    def bind_tools(self, tools: Sequence[Any], **options: Any) -> Runnable[Any, Any]:
         self.offered[:] = [tool.name for tool in tools]
+        self.choices.append(options.get("tool_choice"))
         return self
 
     @override
