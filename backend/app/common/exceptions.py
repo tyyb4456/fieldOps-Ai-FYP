@@ -160,6 +160,13 @@ class ReviewNotPendingError(InvalidTransitionError):
     default_message = "This review was already decided or closed."
 
 
+class ManualSelectionRequiredError(InvalidTransitionError):
+    """After 3 rejections the admin chooses a technician; the review offers no rejection."""
+
+    default_code = "MANUAL_SELECTION_REQUIRED"
+    default_message = "Choose a technician for this job. It cannot be rejected again."
+
+
 class InformationRequestNotOpenError(InvalidTransitionError):
     default_code = "INFORMATION_REQUEST_NOT_OPEN"
     default_message = "This question was already answered or closed."

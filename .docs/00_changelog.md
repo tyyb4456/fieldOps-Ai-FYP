@@ -738,3 +738,18 @@ Part B of Phase 7 (ADR 0011). No migration, no new package, no new endpoint, and
 | A graph run ends itself; the stand-in's "end run" events do nothing for it | 06 §5.5, ADR 0011 |
 | New event `InformationRequestCancelled`; `work_order_id` in `InformationRequestAnswered`; `kind` in the `InformationRequested` of a decision | 08 §14.1, ADR 0011 |
 | The local app, `demo-lifecycle`, the evaluation, and the tests run the graph without Redis; `dispatch-outbox` no longer runs the stand-in | 08 §6, ADR 0011 |
+
+## Revision 2.30 -- Phase 7, investigation and recommendation
+
+Part C of Phase 7 (ADR 0011). New migration 0022 (`investigation_reports`, `technician_recommendations`, and `recommendation_id`, `attempt`, and `manual_selection` on `approval_requests`). One new setting, `INVESTIGATION_MODEL` (`off` by default). No new package, no new endpoint, no new event, and no change to the permissions. The review details have new fields, and an assignment decision has one new refusal, `409 MANUAL_SELECTION_REQUIRED`. No real model calls.
+
+| Decision | Where |
+|---|---|
+| The plan of Part C and its 10 recommendations | 12 Phase 7, ADR 0011 |
+| `search_technical_knowledge` has its contract and a stub that finds nothing; the scope comes from the backend | 07 §10.6, 09 §15, ADR 0011 |
+| `INVESTIGATION_MODEL=off` saves a report of facts (`plain`); the agent's failures and limits save it as `unavailable` with a reason | 06 §5.5, 07 §12, ADR 0011 |
+| One investigation per work order; a rejection or a release goes back only to the recommendation | 06 §5.5, ADR 0011 |
+| Ranking `rules-1` without a model; the screen ranks live with the same rules, and the saved recommendation is the record | 06 §5.3, 09 §13, ADR 0011 |
+| At most 3 rejections since the work order was created or last released; then a manual selection without rejection | 03 §4.7, 06 §5.2, 09 §13.2, ADR 0011 |
+| No `escalate_manual_assignment` node; the review's `manual_selection` does its work | 06 §5.1, ADR 0011 |
+| Investigation tokens count against the server's daily limit only | 07 §12, ADR 0011 |

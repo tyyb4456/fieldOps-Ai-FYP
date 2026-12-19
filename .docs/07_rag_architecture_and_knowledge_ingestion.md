@@ -730,6 +730,13 @@ the retrieval tool (§10.6). The node:
 On retry or resume the node reruns the agent from scratch under the same
 caps; only the validated report is persisted.
 
+As built in Phase 7 (ADR 0011): the agent runs only with
+`INVESTIGATION_MODEL=agent`; by default the node saves a report of the facts
+from the database. Retrieval is a stub until Phase 10. A failing model, a
+reached limit, the day's token budget of the server, or a citation that the
+run never returned saves the report as `unavailable` with a reason, and the
+lifecycle goes on. Its tokens count against the server's daily limit.
+
 The investigation artifact should distinguish: - Confirmed user/customer
 observations. - Database-verified asset details. - Source-backed
 technical facts. - AI-generated hypotheses. - Recommended next checks. -

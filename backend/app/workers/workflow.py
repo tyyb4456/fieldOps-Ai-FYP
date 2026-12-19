@@ -15,6 +15,9 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.ai.investigation.agent import AgentInvestigator
+from app.application.investigations.investigator import Investigator, PlainInvestigator
+from app.application.knowledge.retrieval import StubKnowledgeRetrieval
 from app.application.workflow_runs.actor import workflow_actor
 from app.application.workflow_runs.runs import (
     STAND_IN_VERSION,
@@ -22,13 +25,15 @@ from app.application.workflow_runs.runs import (
     StartWorkflowRun,
 )
 from app.commands.workflow import STAND_IN_EVENTS, run_stand_in
-from app.config import Settings
+from app.config import InvestigationModel, Settings
 from app.domain.information_requests.enums import InformationRequestKind
 from app.infrastructure.checkpointing.factory import Checkpoints
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.execution.retries import is_transient
 from app.infrastructure.execution.store import SqlWorkflowStore
+from app.infrastructure.llm.models import build_chat_models
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
+from app.infrastructure.repositories.runs import SqlRunDirectory
 from app.workflows.executor import (
     EventKind,
     Outcome,
@@ -241,11 +246,25 @@ def _saved(envelope: WorkflowEnvelope) -> SavedEvent:
     )
 
 
+def investigator(settings: Settings, session_factory: sessionmaker[Session]) -> Investigator:
+    """``INVESTIGATION_MODEL`` chooses (ADR 0011 decision 7). Retrieval is a stub until Phase 10."""
+    if settings.investigation_model is InvestigationModel.OFF:
+        return PlainInvestigator()
+    return AgentInvestigator(
+        models=build_chat_models(settings),
+        retrieval=StubKnowledgeRetrieval(),
+        tokens_used_today=SqlRunDirectory(session_factory).server_tokens_today,
+        tokens_per_day=settings.llm_tokens_per_day,
+    )
+
+
 def lifecycle_definitions(
-    session_factory: sessionmaker[Session],
+    session_factory: sessionmaker[Session], settings: Settings
 ) -> Mapping[str, WorkflowDefinition]:
     """The graphs that workers know, by version. A version stays while runs of it wait."""
-    graph = LifecycleGraph(unit_of_work_factory(session_factory))
+    graph = LifecycleGraph(
+        unit_of_work_factory(session_factory), investigator(settings, session_factory)
+    )
     return {graph.version: graph}
 
 
@@ -272,7 +291,9 @@ class WorkflowRuntime:
         executor = WorkflowExecutor(
             SqlWorkflowStore(session_factory, lease_seconds=settings.workflow_lease_seconds),
             checkpoints.saver,
-            lifecycle_definitions(session_factory) if definitions is None else definitions,
+            lifecycle_definitions(session_factory, settings)
+            if definitions is None
+            else definitions,
             is_transient=is_transient,
             step_limit=settings.workflow_step_limit,
         )

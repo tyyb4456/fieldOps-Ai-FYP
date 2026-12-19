@@ -11,6 +11,7 @@ from app.api.v1.work_orders.schemas import ReportOut, WorkUpdateOut
 from app.application.reviews.decisions import MAX_COMMENT, DecisionResult
 from app.application.reviews.ports import PendingReview
 from app.application.reviews.read import ReviewDetails
+from app.domain.approvals.attempts import REJECTION_CAP
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome, ReviewKind
 from app.domain.complaints.enums import ComplaintStatus, Priority, Severity
 from app.domain.technicians.eligibility import (
@@ -21,6 +22,13 @@ from app.domain.technicians.eligibility import (
     TechnicianWarning,
 )
 from app.domain.technicians.enums import Proficiency
+from app.domain.technicians.ranking import RankedTechnician, RankReasonCode
+from app.domain.workflows.investigation import (
+    Confidence,
+    Finding,
+    InvestigationStatus,
+    UnavailableReason,
+)
 
 
 class ReviewTypeFilter(StrEnum):
@@ -111,9 +119,18 @@ class HeldSkillOut(BaseModel):
     valid_until: date | None
 
 
+class RankReasonOut(BaseModel):
+    code: RankReasonCode
+    count: int | None = Field(description="How many, for the codes that count something.")
+
+
 class TechnicianAssessment(BaseModel):
     technician_id: UUID
     name: str
+    rank: int | None = Field(
+        description="1 is the best fit. Null for a technician who is not eligible."
+    )
+    rank_reasons: list[RankReasonOut] = Field(description="The facts that the rank comes from.")
     reasons: list[Ineligibility] = Field(description="Empty for an eligible technician.")
     missing_skills: list[str]
     expired_skills: list[str]
@@ -126,10 +143,14 @@ class TechnicianAssessment(BaseModel):
     warnings: list[TechnicianWarning]
 
     @classmethod
-    def of(cls, assessment: Assessment) -> Self:
+    def of(cls, assessment: Assessment, ranked: RankedTechnician | None = None) -> Self:
         return cls(
             technician_id=assessment.technician_id,
             name=assessment.name,
+            rank=None if ranked is None else ranked.rank,
+            rank_reasons=[]
+            if ranked is None
+            else [RankReasonOut(code=r.code, count=r.count) for r in ranked.reasons],
             reasons=list(assessment.reasons),
             missing_skills=list(assessment.missing_skills),
             expired_skills=list(assessment.expired_skills),
@@ -153,9 +174,34 @@ def _held(skills: Sequence[HeldSkill]) -> list[HeldSkillOut]:
 class AssignmentCandidates(BaseModel):
     """Calculated for this request. The decision checks again."""
 
-    eligible: list[TechnicianAssessment]
+    eligible: list[TechnicianAssessment] = Field(description="Best fit first.")
     not_eligible: list[TechnicianAssessment]
     warnings: list[RequirementWarning]
+
+
+class FindingOut(BaseModel):
+    text: str
+    evidence_ids: list[str]
+
+
+class InvestigationOut(BaseModel):
+    """The work order's investigation. Advice only: it decides nothing."""
+
+    investigation_id: UUID
+    status: InvestigationStatus
+    reason: UnavailableReason | None = Field(description="Only when the status is unavailable.")
+    summary: str
+    hypotheses: list[FindingOut]
+    recommended_checks: list[FindingOut]
+    safety_cautions: list[FindingOut]
+    confidence: Confidence | None
+    searches: int
+    created_at: datetime
+
+
+class AttemptOut(BaseModel):
+    number: int = Field(description="Which try since the work order was created or released.")
+    of: int = Field(description="Rejections allowed before the admin must choose by hand.")
 
 
 class EarlierWorkOut(BaseModel):
@@ -184,6 +230,11 @@ class ReviewDetailsOut(BaseModel):
     work_order_id: UUID | None
     technicians: AssignmentCandidates | None = Field(
         description="Only while an assignment review is pending."
+    )
+    investigation: InvestigationOut | None = Field(description="Only for an assignment review.")
+    attempt: AttemptOut | None = Field(description="Only for an assignment review.")
+    manual_selection: bool = Field(
+        description="After 3 rejections: the admin must choose a technician; no rejection."
     )
     report: ReportOut | None = Field(
         description="The report under review. For a reopen review, the last one before it."
@@ -227,10 +278,15 @@ class ReviewDetailsOut(BaseModel):
             technicians=None
             if details.technicians is None
             else AssignmentCandidates(
-                eligible=[TechnicianAssessment.of(a) for a in details.technicians.eligible],
+                eligible=_ranked(details),
                 not_eligible=[TechnicianAssessment.of(a) for a in details.technicians.not_eligible],
                 warnings=list(details.technicians.warnings),
             ),
+            investigation=_investigation(details),
+            attempt=None
+            if review.attempt is None
+            else AttemptOut(number=review.attempt, of=REJECTION_CAP),
+            manual_selection=review.manual_selection,
             report=None if details.report is None else ReportOut.of(details.report),
             work_updates=[WorkUpdateOut.of(update) for update in details.work_updates],
             earlier_work=[
@@ -244,6 +300,38 @@ class ReviewDetailsOut(BaseModel):
                 for earlier in details.earlier_work
             ],
         )
+
+
+def _ranked(details: ReviewDetails) -> list[TechnicianAssessment]:
+    if details.technicians is None:
+        return []
+    ranks = {ranked.technician_id: ranked for ranked in details.ranking}
+    out = [
+        TechnicianAssessment.of(a, ranks.get(a.technician_id)) for a in details.technicians.eligible
+    ]
+    return sorted(out, key=lambda t: (t.rank is None, t.rank or 0))
+
+
+def _investigation(details: ReviewDetails) -> InvestigationOut | None:
+    report = details.investigation
+    if report is None:
+        return None
+
+    def items(found: Sequence[Finding]) -> list[FindingOut]:
+        return [FindingOut(text=f.text, evidence_ids=list(f.evidence_ids)) for f in found]
+
+    return InvestigationOut(
+        investigation_id=report.id,
+        status=report.status,
+        reason=report.reason,
+        summary=report.summary,
+        hypotheses=items(report.findings.hypotheses),
+        recommended_checks=items(report.findings.recommended_checks),
+        safety_cautions=items(report.findings.safety_cautions),
+        confidence=report.findings.confidence,
+        searches=report.usage.searches,
+        created_at=report.created_at,
+    )
 
 
 class DecisionBody(BaseModel):

@@ -135,6 +135,52 @@ The owner accepted the plan and its 20 recommendations on 2026-12-18. Each decis
 43. **`workflow_actor` moved** to `app/application/workflow_runs/actor.py`, because the graph may not import the
     commands.
 
+### Decisions made while building Part C
+
+The owner accepted the plan of Part C and its 10 recommendations on 2026-12-19 (44 to 53).
+
+44. **The graph stays `lifecycle-1`.** Only `investigate_complaint`, `recommend_technician`, and
+    `prepare_assignment_review` changed; no node a run can wait in did. The new state fields
+    (`investigation_report_id`, `recommendation_id`) are optional, so runs that waited before go on.
+45. **One investigation per work order.** `investigate_complaint` looks for the work order's report
+    first. A rejection or a release goes back only to `recommend_technician`; a reopen has a new work
+    order and so a new investigation. The investigator runs outside of any transaction; the report is
+    saved by `RecordInvestigation` with the fence and the key `wf-<run>-investigation-<work order>`.
+46. **Three statuses of a report:** `plain` (no model: facts from the database, never the customer's
+    words), `completed` (findings with checked citations), and `unavailable` with a reason:
+    `model_error` (also no key), `budget`, `time_limit`, `call_limit`, or `invalid_output`. A
+    citation of an evidence ID that the run never returned makes the whole answer `invalid_output`;
+    nothing is cleaned up. The report saves counts, tokens, the model's name, and the source
+    references of the cited evidence, never the agent's messages.
+47. **The limits are middleware.** `ToolCallLimitMiddleware` (5 searches), `ModelCallLimitMiddleware`
+    (6 calls, then the loop ends), and a watch that checks 90 seconds before each model call and each
+    search, counts tokens, and tries the reserve model when the main one cannot be reached. A model
+    call that has started is not cut off; the provider's own time limit applies to it.
+48. **The budget is the server's.** Before the agent starts, today's tokens of agents and
+    investigations are compared with `LLM_TOKENS_PER_DAY`. An investigation has no person, so the
+    limit for each person does not apply; the chat's count for everybody includes investigation tokens.
+49. **`search_technical_knowledge` is a port with a stub.** `KnowledgeRetrieval.search(scope, request)`
+    always returns "no relevant approved knowledge found" until Phase 10. The agent chooses the query,
+    `doc_type`, `content_type`, and `limit` (at most 5); any other argument is refused. Evidence IDs
+    (`ev-1`, `ev-2`, …) are valid in one investigation.
+50. **Ranking `rules-1`:** skill levels of the required skills, then preferred skills, then fewer open
+    jobs, then who is free sooner; name and ID break ties. The reasons are codes (`expert_skills`,
+    `preferred_skills`, `open_jobs`, `free_now`). The screen ranks the live list with the same rules,
+    so "Check again" stays right; `technician_recommendations` is the record of what the workflow
+    proposed, with a snapshot of the facts, the counts of failed rules when nobody is eligible, and
+    the comments of earlier rejections (staff only).
+51. **The cap is counted, not stored as a counter.** `PrepareAssignmentReview` counts the rejected
+    assignment reviews of the work order since its last approved one. A release always follows an
+    approval, so this is "since it was created or last released". It saves `attempt` and, from the 4th
+    review on, `manual_selection`. Migration 0022 gives old assignment reviews their attempt the same
+    way; none of them becomes manual.
+52. **A manual review offers only `approve`.** `RejectAssignment` refuses it with
+    `409 MANUAL_SELECTION_REQUIRED`. When nobody is eligible, the review waits until the setup data
+    changes, as before. There is no `escalate_manual_assignment` node.
+53. **No new event and no endpoint.** The review details carry the rank and its reasons, the
+    investigation, `attempt`, and `manual_selection`. `GET /complaints/{id}/technician-recommendations`
+    (Doc 09 §13.1) waits for the admin agent's tools in Phase 8.
+
 ## Consequences
 
 - A run that waits holds no worker, no transaction, and no lease.
@@ -154,10 +200,12 @@ None in Phase 7 so far.
 |---|---|---|---|---|---|
 | — | — | — | 0 | 0 | — |
 
-## Not done in Part B
+## Not done in Part C
 
-- The investigation, the ranking, the cap of 3 rejections, manual selection, and the assignment review screen
-  (Part C). The nodes `investigate_complaint` and `recommend_technician` only pass on.
+- Real retrieval (Phase 10): the stub finds nothing, so a completed report has no source yet.
+- `GET /complaints/{id}/technician-recommendations` (Phase 8, with the admin agent's tools).
+- The investigation with a real model was not tried: `INVESTIGATION_MODEL=agent` is tested only with
+  fake models (decision 20).
 
 ## Not done in Part A
 

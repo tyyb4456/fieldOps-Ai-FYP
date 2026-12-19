@@ -3,7 +3,15 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from app.config import BACKEND, AppEnv, ChatResponder, LlmProvider, LlmTraceMode, Settings
+from app.config import (
+    BACKEND,
+    AppEnv,
+    ChatResponder,
+    InvestigationModel,
+    LlmProvider,
+    LlmTraceMode,
+    Settings,
+)
 
 
 @pytest.mark.parametrize("mode", set(LlmTraceMode) - {LlmTraceMode.OFF})
@@ -43,6 +51,16 @@ def test_a_provider_that_costs_money_needs_a_chosen_model() -> None:
     )
     # No reserve by itself: the free one must never get the text of a real customer.
     assert (chosen.llm_main_model, chosen.llm_reserve_model) == ("some-model", None)
+
+
+def test_the_investigation_asks_no_model_by_default() -> None:
+    assert Settings(_env_file=None).investigation_model is InvestigationModel.OFF
+    # The agent uses the same model settings and guards as the chat.
+    agent = Settings(_env_file=None, investigation_model=InvestigationModel.AGENT)
+    assert agent.chat_responder is ChatResponder.OFF
+    assert agent.llm_main_model.endswith(":free")
+    with pytest.raises(ValidationError, match="only for development"):
+        _deployed(investigation_model=InvestigationModel.AGENT)
 
 
 def test_database_url_is_not_leaked_in_repr() -> None:

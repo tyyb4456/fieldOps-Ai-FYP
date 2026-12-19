@@ -45,6 +45,15 @@ class ChatResponder(StrEnum):
     AGENT = "agent"
 
 
+class InvestigationModel(StrEnum):
+    """Who investigates a complaint before the assignment (ADR 0011 decision 7)."""
+
+    # A plain report of the facts. No model is asked.
+    OFF = "off"
+    # The investigation agent, with the model of LLM_PROVIDER and LLM_MODEL.
+    AGENT = "agent"
+
+
 class LlmProvider(StrEnum):
     # Free models, for development with made-up data only.
     XKIRO = "xkiro"
@@ -128,7 +137,9 @@ class Settings(BaseSettings):
     # For each person in an organization (ADR 0009).
     messages_per_hour: int = Field(default=MESSAGES_PER_HOUR, ge=1)
 
-    # Only for CHAT_RESPONDER=agent.
+    investigation_model: InvestigationModel = InvestigationModel.OFF
+
+    # Only for CHAT_RESPONDER=agent and INVESTIGATION_MODEL=agent.
     llm_provider: LlmProvider = LlmProvider.XKIRO
     # Not set: the free models, or an error for a provider that costs money.
     llm_model: str | None = None
@@ -167,7 +178,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _models(self) -> "Settings":
-        if self.chat_responder is not ChatResponder.AGENT:
+        if (
+            self.chat_responder is not ChatResponder.AGENT
+            and self.investigation_model is InvestigationModel.OFF
+        ):
             return self
         if self.llm_provider is LlmProvider.XKIRO:
             if self.is_deployed:

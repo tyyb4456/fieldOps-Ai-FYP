@@ -49,6 +49,10 @@ def test_reviews() -> None:
     assert _decisions(T.REPORT_REVIEW, report_is_fixed=False) == [CHANGES]
     assert _decisions(T.ASSIGNMENT_REVIEW, has_eligible_technician=True) == [APPROVE, REJECT]
     assert _decisions(T.ASSIGNMENT_REVIEW, has_eligible_technician=False) == [REJECT]
+    # After the cap the admin chooses; no rejection, and nothing until somebody is eligible.
+    manual = {"manual_selection": True}
+    assert _decisions(T.ASSIGNMENT_REVIEW, has_eligible_technician=True, **manual) == [APPROVE]
+    assert _decisions(T.ASSIGNMENT_REVIEW, has_eligible_technician=False, **manual) == []
     assert _decisions(T.CANCELLATION_REQUEST) == [APPROVE, REJECT]
     # First the report that the technician has sent.
     waiting = ComplaintStatus.PENDING_REPORT_REVIEW

@@ -7,6 +7,7 @@ import type { Schemas } from '@/lib/api/client'
 import {
   assigned,
   emptyAdmin,
+  investigation,
   JOB_ID,
   openAsAdmin,
   report,
@@ -231,7 +232,7 @@ describe('choosing a technician', () => {
       },
     })
 
-    const can = region('Who can do it')
+    const can = region('Who can do it, best fit first')
     expect(can).toHaveTextContent('Skills: Pumps (expert, valid until 1 Mar 2027)')
     expect(can).toHaveTextContent('Works in this region')
     expect(can).toHaveTextContent('Open jobs: 1 of 3')
@@ -284,7 +285,9 @@ describe('choosing a technician', () => {
     expect(dialog().getByRole('textbox')).toHaveValue('Knows the building.')
     expect(dialog().getByRole('button', { name: 'Choose Amir Raza' })).toBeDisabled()
     await send('Close')
-    expect(region('Who can do it')).toHaveTextContent('Nobody can take this job now')
+    expect(region('Who can do it, best fit first')).toHaveTextContent(
+      'Nobody can take this job now',
+    )
   })
 
   it('nobody: says so, and can check again', async () => {
@@ -292,7 +295,9 @@ describe('choosing a technician', () => {
       allowed_actions: ['reject'],
       technicians: { eligible: [], not_eligible: [CAROL], warnings: [] },
     })
-    expect(region('Who can do it')).toHaveTextContent('Nobody can take this job now')
+    expect(region('Who can do it, best fit first')).toHaveTextContent(
+      'Nobody can take this job now',
+    )
     expect(screen.queryByRole('button', { name: /^Choose/ })).not.toBeInTheDocument()
     expect(decisions()).toEqual(['Make a new list'])
 
@@ -393,6 +398,61 @@ describe('choosing a technician', () => {
       expect(await dialog().findByText(/This is not possible any more/)).toBeInTheDocument()
       expect(dialog().getByRole('button', { name: 'Save' })).toBeDisabled()
     })
+  })
+
+  it('ranks the people with the facts behind it, and shows the investigation', async () => {
+    const BEN = technician({
+      technician_id: 'tech-3',
+      name: 'Ben Ali',
+      rank: 2,
+      rank_reasons: [
+        { code: 'open_jobs', count: 0 },
+        { code: 'free_now', count: null },
+      ],
+    })
+    await asks({
+      technicians: { eligible: [technician(), BEN], not_eligible: [], warnings: [] },
+      investigation: investigation({
+        status: 'completed',
+        summary: 'The seal is probably worn.',
+        confidence: 'medium',
+        safety_cautions: [{ text: 'Close the water first.', evidence_ids: ['ev-1'] }],
+        hypotheses: [{ text: 'A worn seal.', evidence_ids: [] }],
+        searches: 2,
+      }),
+      attempt: { number: 2, of: 3 },
+    })
+
+    const can = within(region('Who can do it, best fit first'))
+    const names = can.getAllByRole('heading', { level: 3 }).map((one) => one.textContent)
+    expect(names).toEqual(['1. Amir Raza', '2. Ben Ali'])
+    expect(can.getByText('Expert in 1 required skill')).toBeInTheDocument()
+    expect(can.getByText('No open jobs · Working now')).toBeInTheDocument()
+
+    const found = region('Investigation')
+    expect(found).toHaveTextContent('Investigated')
+    expect(found).toHaveTextContent('Medium confidence')
+    expect(found).toHaveTextContent('The seal is probably worn.')
+    expect(found).toHaveTextContent('SafetyClose the water first.')
+    expect(found).toHaveTextContent('A worn seal. (no source)')
+    expect(region('Your decision')).toHaveTextContent('Attempt 2 of 3')
+  })
+
+  it('after three rejections the admin must choose, and cannot reject', async () => {
+    await asks({
+      allowed_actions: ['approve'],
+      attempt: { number: 4, of: 3 },
+      manual_selection: true,
+      investigation: investigation(),
+    })
+
+    const yours = region('Your decision')
+    expect(yours).toHaveTextContent('turned down 3 times. Choose a technician yourself')
+    expect(yours).not.toHaveTextContent('Attempt')
+    expect(decisions()).toEqual([])
+    expect(button('Choose Amir Raza')).toBeInTheDocument()
+    expect(region('Investigation')).toHaveTextContent('Facts only')
+    expect(region('Investigation')).toHaveTextContent('Automatic investigation is off.')
   })
 
   it('none of these needs a reason', async () => {

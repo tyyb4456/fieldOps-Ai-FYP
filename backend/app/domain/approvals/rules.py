@@ -18,6 +18,7 @@ def allowed_decisions(
     complaint_status: ComplaintStatus,
     report_is_fixed: bool = False,
     has_eligible_technician: bool = False,
+    manual_selection: bool = False,
 ) -> list[DecisionOutcome]:
     """What the app may offer an admin. The use cases check again."""
     if status is not ApprovalStatus.PENDING:
@@ -37,4 +38,7 @@ def allowed_decisions(
     }
     if approval_type is ApprovalType.ASSIGNMENT_REVIEW and not has_eligible_technician:
         targets.discard(ApprovalStatus.APPROVED)
+    if approval_type is ApprovalType.ASSIGNMENT_REVIEW and manual_selection:
+        # After the cap the admin chooses; another rejection would start the loop again.
+        targets.discard(ApprovalStatus.REJECTED)
     return [outcome for outcome in DecisionOutcome if ApprovalStatus(outcome) in targets]

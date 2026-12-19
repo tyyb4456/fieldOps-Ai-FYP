@@ -6,6 +6,7 @@ A test checks that nothing else calls the repositories' ``change_status``.
 """
 
 from collections.abc import Collection, Mapping
+from dataclasses import dataclass
 from uuid import UUID
 
 from app.application.complaints.ports import ComplaintRecord
@@ -124,6 +125,15 @@ def move_assignment(
     return uow.work.change_assignment_status(assignment.id, target, values or {})
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AssignmentRound:
+    """What only an assignment review has (ADR 0011 decisions 10 to 12)."""
+
+    attempt: int
+    manual_selection: bool = False
+    recommendation_id: UUID | None = None
+
+
 def open_review(
     uow: UnitOfWork,
     complaint_id: UUID,
@@ -135,8 +145,11 @@ def open_review(
     reason: str | None = None,
     work_order_id: UUID | None = None,
     completion_submission_id: UUID | None = None,
+    assignment: AssignmentRound | None = None,
 ) -> ReviewRecord:
     target = ApprovalStatus.PENDING
+    if (approval_type is ApprovalType.ASSIGNMENT_REVIEW) != (assignment is not None):
+        raise ValueError("only an assignment review has a round, and it always has one")
     check_transition(REVIEW_RULES[approval_type], None, target, operation=operation, party=party)
     review = uow.reviews.insert(
         {
@@ -148,6 +161,15 @@ def open_review(
             "version": uow.reviews.next_version(complaint_id, approval_type),
             "status": target,
             "reason": reason,
+            **(
+                {}
+                if assignment is None
+                else {
+                    "attempt": assignment.attempt,
+                    "manual_selection": assignment.manual_selection,
+                    "recommendation_id": assignment.recommendation_id,
+                }
+            ),
         }
     )
     uow.outbox.add(

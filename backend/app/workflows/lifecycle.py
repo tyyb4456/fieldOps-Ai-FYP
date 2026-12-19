@@ -22,7 +22,7 @@ new version, and the old one stays until its runs have ended.
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, NotRequired, TypedDict
 from uuid import UUID
@@ -34,6 +34,12 @@ from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
 
 from app.application.context import ActorContext
+from app.application.investigations.investigator import Investigator, PlainInvestigator
+from app.application.investigations.steps import (
+    ReadInvestigationContext,
+    RecommendTechnicians,
+    RecordInvestigation,
+)
 from app.application.ports import UnitOfWorkFactory
 from app.application.work_orders.workflow import (
     CreateWorkOrder,
@@ -82,6 +88,9 @@ class LifecycleState(TypedDict):
     review_id: NotRequired[str]
     work_order_id: NotRequired[str]
     assignment_review_id: NotRequired[str]
+    # Part C. Runs that waited before it have neither.
+    investigation_report_id: NotRequired[str]
+    recommendation_id: NotRequired[str]
     # How many assignment reviews this run has prepared.
     assignment_round: NotRequired[int]
     stage: NotRequired[str]
@@ -149,6 +158,7 @@ class _Steps:
     """What the nodes call: the use cases, as the workflow, with the run's fence."""
 
     open_unit_of_work: UnitOfWorkFactory
+    investigator: Investigator
 
     def facts(
         self,
@@ -159,14 +169,14 @@ class _Steps:
         work_order: bool = False,
     ) -> LifecycleFacts:
         return ReadLifecycleFacts(self.open_unit_of_work).execute(
-            self._actor(context),
+            self.actor(context),
             UUID(state["complaint_id"]),
             review_id=_uuid(state, review) if review else None,
             work_order_id=_uuid(state, "work_order_id") if work_order else None,
         )
 
     @staticmethod
-    def _actor(context: WorkflowContext) -> ActorContext:
+    def actor(context: WorkflowContext) -> ActorContext:
         return workflow_actor(context.run.organization_id, request_id=context.correlation_id)
 
     def act(
@@ -180,7 +190,7 @@ class _Steps:
         """Runs a use case. When it refuses because the records have moved on, the run ends if
         the complaint is over, goes to ``moved_on`` if there is one, and fails otherwise."""
         try:
-            return step(self._actor(context))
+            return step(self.actor(context))
         except InvalidTransitionError:
             facts = self.facts(state, context)
             if facts.over:
@@ -285,21 +295,72 @@ def _build_nodes(steps: _Steps) -> dict[Node, tuple[Callable[..., Command[Any]],
     def investigate_complaint(
         state: LifecycleState, runtime: Runtime[WorkflowContext]
     ) -> Command[Any]:
-        # Part C runs the investigation here.
-        return _go(Node.RECOMMEND_TECHNICIAN, stage=Stage.INVESTIGATION.value)
+        # One investigation for each work order. A rejection or a release goes back only to
+        # the recommendation; a reopen has a new work order (ADR 0011).
+        context = runtime.context
+        facts = steps.facts(state, context)
+        if facts.over:
+            return _end(facts)
+        work_order_id = _uuid(state, "work_order_id")
+        known, existing = ReadInvestigationContext(steps.open_unit_of_work).execute(
+            steps.actor(context), work_order_id
+        )
+        if existing is not None:
+            return _go(Node.RECOMMEND_TECHNICIAN, investigation_report_id=str(existing.id))
+        # Outside of any transaction: a model may take a while. A retry asks again.
+        outcome = steps.investigator.investigate(known)
+        done = steps.act(
+            state,
+            context,
+            lambda actor: RecordInvestigation(steps.open_unit_of_work).execute(
+                actor,
+                work_order_id,
+                outcome,
+                run_id=UUID(state["run_id"]),
+                idempotency_key=steps.key(state, f"investigation-{work_order_id}"),
+                fence=context.fence,
+            ),
+        )
+        if isinstance(done, Command):
+            return done
+        return _go(
+            Node.RECOMMEND_TECHNICIAN,
+            investigation_report_id=str(done),
+            stage=Stage.INVESTIGATION.value,
+        )
 
     def recommend_technician(
         state: LifecycleState, runtime: Runtime[WorkflowContext]
     ) -> Command[Any]:
-        # Part C ranks the eligible technicians here. Until then the admin chooses from the
-        # eligible list of the review screen.
-        return _go(Node.PREPARE_ASSIGNMENT_REVIEW, stage=Stage.INVESTIGATION.value)
+        # Ranks those whom the backend finds eligible; no model takes part (ADR 0011).
+        context = runtime.context
+        round_ = state.get("assignment_round", 0) + 1
+        report = state.get("investigation_report_id")
+        done = steps.act(
+            state,
+            context,
+            lambda actor: RecommendTechnicians(steps.open_unit_of_work).execute(
+                actor,
+                _uuid(state, "work_order_id"),
+                investigation_report_id=None if report is None else UUID(report),
+                idempotency_key=steps.key(state, f"recommendation-{round_}"),
+                fence=context.fence,
+            ),
+        )
+        if isinstance(done, Command):
+            return done
+        return _go(
+            Node.PREPARE_ASSIGNMENT_REVIEW,
+            recommendation_id=str(done),
+            stage=Stage.INVESTIGATION.value,
+        )
 
     def prepare_assignment_review(
         state: LifecycleState, runtime: Runtime[WorkflowContext]
     ) -> Command[Any]:
         context = runtime.context
         round_ = state.get("assignment_round", 0) + 1
+        recommendation = state.get("recommendation_id")
         done = steps.act(
             state,
             context,
@@ -308,6 +369,7 @@ def _build_nodes(steps: _Steps) -> dict[Node, tuple[Callable[..., Command[Any]],
                 UUID(state["complaint_id"]),
                 idempotency_key=steps.key(state, f"assignment-{round_}"),
                 fence=context.fence,
+                recommendation_id=None if recommendation is None else UUID(recommendation),
             ),
         )
         if isinstance(done, Command):
@@ -339,7 +401,8 @@ def _build_nodes(steps: _Steps) -> dict[Node, tuple[Callable[..., Command[Any]],
         if status == ApprovalStatus.APPROVED:
             return _go(Node.AWAIT_WORK_COMPLETION, stage=Stage.TECHNICIAN_WORK.value)
         if status == ApprovalStatus.REJECTED:
-            # "None of these": a new recommendation and a new review. Part C caps the rounds.
+            # "None of these": a new recommendation and a new review. After 3 rejections the
+            # review asks for a manual selection, and offers no rejection (ADR 0011).
             return _go(Node.RECOMMEND_TECHNICIAN, stage=Stage.INVESTIGATION.value)
         if status == ApprovalStatus.PENDING:
             return _go(Node.AWAIT_ASSIGNMENT_DECISION)
@@ -496,8 +559,8 @@ def _build_nodes(steps: _Steps) -> dict[Node, tuple[Callable[..., Command[Any]],
             (n.VERIFY_REVIEW_REQUEST, END),
         ),
         n.CREATE_WORK_ORDER: (create_work_order, (n.INVESTIGATE_COMPLAINT, END)),
-        n.INVESTIGATE_COMPLAINT: (investigate_complaint, (n.RECOMMEND_TECHNICIAN,)),
-        n.RECOMMEND_TECHNICIAN: (recommend_technician, (n.PREPARE_ASSIGNMENT_REVIEW,)),
+        n.INVESTIGATE_COMPLAINT: (investigate_complaint, (n.RECOMMEND_TECHNICIAN, END)),
+        n.RECOMMEND_TECHNICIAN: (recommend_technician, (n.PREPARE_ASSIGNMENT_REVIEW, END)),
         n.PREPARE_ASSIGNMENT_REVIEW: (
             prepare_assignment_review,
             (n.AWAIT_ASSIGNMENT_DECISION, END),
@@ -551,13 +614,15 @@ class LifecycleGraph:
     """Implements ``WorkflowDefinition`` for ``lifecycle-1``."""
 
     open_unit_of_work: UnitOfWorkFactory
+    investigator: Investigator = field(default_factory=PlainInvestigator)
     version: str = LIFECYCLE_VERSION
 
     def build(
         self, checkpointer: BaseCheckpointSaver[Any]
     ) -> CompiledStateGraph[Any, WorkflowContext, Any, Any]:
         graph = StateGraph(LifecycleState, context_schema=WorkflowContext)
-        for node, (action, goes_to) in _build_nodes(_Steps(self.open_unit_of_work)).items():
+        steps = _Steps(self.open_unit_of_work, self.investigator)
+        for node, (action, goes_to) in _build_nodes(steps).items():
             graph.add_node(node.value, action, destinations=tuple(str(d) for d in goes_to))
         graph.add_edge(START, Node.LOAD_COMPLAINT_CONTEXT.value)
         return graph.compile(checkpointer=checkpointer)

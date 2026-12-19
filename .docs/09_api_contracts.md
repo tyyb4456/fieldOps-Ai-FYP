@@ -1176,7 +1176,9 @@ GET /api/v1/complaints/{complaint_id}/technician-recommendations
 
 Response includes authorized candidates, relevant skills/availability,
 recommendation rationale, and version/timestamp. Do not reveal protected
-personal data or unsupported ranking claims.
+personal data or unsupported ranking claims. Not built yet: the review details
+carry the ranking (§13.2), and this endpoint comes with the admin agent's tools
+(Phase 8; ADR 0011).
 
 ### 13.2 Request assignment decision
 
@@ -1206,7 +1208,14 @@ answer is `409 TECHNICIAN_NOT_ELIGIBLE` with `details.reasons`,
 `missing_skills`, and `expired_skills`, and the review stays open. After
 `reject`, the workflow prepares a new review.
 
-The decision use case persists the decision and the committed assignment (eligibility re-checked at commit time) in one transaction with an outbox event. After the assignment-rejection retry cap (default 3), the admin selects a technician manually via `technician_id` on this endpoint. The workflow resumes asynchronously. Do not treat the LLM's
+The decision use case persists the decision and the committed assignment (eligibility re-checked at commit time) in one transaction with an outbox event. After the assignment-rejection retry cap (3, counted since the work order was created or last released), the review has `manual_selection`: the admin selects a technician via `technician_id` on this endpoint, and `reject` returns `409 MANUAL_SELECTION_REQUIRED`.
+
+The review details (`GET /reviews/{review_id}`) of an assignment review carry what the
+screen shows: the eligible technicians best fit first, each with `rank` and `rank_reasons`
+(codes `expert_skills`, `preferred_skills`, `open_jobs`, `free_now`, with a count where it
+counts something); `investigation` (status, reason, summary, findings, confidence, number of
+searches); `attempt` (`number` and `of`); and `manual_selection`. The ranking is calculated
+for the request with the rules of the saved recommendation; the decision checks again. The workflow resumes asynchronously. Do not treat the LLM's
 suggestion as the assignment authority.
 
 ## 14. Knowledge retrieval API
@@ -1404,7 +1413,9 @@ or model names from the query that are in no document the caller may see. It
 does not reveal whether another organization has them.
 
 Implementation: a LangChain `@tool(response_format="content_and_artifact")`
-wrapper over the retrieval service. Search caps are configuration of the
+wrapper over the retrieval service. Until Phase 10 the service is a stub that
+always returns the empty result above; the investigation agent already calls it
+through the port `KnowledgeRetrieval` (ADR 0011). Search caps are configuration of the
 prebuilt `ToolCallLimitMiddleware` (`tool_name`, `run_limit`) plus an
 overall `ModelCallLimitMiddleware`, not custom code.
 

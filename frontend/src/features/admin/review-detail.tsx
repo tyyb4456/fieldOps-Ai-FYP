@@ -16,6 +16,7 @@ import type { Schemas } from '@/lib/api/client'
 import { Assignment } from './assignment'
 import { ChooseDialog, DecisionDialog } from './decision-dialog'
 import { wordsFor } from './decisions'
+import { Investigation } from './investigation'
 import { NextStep } from './next-step'
 import { complaintPath, reviewPath } from './paths'
 import { useFollowedComplaint, type Review } from './queries'
@@ -34,7 +35,7 @@ export function ReviewDetail({ review, onCheckAgain, isChecking }: ReviewDetailP
   // Not derived from what is allowed: a dialog stays open when somebody else was faster.
   const [open, setOpen] = useState<Open>(null)
   const close = () => setOpen(null)
-  const { complaint, type, technicians, report, work_order_id } = review
+  const { complaint, type, technicians, report, work_order_id, investigation } = review
   const isPending = review.status === 'pending'
 
   return (
@@ -56,6 +57,7 @@ export function ReviewDetail({ review, onCheckAgain, isChecking }: ReviewDetailP
             <WorkUpdates updates={review.work_updates} />
           </Section>
         )}
+        {investigation && <Investigation report={investigation} />}
         {technicians && (
           <>
             {work_order_id && <SkillsNeeded workOrderId={work_order_id} />}
@@ -154,7 +156,7 @@ interface DecideProps {
 }
 
 function Decide({ review, onDecide }: DecideProps) {
-  const { type, allowed_actions, report, work_order_id } = review
+  const { type, allowed_actions, report, work_order_id, attempt, manual_selection } = review
   // A technician is chosen in the list, beside the person.
   const decisions = allowed_actions.filter(
     (decision) => !(type === 'assignment_review' && decision === 'approve'),
@@ -162,6 +164,18 @@ function Decide({ review, onDecide }: DecideProps) {
   const isNotFixed = type === 'report_review' && report?.outcome === 'not_fixed'
   return (
     <Attention title="Your decision">
+      {manual_selection ? (
+        <p>
+          The suggestions were turned down {attempt ? attempt.of : 3} times. Choose a technician
+          yourself: this job cannot be turned down again.
+        </p>
+      ) : (
+        attempt && (
+          <p className="text-sm">
+            Attempt {attempt.number} of {attempt.of}
+          </p>
+        )
+      )}
       {type === 'assignment_review' && allowed_actions.includes('approve') && (
         <p>Choose a technician from the list.</p>
       )}
