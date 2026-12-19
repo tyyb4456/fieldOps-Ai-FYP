@@ -166,7 +166,7 @@ application use cases.
 | `prepare_assignment_review` | Create the assignment review request and present the recommendation | Yes, idempotent |
 | `await_assignment_decision` | Pause for admin approval, rejection, or alternative selection | No business mutation before interrupt |
 | `load_assignment_decision` | Reload the decision and the committed assignment (created by the decision use case after an eligibility re-check) and route | No (read-only) |
-| `escalate_manual_assignment` | After the retry cap, ask the admin to select a technician manually | Notification side effect |
+| `escalate_manual_assignment` | Not built: `prepare_assignment_review` marks the review `manual_selection` after the cap (§5.5) | — |
 | `notify_assignment` | Notify technician/customer after confirmed assignment | Outbox-based side effect |
 | `await_work_completion` | Wait for technician actions or external completion event | Interrupt/wait node or graph suspension |
 | `validate_completion_details` | Validate required completion data/evidence | No or validation artifact |
@@ -251,6 +251,10 @@ backend did not return.
     "every matching technician is on leave or at the job cap").
     `prepare_assignment_review` then tells the admin that nobody is
     eligible. There are no automatic retries.
+-   **The ranking (`rules-1`):** the skill levels of the required skills, then the
+    preferred skills, then fewer open jobs, then who is free sooner; name and ID break
+    ties. Each place has reasons that name these facts. The review screen ranks the live
+    list with the same rules; the saved recommendation is the record.
 -   **What the admin can do:** fix the setup data (skills, time off,
     regions), or edit the work order's required skills (Doc 09 §26.9), and
     choose "needs revision". That re-runs `recommend_technician` with the
@@ -297,8 +301,21 @@ selection are Part C, and a failure marks the run `failed` (§13.2).
     `waiting_for_external_input`.
 -   Keys of the steps: `wf-<run>-work-order`, `wf-<run>-assignment-<round>`,
     `wf-<run>-details-<report>`, `wf-<run>-finalize-<work order>`.
--   `investigate_complaint`, `recommend_technician`, and
-    `generate_completion_report` only pass on in Part B.
+-   `generate_completion_report` only passes on (Phase 11).
+
+Part C (ADR 0011, decisions 44 to 53) fills in two nodes, still as `lifecycle-1`:
+
+-   `investigate_complaint` reads the context, asks the investigator outside of any
+    transaction, and saves the report through `RecordInvestigation`. A work order has
+    one investigation: the node finds an existing one and goes on. With
+    `INVESTIGATION_MODEL=off` the report is `plain` (facts only); the agent's report is
+    `completed`, or `unavailable` with a reason. It never changes the route.
+-   `recommend_technician` ranks the eligible technicians (`rules-1`, no model) and saves
+    the recommendation through `RecommendTechnicians`; the key is
+    `wf-<run>-recommendation-<round>`. A rejection and a release come back here.
+-   `prepare_assignment_review` links the recommendation and counts the rejections since
+    the work order's last approved review: from the fourth review on, it is a manual
+    selection that offers no rejection. There is no `escalate_manual_assignment` node.
 -   The run ends itself: `request_customer_confirmation` ends it as `completed`,
     and a cancellation as `cancelled`. The stand-in's "end run" events do nothing
     for it.

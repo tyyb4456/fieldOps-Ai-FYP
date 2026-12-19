@@ -381,8 +381,10 @@ technician-assignment ID (nullable; an assignment review needs its work
 order, and has no technician when nobody is eligible), `version`, status (§4.6), requester, assigned approver
 (nullable), `reason` (why the requester asks), `closed_reason` (why it was closed without a decision), timestamps. Complaint reviews have a `kind` (`initial`,
 `reopen`; §4.18). A report review points to its completion submission (§4.12), and an
-approved assignment review to the assignment it created. The generated completion
-report becomes a subject column in Doc 12 Phase 7.
+approved assignment review to the assignment it created. Only an assignment review has a
+`recommendation_id` (the ranked list it shows, §4.12), an `attempt` (which try since the
+work order was created or last released), and `manual_selection` (after 3 rejections; then
+it cannot be rejected). Generated completion reports moved to Phase 11 (ADR 0011).
 
 **approval_decisions** - ID (the `decision_id` in Docs 06 and 09),
 organization ID, approval request ID (unique), outcome (`approved`,
@@ -485,16 +487,24 @@ the report as the only record.
 ### 4.12 Workflow-produced artifacts
 
 **investigation_reports** - ID, organization ID, complaint ID, work-order
-ID, version, structured findings (hypotheses, recommended checks, safety
-cautions, confidence), source references (document version and chunk
-IDs), producing workflow run ID, timestamps. Unique on (complaint ID,
-version).
+ID, version, status (`plain`, `completed`, `unavailable`) and, only when
+unavailable, its reason (`model_error`, `budget`, `time_limit`,
+`call_limit`, `invalid_output`), summary, structured findings (hypotheses,
+recommended checks, safety cautions, confidence), source references of the
+cited evidence (document version and chunk IDs), counts of searches and
+model calls, input and output tokens, model name, producing workflow run
+ID, created at. Unique on (complaint ID, version). Never edited; one per
+work order. The agent's messages are not saved.
 
 **technician_recommendations** - ID, organization ID, complaint ID,
-work-order ID, investigation report ID, version, ranked candidates
-(technician profile ID, rank, rationale, eligibility snapshot), feedback
-from earlier rejections, timestamps. A `proposed` technician assignment
-references the recommendation it came from.
+work-order ID, investigation report ID, version, ranking version
+(`rules-1`), ranked candidates (technician profile ID, rank, reason codes,
+eligibility snapshot), counts of failed rules when nobody is eligible,
+requirement warnings, feedback from earlier rejections (staff only),
+created at. Unique on (complaint ID, version). There are no `proposed`
+assignments (ADR 0011): an assignment review references the
+recommendation it shows (`approval_requests.recommendation_id`), with its
+`attempt` and `manual_selection`.
 
 **completion_submissions** - ID, organization ID, work-order ID, version,
 submitted by, `outcome` (`fixed`, or `not_fixed` with a required
