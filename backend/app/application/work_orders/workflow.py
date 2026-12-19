@@ -13,6 +13,7 @@ from app.application.context import ActorContext
 from app.application.information_requests.ask import ask
 from app.application.information_requests.ports import NewInformationRequest
 from app.application.lifecycle import (
+    AssignmentRound,
     create_work_order,
     move_assignment,
     move_complaint,
@@ -24,6 +25,7 @@ from app.application.ports import EventPayload, UnitOfWork, UnitOfWorkFactory
 from app.application.workflow_runs.ports import Fence
 from app.application.workflow_runs.runs import current_run_number
 from app.common.exceptions import WorkOrderStateError
+from app.domain.approvals.attempts import next_attempt
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.information_requests.enums import (
@@ -37,7 +39,7 @@ from app.domain.work_orders.completion import questions_for
 from app.domain.work_orders.enums import AssignmentStatus, CompletionOutcome, WorkOrderStatus
 
 
-class _WorkflowStep:
+class WorkflowStep:
     required_permission: ClassVar[Permission]
     _operation: ClassVar[str]
 
@@ -64,7 +66,7 @@ class _WorkflowStep:
         return resource_id
 
 
-class CreateWorkOrder(_WorkflowStep):
+class CreateWorkOrder(WorkflowStep):
     """After the approval. The skills are a copy: a later change to the asset type does not
     change a job that already exists."""
 
@@ -133,9 +135,12 @@ class CreateWorkOrder(_WorkflowStep):
             return self._complete(uow, idempotency_key, work_order.id)
 
 
-class PrepareAssignmentReview(_WorkflowStep):
+class PrepareAssignmentReview(WorkflowStep):
     """Asks an admin who should do the job: for a new work order, after a rejection, and after
-    a release. The review exists also when nobody is eligible."""
+    a release. The review exists also when nobody is eligible.
+
+    It counts the rejections since the work order was created or last released. After the cap
+    the review asks the admin to choose by hand (ADR 0011 decisions 11, 12)."""
 
     required_permission: ClassVar[Permission] = Permission.LIFECYCLE_ADVANCE
     _operation = "assignment.prepare_review"
@@ -147,6 +152,7 @@ class PrepareAssignmentReview(_WorkflowStep):
         *,
         idempotency_key: str,
         fence: Fence | None = None,
+        recommendation_id: UUID | None = None,
     ) -> UUID:
         """The ID of the review."""
         actor.require(self.required_permission)
@@ -166,6 +172,7 @@ class PrepareAssignmentReview(_WorkflowStep):
             work_order = uow.work.open_for(complaint_id)
             if work_order is None:
                 raise RuntimeError("a complaint under investigation always has a work order")
+            attempt = next_attempt(len(uow.reviews.assignment_rejections(work_order.id)))
             review = open_review(
                 uow,
                 complaint_id,
@@ -173,6 +180,11 @@ class PrepareAssignmentReview(_WorkflowStep):
                 operation=Operation.PREPARE_ASSIGNMENT_REVIEW,
                 party=Party.WORKFLOW,
                 work_order_id=work_order.id,
+                assignment=AssignmentRound(
+                    attempt=attempt.number,
+                    manual_selection=attempt.manual_selection,
+                    recommendation_id=recommendation_id,
+                ),
             )
             uow.audit.record(
                 action="assignment.review_requested",
@@ -181,13 +193,16 @@ class PrepareAssignmentReview(_WorkflowStep):
                 changes={
                     "complaint_id": complaint_id,
                     "review_id": review.id,
+                    "attempt": attempt.number,
+                    "manual_selection": attempt.manual_selection,
+                    "recommendation_id": recommendation_id,
                     "status": {"old": complaint.status, "new": moved.status},
                 },
             )
             return self._complete(uow, idempotency_key, review.id)
 
 
-class RequestCompletionDetails(_WorkflowStep):
+class RequestCompletionDetails(WorkflowStep):
     """Asks the technician for what is missing in a report."""
 
     required_permission: ClassVar[Permission] = Permission.LIFECYCLE_ADVANCE
@@ -261,7 +276,7 @@ class RequestCompletionDetails(_WorkflowStep):
             return self._complete(uow, idempotency_key, question.id)
 
 
-class FinalizeWorkOrder(_WorkflowStep):
+class FinalizeWorkOrder(WorkflowStep):
     """After an admin accepted the report. It ends the work and asks the customer "Is it
     fixed?" in one transaction: between two, a crash would leave the complaint open forever."""
 

@@ -19,6 +19,7 @@ from app.application.conversations.run_ports import RunRepository
 from app.application.evidence.ports import EvidenceRepository
 from app.application.imports.ports import ImportRepository
 from app.application.information_requests.ports import InformationRequestRepository
+from app.application.investigations.ports import ArtifactRepository
 from app.application.invitations.views import InvitationViews
 from app.application.organizations.ports import (
     InvitationRepository,
@@ -163,6 +164,8 @@ class UnitOfWork(Protocol):
     def runs(self) -> RunRepository: ...
     @property
     def prepared_actions(self) -> PreparedActionRepository: ...
+    @property
+    def artifacts(self) -> ArtifactRepository: ...
 
     def commit(self) -> None: ...
 

@@ -44,6 +44,9 @@ export const review = (change: Partial<Review> = {}): Review => ({
   customer_answers: [],
   work_order_id: null,
   technicians: null,
+  investigation: null,
+  attempt: null,
+  manual_selection: false,
   report: null,
   work_updates: [],
   earlier_work: [],
@@ -55,6 +58,8 @@ type Technician = Schemas['TechnicianAssessment']
 export const technician = (change: Partial<Technician> = {}): Technician => ({
   technician_id: 'tech-1',
   name: 'Amir Raza',
+  rank: 1,
+  rank_reasons: [{ code: 'expert_skills', count: 1 }],
   reasons: [],
   missing_skills: [],
   expired_skills: [],
@@ -65,6 +70,22 @@ export const technician = (change: Partial<Technician> = {}): Technician => ({
   max_active_jobs: 3,
   next_available_start: null,
   warnings: [],
+  ...change,
+})
+
+export const investigation = (
+  change: Partial<Schemas['InvestigationOut']> = {},
+): Schemas['InvestigationOut'] => ({
+  investigation_id: 'i1',
+  status: 'plain',
+  reason: null,
+  summary: 'Asset: Pump, Aqua P-20. Required skills: PUMPS. Automatic investigation is off.',
+  hypotheses: [],
+  recommended_checks: [],
+  safety_cautions: [],
+  confidence: null,
+  searches: 0,
+  created_at: AT,
   ...change,
 })
 

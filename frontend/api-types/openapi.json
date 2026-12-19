@@ -3208,7 +3208,7 @@
           "reviews"
         ],
         "summary": "Decide Assignment",
-        "description": "Returns `409 TECHNICIAN_NOT_ELIGIBLE` with the reasons if the rules no longer allow the\nchosen technician. After `reject`, a new review follows.",
+        "description": "Returns `409 TECHNICIAN_NOT_ELIGIBLE` with the reasons if the rules no longer allow the\nchosen technician. After `reject`, a new review follows. After 3 rejections the review has\n`manual_selection`: then `reject` returns `409 MANUAL_SELECTION_REQUIRED`.",
         "operationId": "decide_assignment",
         "security": [
           {
@@ -17054,7 +17054,8 @@
               "$ref": "#/components/schemas/TechnicianAssessment"
             },
             "type": "array",
-            "title": "Eligible"
+            "title": "Eligible",
+            "description": "Best fit first."
           },
           "not_eligible": {
             "items": {
@@ -17214,6 +17215,26 @@
           "completed"
         ],
         "title": "AssignmentStatus"
+      },
+      "AttemptOut": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "Which try since the work order was created or released."
+          },
+          "of": {
+            "type": "integer",
+            "title": "Of",
+            "description": "Rejections allowed before the admin must choose by hand."
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "of"
+        ],
+        "title": "AttemptOut"
       },
       "AvailabilityOut": {
         "properties": {
@@ -18447,6 +18468,15 @@
         ],
         "title": "CompletionOutcome",
         "description": "What the technician reports. Only ``fixed`` can be accepted (ADR 0006)."
+      },
+      "Confidence": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "title": "Confidence"
       },
       "ConfirmationCard": {
         "properties": {
@@ -20111,6 +20141,27 @@
         "title": "FileUse",
         "description": "What a file belongs to. A file without one is a draft: uploaded while somebody fills\nin a form, and seen by nobody until the form is sent."
       },
+      "FindingOut": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "evidence_ids"
+        ],
+        "title": "FindingOut"
+      },
       "HeldSkillOut": {
         "properties": {
           "code": {
@@ -20693,6 +20744,97 @@
           "expired"
         ],
         "title": "InformationRequestStatus"
+      },
+      "InvestigationOut": {
+        "properties": {
+          "investigation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Investigation Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InvestigationStatus"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnavailableReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only when the status is unavailable."
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Hypotheses"
+          },
+          "recommended_checks": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Recommended Checks"
+          },
+          "safety_cautions": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Safety Cautions"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Confidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "searches": {
+            "type": "integer",
+            "title": "Searches"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "investigation_id",
+          "status",
+          "reason",
+          "summary",
+          "hypotheses",
+          "recommended_checks",
+          "safety_cautions",
+          "confidence",
+          "searches",
+          "created_at"
+        ],
+        "title": "InvestigationOut",
+        "description": "The work order's investigation. Advice only: it decides nothing."
+      },
+      "InvestigationStatus": {
+        "type": "string",
+        "enum": [
+          "plain",
+          "completed",
+          "unavailable"
+        ],
+        "title": "InvestigationStatus"
       },
       "InvitationAction": {
         "type": "string",
@@ -22372,6 +22514,41 @@
         ],
         "title": "QuestionAction"
       },
+      "RankReasonCode": {
+        "type": "string",
+        "enum": [
+          "expert_skills",
+          "preferred_skills",
+          "open_jobs",
+          "free_now"
+        ],
+        "title": "RankReasonCode"
+      },
+      "RankReasonOut": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/RankReasonCode"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count",
+            "description": "How many, for the codes that count something."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "count"
+        ],
+        "title": "RankReasonOut"
+      },
       "Readiness": {
         "properties": {
           "status": {
@@ -23022,6 +23199,33 @@
             ],
             "description": "Only while an assignment review is pending."
           },
+          "investigation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestigationOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for an assignment review."
+          },
+          "attempt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttemptOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for an assignment review."
+          },
+          "manual_selection": {
+            "type": "boolean",
+            "title": "Manual Selection",
+            "description": "After 3 rejections: the admin must choose a technician; no rejection."
+          },
           "report": {
             "anyOf": [
               {
@@ -23065,6 +23269,9 @@
           "customer_answers",
           "work_order_id",
           "technicians",
+          "investigation",
+          "attempt",
+          "manual_selection",
           "report",
           "work_updates",
           "earlier_work"
@@ -23773,6 +23980,26 @@
             "type": "string",
             "title": "Name"
           },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank",
+            "description": "1 is the best fit. Null for a technician who is not eligible."
+          },
+          "rank_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/RankReasonOut"
+            },
+            "type": "array",
+            "title": "Rank Reasons",
+            "description": "The facts that the rank comes from."
+          },
           "reasons": {
             "items": {
               "$ref": "#/components/schemas/Ineligibility"
@@ -23860,6 +24087,8 @@
         "required": [
           "technician_id",
           "name",
+          "rank",
+          "rank_reasons",
           "reasons",
           "missing_skills",
           "expired_skills",
@@ -24811,6 +25040,17 @@
           "cancelled"
         ],
         "title": "ToolStatus"
+      },
+      "UnavailableReason": {
+        "type": "string",
+        "enum": [
+          "model_error",
+          "budget",
+          "time_limit",
+          "call_limit",
+          "invalid_output"
+        ],
+        "title": "UnavailableReason"
       },
       "UserProfile": {
         "properties": {

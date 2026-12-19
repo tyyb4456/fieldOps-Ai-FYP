@@ -1,6 +1,10 @@
 """Importing this package registers every table on ``Base.metadata``."""
 
 from app.infrastructure.database.models.approvals import ApprovalDecision, ApprovalRequest
+from app.infrastructure.database.models.artifacts import (
+    InvestigationReport,
+    TechnicianRecommendation,
+)
 from app.infrastructure.database.models.assets import Asset, AssetType, AssetTypeSkill
 from app.infrastructure.database.models.complaints import (
     Complaint,
@@ -79,6 +83,7 @@ __all__ = [
     "ImportRowRecord",
     "InformationRequest",
     "InformationResponse",
+    "InvestigationReport",
     "Message",
     "Organization",
     "OrganizationMember",
@@ -90,6 +95,7 @@ __all__ = [
     "TaskFailure",
     "TechnicianAssignment",
     "TechnicianProfile",
+    "TechnicianRecommendation",
     "TechnicianRegion",
     "TechnicianSkill",
     "TechnicianTimeOff",

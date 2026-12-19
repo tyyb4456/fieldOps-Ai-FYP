@@ -31,7 +31,12 @@ from app.domain.conversations.enums import (
 )
 from app.domain.conversations.runs import ACTIVE, EVENTS_KEPT, LOST_AFTER
 from app.infrastructure.database.errors import translate_database_error
-from app.infrastructure.database.models import AgentRun, AgentRunEvent, ToolExecution
+from app.infrastructure.database.models import (
+    AgentRun,
+    AgentRunEvent,
+    InvestigationReport,
+    ToolExecution,
+)
 from app.infrastructure.repositories.base import TenantRepository
 
 
@@ -309,6 +314,33 @@ class SqlRunDirectory:
                 select(
                     func.coalesce(used.filter(AgentRun.created_by_user_id == user_id), 0),
                     func.coalesce(used, 0),
-                ).where(AgentRun.created_at >= func.date_trunc("day", func.now(), "UTC"))
+                ).where(AgentRun.created_at >= _midnight())
             ).one()
-        return TokensToday(person=person, everybody=everybody)
+            investigations = _investigation_tokens(session)
+        return TokensToday(person=person, everybody=everybody + investigations)
+
+    def server_tokens_today(self) -> int:
+        """Of agents and investigations together, for the investigation's budget (ADR 0011
+        decision 8). An investigation has no person, so only the server's limit applies."""
+        with self._transaction() as session:
+            agents = session.scalar(
+                select(
+                    func.coalesce(func.sum(AgentRun.input_tokens + AgentRun.output_tokens), 0)
+                ).where(AgentRun.created_at >= _midnight())
+            )
+            return int(agents or 0) + _investigation_tokens(session)
+
+
+def _midnight() -> ColumnElement[Any]:
+    return func.date_trunc("day", func.now(), "UTC")
+
+
+def _investigation_tokens(session: Session) -> int:
+    used = session.scalar(
+        select(
+            func.coalesce(
+                func.sum(InvestigationReport.input_tokens + InvestigationReport.output_tokens), 0
+            )
+        ).where(InvestigationReport.created_at >= _midnight())
+    )
+    return int(used or 0)

@@ -24,6 +24,10 @@ class ReviewRecord:
     reason: str | None
     closed_reason: str | None
     created_at: datetime
+    # Only for assignment reviews (ADR 0011 decisions 10 to 12).
+    recommendation_id: UUID | None = None
+    attempt: int | None = None
+    manual_selection: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -85,6 +89,12 @@ class ReviewRepository(Protocol):
         ...
 
     def decision(self, review_id: UUID) -> DecisionRecord | None: ...
+
+    def assignment_rejections(self, work_order_id: UUID) -> Sequence[str | None]:
+        """The comments of the work order's rejected assignment reviews, oldest first, since
+        its last approved one: since it was created or its technician was last released. A
+        release always follows an approval, so the approval marks where the count starts."""
+        ...
 
     def pending_for(self, complaint_id: UUID) -> Sequence[ReviewRecord]:
         """The pending reviews of one complaint, oldest first. Not locked."""

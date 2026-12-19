@@ -503,6 +503,8 @@ def test_every_step_writes_an_audit_event_with_the_right_actor(work: Work) -> No
     order_events = work.intake.audit(work.order(complaint_id).id)
     assert [(event.action, event.actor_type, event.actor_id) for event in order_events] == [
         ("work_order.created", ActorType.WORKFLOW, None),
+        ("investigation.recorded", ActorType.WORKFLOW, None),
+        ("recommendation.recorded", ActorType.WORKFLOW, None),
         ("assignment.review_requested", ActorType.WORKFLOW, None),
         ("work_order.started", ActorType.USER, work.world.technician_user_id),
         ("work_order.completion_submitted", ActorType.USER, work.world.technician_user_id),

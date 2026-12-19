@@ -11,6 +11,7 @@ from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.errors import translate_database_error
 from app.infrastructure.database.tenancy import scope_session
 from app.infrastructure.outbox.writer import SqlOutbox
+from app.infrastructure.repositories.artifacts import SqlArtifactRepository
 from app.infrastructure.repositories.base import TenantRepository
 from app.infrastructure.repositories.complaints import SqlComplaintLifecycleRepository
 from app.infrastructure.repositories.conversations import SqlConversationRepository
@@ -78,6 +79,7 @@ class SqlUnitOfWork:
         self.workflow_runs = SqlWorkflowRunRepository(self._session, self._actor.organization_id)
         self.leases = SqlWorkflowLeases(self._session, self._actor.organization_id)
         self.runs = SqlRunRepository(self._session, self._actor.organization_id)
+        self.artifacts = SqlArtifactRepository(self._session, self._actor.organization_id)
         self.prepared_actions = SqlPreparedActionRepository(
             self._session, self._actor.organization_id
         )

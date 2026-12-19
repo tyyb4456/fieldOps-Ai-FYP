@@ -39,6 +39,7 @@ from app.domain.setup.imports import ImportStatus, ImportType, RowAction
 from app.domain.technicians.enums import Proficiency, TimeOffKind, TimeOffSource
 from app.domain.work_orders.enums import ValidationResult, WorkUpdateType
 from app.domain.workflows.enums import WorkflowRunKind
+from app.domain.workflows.investigation import InvestigationStatus
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.models import (
     AgentRun,
@@ -63,6 +64,7 @@ from app.infrastructure.database.models import (
     ImportRowRecord,
     InformationRequest,
     InformationResponse,
+    InvestigationReport,
     Message,
     Organization,
     OrganizationMember,
@@ -73,6 +75,7 @@ from app.infrastructure.database.models import (
     Skill,
     TechnicianAssignment,
     TechnicianProfile,
+    TechnicianRecommendation,
     TechnicianRegion,
     TechnicianSkill,
     TechnicianTimeOff,
@@ -435,6 +438,35 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
         )
         # Released: the tests of the workflow can take it at once.
         add(WorkflowLease(id=workflow_run.id, fencing_token=1))
+        report = add(
+            InvestigationReport(
+                complaint_id=complaint.id,
+                work_order_id=work_order.id,
+                workflow_run_id=workflow_run.id,
+                version=1,
+                status=InvestigationStatus.PLAIN,
+                summary="Asset: Pump. Automatic investigation is off.",
+                findings={},
+                evidence=[],
+                searches=0,
+                model_calls=0,
+                input_tokens=0,
+                output_tokens=0,
+            )
+        )
+        add(
+            TechnicianRecommendation(
+                complaint_id=complaint.id,
+                work_order_id=work_order.id,
+                investigation_report_id=report.id,
+                version=1,
+                ranking_version="rules-1",
+                candidates=[],
+                ineligible_counts={},
+                warnings=[],
+                feedback=[],
+            )
+        )
         add(
             OutboxEvent(
                 event_type="ComplaintCreated",

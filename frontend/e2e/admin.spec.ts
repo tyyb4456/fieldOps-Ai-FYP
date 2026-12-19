@@ -57,8 +57,14 @@ test('approves a complaint, chooses a technician, and checks the report', async 
   // The page finds the next step by itself.
   await page.getByRole('link', { name: 'Choose a technician' }).click()
   await expect(title(page, `Choose a technician · ${reference}`)).toBeVisible()
-  const can = page.getByRole('region', { name: 'Who can do it' })
+  const can = page.getByRole('region', { name: 'Who can do it, best fit first' })
   await expect(can.getByText('Amir Raza', { exact: true })).toBeVisible()
+  // Ranked without a model, and the investigation says only what the database knows.
+  await expect(can.getByRole('heading', { name: '1. Amir Raza' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Investigation' })).toContainText(
+    'Automatic investigation is off.',
+  )
+  await expect(page.getByRole('region', { name: 'Your decision' })).toContainText('Attempt 1 of 3')
   await expect(page.getByRole('region', { name: 'Who cannot do it' })).toContainText(
     'Emma OlsenHas time off.',
   )

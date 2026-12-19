@@ -136,6 +136,37 @@ export function whyNot(technician: Technician): string[] {
 export const jobs = ({ open_jobs, max_active_jobs }: Technician) =>
   max_active_jobs === null ? `${open_jobs}` : `${open_jobs} of ${max_active_jobs}`
 
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
+
+/** Why this person is placed where they are. Only facts that the backend counted. */
+export function whyRanked(technician: Technician): string[] {
+  return technician.rank_reasons.map(({ code, count }) => {
+    const n = count ?? 0
+    switch (code) {
+      case 'expert_skills':
+        return `Expert in ${n} required ${plural(n, 'skill', 'skills')}`
+      case 'preferred_skills':
+        return `Has ${n} good-to-have ${plural(n, 'skill', 'skills')}`
+      case 'open_jobs':
+        return n === 0 ? 'No open jobs' : `${n} open ${plural(n, 'job', 'jobs')}`
+      case 'free_now':
+        return 'Working now'
+    }
+  })
+}
+
+export const INVESTIGATION: Record<Schemas['InvestigationStatus'], string> = {
+  plain: 'Facts only',
+  completed: 'Investigated',
+  unavailable: 'Not available',
+}
+
+export const CONFIDENCE: Record<Schemas['Confidence'], string> = {
+  low: 'Low confidence',
+  medium: 'Medium confidence',
+  high: 'High confidence',
+}
+
 export const JOB_WARNINGS: Record<Schemas['RequirementWarning'], string> = {
   no_required_skills:
     'This job asks for no skill, so almost everyone looks suitable. Check it yourself.',

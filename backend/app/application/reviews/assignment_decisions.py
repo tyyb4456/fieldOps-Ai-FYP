@@ -17,7 +17,11 @@ from app.application.reviews.decisions import (
     clean_comment,
 )
 from app.application.work_orders.ports import WorkOrderRecord
-from app.common.exceptions import NotFoundError, TechnicianNotEligibleError
+from app.common.exceptions import (
+    ManualSelectionRequiredError,
+    NotFoundError,
+    TechnicianNotEligibleError,
+)
 from app.domain.approvals.enums import ApprovalType, DecisionOutcome
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.lifecycle import Operation, Party
@@ -160,6 +164,9 @@ class RejectAssignment(_AssignmentDecision):
             if stored is not None:
                 return self._replay(decision, stored)
             open_ = self._open(uow, decision)
+            if open_.review.manual_selection:
+                # After the cap the admin chooses (ADR 0011 decision 12).
+                raise ManualSelectionRequiredError()
             recorded = self._decide(uow, open_, comment)
             # The comment is about staff. It does not go into the history, which customers read.
             moved = move_complaint(

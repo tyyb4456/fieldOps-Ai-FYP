@@ -115,7 +115,8 @@ def decide_assignment(
     idempotency_key: IdempotencyKey,
 ) -> DecisionRecorded:
     """Returns `409 TECHNICIAN_NOT_ELIGIBLE` with the reasons if the rules no longer allow the
-    chosen technician. After `reject`, a new review follows."""
+    chosen technician. After `reject`, a new review follows. After 3 rejections the review has
+    `manual_selection`: then `reject` returns `409 MANUAL_SELECTION_REQUIRED`."""
     decision = DecisionInput(
         review_id=review_id, expected_version=body.expected_version, comment=body.comment
     )

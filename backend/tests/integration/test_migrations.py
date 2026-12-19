@@ -428,3 +428,50 @@ def test_going_back_deletes_only_the_cards_of_new_problems(
         cards = connection.scalar(text("SELECT count(*) FROM messages"))
     assert ([tuple(row) for row in kept], cards) == ([("cancel_complaint",)], 1)
     command.upgrade(config, "head")
+
+
+def test_existing_assignment_reviews_get_their_attempt(database_url: str, engine: Engine) -> None:
+    """0022: rejections count since the last approved review; no old review becomes manual."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0021")
+    with engine.begin() as connection:
+        # Links are not checked here; only the order of the reviews matters.
+        connection.execute(text("SET session_replication_role = replica"))
+        connection.execute(
+            text(
+                """
+                INSERT INTO approval_requests (id, organization_id, approval_type, kind,
+                    complaint_id, work_order_id, version, status, requested_by_type, created_at)
+                SELECT md5(v::text)::uuid, md5('org')::uuid, type, kind, md5('complaint')::uuid,
+                       CASE WHEN type = 'assignment_review' THEN md5('order')::uuid END,
+                       v, status, 'workflow', now() + v * interval '1 minute'
+                FROM (VALUES
+                    (1, 'assignment_review', NULL, 'rejected'),
+                    (2, 'assignment_review', NULL, 'rejected'),
+                    (3, 'assignment_review', NULL, 'approved'),
+                    (4, 'assignment_review', NULL, 'rejected'),
+                    (5, 'assignment_review', NULL, 'pending'),
+                    (6, 'complaint_review', 'initial', 'approved')
+                ) AS rows(v, type, kind, status);
+                """
+            )
+        )
+
+    command.upgrade(config, "0022")
+
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text("SELECT version, attempt, manual_selection FROM approval_requests ORDER BY 1")
+        ).all()
+    assert [tuple(row) for row in rows] == [
+        (1, 1, False),
+        (2, 2, False),
+        (3, 3, False),
+        (4, 1, False),
+        (5, 2, False),
+        (6, None, False),
+    ]
+    command.downgrade(config, "0021")
+    with engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM approval_requests")) == 6
+    command.upgrade(config, "head")

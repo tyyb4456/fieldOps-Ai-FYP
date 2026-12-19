@@ -428,7 +428,8 @@ export interface paths {
         /**
          * Decide Assignment
          * @description Returns `409 TECHNICIAN_NOT_ELIGIBLE` with the reasons if the rules no longer allow the
-         *     chosen technician. After `reject`, a new review follows.
+         *     chosen technician. After `reject`, a new review follows. After 3 rejections the review has
+         *     `manual_selection`: then `reject` returns `409 MANUAL_SELECTION_REQUIRED`.
          */
         post: operations["decide_assignment"];
         delete?: never;
@@ -1973,7 +1974,10 @@ export interface components {
          * @description Calculated for this request. The decision checks again.
          */
         AssignmentCandidates: {
-            /** Eligible */
+            /**
+             * Eligible
+             * @description Best fit first.
+             */
             eligible: components["schemas"]["TechnicianAssessment"][];
             /** Not Eligible */
             not_eligible: components["schemas"]["TechnicianAssessment"][];
@@ -2031,6 +2035,19 @@ export interface components {
          * @enum {string}
          */
         AssignmentStatus: "proposed" | "pending_approval" | "approved" | "rejected" | "cancelled" | "active" | "completed";
+        /** AttemptOut */
+        AttemptOut: {
+            /**
+             * Number
+             * @description Which try since the work order was created or released.
+             */
+            number: number;
+            /**
+             * Of
+             * @description Rejections allowed before the admin must choose by hand.
+             */
+            of: number;
+        };
         /** AvailabilityOut */
         AvailabilityOut: {
             /**
@@ -2463,6 +2480,11 @@ export interface components {
          * @enum {string}
          */
         CompletionOutcome: "fixed" | "not_fixed";
+        /**
+         * Confidence
+         * @enum {string}
+         */
+        Confidence: "low" | "medium" | "high";
         /**
          * ConfirmationCard
          * @description The person decides with `POST /conversations/{id}/actions/{action_id}/confirm` or
@@ -3093,6 +3115,13 @@ export interface components {
          * @enum {string}
          */
         FileUse: "complaint" | "job" | "note" | "answer" | "not_fixed" | "reopen" | "report";
+        /** FindingOut */
+        FindingOut: {
+            /** Text */
+            text: string;
+            /** Evidence Ids */
+            evidence_ids: string[];
+        };
         /** HeldSkillOut */
         HeldSkillOut: {
             /** Code */
@@ -3330,6 +3359,41 @@ export interface components {
          * @enum {string}
          */
         InformationRequestStatus: "open" | "answered" | "closed" | "cancelled" | "expired";
+        /**
+         * InvestigationOut
+         * @description The work order's investigation. Advice only: it decides nothing.
+         */
+        InvestigationOut: {
+            /**
+             * Investigation Id
+             * Format: uuid
+             */
+            investigation_id: string;
+            status: components["schemas"]["InvestigationStatus"];
+            /** @description Only when the status is unavailable. */
+            reason: components["schemas"]["UnavailableReason"] | null;
+            /** Summary */
+            summary: string;
+            /** Hypotheses */
+            hypotheses: components["schemas"]["FindingOut"][];
+            /** Recommended Checks */
+            recommended_checks: components["schemas"]["FindingOut"][];
+            /** Safety Cautions */
+            safety_cautions: components["schemas"]["FindingOut"][];
+            confidence: components["schemas"]["Confidence"] | null;
+            /** Searches */
+            searches: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * InvestigationStatus
+         * @enum {string}
+         */
+        InvestigationStatus: "plain" | "completed" | "unavailable";
         /**
          * InvitationAction
          * @description What an admin can do now about the sign-in of one person.
@@ -3961,6 +4025,20 @@ export interface components {
          * @enum {string}
          */
         QuestionAction: "answer" | "cancel_question";
+        /**
+         * RankReasonCode
+         * @enum {string}
+         */
+        RankReasonCode: "expert_skills" | "preferred_skills" | "open_jobs" | "free_now";
+        /** RankReasonOut */
+        RankReasonOut: {
+            code: components["schemas"]["RankReasonCode"];
+            /**
+             * Count
+             * @description How many, for the codes that count something.
+             */
+            count: number | null;
+        };
         /** Readiness */
         Readiness: {
             /**
@@ -4216,6 +4294,15 @@ export interface components {
             work_order_id: string | null;
             /** @description Only while an assignment review is pending. */
             technicians: components["schemas"]["AssignmentCandidates"] | null;
+            /** @description Only for an assignment review. */
+            investigation: components["schemas"]["InvestigationOut"] | null;
+            /** @description Only for an assignment review. */
+            attempt: components["schemas"]["AttemptOut"] | null;
+            /**
+             * Manual Selection
+             * @description After 3 rejections: the admin must choose a technician; no rejection.
+             */
+            manual_selection: boolean;
             /** @description The report under review. For a reopen review, the last one before it. */
             report: components["schemas"]["ReportOut"] | null;
             /** Work Updates */
@@ -4550,6 +4637,16 @@ export interface components {
             technician_id: string;
             /** Name */
             name: string;
+            /**
+             * Rank
+             * @description 1 is the best fit. Null for a technician who is not eligible.
+             */
+            rank: number | null;
+            /**
+             * Rank Reasons
+             * @description The facts that the rank comes from.
+             */
+            rank_reasons: components["schemas"]["RankReasonOut"][];
             /**
              * Reasons
              * @description Empty for an eligible technician.
@@ -4945,6 +5042,11 @@ export interface components {
          * @enum {string}
          */
         ToolStatus: "running" | "succeeded" | "failed" | "cancelled";
+        /**
+         * UnavailableReason
+         * @enum {string}
+         */
+        UnavailableReason: "model_error" | "budget" | "time_limit" | "call_limit" | "invalid_output";
         /** UserProfile */
         UserProfile: {
             /**

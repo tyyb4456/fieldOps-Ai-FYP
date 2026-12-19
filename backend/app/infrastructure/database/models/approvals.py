@@ -39,6 +39,18 @@ class ApprovalRequest(TimestampMixin, TenantBase):
             "approval_type <> 'report_review' OR completion_submission_id IS NOT NULL",
             name="report_review_has_submission",
         ),
+        tenant_fk("approval_requests", "recommendation_id", "technician_recommendations"),
+        # The round of an assignment review (ADR 0011 decisions 10 to 12).
+        CheckConstraint(
+            "(approval_type = 'assignment_review') = (attempt IS NOT NULL)",
+            name="assignment_review_has_attempt",
+        ),
+        CheckConstraint("attempt IS NULL OR attempt > 0", name="attempt_positive"),
+        CheckConstraint(
+            "approval_type = 'assignment_review' OR"
+            " (NOT manual_selection AND recommendation_id IS NULL)",
+            name="only_assignment_review_has_round",
+        ),
         CheckConstraint(
             "(requested_by_type = 'user') = (requested_by_user_id IS NOT NULL)",
             name="user_requester_has_id",
@@ -74,6 +86,11 @@ class ApprovalRequest(TimestampMixin, TenantBase):
     reason: Mapped[str | None]
     # Why it was closed without a decision. The customer can read it.
     closed_reason: Mapped[str | None]
+    # Only for an assignment review: the ranked list it shows, which try it is since the work
+    # order was created or released, and whether the admin must now choose by hand.
+    recommendation_id: Mapped[UUID | None]
+    attempt: Mapped[int | None]
+    manual_selection: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
 
 class ApprovalDecision(CreatedAtMixin, TenantBase):

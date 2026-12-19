@@ -5,7 +5,7 @@ from dataclasses import fields
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import case, func, select, tuple_
+from sqlalchemy import case, func, select, text, tuple_
 from sqlalchemy.orm import Session, aliased
 
 from app.application.context import ActorContext
@@ -124,6 +124,31 @@ class SqlReviewRepository:
             self._decisions.query().where(ApprovalDecision.approval_request_id == review_id)
         ).one_or_none()
         return None if row is None else self._decision(row)
+
+    def assignment_rejections(self, work_order_id: UUID) -> Sequence[str | None]:
+        approved = (
+            select(func.max(ApprovalRequest.created_at))
+            .where(
+                ApprovalRequest.organization_id == self._actor.organization_id,
+                ApprovalRequest.work_order_id == work_order_id,
+                ApprovalRequest.approval_type == ApprovalType.ASSIGNMENT_REVIEW,
+                ApprovalRequest.status == ApprovalStatus.APPROVED,
+            )
+            .scalar_subquery()
+        )
+        rows = self._session.execute(
+            select(ApprovalDecision.reason)
+            .join(ApprovalRequest, ApprovalRequest.id == ApprovalDecision.approval_request_id)
+            .where(
+                ApprovalRequest.organization_id == self._actor.organization_id,
+                ApprovalRequest.work_order_id == work_order_id,
+                ApprovalRequest.approval_type == ApprovalType.ASSIGNMENT_REVIEW,
+                ApprovalRequest.status == ApprovalStatus.REJECTED,
+                ApprovalRequest.created_at > func.coalesce(approved, text("'-infinity'")),
+            )
+            .order_by(ApprovalRequest.created_at, ApprovalRequest.version)
+        ).scalars()
+        return list(rows)
 
     def _decision(self, row: ApprovalDecision) -> DecisionRecord:
         return DecisionRecord(

@@ -3,7 +3,7 @@ import { Section } from '@/components/section'
 import { Button } from '@/components/ui/button'
 import { skillName } from '@/features/work-orders/words'
 import type { Schemas } from '@/lib/api/client'
-import { JOB_WARNINGS, jobs, PROFICIENCIES, whyNot } from './words'
+import { JOB_WARNINGS, jobs, PROFICIENCIES, whyNot, whyRanked } from './words'
 
 type Technician = Schemas['TechnicianAssessment']
 
@@ -15,7 +15,8 @@ interface AssignmentProps {
   isChecking: boolean
 }
 
-/** Who can do the job and who cannot, both with the reasons. The backend says who. */
+/** Who can do the job, best fit first, and who cannot, both with the reasons. The backend says
+ * who and in which order; no model ranks them. */
 export function Assignment({
   technicians: { eligible, not_eligible, warnings },
   canChoose,
@@ -26,7 +27,7 @@ export function Assignment({
   return (
     <>
       <Section
-        title="Who can do it"
+        title="Who can do it, best fit first"
         action={
           <Button variant="outline" aria-busy={isChecking} onClick={onCheckAgain}>
             {isChecking ? 'Checking…' : 'Check again'}
@@ -55,7 +56,15 @@ export function Assignment({
                 className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-start sm:justify-between"
               >
                 <div className="min-w-0">
-                  <h3 className="font-medium wrap-anywhere">{technician.name}</h3>
+                  <h3 className="font-medium wrap-anywhere">
+                    {technician.rank !== null && (
+                      <span className="mr-1 text-muted-foreground tabular-nums">
+                        {technician.rank}.{' '}
+                      </span>
+                    )}
+                    <span>{technician.name}</span>
+                  </h3>
+                  <WhyHere technician={technician} />
                   <Strengths technician={technician} />
                 </div>
                 {canChoose && (
@@ -101,6 +110,12 @@ const held = (skills: Schemas['HeldSkillOut'][]) =>
       )
     </span>
   ))
+
+function WhyHere({ technician }: { technician: Technician }) {
+  const reasons = whyRanked(technician)
+  if (reasons.length === 0) return null
+  return <p className="mt-1 text-sm">{reasons.join(' · ')}</p>
+}
 
 function Strengths({ technician }: { technician: Technician }) {
   const { matched_skills, preferred_skills, region_matches, next_available_start } = technician
