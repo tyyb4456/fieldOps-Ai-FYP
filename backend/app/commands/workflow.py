@@ -1,9 +1,10 @@
 """The stand-in workflow (ADR 0006, decision 22).
 
-It takes the steps of the AI workflow until Phase 7: each event leads to one use case, called
-as a workflow actor with only the permissions it needs. An event can come twice, or too late.
-The event's ID is the key of the step, so the second time has no effect, and an event that no
-longer fits the complaint is done without doing anything.
+Runs that started before Phase 7, Part B finish on it; new runs use the lifecycle graph
+(``app/workflows/lifecycle.py``). Until then it took the steps of the workflow: each event leads
+to one use case, called as a workflow actor with only the permissions it needs. An event can
+come twice, or too late. The event's ID is the key of the step, so the second time has no
+effect, and an event that no longer fits the complaint is done without doing anything.
 """
 
 import logging
@@ -11,10 +12,7 @@ from collections.abc import Callable, Mapping
 from functools import partial
 from uuid import UUID
 
-from sqlalchemy.orm import Session, sessionmaker
-
 from app.application.context import ActorContext
-from app.application.permissions import WORKFLOW_PERMISSIONS
 from app.application.ports import UnitOfWorkFactory
 from app.application.work_orders.workflow import (
     CreateWorkOrder,
@@ -22,27 +20,16 @@ from app.application.work_orders.workflow import (
     PrepareAssignmentReview,
     RequestCompletionDetails,
 )
+from app.application.workflow_runs.actor import workflow_actor
 from app.application.workflow_runs.runs import EndWorkflowRun, StartWorkflowRun
 from app.common.exceptions import InvalidTransitionError
-from app.common.types import ActionSource, ActorType
 from app.domain.work_orders.enums import ValidationResult
 from app.domain.workflows.enums import WorkflowExecutionStatus
-from app.infrastructure.database.unit_of_work import unit_of_work_factory
-from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
+from app.infrastructure.outbox.dispatcher import SavedEvent
 
 logger = logging.getLogger(__name__)
 
 _Step = Callable[[UnitOfWorkFactory, ActorContext, SavedEvent], object]
-
-
-def workflow_actor(organization_id: UUID, *, request_id: str | None = None) -> ActorContext:
-    return ActorContext(
-        actor_type=ActorType.WORKFLOW,
-        organization_id=organization_id,
-        source=ActionSource.WORKER,
-        permissions=WORKFLOW_PERMISSIONS,
-        request_id=request_id,
-    )
 
 
 def _id(event: SavedEvent, name: str) -> UUID:
@@ -105,24 +92,26 @@ _STEPS: Mapping[str, _Step] = {
 }
 
 
-def event_handlers(session_factory: sessionmaker[Session]) -> dict[str, EventHandler]:
-    """By event type."""
-    open_unit_of_work = unit_of_work_factory(session_factory)
+STAND_IN_EVENTS: frozenset[str] = frozenset(_STEPS)
 
-    def handle(step: _Step, event: SavedEvent) -> None:
-        actor = workflow_actor(event.organization_id, request_id=event.correlation_id)
-        try:
-            step(open_unit_of_work, actor, event)
-        except InvalidTransitionError as error:
-            # Something else happened first, for example a cancellation. Trying again later
-            # would not change that.
-            logger.info(
-                "outbox event no longer fits",
-                extra={
-                    "event_id": str(event.id),
-                    "event_type": event.event_type,
-                    "error": error.code,
-                },
-            )
 
-    return {event_type: partial(handle, step) for event_type, step in _STEPS.items()}
+def run_stand_in(open_unit_of_work: UnitOfWorkFactory, event: SavedEvent) -> None:
+    """One step of a run that started on the stand-in. Since Phase 7 the worker calls it, for
+    runs whose ``graph_version`` is ``stand-in`` (ADR 0011, decision 4)."""
+    step = _STEPS.get(event.event_type)
+    if step is None:
+        return
+    actor = workflow_actor(event.organization_id, request_id=event.correlation_id)
+    try:
+        step(open_unit_of_work, actor, event)
+    except InvalidTransitionError as error:
+        # Something else happened first, for example a cancellation. Trying again later
+        # would not change that.
+        logger.info(
+            "outbox event no longer fits",
+            extra={
+                "event_id": str(event.id),
+                "event_type": event.event_type,
+                "error": error.code,
+            },
+        )

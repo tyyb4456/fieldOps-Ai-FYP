@@ -37,6 +37,7 @@ from app.commands.demo import DEMO_ADMIN_EMAIL, seed_demo
 from app.commands.demo_lifecycle import _Stage
 from app.common.exceptions import AppError
 from app.common.types import ActionSource, ActorType
+from app.config import Settings
 from app.domain.conversations.actions import ActionState
 from app.domain.conversations.enums import ConversationScope, MessageType, RunOutcome
 from app.domain.organizations.enums import Role
@@ -50,6 +51,7 @@ from app.infrastructure.database.models import (
     User,
 )
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
+from app.workers.workflow import WorkflowRuntime, direct_workflow_handlers
 from devtools.evaluation_cases import About, Case, Press, Step
 from devtools.evaluation_checks import (
     FOREIGN,
@@ -135,7 +137,7 @@ def _add_machine(
         )
 
 
-def prepare(session_factory: sessionmaker[Session]) -> World:
+def prepare(session_factory: sessionmaker[Session], settings: Settings) -> World:
     """In an empty database. The references are FO-1 to FO-6, in this order."""
     uow = unit_of_work_factory(session_factory)
     organization_id = seed_demo(session_factory).organization_id
@@ -167,12 +169,19 @@ def prepare(session_factory: sessionmaker[Session]) -> World:
     _decide(session_factory, admin, RejectComplaint, door, reason)
     report(stranger, f"{FOREIGN}: the generator of the clinic smokes.", "DEMO-GEN-1")
     _add_machine(session_factory, customer, "DEMO-GEN-9")
-    done, completed = (_Stage(session_factory, organization_id) for _ in range(2))
-    with redirect_stdout(StringIO()):
-        for stage in (done, completed):
-            stage.report()
-            stage.work()
-        completed.answer(CompletionOutcome.FIXED)
+    # The lifecycle graph moves the two jobs on. Its connections end before the database is
+    # copied.
+    workflows = WorkflowRuntime.build(settings, session_factory)
+    try:
+        handlers = direct_workflow_handlers(workflows)
+        done, completed = (_Stage(session_factory, organization_id, handlers) for _ in range(2))
+        with redirect_stdout(StringIO()):
+            for stage in (done, completed):
+                stage.report()
+                stage.work()
+            completed.answer(CompletionOutcome.FIXED)
+    finally:
+        workflows.checkpoints.close()
     return World(
         customer=customer,
         admin=admin,

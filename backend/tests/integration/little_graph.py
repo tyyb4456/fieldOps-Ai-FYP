@@ -16,7 +16,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.commands.workflow import workflow_actor
+from app.application.workflow_runs.actor import workflow_actor
 from app.common.exceptions import ServiceUnavailableError
 from app.domain.workflows.enums import WorkflowExecutionStatus
 from app.infrastructure.database.unit_of_work import SqlUnitOfWork

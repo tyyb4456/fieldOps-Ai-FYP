@@ -43,6 +43,7 @@ from app.application.reviews.read import GetReview
 from app.application.reviews.report_decisions import AcceptReport
 from app.application.work_orders.read import GetWorkOrder
 from app.application.work_orders.technician import WORK_IS_FINISHED
+from app.application.work_orders.workflow import CreateWorkOrder
 from app.application.workflow_runs.runs import StartWorkflowRun
 from app.commands.__main__ import run
 from app.commands.closing import close_unconfirmed, closing_actor
@@ -217,9 +218,15 @@ class Closing(Work):
                 intake.decide(decision, complaint_id)
                 return complaint_id
             case C.INVESTIGATION_IN_PROGRESS:
+                # The graph would go on to the assignment review, so the step is taken by hand,
+                # and this complaint gets no run.
                 complaint_id = self.at(C.APPROVED)
-                (event,) = self.events()
-                self.handle(event)
+                for event in self.events():
+                    if event.payload.get("complaint_id") == str(complaint_id):
+                        self.done(event)
+                CreateWorkOrder(self.uow).execute(
+                    self.workflow, complaint_id, idempotency_key=key()
+                )
                 return complaint_id
             case C.PENDING_ASSIGNMENT_APPROVAL:
                 return self.approved()
@@ -366,7 +373,7 @@ def test_not_fixed_leads_to_a_second_run_and_a_second_work_order(closing: Closin
     closing.play()
     assert closing.runs(complaint_id) == [
         (1, WorkflowRunKind.INITIAL, WorkflowExecutionStatus.COMPLETED),
-        (2, WorkflowRunKind.REOPEN, WorkflowExecutionStatus.RUNNING),
+        (2, WorkflowRunKind.REOPEN, WorkflowExecutionStatus.WAITING_FOR_HUMAN),
     ]
     closing.second_pass(complaint_id)
     closing.confirm(complaint_id)

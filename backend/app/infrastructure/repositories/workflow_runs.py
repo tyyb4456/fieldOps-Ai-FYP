@@ -20,6 +20,7 @@ def _record(row: WorkflowRun) -> WorkflowRunRecord:
         run_number=row.run_number,
         run_kind=row.run_kind,
         execution_status=row.execution_status,
+        graph_version=row.graph_version,
     )
 
 
@@ -39,7 +40,13 @@ class SqlWorkflowRunRepository:
         return None if row is None else _record(row)
 
     def start(
-        self, complaint_id: UUID, run_number: int, kind: WorkflowRunKind, *, graph_version: str
+        self,
+        complaint_id: UUID,
+        run_number: int,
+        kind: WorkflowRunKind,
+        *,
+        graph_version: str,
+        execution_status: WorkflowExecutionStatus,
     ) -> WorkflowRunRecord:
         return _record(
             self._runs.add(
@@ -48,7 +55,7 @@ class SqlWorkflowRunRepository:
                     run_number=run_number,
                     run_kind=kind,
                     graph_version=graph_version,
-                    execution_status=WorkflowExecutionStatus.RUNNING,
+                    execution_status=execution_status,
                     started_at=datetime.now(UTC),
                 )
             )

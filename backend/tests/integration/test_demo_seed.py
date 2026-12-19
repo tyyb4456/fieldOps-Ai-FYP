@@ -1,6 +1,6 @@
 """``seed-demo`` and ``demo-lifecycle``: repeatable, only in the demo organization, and quiet."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -24,6 +24,7 @@ from app.domain.assets.enums import SkillRequirement
 from app.domain.complaints.enums import ClosedBy, ComplaintStatus
 from app.domain.organizations.enums import InvitationStatus, MembershipStatus, UserStatus
 from app.domain.technicians.eligibility import Ineligibility, JobRequirements, JobSkill
+from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.base import Base
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.models import (
@@ -41,6 +42,8 @@ from app.infrastructure.database.models import (
     UserInvitation,
 )
 from app.infrastructure.database.unit_of_work import SqlUnitOfWork
+from app.infrastructure.outbox.dispatcher import EventHandler
+from app.workers.workflow import WorkflowRuntime, direct_workflow_handlers
 from tests.integration.databases import alembic_config, temporary_database
 from tests.integration.world import build_world
 
@@ -54,7 +57,9 @@ def own_settings() -> Iterator[Settings]:
     The settings hold no Clerk keys."""
     with temporary_database() as url:
         command.upgrade(alembic_config(url), "head")
-        yield Settings(app_env=AppEnv.TEST, database_url=SecretStr(url), _env_file=None)
+        settings = Settings(app_env=AppEnv.TEST, database_url=SecretStr(url), _env_file=None)
+        setup_checkpointer(settings)
+        yield settings
 
 
 @pytest.fixture
@@ -66,6 +71,14 @@ def factory(own_settings: Settings) -> Iterator[Factory]:
         connection.exec_driver_sql(f"TRUNCATE {names}")
     yield build_session_factory(engine)
     engine.dispose()
+
+
+@pytest.fixture
+def workflow(own_settings: Settings, factory: Factory) -> Iterator[Mapping[str, EventHandler]]:
+    """The lifecycle graph, in this process."""
+    runtime = WorkflowRuntime.build(own_settings, factory)
+    yield direct_workflow_handlers(runtime)
+    runtime.checkpoints.close()
 
 
 def _contents(factory: Factory) -> dict[str, list[str]]:
@@ -212,12 +225,14 @@ def test_the_stories_play_from_start_to_end(
         assert status in shown
 
 
-def test_the_stories_touch_only_the_demo(factory: Factory) -> None:
+def test_the_stories_touch_only_the_demo(
+    factory: Factory, workflow: Mapping[str, EventHandler]
+) -> None:
     """The other organization has an event that waits. It is not ours to handle."""
     world = build_world(factory)
     before = _contents(factory)
 
-    play_stories(factory, list(STORIES))
+    play_stories(factory, list(STORIES), workflow)
 
     after = _contents(factory)
     for table in Base.metadata.sorted_tables:
@@ -232,10 +247,12 @@ def test_the_stories_touch_only_the_demo(factory: Factory) -> None:
             assert found == len(before[table.name]), table.name
 
 
-def test_a_story_can_wait_before_each_step(factory: Factory) -> None:
+def test_a_story_can_wait_before_each_step(
+    factory: Factory, workflow: Mapping[str, EventHandler]
+) -> None:
     steps: list[None] = []
 
-    play_stories(factory, ["cancelled"], before_step=lambda: steps.append(None))
+    play_stories(factory, ["cancelled"], workflow, before_step=lambda: steps.append(None))
 
     assert len(steps) == 6
 

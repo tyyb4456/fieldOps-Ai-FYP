@@ -37,6 +37,7 @@ from app.application.conversations.run_ports import (
 )
 from app.config import ChatResponder, LlmProvider, Settings
 from app.domain.organizations.enums import Role
+from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.llm.models import build_chat_models
@@ -164,9 +165,11 @@ def evaluate(models: ChatModels, tries: Sequence[Case], budget: Budget) -> list[
     silent = 0
     with temporary_database() as template:
         command.upgrade(alembic_config(template), "head")
-        engine = build_engine(Settings(database_url=template, _env_file=None))
+        settings = Settings(database_url=template, _env_file=None)
+        setup_checkpointer(settings)
+        engine = build_engine(settings)
         try:
-            world = prepare(build_session_factory(engine))
+            world = prepare(build_session_factory(engine), settings)
         finally:
             engine.dispose()  # A database is only copied when nobody is connected to it.
         for case in tries:

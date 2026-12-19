@@ -44,8 +44,10 @@ class Line:
     clerk: FakeClerk
 
     def dispatch(self, other: Celery | None = None) -> DispatchCounts:
+        # Only the jobs: the workflow's queue has tests of its own (test_workflow_celery.py).
+        handlers = celery_handlers(other or self.app, workflow_events=frozenset())
         return OutboxDispatcher(
-            self.session_factory, celery_handlers(other or self.app), self.world.organization_id
+            self.session_factory, handlers, self.world.organization_id
         ).run_once()
 
     def event(self, invitation_id: UUID) -> UUID:

@@ -151,5 +151,5 @@ class RequestComplaintChanges(_ComplaintDecision):
                 recorded,
                 idempotency_key,
                 event_type="InformationRequested",
-                payload={"information_request_id": str(question.id)},
+                payload={"information_request_id": str(question.id), "kind": question.kind},
             )

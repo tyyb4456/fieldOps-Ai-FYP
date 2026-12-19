@@ -30,10 +30,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.api.auth import build_auth
 from app.application.identity.sign_in import roles_in
 from app.application.organizations.create import CreateOrganization
+from app.application.workflow_runs.actor import workflow_actor
 from app.commands.demo import DEMO_EMAILS, seed_demo
-from app.commands.workflow import event_handlers, workflow_actor
 from app.config import BACKEND, AppEnv, ChatResponder, Settings, get_settings
 from app.domain.organizations.enums import InvitationStatus, MembershipStatus, StaffRole, UserStatus
+from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.models import (
     CustomerAccount,
     CustomerAccountMember,
@@ -49,6 +50,7 @@ from app.infrastructure.repositories.runs import SqlRunDirectory
 from app.infrastructure.runs import RunPool
 from app.main import create_app
 from app.workers.jobs import REGULAR_JOBS, Services, direct_handlers
+from app.workers.workflow import WorkflowRuntime, direct_workflow_handlers
 from devtools.local_clerk import LocalClerk, local_id
 from devtools.rehearsal import RehearsedResponder
 from tests.clerk import FakeKeyServer, SigningKey, build_verifier, claims, key_server, sign
@@ -106,6 +108,10 @@ def prepare_database(url: URL) -> str:
     config = Config("alembic.ini")
     config.attributes["database_url"] = database_url
     command.upgrade(config, "head")
+    # The deploy step after the migrations (Doc 06 §8).
+    setup_checkpointer(
+        Settings(app_env=AppEnv.DEVELOPMENT, database_url=SecretStr(database_url), _env_file=None)
+    )
     return database_url
 
 
@@ -251,17 +257,24 @@ def build_local_app(
     return app
 
 
-def _run_workers(services: Services, stop: threading.Event) -> None:
-    """What the dispatcher, the worker, and beat do in production."""
+def _run_workers(services: Services, settings: Settings, stop: threading.Event) -> None:
+    """What the dispatcher, the workers, and beat do in production. The lifecycle graph runs
+    here too, with its checkpoints in the demo database."""
     factory = services.session_factory
-    dispatcher = OutboxDispatcher(factory, event_handlers(factory) | direct_handlers(services))
+    workflows = WorkflowRuntime.build(settings, factory)
+    dispatcher = OutboxDispatcher(
+        factory, direct_workflow_handlers(workflows) | direct_handlers(services)
+    )
     regular_jobs_at = time.monotonic()
-    while not stop.wait(0.5):
-        dispatcher.run_once()
-        if time.monotonic() >= regular_jobs_at:
-            for job in REGULAR_JOBS:
-                job.run(services)
-            regular_jobs_at = time.monotonic() + REGULAR_JOBS_SECONDS
+    try:
+        while not stop.wait(0.5):
+            dispatcher.run_once()
+            if time.monotonic() >= regular_jobs_at:
+                for job in REGULAR_JOBS:
+                    job.run(services)
+                regular_jobs_at = time.monotonic() + REGULAR_JOBS_SECONDS
+    finally:
+        workflows.checkpoints.close()
 
 
 def main() -> None:
@@ -297,7 +310,9 @@ def main() -> None:
         )
         prepare_people(app.state.session_factory)
         stop = threading.Event()
-        worker = threading.Thread(target=_run_workers, args=(app.state.workers, stop))
+        worker = threading.Thread(
+            target=_run_workers, args=(app.state.workers, app.state.settings, stop)
+        )
         worker.start()
         print(f"Database: {url.database}. Now start the web app: npm run dev:local")
         try:

@@ -11,7 +11,7 @@ from app.application.complaints.ports import ComplaintRecord
 from app.application.context import ActorContext
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWorkFactory
-from app.application.workflow_runs.ports import Fence
+from app.application.workflow_runs.ports import Fence, WorkflowRunRecord
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.lifecycle import FINISHED
 from app.domain.workflows.enums import WorkflowExecutionStatus, WorkflowRunKind
@@ -67,9 +67,32 @@ class StartWorkflowRun:
                 run_number,
                 WorkflowRunKind.INITIAL if run_number == 1 else WorkflowRunKind.REOPEN,
                 graph_version=graph_version,
+                # The stand-in has no executor that would say when it begins.
+                execution_status=WorkflowExecutionStatus.RUNNING
+                if graph_version == STAND_IN_VERSION
+                else WorkflowExecutionStatus.PENDING,
             )
             uow.commit()
             return run.id
+
+
+class FindWorkflowRun:
+    """The run that an event of a complaint is for: the one with the event's number, or else
+    the current pass."""
+
+    required_permission: ClassVar[Permission] = Permission.LIFECYCLE_ADVANCE
+
+    def __init__(self, open_unit_of_work: UnitOfWorkFactory) -> None:
+        self._open_unit_of_work = open_unit_of_work
+
+    def execute(
+        self, actor: ActorContext, complaint_id: UUID, run_number: int | None = None
+    ) -> WorkflowRunRecord | None:
+        actor.require(self.required_permission)
+        with self._open_unit_of_work(actor) as uow:
+            complaint = uow.lifecycle.get(complaint_id)
+            number = current_run_number(complaint) if run_number is None else run_number
+            return uow.workflow_runs.find(complaint_id, number)
 
 
 class EndWorkflowRun:

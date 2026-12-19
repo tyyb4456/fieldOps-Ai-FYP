@@ -14,15 +14,16 @@ from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.commands.workflow import event_handlers
 from app.config import Settings
 from app.domain.organizations.enums import Role
 from app.infrastructure.database.models import Organization
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
 from app.workers.jobs import Services, direct_handlers
+from app.workers.workflow import direct_workflow_handlers
 from tests.integration.signin import FakeClerk, call
 from tests.integration.test_commands import Bootstrap
 from tests.integration.test_imports import everything
+from tests.integration.workflows import runtime_for
 from tests.integration.world import World
 
 pytestmark = pytest.mark.integration
@@ -78,8 +79,9 @@ class Fresh:
         return response
 
     def work(self) -> None:
-        """What the dispatcher, the workers, and the stand-in workflow do, until nothing waits."""
-        handlers = event_handlers(self.session_factory) | direct_handlers(self.services)
+        """What the dispatcher, the workers, and the workflow do, until nothing waits."""
+        workflow = direct_workflow_handlers(runtime_for(self.session_factory))
+        handlers = workflow | direct_handlers(self.services)
         dispatcher = OutboxDispatcher(self.session_factory, handlers, self.organization_id)
         for _ in range(10):
             if not dispatcher.run_once().dispatched:
