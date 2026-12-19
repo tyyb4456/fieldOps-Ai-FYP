@@ -724,3 +724,17 @@ Part A of Phase 7 (ADR 0011). New migration 0021 (the `langgraph` schema, `workf
 | The envelope of a workflow event, and the `workflow` queue; each event type has one consumer | 08 §7, §8, ADR 0011 |
 | `task_failures` is built, with IDs only, and counts repeats | 03 §4.15, 08 §17, ADR 0011 |
 | Generated completion reports move to Phase 11, and there are no `proposed` assignments (notes of ADR 0006) | ADR 0011 |
+
+## Revision 2.29 -- Phase 7, the lifecycle graph
+
+Part B of Phase 7 (ADR 0011). No migration, no new package, no new endpoint, and no change to the permissions. One new outbox event, `InformationRequestCancelled`, and two payloads with one more value.
+
+| Decision | Where |
+|---|---|
+| The lifecycle graph `lifecycle-1` runs every new run; runs of the stand-in finish on it, in the worker | 06 §5.5, 08 §6, ADR 0011 |
+| Every lifecycle event goes to the `workflow` queue; a router finds the run, starts it, wakes it, or cancels it | 08 §6, ADR 0011 |
+| The keys of the waits: `review:`, `info:`, and `work:<work order>` for everything after the assignment | 06 §6.2, §5.5, ADR 0011 |
+| A cancelled complaint wakes whatever the run waits for (`cancel`); a refusal because of a cancellation ends the run as `cancelled` | 06 §13.2, §15, ADR 0011 |
+| A graph run ends itself; the stand-in's "end run" events do nothing for it | 06 §5.5, ADR 0011 |
+| New event `InformationRequestCancelled`; `work_order_id` in `InformationRequestAnswered`; `kind` in the `InformationRequested` of a decision | 08 §14.1, ADR 0011 |
+| The local app, `demo-lifecycle`, the evaluation, and the tests run the graph without Redis; `dispatch-outbox` no longer runs the stand-in | 08 §6, ADR 0011 |

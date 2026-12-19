@@ -106,13 +106,45 @@ The owner accepted the plan and its 20 recommendations on 2026-12-18. Each decis
     no Celery, and no configuration (tested in `test_architecture.py`). Only the checkpointer factory imports the
     Postgres saver.
 
+### Decisions made while building Part B
+
+34. **The graph is `lifecycle-1`** (`app/workflows/lifecycle.py`). Its nodes read the business records again before
+    they route or wait (`ReadLifecycleFacts`), and keep only IDs, the round of assignment reviews, the stage, and the
+    outcome in the state. Each node returns where it goes next.
+35. **Every lifecycle event goes to the `workflow` queue.** The worker's router finds the complaint's run (the event's
+    run number, or the current pass). A run of the stand-in gets the stand-in's step in the worker; any other run gets
+    the executor. `ComplaintCreated` and `ComplaintReopened` start a run with `graph_version` `lifecycle-1`, as
+    `pending` until the executor begins. A pass that is over before it began gets no run.
+36. **A third kind of key, `work:<work order>`,** is the key of every wait after the assignment. A release must wake
+    the run wherever it waits, and one key per work order does that without a query.
+37. **A fourth kind of event, `cancel`.** `ComplaintCancelled` resumes whatever the run waits for. The node sees the
+    cancelled complaint and ends the run as `cancelled`. A use case that refuses because of the cancellation does the
+    same; another refusal that no route covers fails the run (`UNEXPECTED_LIFECYCLE_STATE` or the use case's code).
+38. **A graph run ends itself** through the executor (`completed` or `cancelled`). `ComplaintRejected` and
+    `WorkOrderCompleted` end only runs of the stand-in.
+39. **The keys of the steps** come from the run and the step: `wf-<run>-work-order`, `wf-<run>-assignment-<round>`,
+    `wf-<run>-details-<report>`, `wf-<run>-finalize-<work order>`.
+40. **Admin decisions are `waiting_for_human`**, including the report review; the customer's answer and the
+    technician's work are `waiting_for_external_input`.
+41. **Events:** the new `InformationRequestCancelled` (`CancelInformationRequest` wrote none, so a run that waited for
+    the customer's answer would have waited forever), `work_order_id` in `InformationRequestAnswered`, and `kind` in
+    the `InformationRequested` of the admin's two decisions.
+42. **No Redis for the local app, `demo-lifecycle`, the evaluation, and the tests:** they run the same router and graph
+    in their own process (`direct_workflow_handlers`). `dispatch-outbox` no longer runs the stand-in itself; it only
+    publishes. `devtools.try_it` and the evaluation run `setup-checkpointer` on their databases.
+43. **`workflow_actor` moved** to `app/application/workflow_runs/actor.py`, because the graph may not import the
+    commands.
+
 ## Consequences
 
 - A run that waits holds no worker, no transaction, and no lease.
 - Two workers never advance the same run, and a worker that was too slow cannot write after a takeover.
 - A failed task is visible in the database, without the text of a person.
 - Deploys have one more step after the migrations: `setup-checkpointer`.
-- Until Part B, nothing in the app sends events to the `workflow` queue.
+- Since Part B, complaints move on only when a worker listens to the `workflow` queue (or, locally, the dispatcher
+  runs the workflow itself).
+- The notifications of Phase 11 need the lifecycle events too. Decision 30 then needs a change, or the notifications
+  hang off the workflow's handling.
 
 ## Real model calls
 
@@ -122,9 +154,13 @@ None in Phase 7 so far.
 |---|---|---|---|---|---|
 | — | — | — | 0 | 0 | — |
 
+## Not done in Part B
+
+- The investigation, the ranking, the cap of 3 rejections, manual selection, and the assignment review screen
+  (Part C). The nodes `investigate_complaint` and `recommend_technician` only pass on.
+
 ## Not done in Part A
 
-- The lifecycle graph and its router (Part B).
 - `recover_count`, the reconciler, the sweep, the commands for stalled runs and for `task_failures`, and the deletion
   of old checkpoints (Part D). The column `recover_count` exists already.
 - The Spike A scenarios with real worker processes, and Linux (Part D).

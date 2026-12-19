@@ -111,7 +111,7 @@ cd frontend
 npm run dev:local                  # http://localhost:5183
 ```
 
-Open http://localhost:5183 and choose a person. Their roles are shown. "Maya Lind" has several roles and organizations, and "Noah Berg" has none. The stand-in workflow and the code of the workers run too, without Celery, so a complaint moves on by itself after an approval.
+Open http://localhost:5183 and choose a person. Their roles are shown. "Maya Lind" has several roles and organizations, and "Noah Berg" has none. The lifecycle workflow and the code of the workers run too, without Celery, so a complaint moves on by itself after an approval.
 
 You can also invite people there: add a technician or a contact person under Setup and press "Invite". No email is sent. After a moment, the person is in the list of people who can sign in. Invitations to addresses that end with `@refused.example.com` fail, to see how that looks.
 
@@ -168,7 +168,7 @@ Several dispatchers and workers can run at the same time, but only one beat. The
 
 ### The dispatcher
 
-Every business change saves an event with it. This command gives the events to the code that reacts to them. Until the AI workflow exists, that code is a simple stand-in: after an approval it creates the work order and asks an admin to choose a technician, it asks a technician for missing details of a report, and after an accepted report it finishes the work order and asks the customer whether the problem is fixed. It gives the events of invitations and imports to the worker. Without `--watch` it runs once. Events that nothing reacts to yet stay saved.
+Every business change saves an event with it. This command gives the events to the workers. The events of the lifecycle go to the `workflow` queue, where the lifecycle workflow reacts to them: after an approval it creates the work order and asks an admin to choose a technician, it asks a technician for missing details of a report, and after an accepted report it finishes the work order and asks the customer whether the problem is fixed. Without a worker on the `workflow` queue, complaints stop after the admin's decision. The events of invitations and imports go to the other queues. Without `--watch` it runs once. Events that nothing reacts to yet stay saved.
 
 ### Uploaded files
 

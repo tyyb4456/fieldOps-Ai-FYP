@@ -274,6 +274,35 @@ The last node, `request_customer_confirmation`, creates the "Is it fixed?" reque
 -   **Reopen rejected:** the review-decision use case returns the complaint to `completed`, `notify_complaint_outcome` tells the customer why, and the run ends.
 -   **No old checkpoints:** the earlier run has already ended, so a reopen never resumes an old checkpoint.
 
+### 5.5 The graph as built (Phase 7, Part B)
+
+`app/workflows/lifecycle.py` is version `lifecycle-1` (ADR 0011). It has the nodes
+of §5.1 without `notify_*`, `escalate_manual_assignment`, and `handle_failure`:
+the use cases post the cards, notifications are Phase 11, the cap and manual
+selection are Part C, and a failure marks the run `failed` (§13.2).
+
+-   Each node returns where it goes next (`Command(goto=...)`). Before it routes or
+    waits, it reads the business records again (`ReadLifecycleFacts`). The state
+    holds only IDs, a counter of assignment rounds, the stage, and the outcome.
+-   A complaint that is rejected, cancelled, or completed ends the run wherever it
+    is. When a use case refuses because the complaint was cancelled meanwhile, the
+    run ends as `cancelled`; any other refusal that no route covers fails the run.
+-   The keys: `review:<id>` for the complaint and assignment reviews, `info:<id>`
+    for the customer's answer, and `work:<work order>` for every wait after the
+    assignment (the technician's work, the missing details, the report review). A
+    release, a report, an answer of the technician, an accepted report, and a
+    request for changes all wake the run that waits on the work order, and the
+    node routes on its status.
+-   Admin decisions are `waiting_for_human`; the customer and the technician are
+    `waiting_for_external_input`.
+-   Keys of the steps: `wf-<run>-work-order`, `wf-<run>-assignment-<round>`,
+    `wf-<run>-details-<report>`, `wf-<run>-finalize-<work order>`.
+-   `investigate_complaint`, `recommend_technician`, and
+    `generate_completion_report` only pass on in Part B.
+-   The run ends itself: `request_customer_confirmation` ends it as `completed`,
+    and a cancellation as `cancelled`. The stand-in's "end run" events do nothing
+    for it.
+
 ## 6. Human-in-the-loop interrupts
 
 Human approval is a durable pause.
@@ -312,8 +341,9 @@ execute again when resumed. Therefore:
 -   Avoid non-idempotent side effects before the interrupt.
 -   Check the database for an existing decision or answer before calling
     `interrupt()` (§5.1).
--   Give every interrupt a `wake_key` (`review:<id>` or `info:<id>`). An
-    event resumes the graph only when its key equals the pending one.
+-   Give every interrupt a `wake_key` (`review:<id>`, `info:<id>`, or
+    `work:<work order>`, §5.5). An event resumes the graph only when its key
+    equals the pending one; a cancellation resumes any wait (§13.2).
 -   Verify (or idempotently get-or-create) the review request through an idempotent application
     use case.
 -   Keep interrupt nodes focused on obtaining a decision.
@@ -743,6 +773,8 @@ permanent error. Further rules (ADR 0011):
     again and the run is `recovered`. A permanent error marks the run `failed`
     with the class of the error as `last_error_code`, never its message.
 -   `recover_count` and the reconciler come in Part D.
+-   Part B adds the kind `cancel` (`ComplaintCancelled`): it resumes whatever the
+    run waits for, and the node that wakes ends the run (§15).
 
 ## 14. Failure handling and recovery
 

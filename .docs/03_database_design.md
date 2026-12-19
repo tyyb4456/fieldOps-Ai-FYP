@@ -301,7 +301,7 @@ reopen window (§4.18). Transition guards live in the domain layer (Doc 02
 
 Every status change goes through one policy in the domain layer (ADR 0006).
 Anything that is not in these tables is refused. "Workflow" is the system
-actor that runs the lifecycle: a plain stand-in until Phase 7, then the graph.
+actor that runs the lifecycle: a plain stand-in until Phase 7, then the graph (Phase 7, Part B; runs that began on the stand-in finish on it).
 
 **Complaint**
 
