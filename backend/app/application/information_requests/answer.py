@@ -240,6 +240,7 @@ def save_answer(
             "information_request_id": str(request.id),
             "kind": request.kind,
             "complaint_id": str(complaint.id),
+            "work_order_id": None if request.work_order_id is None else str(request.work_order_id),
             "review_id": None if review_id is None else str(review_id),
         },
     )
@@ -386,6 +387,20 @@ class CancelInformationRequest:
                 changes={
                     "complaint_id": complaint.id,
                     "status": {"old": complaint.status, "new": moved.status},
+                },
+            )
+            # A workflow may wait for the answer (Doc 06 §6.4).
+            uow.outbox.add(
+                event_type="InformationRequestCancelled",
+                aggregate_type="information_request",
+                aggregate_id=request.id,
+                payload={
+                    "information_request_id": str(request.id),
+                    "kind": request.kind,
+                    "complaint_id": str(complaint.id),
+                    "work_order_id": None
+                    if request.work_order_id is None
+                    else str(request.work_order_id),
                 },
             )
             uow.idempotency.complete(

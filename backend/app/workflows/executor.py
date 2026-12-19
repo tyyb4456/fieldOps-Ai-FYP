@@ -8,6 +8,7 @@ exactly one of these, and save the result as the event's receipt:
 | empty, and this is the start event | ``invoke(first input)`` | ``started`` |
 | a next step, no interrupt waiting (a run died on the way) | ``invoke(None)`` | ``recovered`` |
 | an interrupt waits with the event's wake key | ``invoke(Command(resume=...))`` | ``resumed`` |
+| an interrupt waits, and the event cancels | ``invoke(Command(resume=...))`` | ``resumed`` |
 | anything else | nothing | ``ignored_...`` |
 
 The resume value carries only the event's ID. A node reads the decision from the database.
@@ -41,6 +42,9 @@ class EventKind(StrEnum):
     WAKE = "wake"
     # Continues a run that died on the way (the reconciler, Doc 08 §15).
     RECOVER = "recover"
+    # The complaint was cancelled: wakes whatever the run waits for, and the node that wakes
+    # sees the cancelled complaint and ends the run (Doc 06 §15).
+    CANCEL = "cancel"
 
 
 class Outcome(StrEnum):
@@ -208,7 +212,9 @@ class WorkflowExecutor:
                 # Whatever the event is: the run continues from its last checkpoint, and the
                 # node that waits for this event finds its result in the database.
                 run_input, outcome = None, Outcome.RECOVERED
-            elif event.kind is EventKind.WAKE and event.wake_key in pending:
+            elif (event.kind is EventKind.WAKE and event.wake_key in pending) or (
+                event.kind is EventKind.CANCEL and pending
+            ):
                 run_input = Command(resume={"event_id": str(event.event_id)})
                 outcome = Outcome.RESUMED
             else:

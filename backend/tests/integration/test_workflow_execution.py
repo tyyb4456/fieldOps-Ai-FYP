@@ -15,9 +15,9 @@ import pytest
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.application.workflow_runs.actor import workflow_actor
 from app.application.workflow_runs.ports import Fence
 from app.application.workflow_runs.runs import EndWorkflowRun, StartWorkflowRun
-from app.commands.workflow import workflow_actor
 from app.common.exceptions import (
     ServiceUnavailableError,
     WorkflowBusyError,

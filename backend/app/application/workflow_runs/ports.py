@@ -14,6 +14,7 @@ class WorkflowRunRecord:
     run_number: int
     run_kind: WorkflowRunKind
     execution_status: WorkflowExecutionStatus
+    graph_version: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +42,13 @@ class WorkflowRunRepository(Protocol):
     def find(self, complaint_id: UUID, run_number: int) -> WorkflowRunRecord | None: ...
 
     def start(
-        self, complaint_id: UUID, run_number: int, kind: WorkflowRunKind, *, graph_version: str
+        self,
+        complaint_id: UUID,
+        run_number: int,
+        kind: WorkflowRunKind,
+        *,
+        graph_version: str,
+        execution_status: WorkflowExecutionStatus,
     ) -> WorkflowRunRecord: ...
 
     def finish(self, run_id: UUID, status: WorkflowExecutionStatus) -> None: ...

@@ -246,8 +246,14 @@ answer is not a failed attempt: the event waits 15 seconds, as often as
 necessary, and the other events go on. - `last_error` holds the kind of
 error, never its text.
 
-Until Phase 7 its handlers are the stand-in workflow
-(`app/commands/workflow.py`). Each one calls one use case as a workflow actor:
+Until Phase 7, Part B its handlers were the stand-in workflow
+(`app/commands/workflow.py`). Since Part B every lifecycle event goes to the
+`workflow` queue (ADR 0011). The worker's router finds the complaint's run: a run
+whose `graph_version` is `stand-in` gets the stand-in's step below, in the worker;
+every other run gets the lifecycle graph (Doc 06 §5.5). The local app, the
+command `demo-lifecycle`, the evaluation, and the tests run the same router and
+graph in their own process, without Redis (`direct_workflow_handlers`). The
+stand-in's steps, for its own runs only:
 
 | Event | Step |
 |---|---|
@@ -624,8 +630,16 @@ support appropriate privacy controls.
 Outbox events that drive chat-visible work: `ApprovalRequested` (also for
 an assignment review), `AssignmentConfirmed`, `WorkStarted`,
 `WorkOrderCompleted`,
-`InformationRequested`, `InformationRequestAnswered`, and
+`InformationRequested`, `InformationRequestAnswered`,
+`InformationRequestCancelled` (Phase 7, Part B), and
 `ComplaintCompleted`, `ComplaintCancelled`, `ComplaintReopened` (§14.3).
+
+Since Phase 7, Part B these events go to the `workflow` queue, and each type has
+one consumer (ADR 0011, decision 30). The notifications of Phase 11 therefore
+either hang off the workflow's handling of the event, or come with a change to
+that rule. `InformationRequested` of an admin's decision carries the question's
+`kind`, and `InformationRequestAnswered` and `InformationRequestCancelled` carry
+`work_order_id`, so that the router can find the wait without a query.
 
 **Notification payloads carry IDs and a route only**, never sensitive
 text: the notification type, the entity references, and a deep link such as

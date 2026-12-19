@@ -138,6 +138,6 @@ class RequestReportChanges(_ReportDecision):
                 recorded,
                 idempotency_key,
                 event_type="InformationRequested",
-                payload={"information_request_id": str(question.id)},
+                payload={"information_request_id": str(question.id), "kind": question.kind},
                 changes={"work_order_id": work_order.id, "submission": submission.id},
             )

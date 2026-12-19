@@ -48,9 +48,10 @@ from app.application.work_orders.workflow import (
     CreateWorkOrder,
     FinalizeWorkOrder,
     PrepareAssignmentReview,
+    RequestCompletionDetails,
 )
+from app.application.workflow_runs.actor import workflow_actor
 from app.commands.__main__ import run
-from app.commands.workflow import event_handlers, workflow_actor
 from app.common.exceptions import (
     IdempotencyKeyReusedError,
     InformationRequestNotOpenError,
@@ -64,6 +65,7 @@ from app.common.exceptions import (
     StaleVersionError,
     TechnicianHasOpenAssignmentsError,
     TechnicianNotEligibleError,
+    WorkflowBusyError,
     WorkOrderStateError,
 )
 from app.common.types import ActorType, OutboxStatus
@@ -103,14 +105,17 @@ from app.infrastructure.database.models import (
     TechnicianTimeOff,
     TechnicianWorkHours,
     User,
+    WorkflowRun,
     WorkOrder,
     WorkOrderRequiredSkill,
     WorkOrderUpdate,
 )
 from app.infrastructure.outbox.dispatcher import SavedEvent
 from app.infrastructure.outbox.writer import SqlOutbox
+from app.workers.workflow import LIFECYCLE_EVENTS, direct_workflow_handlers
 from tests.integration.signin import error_code
 from tests.integration.test_intake import Http, Intake, key, make_intake, together
+from tests.integration.workflows import runtime_for
 from tests.integration.world import World
 
 pytestmark = pytest.mark.integration
@@ -129,16 +134,6 @@ NOT_FIXED = replace(
 INCOMPLETE = CompletionContent(work_performed=("Cleaned the line.",))
 
 
-# They start or end a workflow run, and change nothing else.
-RUN_EVENTS = {
-    "ComplaintCreated",
-    "ComplaintReopened",
-    "ComplaintCancelled",
-    "ComplaintRejected",
-    "WorkOrderCompleted",
-}
-
-
 class Work:
     """Plays a complaint to the point that a test needs."""
 
@@ -151,23 +146,26 @@ class Work:
         self.technician = intake.technician
         self.technician_id = intake.world.ids[TechnicianProfile]
         self.workflow = workflow_actor(intake.world.organization_id)
+        self.runtime = runtime_for(self.session_factory)
+        self.handlers = direct_workflow_handlers(self.runtime)
+        # The complaint of the world was not made by use cases, so the graph leaves it alone.
+        with self.session_factory() as session:
+            self._since = session.scalar(select(func.clock_timestamp()))
 
-    # --- The stand-in workflow ------------------------------------------------------------
+    # --- The lifecycle graph --------------------------------------------------------------
 
-    def events(self, *, runs: bool = False) -> list[SavedEvent]:
-        """What waits for the workflow in this organization, oldest first. Events that only
-        start or end a workflow run are left out, unless asked for."""
+    def events(self) -> list[SavedEvent]:
+        """What waits for the workflow in this organization, oldest first."""
         with self.session_factory() as session:
             rows = session.scalars(
                 select(OutboxEvent)
                 .where(
                     OutboxEvent.organization_id == self.world.organization_id,
                     OutboxEvent.status == OutboxStatus.PENDING,
-                    OutboxEvent.event_type.in_(
-                        set(event_handlers(self.session_factory)) - (set() if runs else RUN_EVENTS)
-                    ),
+                    OutboxEvent.event_type.in_(LIFECYCLE_EVENTS),
+                    OutboxEvent.created_at > self._since,
                 )
-                .order_by(OutboxEvent.created_at)
+                .order_by(OutboxEvent.created_at, OutboxEvent.id)
             )
             return [
                 SavedEvent(
@@ -182,19 +180,30 @@ class Work:
             ]
 
     def handle(self, event: SavedEvent) -> None:
-        event_handlers(self.session_factory)[event.event_type](event)
+        self.handlers[event.event_type](event)
+
+    def done(self, event: SavedEvent) -> None:
+        with self.session_factory.begin() as session:
+            row = session.get_one(OutboxEvent, event.id)
+            row.status, row.dispatched_at = OutboxStatus.DISPATCHED, datetime.now(UTC)
 
     def play(self) -> None:
         """Every event comes twice, in every test."""
-        while events := self.events(runs=True):
+        while events := self.events():
             for event in events:
                 self.handle(event)
                 before = self.intake.counts()
                 self.handle(event)
                 assert self.intake.counts() == before, event.event_type
-                with self.session_factory.begin() as session:
-                    row = session.get_one(OutboxEvent, event.id)
-                    row.status, row.dispatched_at = OutboxStatus.DISPATCHED, datetime.now(UTC)
+                self.done(event)
+
+    def run(self, complaint_id: UUID, number: int = 1) -> WorkflowRun:
+        with self.session_factory() as session:
+            return session.scalars(
+                select(WorkflowRun).where(
+                    WorkflowRun.complaint_id == complaint_id, WorkflowRun.run_number == number
+                )
+            ).one()
 
     # --- Getting somewhere ----------------------------------------------------------------
 
@@ -354,6 +363,15 @@ class Work:
     def question(self, complaint_id: UUID) -> InformationRequest:
         return self.intake.question(complaint_id)
 
+    def latest_submission(self, complaint_id: UUID) -> UUID:
+        with self.session_factory() as session:
+            return session.scalars(
+                select(CompletionSubmission.id)
+                .where(CompletionSubmission.work_order_id == self.order(complaint_id).id)
+                .order_by(CompletionSubmission.version.desc())
+                .limit(1)
+            ).one()
+
     def count(self, table: Any) -> int:
         with self.session_factory() as session:
             return (
@@ -494,30 +512,38 @@ def test_every_step_writes_an_audit_event_with_the_right_actor(work: Work) -> No
     assert decisions[-3:] == ["complaint.approved", "assignment.approved", "report.accepted"]
 
 
-# --- The stand-in workflow ----------------------------------------------------------------
+# --- The workflow ------------------------------------------------------------------------
 
 
-def test_the_command_takes_the_steps(work: Work, db_settings: Settings) -> None:
+def test_the_command_gives_the_steps_to_the_workflow_queue(
+    work: Work, db_settings: Settings
+) -> None:
     complaint_id = work.intake.create().complaint_id
     work.intake.decide(ApproveComplaint, complaint_id)
 
+    # Nobody listens at the test's Redis, so the events wait in the database.
     run(["dispatch-outbox"], settings=db_settings)
-    for _ in range(50):  # Other tests may have left events in front of ours.
-        if not work.events():
-            break
-        run(["dispatch-outbox"], settings=db_settings)
 
+    assert work.intake.row(complaint_id).status is C.APPROVED
+    assert {event.event_type for event in work.events()} >= {
+        "ComplaintCreated",
+        "ComplaintApproved",
+    }
+    work.play()
     assert work.status(complaint_id) == (C.PENDING_ASSIGNMENT_APPROVAL, W.CREATED)
 
 
 def test_two_copies_that_handle_one_event_have_one_effect(work: Work) -> None:
     complaint_id = work.intake.create().complaint_id
     work.intake.decide(ApproveComplaint, complaint_id)
-    (event,) = work.events()
+    started = next(event for event in work.events() if event.event_type == "ComplaintCreated")
 
-    results = together(*[lambda: work.handle(event)] * 4)
+    results = together(*[lambda: work.handle(started)] * 4)
 
-    assert results == [None] * 4
+    # The others found the run busy, and would be tried again.
+    assert None in results
+    assert all(result is None or isinstance(result, WorkflowBusyError) for result in results)
+    work.play()
     with work.session_factory() as session:
         orders = session.scalars(select(WorkOrder).where(WorkOrder.complaint_id == complaint_id))
         assert len(orders.all()) == 1
@@ -1138,14 +1164,16 @@ def test_a_released_technician_loses_access_at_once(work: Work) -> None:
 def test_a_released_technician_keeps_the_earlier_job_they_finished(work: Work) -> None:
     complaint_id = work.finished()
     first_order = work.order(complaint_id).id
-    # A second round, as after a reopening (Part D).
+    # A second round by hand. The run has ended, so the steps of the workflow are taken here.
     work.intake.set(complaint_id, status=C.APPROVED)
     CreateWorkOrder(work.uow).execute(work.workflow, complaint_id, idempotency_key=key())
-    work.play()
+    PrepareAssignmentReview(work.uow).execute(work.workflow, complaint_id, idempotency_key=key())
     work.assign(complaint_id)
     work.start(complaint_id)
     work.submit(complaint_id, INCOMPLETE)
-    work.play()
+    RequestCompletionDetails(work.uow).execute(
+        work.workflow, work.latest_submission(complaint_id), idempotency_key=key()
+    )
     second_order, question_id = work.order(complaint_id).id, work.question(complaint_id).id
     assert second_order != first_order
 
@@ -1379,8 +1407,7 @@ def test_a_failure_in_the_middle_leaves_nothing_behind(
         complaint_id = work.intake.create().complaint_id
         work.intake.decide(ApproveComplaint, complaint_id)
         if step == "prepare_review":
-            (event,) = work.events()
-            work.handle(event)
+            CreateWorkOrder(work.uow).execute(work.workflow, complaint_id, idempotency_key=key())
         use_case = CreateWorkOrder if step == "create_work_order" else PrepareAssignmentReview
         act = partial(
             use_case(work.uow).execute, work.workflow, complaint_id, idempotency_key=key()
@@ -1402,8 +1429,13 @@ def test_a_failure_in_the_middle_leaves_nothing_behind(
     elif step == "ask_for_details":
         complaint_id = work.started()
         work.submit(complaint_id, INCOMPLETE)
-        (event,) = work.events()
-        act = partial(work.handle, event)
+        submission = work.latest_submission(complaint_id)
+        act = partial(
+            RequestCompletionDetails(work.uow).execute,
+            work.workflow,
+            submission,
+            idempotency_key=key(),
+        )
     elif step == "answer":
         complaint_id = work.reported(INCOMPLETE)
         act = partial(

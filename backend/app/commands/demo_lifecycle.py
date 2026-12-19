@@ -31,9 +31,9 @@ from app.application.reviews.read import GetReview
 from app.application.reviews.report_decisions import AcceptReport
 from app.application.work_orders.ports import NewWorkUpdate, WorkOrderRecord
 from app.application.work_orders.technician import AddWorkUpdate, StartWork, SubmitCompletion
+from app.application.workflow_runs.actor import workflow_actor
 from app.commands.closing import closing_actor
 from app.commands.demo import DEMO_ADMIN_EMAIL, DEMO_ORGANIZATION, seed_demo
-from app.commands.workflow import event_handlers, workflow_actor
 from app.common.exceptions import ConflictError
 from app.common.types import ActionSource, ActorType
 from app.domain.approvals.enums import ApprovalType
@@ -48,7 +48,7 @@ from app.infrastructure.database.models import (
     User,
 )
 from app.infrastructure.database.unit_of_work import SqlUnitOfWork, unit_of_work_factory
-from app.infrastructure.outbox.dispatcher import OutboxDispatcher
+from app.infrastructure.outbox.dispatcher import EventHandler, OutboxDispatcher
 
 CUSTOMER_EMAIL = "demo.farah@example.com"
 ASSET = "DEMO-AC-1"
@@ -72,6 +72,8 @@ class _Stage:
 
     session_factory: sessionmaker[Session]
     organization_id: UUID
+    # The workflow, in this process.
+    handlers: Mapping[str, EventHandler]
     before_step: Callable[[], object] | None = None
     complaint_id: UUID | None = None
     admin: ActorContext = field(init=False)
@@ -81,7 +83,7 @@ class _Stage:
         self.open = unit_of_work_factory(self.session_factory)
         self.system = workflow_actor(self.organization_id)
         self.dispatcher = OutboxDispatcher(
-            self.session_factory, event_handlers(self.session_factory), self.organization_id
+            self.session_factory, self.handlers, self.organization_id
         )
         self.admin = self._person(DEMO_ADMIN_EMAIL, Role.ADMIN)
         self.customer = self._person(CUSTOMER_EMAIL, Role.CUSTOMER)
@@ -140,7 +142,7 @@ class _Stage:
         return self.complaint_id
 
     def workflow(self) -> None:
-        """Gives the saved events of this organization to the stand-in workflow."""
+        """Gives the saved events of this organization to the workflow."""
         deadline = time.monotonic() + LONGEST_WAIT
         while self.dispatcher.waiting():
             handled = self.dispatcher.run_once()
@@ -361,17 +363,19 @@ STORIES: Mapping[str, tuple[str, Callable[[_Stage], None]]] = MappingProxyType(
 def play_stories(
     session_factory: sessionmaker[Session],
     names: Sequence[str],
+    handlers: Mapping[str, EventHandler],
     *,
     before_step: Callable[[], object] | None = None,
 ) -> list[UUID]:
-    """The complaints it created. The caller has checked that this is not production."""
+    """The complaints it created. The caller has checked that this is not production.
+    ``handlers`` run the workflow (``direct_workflow_handlers``)."""
     organization_id = seed_demo(session_factory).organization_id
     print(f"{DEMO_ORGANIZATION}: {organization_id}")
     created = []
     for name in names:
         title, play = STORIES[name]
         print(f"\n{title}")
-        stage = _Stage(session_factory, organization_id, before_step)
+        stage = _Stage(session_factory, organization_id, handlers, before_step)
         play(stage)
         created.append(stage.known_id)
     return created

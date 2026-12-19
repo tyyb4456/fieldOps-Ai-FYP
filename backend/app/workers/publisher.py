@@ -11,10 +11,10 @@ from kombu.exceptions import OperationalError
 from app.common.exceptions import PostponedError
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
 from app.workers.jobs import EVENT_JOBS, Envelope, EventJob, Queue
-from app.workers.workflow import WORKFLOW_TASK, WorkflowEnvelope
+from app.workers.workflow import LIFECYCLE_EVENTS, WORKFLOW_TASK, WorkflowEnvelope
 
-# Until the lifecycle graph exists (Phase 7, Part B), the stand-in handles its events.
-WORKFLOW_EVENTS: frozenset[str] = frozenset()
+# The workflow's worker handles them, also for runs of the stand-in (ADR 0011, decision 4).
+WORKFLOW_EVENTS: frozenset[str] = LIFECYCLE_EVENTS
 
 logger = logging.getLogger(__name__)
 

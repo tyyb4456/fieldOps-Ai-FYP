@@ -23,7 +23,6 @@ from app.application.setup.common import Change
 from app.commands.closing import close_unconfirmed
 from app.commands.demo import DEMO_ORGANIZATION, seed_demo
 from app.commands.demo_lifecycle import STORIES, play_stories
-from app.commands.workflow import event_handlers
 from app.common.exceptions import AppError, IdentityProviderRejectedError
 from app.common.types import ActionSource
 from app.config import Settings, get_settings
@@ -35,6 +34,7 @@ from app.infrastructure.outbox.dispatcher import OutboxDispatcher
 from app.workers.celery_app import build_celery
 from app.workers.jobs import Services
 from app.workers.publisher import celery_handlers
+from app.workers.workflow import WorkflowRuntime, direct_workflow_handlers
 
 WATCH_SECONDS = 2
 
@@ -197,10 +197,13 @@ def _demo_lifecycle(settings: Settings, story: str | None, *, pause: bool) -> in
         print("The demo is not for production. Nothing was changed.", file=sys.stderr)
         return 1
     engine = build_engine(settings)
+    session_factory = build_session_factory(engine)
+    runtime = WorkflowRuntime.build(settings, session_factory)
     try:
         play_stories(
-            build_session_factory(engine),
+            session_factory,
             list(STORIES) if story is None else [story],
+            direct_workflow_handlers(runtime),
             before_step=(lambda: input("   Enter for the next step... ")) if pause else None,
         )
     except AppError as error:
@@ -210,6 +213,7 @@ def _demo_lifecycle(settings: Settings, story: str | None, *, pause: bool) -> in
         print("\nStopped. The complaint stays as it is.", file=sys.stderr)
         return 1
     finally:
+        runtime.checkpoints.close()
         engine.dispose()
     return 0
 
@@ -229,7 +233,7 @@ def _dispatch_outbox(settings: Settings, *, watch: bool) -> int:
     engine = build_engine(settings)
     try:
         session_factory = build_session_factory(engine)
-        handlers = event_handlers(session_factory) | celery_handlers(build_celery(settings))
+        handlers = celery_handlers(build_celery(settings))
         dispatcher = OutboxDispatcher(session_factory, handlers)
         while True:
             counts = dispatcher.run_once()
