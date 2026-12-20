@@ -843,6 +843,35 @@ Part D is built. A reconciler (every minute) sends stalled runs on with a `Workf
 
 The lifecycle can pause for human approval without occupying a worker, persist its state, resume after a decision, survive task retries, and avoid duplicate business effects.
 
+### Exit check
+
+Checked on 2026-12-20 with Part D, on Windows and once in a throwaway Linux container (both Celery pools). No real model calls.
+
+| Point | Result | Shown by |
+|---|---|---|
+| A run pauses for a person and holds no worker, no message, and no lease | Met | `test_workflow_execution.py::test_a_run_waits_for_a_person_without_holding_anything`, proof `test_s01_waiting_is_free.py` (solo and prefork) |
+| The state is kept in checkpoints, and a run survives a restart of every process | Met | proof `test_s01_waiting_is_free.py`, `test_workflow_execution.py::test_the_checkpoint_tables_are_in_their_own_schema` |
+| A decision resumes the run, also one that came before the run waited | Met | `test_lifecycle_graph.py::test_a_complaint_goes_the_whole_way_and_the_run_waits_at_each_decision`, `::test_a_decision_before_the_run_starts_is_found_in_the_database`, proof `test_s14_early_decision.py` |
+| Only the right event wakes a run; a forged or old decision changes nothing | Met | `test_workflow_execution.py::test_only_the_waiting_key_wakes_the_run`, `test_lifecycle_graph.py::test_each_event_wakes_only_its_own_wait`, proof `test_s08_interrupt_rerun.py`, `test_s09_stale_decision.py` |
+| Task retries: a worker killed in the middle, a broker or Redis outage, a checkpointer outage | Met | proof `test_s05_worker_killed.py` (Redis gives the message back on Linux; the reconciler everywhere), `test_s06_redis_down.py`, `test_s07_dispatcher_crash.py`, `test_s12_checkpointer_down.py` |
+| No duplicate business effects: the same event many times, races, two workers | Met | `test_workflow_execution.py::test_the_same_event_twice_has_one_effect`, `::test_two_workers_never_advance_one_run_at_once`, proof `test_s03_duplicate_event.py`, `test_s04_race.py` (one work order, one review) |
+| A worker that lost its lease cannot write (fencing tokens) | Met | `test_workflow_execution.py::test_a_worker_that_lost_the_lease_cannot_write`, `::test_a_takeover_waits_for_a_write_that_checked_the_lease` |
+| A decision and its event are saved together or not at all | Met | proof `test_s02_atomic_commit.py` |
+| Every route of the lifecycle: questions, rejections, release, reports, cancel, reopen | Met | `test_lifecycle_graph.py` (16 tests), proof `test_s10_info_loop.py`, `test_s11_rejection_cap.py` |
+| Investigation and ranked recommendation, cap of 3, manual selection | Met | `test_investigation_recommendation.py`, proof `test_s11_rejection_cap.py` |
+| Failure categories: permanent errors fail the run, transient ones are tried again, given-up tasks are saved | Met | `test_workflow_execution.py::test_a_permanent_error_fails_the_run`, `::test_a_failure_is_saved_once_and_counted`, `test_workflow_celery.py::test_a_permanent_failure_is_saved_and_not_tried_again` |
+| Stalled runs are found, sent on, and failed after 3 tries; operators can see and recover them | Met | `test_workflow_recovery.py` (reconciler, sweep, `workflows` commands with audited reasons) |
+| Old checkpoints are deleted, the business records stay | Met | `test_workflow_recovery.py` (completed and cancelled deleted after 30 days; failed and recent kept) |
+| Wake time | Met | proof `test_s13_wake_time.py`: p95 0.57 s on Linux, 1.24 s on Windows (8 complaints) |
+
+Not met, or not part of Phase 7:
+
+- Real retrieval for the investigation (Phase 10): the stub finds nothing. The investigation agent is tested only with fake models (ADR 0011, decision 20).
+- `GET /complaints/{id}/technician-recommendations` and deciding reviews in a chat (Phase 8).
+- A connection pooler in front of PostgreSQL was not tested.
+- A wake event that is lost while its run waits (for example after Redis lost its data) is not found automatically; `workflows recover <run>` wakes it.
+- The prefork pool and the redelivery of a killed worker's message are tested only on Linux (CI and the container run), because Windows has neither.
+
 ---
 
 ## Phase 8 — Admin Agent and general operational conversations
