@@ -19,6 +19,7 @@ from app.ai.investigation.agent import AgentInvestigator
 from app.application.investigations.investigator import Investigator, PlainInvestigator
 from app.application.knowledge.retrieval import StubKnowledgeRetrieval
 from app.application.workflow_runs.actor import workflow_actor
+from app.application.workflow_runs.ports import RECOVER_EVENT
 from app.application.workflow_runs.runs import (
     STAND_IN_VERSION,
     FindWorkflowRun,
@@ -136,7 +137,9 @@ WAKE_EVENTS = frozenset(
         "ReportAccepted",
     }
 )
-LIFECYCLE_EVENTS: frozenset[str] = START_EVENTS | WAKE_EVENTS | STAND_IN_EVENTS
+LIFECYCLE_EVENTS: frozenset[str] = (
+    START_EVENTS | WAKE_EVENTS | STAND_IN_EVENTS | frozenset({RECOVER_EVENT})
+)
 
 _BY_REVIEW = frozenset(
     {"ComplaintApproved", "ComplaintRejected", "AssignmentConfirmed", "AssignmentRejected"}
@@ -199,6 +202,11 @@ class LifecycleRouter:
         run = FindWorkflowRun(open_unit_of_work).execute(
             actor, complaint_id, None if number is None else int(number)
         )
+        if envelope.event_type == RECOVER_EVENT:
+            # Runs of the stand-in have no checkpoint; the reconciler never sends them on.
+            if run is None or run.graph_version == STAND_IN_VERSION:
+                return None
+            return self._event(envelope, run.id, EventKind.RECOVER)
         if run is not None and run.graph_version == STAND_IN_VERSION:
             run_stand_in(open_unit_of_work, _saved(envelope))
             return None

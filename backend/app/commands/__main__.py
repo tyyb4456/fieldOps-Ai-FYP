@@ -8,6 +8,7 @@
     uv run python -m app.commands close-unconfirmed
     uv run python -m app.commands demo-lifecycle --pause
     uv run python -m app.commands setup-checkpointer      # after every alembic upgrade
+    uv run python -m app.commands workflows status        # also: stalled, recover, retry-event
 """
 
 import argparse
@@ -23,6 +24,8 @@ from app.application.setup.common import Change
 from app.commands.closing import close_unconfirmed
 from app.commands.demo import DEMO_ORGANIZATION, seed_demo
 from app.commands.demo_lifecycle import STORIES, play_stories
+from app.commands.workflows import add_parser as add_workflows_parser
+from app.commands.workflows import run_workflows
 from app.common.exceptions import AppError, IdentityProviderRejectedError
 from app.common.types import ActionSource
 from app.config import Settings, get_settings
@@ -89,6 +92,8 @@ def _parser() -> argparse.ArgumentParser:
     demo.add_argument(
         "--pause", action="store_true", help="wait for Enter before every step, to look around"
     )
+
+    add_workflows_parser(commands)
     return parser
 
 
@@ -116,6 +121,8 @@ def run(
         return _close_unconfirmed(settings)
     if options.command == "demo-lifecycle":
         return _demo_lifecycle(settings, options.story, pause=options.pause)
+    if options.command == "workflows":
+        return _workflows(settings, options)
     if provider is None:
         if settings.clerk_secret_key is None:
             print("CLERK_SECRET_KEY is not set. Nothing was changed.", file=sys.stderr)
@@ -216,6 +223,14 @@ def _demo_lifecycle(settings: Settings, story: str | None, *, pause: bool) -> in
         runtime.checkpoints.close()
         engine.dispose()
     return 0
+
+
+def _workflows(settings: Settings, options: argparse.Namespace) -> int:
+    engine = build_engine(settings)
+    try:
+        return run_workflows(options, build_session_factory(engine), settings)
+    finally:
+        engine.dispose()
 
 
 def _setup_checkpointer(settings: Settings) -> int:

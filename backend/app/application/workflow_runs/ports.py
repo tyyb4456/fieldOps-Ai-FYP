@@ -6,6 +6,10 @@ from uuid import UUID
 
 from app.domain.workflows.enums import WorkflowExecutionStatus, WorkflowRunKind
 
+# Sends a stalled run on (Doc 08 §15). The reconciler and ``workflows recover`` write it, with
+# ``complaint_id``, ``run_id``, and ``run_number``.
+RECOVER_EVENT = "WorkflowRecover"
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WorkflowRunRecord:

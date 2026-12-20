@@ -37,8 +37,10 @@ from app.application.invitations.send import SendInvitation
 from app.commands.closing import close_unconfirmed
 from app.common.types import ActionSource
 from app.config import Settings
+from app.infrastructure.checkpointing.factory import Checkpoints
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
+from app.infrastructure.execution.recovery import Housekeeping
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
 from app.infrastructure.repositories.evidence import SqlEvidenceDirectory
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
@@ -48,6 +50,10 @@ from app.infrastructure.storage.local import LocalFileStorage
 
 # 2: ``record_id`` instead of ``invitation_id``, because imports have events too.
 ENVELOPE_VERSION = 2
+
+# Limits of every task (Doc 08 §12.1). The sweep waits at least the hard one.
+SOFT_LIMIT_S = 540
+HARD_LIMIT_S = 600
 
 
 class Queue(StrEnum):
@@ -72,6 +78,9 @@ class Services:
     import_expiry_days: int
     import_retention_days: int
     unused_file_hours: int
+    # The workflow's own housekeeping. Its checkpoint pool opens only when a checkpoint is
+    # deleted.
+    housekeeping: Housekeeping
 
     @classmethod
     def build(
@@ -81,8 +90,9 @@ class Services:
         session_factory: sessionmaker[Session] | None = None,
         provider: IdentityProvider | None = None,
     ) -> Self:
+        session_factory = session_factory or build_session_factory(build_engine(settings))
         return cls(
-            session_factory=session_factory or build_session_factory(build_engine(settings)),
+            session_factory=session_factory,
             provider=provider or build_identity_provider(settings),
             redirect_url=f"{settings.frontend_url.rstrip('/')}/accept-invitation",
             expiry_days=settings.invitation_expiry_days,
@@ -90,6 +100,14 @@ class Services:
             import_expiry_days=settings.import_expiry_days,
             import_retention_days=settings.import_retention_days,
             unused_file_hours=settings.unused_file_hours,
+            housekeeping=Housekeeping(
+                session_factory=session_factory,
+                saver=Checkpoints(settings).saver,
+                stall_seconds=settings.workflow_stall_seconds,
+                recover_limit=settings.workflow_recover_limit,
+                hard_limit_seconds=HARD_LIMIT_S,
+                retention_days=settings.checkpoint_retention_days,
+            ),
         )
 
     def send_invitation(self, source: ActionSource) -> SendInvitation:
@@ -267,6 +285,18 @@ def delete_old_run_events(services: Services) -> None:
     ).execute()
 
 
+def reconcile_workflows(services: Services) -> None:
+    services.housekeeping.reconcile()
+
+
+def sweep_stalled_workflows(services: Services) -> None:
+    services.housekeeping.sweep()
+
+
+def delete_old_checkpoints(services: Services) -> None:
+    services.housekeeping.delete_checkpoints()
+
+
 @dataclass(frozen=True, slots=True)
 class RegularJob:
     """Repeating it does no harm: each looks for records that still need it."""
@@ -291,6 +321,10 @@ REGULAR_JOBS = (
     RegularJob(purge_import_data, "50", 3000),
     RegularJob(discard_unused_files, "40", 3000),
     RegularJob(delete_old_run_events, "25", 3000),
+    # The workflow (Doc 08 §15, ADR 0011 recommendations 14 and 16).
+    RegularJob(reconcile_workflows, "*", 50),
+    RegularJob(sweep_stalled_workflows, "*/10", 500),
+    RegularJob(delete_old_checkpoints, "15", 3000),
 )
 
 

@@ -117,6 +117,8 @@ class SqlWorkflowStore:
                     current_stage=progress.stage,
                     waiting_for=progress.waiting_for,
                     last_error_code=None,
+                    # It moved, so the reconciler may try again from scratch.
+                    recover_count=0,
                     finished_at=datetime.now(UTC) if progress.status in _ENDED else None,
                 )
             )
@@ -137,5 +139,6 @@ class SqlWorkflowStore:
                     execution_status=WorkflowExecutionStatus.FAILED,
                     last_error_code=error_code,
                     waiting_for=None,
+                    finished_at=datetime.now(UTC),
                 )
             )

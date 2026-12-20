@@ -9,7 +9,11 @@ exactly one of these, and save the result as the event's receipt:
 | a next step, no interrupt waiting (a run died on the way) | ``invoke(None)`` | ``recovered`` |
 | an interrupt waits with the event's wake key | ``invoke(Command(resume=...))`` | ``resumed`` |
 | an interrupt waits, and the event cancels | ``invoke(Command(resume=...))`` | ``resumed`` |
+| a recover event (the reconciler or an operator) | see below | ``recovered`` |
 | anything else | nothing | ``ignored_...`` |
+
+A recover event starts a run whose checkpoint is empty, continues one with a next step, wakes one
+that waits (its node looks in the database again), and saves where an ended graph stands.
 
 The resume value carries only the event's ID. A node reads the decision from the database.
 Every run is written with ``durability="sync"``: in the background, a killed worker could lose
@@ -25,7 +29,7 @@ from uuid import UUID
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.types import Command
+from langgraph.types import Command, StateSnapshot
 
 from app.application.workflow_runs.ports import Fence
 from app.common.exceptions import AppError, WorkflowLeaseLostError
@@ -40,7 +44,10 @@ class EventKind(StrEnum):
     START = "start"
     # Wakes an interrupt with the same key.
     WAKE = "wake"
-    # Continues a run that died on the way (the reconciler, Doc 08 §15).
+    # Sends a stalled run on, whatever its checkpoint shows (the reconciler and the operator's
+    # ``workflows recover``, Doc 08 §15): it starts a run that never began, continues one that
+    # died on the way, wakes one that waits so that its node looks in the database again, and
+    # saves where a finished one stands.
     RECOVER = "recover"
     # The complaint was cancelled: wakes whatever the run waits for, and the node that wakes
     # sees the cancelled complaint and ends the run (Doc 06 §15).
@@ -122,6 +129,16 @@ class WorkflowRunNotFoundError(AppError):
 
 
 _FINISHED = (WorkflowExecutionStatus.COMPLETED, WorkflowExecutionStatus.FAILED)
+# A row in these says the run should move by itself, so it may be behind its checkpoint.
+_MOVING = (WorkflowExecutionStatus.PENDING, WorkflowExecutionStatus.RUNNING)
+
+
+def _unfinished(snapshot: StateSnapshot) -> bool:
+    """Whether the graph has more to do. Not only ``next``: when a step's writes were saved
+    but the checkpoint after them was not (the checkpointer went away in between), LangGraph
+    shows that step's writes in the values, no ``next``, and the step among the ``tasks``. Such
+    a graph looks ended, but it goes on from those writes when it is run again."""
+    return bool(snapshot.next or snapshot.tasks)
 
 
 def error_code(error: BaseException) -> str:
@@ -202,38 +219,63 @@ class WorkflowExecutor:
                 for waiting in snapshot.interrupts
                 if isinstance(waiting.value, Mapping)
             }
+            recover = event.kind is EventKind.RECOVER
             run_input: Any
+            invoke = True
             if not snapshot.values and not snapshot.next:
-                if event.kind is not EventKind.START:
+                if event.kind is not EventKind.START and not recover:
                     self._store.ignore(organization_id, event.event_id)
                     return Outcome.IGNORED_NOT_STARTED
-                run_input, outcome = definition.first_input(run), Outcome.STARTED
-            elif snapshot.next and not snapshot.interrupts:
+                # A recover: the start event was lost, or its worker died before the first
+                # checkpoint. The first input depends only on the run.
+                run_input = definition.first_input(run)
+                outcome = Outcome.RECOVERED if recover else Outcome.STARTED
+            elif _unfinished(snapshot) and not snapshot.interrupts:
                 # Whatever the event is: the run continues from its last checkpoint, and the
                 # node that waits for this event finds its result in the database.
                 run_input, outcome = None, Outcome.RECOVERED
-            elif (event.kind is EventKind.WAKE and event.wake_key in pending) or (
-                event.kind is EventKind.CANCEL and pending
+            elif (
+                (event.kind is EventKind.WAKE and event.wake_key in pending)
+                or (event.kind is EventKind.CANCEL and pending)
+                or (recover and pending)
             ):
+                # A waiting node runs again and reads the database: it goes on when its answer
+                # is there, and waits again when it is not (Doc 06 §6.2).
                 run_input = Command(resume={"event_id": str(event.event_id)})
-                outcome = Outcome.RESUMED
+                outcome = Outcome.RECOVERED if recover else Outcome.RESUMED
+            elif recover:
+                # The graph has ended, but its worker died before it said so.
+                run_input, outcome, invoke = None, Outcome.RECOVERED, False
+            elif run.execution_status in _MOVING:
+                # The event has nothing to do, but the run's row is behind its checkpoint: an
+                # earlier try moved the graph on and failed before it saved that (for example
+                # when LangGraph raised a checkpoint error at the end of the run). Save where it
+                # stands now, with the receipt.
+                self._store.record(
+                    held,
+                    organization_id,
+                    event.event_id,
+                    self._progress(graph, config, definition),
+                )
+                return Outcome.IGNORED_STALE
             else:
                 self._store.ignore(organization_id, event.event_id)
                 return Outcome.IGNORED_STALE
 
-            self._store.begin(held)
-            context = WorkflowContext(
-                run=run,
-                fence=held.fence,
-                event_id=event.event_id,
-                correlation_id=event.correlation_id,
-            )
-            try:
-                graph.invoke(run_input, config, context=context, durability="sync")
-            except Exception as error:
-                if not self._is_transient(error) and not held.lost:
-                    self._store.fail(held, error_code(error))
-                raise
+            if invoke:
+                self._store.begin(held)
+                context = WorkflowContext(
+                    run=run,
+                    fence=held.fence,
+                    event_id=event.event_id,
+                    correlation_id=event.correlation_id,
+                )
+                try:
+                    graph.invoke(run_input, config, context=context, durability="sync")
+                except Exception as error:
+                    if not self._is_transient(error) and not held.lost:
+                        self._store.fail(held, error_code(error))
+                    raise
             if held.lost:
                 # Somebody took the run over. What this worker did is in the checkpoint, and the
                 # use cases refused anything after the takeover.
@@ -261,7 +303,7 @@ class WorkflowExecutor:
                     stage=stage,
                     waiting_for=str(waiting.value.get("wake_key")),
                 )
-        if not after.next:
+        if not _unfinished(after):
             return RunProgress(
                 status=definition.final_status(after.values), stage=stage, waiting_for=None
             )
