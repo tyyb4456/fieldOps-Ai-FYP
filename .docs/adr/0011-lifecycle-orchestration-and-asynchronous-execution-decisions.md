@@ -181,6 +181,68 @@ The owner accepted the plan of Part C and its 10 recommendations on 2026-12-19 (
     investigation, `attempt`, and `manual_selection`. `GET /complaints/{id}/technician-recommendations`
     (Doc 09 §13.1) waits for the admin agent's tools in Phase 8.
 
+### Decisions made while building Part D
+
+The owner accepted the plan of Part D and its 5 recommendations on 2026-12-20. The decisions
+below were made while building it; `dismiss-failure` answers an open question of the plan.
+
+54. **A run is stalled** when it is `pending` or `running`, has a graph version that is not the
+    stand-in's, has no live lease, and has not changed for `WORKFLOW_STALL_SECONDS` (300). A run
+    that waits for a person or an answer is never stalled.
+55. **The reconciler does not read checkpoints.** Every minute it writes a `WorkflowRecover`
+    event for each stalled run (`complaint_id`, `run_id`, `run_number`) and adds one to
+    `recover_count`, in one transaction, with `SKIP LOCKED`. The router turns the event into the
+    kind `recover`, and the executor decides from the checkpoint. So the general workers need no
+    checkpoint connections for it.
+56. **The executor's `recover`:** an empty checkpoint starts the run (its start event was lost,
+    or its worker died before the first checkpoint); a next step continues it; a waiting run is
+    resumed, and its node looks in the database again and waits again when nothing is there;
+    an ended graph only saves its final status. The outcome is always `recovered`.
+57. **`recover_count` counts tries since the last progress.** Saving progress resets it to 0.
+    At `WORKFLOW_RECOVER_LIMIT` (3) the reconciler stops, and the sweep (every 10 minutes) marks
+    the run `failed` with `STALLED` once its last try is longer ago than the hard time limit
+    (600 s), and adds a `task_failures` row (task `general.sweep_stalled_workflows`, run and
+    complaint IDs). The run itself is the "task record" of Doc 08 §15; there is no table of tasks.
+58. **A failed run gets `finished_at`.** Migration 0023 gives it to old failed runs too.
+59. **Checkpoints are deleted with `delete_thread`** for runs `completed` or `cancelled` 30 days
+    ago (`CHECKPOINT_RETENTION_DAYS`), 100 runs at a time, and only then is
+    `checkpoints_deleted_at` set, so a crash in between only deletes again. Failed runs keep
+    theirs, because `workflows recover` needs them (this narrows recommendation 16).
+60. **The commands** (`python -m app.commands workflows ...`): `status`, `stalled`,
+    `recover <run> --reason`, `retry-event <event> --reason`, and `dismiss-failure <failure>
+    --reason`. A change and its audit event (system actor, source `command`, the reason, at most
+    500 characters) are one transaction. `recover` puts a failed run back to `running`, clears
+    its error and tries, writes a `WorkflowRecover` event, and resolves the open failures of the
+    run and of its complaint's events; it refuses ended runs, runs of the stand-in, runs whose
+    checkpoints were deleted, and runs whose lease is held. `retry-event` puts the event back to
+    `pending` with no attempts, and refuses one that has a receipt or is still pending. A failure
+    of no organization has no audit event (`audit_events` belongs to organizations); its
+    dismissal is in the log.
+61. **The proof is a test package of its own,** `tests/integration/proof/`, with the marker
+    `proof`, outside the normal integration run. Each test has its own organization and Redis key
+    prefix, and starts real dispatcher and worker processes of a test-only Celery app, which is
+    `build_celery()` with the real graph plus faults armed by the environment: exit after the
+    work order's commit, pause there, exit after publishing, and checkpoint connections through
+    a proxy that the test cuts. A fault fires once across all processes of a test.
+62. **CI** has a job "Workflow proof" on Ubuntu that runs the scenarios with the `solo` and the
+    `prefork` pool. On Windows the prefork tests and the broker-redelivery test are skipped
+    (no prefork pool; idle workers never restore messages); the reconciler test runs everywhere.
+63. **Settings:** `WORKFLOW_STALL_SECONDS` (300), `WORKFLOW_RECOVER_LIMIT` (3),
+    `CHECKPOINT_RETENTION_DAYS` (30). The task limits (540 and 600 s) moved to `app/workers/jobs.py`.
+64. **A stale event brings a row that is behind up to date.** Found by scenario 12: when the
+    checkpoint database goes away in the middle of a run, LangGraph may raise the error only at
+    the end of `invoke`, after the graph has reached its next wait. The executor treats it as
+    transient and saves nothing; the retried event is then stale. When it ignores a stale event
+    for a run whose row is still `pending` or `running`, the executor now saves the
+    checkpoint's progress with the receipt, so the run does not look stuck until the reconciler
+    comes.
+65. **A graph has ended only when it has neither a next node nor a task.** Found by scenario 12
+    on Linux: when the checkpointer saves a step's writes and goes away before the checkpoint
+    after them, LangGraph shows those writes in the values, no `next`, and the step among the
+    `tasks`. The graph looked ended, and the retry (or a recover event) marked the run
+    `completed` in the middle. The executor now counts the tasks too: such a run goes on from the
+    saved writes and is `recovered`. A permanent test fails the checkpoint at three such points.
+
 ## Consequences
 
 - A run that waits holds no worker, no transaction, and no lease.
@@ -209,6 +271,12 @@ None in Phase 7 so far.
 
 ## Not done in Part A
 
-- `recover_count`, the reconciler, the sweep, the commands for stalled runs and for `task_failures`, and the deletion
-  of old checkpoints (Part D). The column `recover_count` exists already.
-- The Spike A scenarios with real worker processes, and Linux (Part D).
+Everything listed here was built in Part D: `recover_count`, the reconciler, the sweep, the
+commands for stalled runs and for `task_failures`, the deletion of old checkpoints, and the Spike A
+scenarios with real worker processes on Linux.
+
+## Not done in Part D
+
+- A connection pooler in front of PostgreSQL was not tested (Doc 06 §13.1).
+- A wake event that is lost while its run waits (for example after Redis lost its data) is not
+  found automatically: the run waits, and `workflows recover <run>` wakes it.

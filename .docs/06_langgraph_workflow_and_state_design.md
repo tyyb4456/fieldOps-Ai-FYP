@@ -767,6 +767,19 @@ prefork pool, and a connection pooler in front of PostgreSQL.
 
 The spike scenarios become permanent tests in Doc 12 Phase 7 (§17).
 
+**Rebuilt (Phase 7, Part D):** scenarios 1 to 14 run on the lifecycle graph
+in `backend/tests/integration/proof/` (marker `proof`), with real dispatcher
+and worker processes, Redis, and PostgreSQL. CI runs them on Ubuntu with the
+`solo` and the `prefork` pool; the worker-kill scenario comes back through
+Redis with both pools, and through the reconciler on every platform (ADR 0011).
+
+**Result (2026-12-20):** all 30 tests passed in a throwaway Linux container
+with both pools. The wake time (decision to a run that waits for the next
+review, 8 complaints) was p50 0.46 s and p95 0.57 s there, and p50 1.11 s and
+p95 1.24 s on Windows. When the tests run in a container, PostgreSQL must not
+be that container's PID 1: it adopts the orphaned children of a killed
+prefork worker and takes their end for a crashed backend.
+
 ### 13.2 The executor as built (Phase 7, Part A)
 
 `app/workflows/executor.py` follows the table above, for any graph that has a
@@ -789,7 +802,18 @@ permanent error. Further rules (ADR 0011):
 -   A transient error (Doc 08 §11) leaves the run as it is; the task is tried
     again and the run is `recovered`. A permanent error marks the run `failed`
     with the class of the error as `last_error_code`, never its message.
--   `recover_count` and the reconciler come in Part D.
+-   Part D adds recovery (Doc 08 §15). A `recover` event (`WorkflowRecover`)
+    sends a stalled run on, whatever its checkpoint shows: it starts a run
+    whose checkpoint is empty, continues one with a next step, wakes one that
+    waits (its node looks in the database again and waits again when nothing
+    is there), and saves where an ended graph stands. Its outcome is
+    `recovered`. Progress resets `recover_count`; a failed run gets
+    `finished_at`. An ignored stale event for a run whose row still says
+    `pending` or `running` saves the checkpoint's progress too: an earlier
+    try may have moved the graph on and failed before it said so. A graph
+    has ended only when its snapshot has neither `next` nor `tasks`: a step
+    whose writes were saved without the checkpoint after them shows no
+    `next`, but the graph goes on from those writes.
 -   Part B adds the kind `cancel` (`ComplaintCancelled`): it resumes whatever the
     run waits for, and the node that wakes ends the run (§15).
 
@@ -849,6 +873,16 @@ A failed workflow must have an operational recovery path. It should not
 silently remain stuck or automatically make a potentially unsafe
 business decision.
 
+**As built (Phase 7, Part D).** A run that should move by itself (`pending`
+or `running`) but has no live lease and has not changed for
+`WORKFLOW_STALL_SECONDS` (300) is stalled. The reconciler sends it on up to
+`WORKFLOW_RECOVER_LIMIT` (3) times; then the sweep marks it `failed`
+(`STALLED`) and saves a task failure, and an operator decides (§15). Neither
+reads or edits a checkpoint: the executor does that when the `recover` event
+arrives (§13.2). Checkpoints of runs that were completed or cancelled 30
+days ago are deleted every hour (`checkpoints_deleted_at`); the business
+records stay, and failed runs keep theirs.
+
 ## 15. Cancellation and manual recovery
 
 The system should support authorized cancellation where business policy
@@ -881,6 +915,24 @@ routes in §5.2 use the same mechanism.
 Do not edit checkpoint data casually in production. Recovery operations
 should be audited and ideally implemented as supported administrative
 commands.
+
+**The commands (Phase 7, Part D; ADR 0011).** Operators with access to the
+server use `python -m app.commands workflows`:
+
+-   `status`: runs by status, the oldest waits, stalled runs, open task
+    failures, and checkpoints due for deletion.
+-   `stalled`: stalled and failed runs, and open task failures, with IDs,
+    statuses, and codes only.
+-   `recover <run> --reason`: sends a stalled or failed run on, or a waiting
+    run whose event was lost. Refused for an ended run, a run of the
+    stand-in, a run whose checkpoints were deleted, and a run whose lease is
+    held. It resolves the open failures of the run.
+-   `retry-event <event> --reason`: the dispatcher sends an event again that
+    it gave up on, or whose task gave up. Refused when the event has a receipt.
+-   `dismiss-failure <failure> --reason`: nobody will retry it.
+
+Each change and its audit event (source `command`, with the reason) are one
+transaction. None of them edits a checkpoint.
 
 ## 16. Observability
 

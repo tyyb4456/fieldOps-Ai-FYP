@@ -753,3 +753,20 @@ Part C of Phase 7 (ADR 0011). New migration 0022 (`investigation_reports`, `tech
 | At most 3 rejections since the work order was created or last released; then a manual selection without rejection | 03 §4.7, 06 §5.2, 09 §13.2, ADR 0011 |
 | No `escalate_manual_assignment` node; the review's `manual_selection` does its work | 06 §5.1, ADR 0011 |
 | Investigation tokens count against the server's daily limit only | 07 §12, ADR 0011 |
+
+## Revision 2.31 -- Phase 7, recovery and proof
+
+Part D of Phase 7 (ADR 0011). New migration 0023 (`workflow_runs.checkpoints_deleted_at`, and `finished_at` for failed runs). Three new settings, three new regular jobs, one new outbox event (`WorkflowRecover`), and the command `workflows`. No new package, no new endpoint, and no change to the permissions. No real model calls.
+
+| Decision | Where |
+|---|---|
+| The plan of Part D and its 5 recommendations | 12 Phase 7, ADR 0011 |
+| A stalled run: `pending` or `running`, no live lease, unchanged for 5 minutes | 06 §14, 08 §15, ADR 0011 |
+| The reconciler writes `WorkflowRecover` and counts the try; the executor decides from the checkpoint | 06 §13.2, 08 §15, ADR 0011 |
+| After 3 tries the sweep marks the run `failed` (`STALLED`) and saves a task failure | 08 §15, §17, ADR 0011 |
+| Checkpoints of completed and cancelled runs are deleted after 30 days; failed runs keep theirs | 03 §8, 06 §14, ADR 0011 |
+| The commands `workflows status`, `stalled`, `recover`, `retry-event`, `dismiss-failure`, audited with a reason | 06 §15, 08 §17, ADR 0011 |
+| Spike A's scenarios 1 to 14 as permanent tests with real processes; CI on Ubuntu with solo and prefork | 06 §13.1, 08 §12, ADR 0011 |
+| An ignored stale event saves the progress of a run whose row is behind its checkpoint | 06 §13.2, ADR 0011 (64) |
+| A graph has ended only with neither a next node nor a task (a step's writes saved without its checkpoint) | 06 §13.2, ADR 0011 (65) |
+| Results: all 30 proof tests in a Linux container; wake time p95 0.57 s there, 1.24 s on Windows | 06 §13.1, 12 Phase 7 |

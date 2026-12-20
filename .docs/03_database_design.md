@@ -565,7 +565,8 @@ As built: `failure_key` (the task name and the reference) has a partial unique
 index on the open rows, so a repeat counts up `attempts`. The status is `open`,
 `resolved`, or `ignored`, and `resolved_at` is set exactly when it is not
 `open`. It is not a tenant table, because a failure may belong to no
-organization; the commands to show and resolve rows come in Part D.
+organization. Since Part D, the `workflows` commands show the rows and
+resolve or ignore them (Doc 06 §15).
 
 ### 4.16 Information requests
 
@@ -801,6 +802,12 @@ is above zero. `workflow_runs` gets `waiting_for` (the `wake_key` it waits for)
 and `recover_count`. A use case that the workflow calls with a fence locks the
 complaint first, and then reads the lease row with `FOR SHARE`; a takeover
 waits until that write is committed.
+
+Migration 0023 (Phase 7, Part D) adds `workflow_runs.checkpoints_deleted_at`,
+set by the hourly job that deletes the checkpoints of runs completed or
+cancelled 30 days ago (partial index on `finished_at` for those still to do),
+and gives failed runs without `finished_at` their last change. `recover_count`
+counts the reconciler's tries since the run last made progress.
 
 Decision: the LangGraph checkpointer is PostgreSQL-backed, in a dedicated schema (Doc 06 §8). Domain tables and checkpoint records keep separate responsibilities.
 
