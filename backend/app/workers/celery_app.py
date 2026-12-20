@@ -21,7 +21,9 @@ from app.infrastructure.execution.retries import TRANSIENT_ERRORS
 from app.infrastructure.observability.logging import configure_logging
 from app.workers.jobs import (
     EVENT_JOBS,
+    HARD_LIMIT_S,
     REGULAR_JOBS,
+    SOFT_LIMIT_S,
     Envelope,
     EventJob,
     Queue,
@@ -31,8 +33,6 @@ from app.workers.jobs import (
 from app.workers.workflow import WORKFLOW_TASK, WorkflowEnvelope, WorkflowRuntime
 from app.workflows.executor import error_code
 
-SOFT_LIMIT_S = 540
-HARD_LIMIT_S = 600
 # A message comes back after this time if its worker died. It has to be longer than any task.
 VISIBILITY_TIMEOUT_S = 900
 

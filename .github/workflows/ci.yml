@@ -72,6 +72,47 @@ jobs:
       - name: Integration tests
         run: uv run pytest -m integration
 
+  # Spike A's scenarios with real worker and dispatcher processes, on Linux, with the solo and
+  # the prefork pool (ADR 0011, recommendation 18).
+  workflow-proof:
+    name: Workflow proof (Ubuntu, solo and prefork)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: fieldops
+          POSTGRES_PASSWORD: fieldops
+          POSTGRES_DB: fieldops
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fieldops -d fieldops"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://fieldops:fieldops@localhost:5432/fieldops
+      PROOF_REDIS_URL: redis://localhost:6379/14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Enable pgvector
+        run: PGPASSWORD=fieldops psql -h localhost -U fieldops -d fieldops -c "CREATE EXTENSION IF NOT EXISTS vector;"
+      - name: Proof scenarios
+        run: uv run pytest -m proof -rA
+
   frontend:
     name: Frontend (lint, types, tests, build)
     runs-on: ubuntu-latest

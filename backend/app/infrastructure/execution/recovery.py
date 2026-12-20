@@ -1,0 +1,225 @@
+"""Runs that stalled, and checkpoints that are no longer needed (Doc 08 §15, ADR 0011).
+
+- The **reconciler** (every minute) finds runs that are ``pending`` or ``running``, have no
+  live lease, and did not change for ``WORKFLOW_STALL_SECONDS``: a worker died, or the message
+  was lost. It writes a ``WorkflowRecover`` event for each and counts the try in
+  ``recover_count``. The executor reads the checkpoint and does what fits (``EventKind.RECOVER``),
+  so recovery never depends on the broker alone, and the reconciler needs no checkpoint.
+- The **sweep** (every 10 minutes) marks a run as ``failed`` (``STALLED``) when the reconciler
+  has tried ``WORKFLOW_RECOVER_LIMIT`` times and the last try is longer ago than a task may run.
+  It is then in ``task_failures``, and a person decides (``workflows recover``).
+- The **deletion** (every hour) deletes the checkpoints of runs that were completed or cancelled
+  ``CHECKPOINT_RETENTION_DAYS`` ago. Failed runs keep theirs for ``workflows recover``.
+
+All three work across organizations, without a person, and repeating them does no harm.
+"""
+
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Protocol
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, exists, func, select, update
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.application.context import ActorContext
+from app.application.workflow_runs.ports import RECOVER_EVENT
+from app.application.workflow_runs.runs import STAND_IN_VERSION
+from app.common.types import ActionSource, ActorType
+from app.domain.workflows.enums import WorkflowExecutionStatus
+from app.infrastructure.database.models import WorkflowLease, WorkflowRun
+from app.infrastructure.execution.failures import add_task_failure
+from app.infrastructure.outbox.writer import SqlOutbox
+
+logger = logging.getLogger(__name__)
+
+# Written into ``last_error_code`` and ``task_failures`` by the sweep.
+STALLED = "STALLED"
+SWEEP_TASK = "general.sweep_stalled_workflows"
+FOUND_AT_ONCE = 100
+
+# Statuses in which a run should move by itself. A run that waits for a person is not stalled.
+MOVING = (WorkflowExecutionStatus.PENDING, WorkflowExecutionStatus.RUNNING)
+# Its checkpoints may go after the retention time.
+CLOSED = (WorkflowExecutionStatus.COMPLETED, WorkflowExecutionStatus.CANCELLED)
+
+
+class Checkpointer(Protocol):
+    """What the deletion needs of LangGraph's saver (only the checkpointer factory imports it)."""
+
+    def delete_thread(self, thread_id: str) -> None: ...
+
+
+def system_actor(organization_id: UUID, source: ActionSource) -> ActorContext:
+    """Without any permission: these jobs call no use case."""
+    return ActorContext(actor_type=ActorType.SYSTEM, organization_id=organization_id, source=source)
+
+
+def lease_is_live() -> ColumnElement[bool]:
+    """Somebody holds the run's lease now, so it is not stalled, however long it takes."""
+    return exists().where(
+        WorkflowLease.id == WorkflowRun.id,
+        WorkflowLease.owner.is_not(None),
+        WorkflowLease.lease_until >= func.now(),
+    )
+
+
+def _quiet_for(seconds: int) -> ColumnElement[bool]:
+    return WorkflowRun.updated_at < func.now() - func.make_interval(0, 0, 0, 0, 0, 0, seconds)
+
+
+def is_stalled(seconds: int) -> ColumnElement[bool]:
+    """A run of a graph that should move by itself, but nobody has moved it for ``seconds``."""
+    return (
+        WorkflowRun.execution_status.in_(MOVING)
+        & WorkflowRun.graph_version.is_not(None)
+        & (WorkflowRun.graph_version != STAND_IN_VERSION)
+        & _quiet_for(seconds)
+        & ~lease_is_live()
+    )
+
+
+def add_recover_event(session: Session, run: WorkflowRun, source: ActionSource) -> UUID:
+    """In the caller's transaction. Goes to the ``workflow`` queue like any lifecycle event."""
+    return SqlOutbox(session, system_actor(run.organization_id, source)).add(
+        event_type=RECOVER_EVENT,
+        aggregate_type="workflow_run",
+        aggregate_id=run.id,
+        payload={
+            "complaint_id": str(run.complaint_id),
+            "run_id": str(run.id),
+            "run_number": run.run_number,
+        },
+    )
+
+
+def reconcile_workflows(
+    session_factory: sessionmaker[Session], *, stall_seconds: int, recover_limit: int
+) -> int:
+    """How many runs were sent on."""
+    with session_factory.begin() as session:
+        runs = session.scalars(
+            select(WorkflowRun)
+            .where(is_stalled(stall_seconds), WorkflowRun.recover_count < recover_limit)
+            .order_by(WorkflowRun.updated_at)
+            .limit(FOUND_AT_ONCE)
+            # Two reconcilers at once pass each other by.
+            .with_for_update(skip_locked=True)
+        ).all()
+        for run in runs:
+            add_recover_event(session, run, ActionSource.WORKER)
+            # Also moves ``updated_at``, so the next try comes after another quiet time.
+            run.recover_count += 1
+            logger.warning(
+                "stalled workflow run sent on",
+                extra={
+                    "workflow_id": str(run.id),
+                    "status": run.execution_status,
+                    "recover_count": run.recover_count,
+                },
+            )
+    return len(runs)
+
+
+def sweep_stalled_workflows(
+    session_factory: sessionmaker[Session], *, stall_seconds: int, recover_limit: int
+) -> int:
+    """How many runs were marked as failed. ``stall_seconds`` is the hard time limit of a task:
+    the reconciler's last try has certainly ended by then."""
+    with session_factory.begin() as session:
+        runs = session.scalars(
+            select(WorkflowRun)
+            .where(is_stalled(stall_seconds), WorkflowRun.recover_count >= recover_limit)
+            .order_by(WorkflowRun.updated_at)
+            .limit(FOUND_AT_ONCE)
+            .with_for_update(skip_locked=True)
+        ).all()
+        for run in runs:
+            run.execution_status = WorkflowExecutionStatus.FAILED
+            run.last_error_code = STALLED
+            run.waiting_for = None
+            run.finished_at = datetime.now(UTC)
+            add_task_failure(
+                session,
+                task_name=SWEEP_TASK,
+                organization_id=run.organization_id,
+                reference={"run_id": str(run.id), "complaint_id": str(run.complaint_id)},
+                error_class=STALLED,
+            )
+            logger.error("stalled workflow run failed", extra={"workflow_id": str(run.id)})
+    return len(runs)
+
+
+def _closed_long_ago(days: int) -> ColumnElement[bool]:
+    return (
+        WorkflowRun.execution_status.in_(CLOSED)
+        & WorkflowRun.checkpoints_deleted_at.is_(None)
+        & (WorkflowRun.finished_at < func.now() - func.make_interval(0, 0, 0, days))
+    )
+
+
+def delete_old_checkpoints(
+    session_factory: sessionmaker[Session],
+    saver: Callable[[], Checkpointer],
+    *,
+    retention_days: int,
+) -> int:
+    """Of how many runs. A run is marked only after its checkpoints are gone, so a crash in
+    between means only that they are deleted again, which changes nothing."""
+    total = 0
+    while True:
+        with session_factory() as session:
+            run_ids: Sequence[UUID] = session.scalars(
+                select(WorkflowRun.id)
+                .where(_closed_long_ago(retention_days))
+                .order_by(WorkflowRun.finished_at)
+                .limit(FOUND_AT_ONCE)
+            ).all()
+        if not run_ids:
+            return total
+        checkpoints = saver()
+        for run_id in run_ids:
+            checkpoints.delete_thread(str(run_id))
+        with session_factory.begin() as session:
+            session.execute(
+                update(WorkflowRun)
+                .where(WorkflowRun.id.in_(run_ids))
+                .values(checkpoints_deleted_at=func.now())
+            )
+        total += len(run_ids)
+        if len(run_ids) < FOUND_AT_ONCE:
+            return total
+
+
+@dataclass(frozen=True, slots=True)
+class Housekeeping:
+    """The three jobs with their settings, for the worker."""
+
+    session_factory: sessionmaker[Session]
+    saver: Callable[[], Checkpointer]
+    stall_seconds: int
+    recover_limit: int
+    hard_limit_seconds: int
+    retention_days: int
+
+    def reconcile(self) -> int:
+        return reconcile_workflows(
+            self.session_factory,
+            stall_seconds=self.stall_seconds,
+            recover_limit=self.recover_limit,
+        )
+
+    def sweep(self) -> int:
+        return sweep_stalled_workflows(
+            self.session_factory,
+            # Never sooner than the reconciler would act.
+            stall_seconds=max(self.hard_limit_seconds, self.stall_seconds),
+            recover_limit=self.recover_limit,
+        )
+
+    def delete_checkpoints(self) -> int:
+        return delete_old_checkpoints(
+            self.session_factory, self.saver, retention_days=self.retention_days
+        )

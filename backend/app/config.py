@@ -104,6 +104,13 @@ class Settings(BaseSettings):
     workflow_lease_seconds: int = Field(default=30, ge=3, le=600)
     # Steps of the graph in one task. More than that is a fault, not a long workflow.
     workflow_step_limit: int = Field(default=50, ge=5, le=500)
+    # A run that is pending or running, without a lease, and unchanged this long has stalled:
+    # the reconciler sends it on (Doc 08 §15). Longer than the retries of one task.
+    workflow_stall_seconds: int = Field(default=300, ge=10, le=86_400)
+    # So often the reconciler tries; then the sweep marks the run as failed.
+    workflow_recover_limit: int = Field(default=3, ge=1, le=20)
+    # Checkpoints of completed and cancelled runs are deleted this long after the end.
+    checkpoint_retention_days: int = Field(default=30, ge=1, le=3650)
 
     # Clerk (ADR 0005). Without these the app starts, but nobody can sign in.
     clerk_issuer: str | None = None

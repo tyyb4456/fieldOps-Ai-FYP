@@ -531,6 +531,11 @@ On Windows, idle Celery workers never run the restore scan, so a killed
 worker's message returns only if another process restores it. This affects
 local development only. The reconciler (§15) covers it in any case.
 
+Proven in Phase 7, Part D (`tests/integration/proof/`, scenario 5): on Linux,
+a dead prefork child's message comes back at once (`task_reject_on_worker_lost`),
+and a dead solo worker's after the visibility timeout; on every platform the
+reconciler sends the run on.
+
 These settings are not a substitute for idempotency. Depending on the
 broker and configuration, a worker crash can cause either redelivery or
 lost work. Test the actual deployment behavior.
@@ -732,6 +737,25 @@ redelivery alone.
 `running`. A periodic task marks such records as failed once they are past
 the hard time limit.
 
+**Built in Phase 7, Part D** (ADR 0011), on `general`:
+
+-   `reconcile_workflows` every minute. A run is stalled when it is
+    `pending` or `running`, has no live lease, and has not changed for
+    `WORKFLOW_STALL_SECONDS` (300, longer than the retries of one task). For
+    each, in one transaction, it writes a `WorkflowRecover` event and counts
+    the try in `recover_count`, at most `WORKFLOW_RECOVER_LIMIT` (3) times.
+    It does not read the checkpoint: the executor's `recover` handling does
+    what the checkpoint shows (Doc 06 §13.2). Progress resets the count.
+-   `sweep_stalled_workflows` every 10 minutes. The task record here is the
+    run itself (there is no table of tasks): a stalled run whose tries are
+    used up, and whose last try is longer ago than the hard time limit, is
+    marked `failed` with `STALLED`, and saved in `task_failures`.
+-   `delete_old_checkpoints` every hour: the checkpoints of runs that were
+    completed or cancelled `CHECKPOINT_RETENTION_DAYS` (30) ago; then
+    `checkpoints_deleted_at`. Failed runs keep theirs.
+
+The commands for people are in Doc 06 §15.
+
 ### Scheduler considerations
 
 -   Run a single authoritative Beat instance per schedule unless a safe
@@ -808,7 +832,9 @@ outbox event that the dispatcher gives up on, adds a row, or counts up the
 `attempts` of the open row with the same key (the task name and the reference).
 The reference may hold only `event_id`, `event_type`, `record_id`, `run_id`,
 `workflow_id`, `complaint_id`, and `task_id`. Saving it never makes the task
-fail. Showing and resolving the rows comes in Part D.
+fail. Since Part D, `workflows stalled` shows the open rows, `recover` and
+`retry-event` resolve the rows they make obsolete, and `dismiss-failure` marks
+one as ignored; each is audited with the operator's reason (Doc 06 §15).
 
 ## 18. Security
 

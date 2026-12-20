@@ -45,6 +45,14 @@ class WorkflowRun(TimestampMixin, TenantBase):
             name="started_run_has_graph_version",
         ),
         Index(None, "organization_id", "execution_status", "updated_at"),
+        # Runs whose checkpoints are still to be deleted (ADR 0011, recommendation 16).
+        Index(
+            "ix_workflow_runs_with_checkpoints",
+            "finished_at",
+            postgresql_where=text(
+                "execution_status IN ('completed', 'cancelled') AND checkpoints_deleted_at IS NULL"
+            ),
+        ),
     )
 
     complaint_id: Mapped[UUID]
@@ -59,11 +67,14 @@ class WorkflowRun(TimestampMixin, TenantBase):
     # The wake key of the interrupt the run waits in, such as ``review:<id>``. Only for people
     # who look; the checkpoint decides.
     waiting_for: Mapped[str | None]
-    # How often the reconciler had to continue it (Doc 08 §15).
+    # How often the reconciler sent it on since it last made progress (Doc 08 §15). At the
+    # limit the reconciler stops, and the sweep marks the run as failed.
     recover_count: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     last_error_code: Mapped[str | None]
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
+    # The hourly job deleted its checkpoints; the business records stay.
+    checkpoints_deleted_at: Mapped[datetime | None]
 
 
 class WorkflowLease(TimestampMixin, TenantBase):
