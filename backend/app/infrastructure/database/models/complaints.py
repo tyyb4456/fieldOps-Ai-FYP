@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -52,6 +52,7 @@ class Complaint(VersionMixin, TimestampMixin, TenantBase):
         CheckConstraint("reopen_count >= 0", name="reopen_count_not_negative"),
         Index(None, "organization_id", "customer_account_id", "created_at"),
         Index(None, "organization_id", "status", "created_at"),
+        Index(None, "organization_id", "status", "status_changed_at"),
         Index(None, "organization_id", "asset_id"),
         Index(None, "related_complaint_id"),
     )
@@ -67,6 +68,8 @@ class Complaint(VersionMixin, TimestampMixin, TenantBase):
     status: Mapped[ComplaintStatus] = mapped_column(
         enum_type(ComplaintStatus, "status"), default=ComplaintStatus.PENDING_ADMIN_REVIEW
     )
+    # When it got its current status: the time of its newest status history row.
+    status_changed_at: Mapped[datetime] = mapped_column(server_default=func.now())
     severity: Mapped[Severity | None] = mapped_column(enum_type(Severity, "severity"))
     priority: Mapped[Priority] = mapped_column(
         enum_type(Priority, "priority"), default=Priority.NORMAL

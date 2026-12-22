@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.api.v1.complaints.schemas import ComplaintInfo
 from app.api.v1.work_orders.schemas import ReportOut, WorkUpdateOut
+from app.application.investigations.ports import InvestigationRecord
 from app.application.reviews.decisions import MAX_COMMENT, DecisionResult
 from app.application.reviews.ports import PendingReview
 from app.application.reviews.read import ReviewDetails
@@ -16,6 +17,7 @@ from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOut
 from app.domain.complaints.enums import ComplaintStatus, Priority, Severity
 from app.domain.technicians.eligibility import (
     Assessment,
+    EligibilityResult,
     HeldSkill,
     Ineligibility,
     RequirementWarning,
@@ -305,15 +307,23 @@ class ReviewDetailsOut(BaseModel):
 def _ranked(details: ReviewDetails) -> list[TechnicianAssessment]:
     if details.technicians is None:
         return []
-    ranks = {ranked.technician_id: ranked for ranked in details.ranking}
-    out = [
-        TechnicianAssessment.of(a, ranks.get(a.technician_id)) for a in details.technicians.eligible
-    ]
+    return ranked_out(details.technicians, details.ranking)
+
+
+def ranked_out(
+    technicians: EligibilityResult, ranking: Sequence[RankedTechnician]
+) -> list[TechnicianAssessment]:
+    """The eligible ones, best fit first."""
+    ranks = {ranked.technician_id: ranked for ranked in ranking}
+    out = [TechnicianAssessment.of(a, ranks.get(a.technician_id)) for a in technicians.eligible]
     return sorted(out, key=lambda t: (t.rank is None, t.rank or 0))
 
 
 def _investigation(details: ReviewDetails) -> InvestigationOut | None:
-    report = details.investigation
+    return investigation_out(details.investigation)
+
+
+def investigation_out(report: InvestigationRecord | None) -> InvestigationOut | None:
     if report is None:
         return None
 

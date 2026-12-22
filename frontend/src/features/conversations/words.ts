@@ -25,6 +25,17 @@ const TOOLS: Record<string, readonly [string, string, string]> = {
   get_work_order_details: forms('the job'),
   get_my_work_orders: forms('your jobs'),
   get_operational_summary: forms('the current numbers'),
+  list_pending_approvals: forms('the decisions that wait'),
+  get_complaint_statistics: forms('the numbers of complaints'),
+  list_complaints: forms('complaints'),
+  list_unassigned_complaints: forms('complaints without a technician'),
+  list_overdue_complaints: forms('complaints that wait long'),
+  list_blocked_complaints: forms('blocked complaints'),
+  list_active_work_orders: forms('the jobs of the technicians'),
+  list_technicians: forms('the technicians'),
+  get_technician_availability: forms('who is working'),
+  get_investigation_results: forms('the investigation'),
+  get_technician_recommendations: forms('who can do the job'),
 }
 
 function forms(what: string) {
@@ -45,7 +56,7 @@ const OTHER = ['Working on it…', 'One step was done', 'One step did not work']
 
 /** Everything else only looks something up. */
 export const changesSomething = (tool: string) =>
-  tool in TOOLS && !tool.startsWith('get_') && !tool.startsWith('check_')
+  tool in TOOLS && !['get_', 'check_', 'list_'].some((start) => tool.startsWith(start))
 
 export function toolText({ name, status }: Pick<ToolCall, 'name' | 'status'>) {
   const [working, done, failed] = TOOLS[name] ?? OTHER

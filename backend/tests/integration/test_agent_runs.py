@@ -281,4 +281,4 @@ def test_without_a_key_the_app_starts_and_hides_the_chat() -> None:
     assert create_app(settings).state.runs.roles == frozenset()
 
     with_key = settings.model_copy(update={"xkiro_api_key": SecretStr("made-up")})
-    assert create_app(with_key).state.runs.roles == {Role.CUSTOMER}
+    assert create_app(with_key).state.runs.roles == {Role.CUSTOMER, Role.ADMIN}

@@ -21,6 +21,7 @@ from app.application.imports.ports import ImportRepository
 from app.application.information_requests.ports import InformationRequestRepository
 from app.application.investigations.ports import ArtifactRepository
 from app.application.invitations.views import InvitationViews
+from app.application.operations.ports import OperationalQueries
 from app.application.organizations.ports import (
     InvitationRepository,
     MemberRepository,
@@ -166,6 +167,8 @@ class UnitOfWork(Protocol):
     def prepared_actions(self) -> PreparedActionRepository: ...
     @property
     def artifacts(self) -> ArtifactRepository: ...
+    @property
+    def operations(self) -> OperationalQueries: ...
 
     def commit(self) -> None: ...
 

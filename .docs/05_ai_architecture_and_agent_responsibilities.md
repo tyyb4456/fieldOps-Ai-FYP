@@ -340,7 +340,7 @@ Illustrative tools include `list_pending_approvals`, `get_complaint_details`, `g
 
 Admin and Technician agents support general operational conversations in addition to complaint-focused and work-order-focused ones. They use the same shared runtime and agent factory. This is not a separate multi-agent subsystem.
 
-**General Admin assistant.** Read and query tools may include `get_complaint_statistics`, `list_complaints` (validated filters and pagination), `list_pending_approvals`, `list_unassigned_complaints`, `list_overdue_complaints`, `list_active_work_orders`, `list_technicians`, `get_technician_availability`, and `get_operational_summary`. Action tools may include decision, assignment, and rescheduling tools that application policies already govern. A tool's presence does not imply autonomous approval: human decision authority, explicit user intent, confirmation requirements, and audit policy still apply.
+**General Admin assistant.** Read and query tools may include `get_complaint_statistics`, `list_complaints` (validated filters and pagination), `list_pending_approvals`, `list_unassigned_complaints`, `list_overdue_complaints`, `list_blocked_complaints`, `list_active_work_orders`, `list_technicians`, `get_technician_availability`, and `get_operational_summary`. Action tools may include decision, assignment, and rescheduling tools that application policies already govern. A tool's presence does not imply autonomous approval: human decision authority, explicit user intent, confirmation requirements, and audit policy still apply.
 
 **General Technician assistant.** Read and query tools may include `get_my_work_orders`, `get_my_schedule`, `get_my_pending_jobs`, `get_my_overdue_jobs`, `get_my_completed_jobs`, `get_work_order_details`, `get_work_order_history` (authorization checked), `search_technical_knowledge` (filters cover manuals, error codes, troubleshooting procedures, and required parts), and `get_equipment_history` (including previous repairs). Job-action tools cover observations, measurements, evidence, parts, blockers, and completion. They must be tied to a validated work order and follow its state and policy.
 
@@ -597,6 +597,13 @@ the chat was opened for equipment). It also looks up the complaints that the
 person names in the message, at most three. What is not found, or belongs to
 somebody else, is left out. Their results follow the question of the
 person as tool results and never become a part of the system instructions.
+
+**Built for the Admin Agent (ADR 0012).** The same sources, from the same shared factory. The role of the
+conversation chooses the agent, and the admin's permissions choose its tools for each answer: a tool
+without the permission is neither offered to the model nor run. Before the model is asked, a general
+conversation looks up `get_operational_summary`, and a conversation about one complaint
+`get_complaint_details` with the admin's view; the complaints named in the message (at most three) are
+looked up too. Texts of customers and technicians in these results are data, as for the customer.
 
 ### 8.2 Context assembly flow
 
