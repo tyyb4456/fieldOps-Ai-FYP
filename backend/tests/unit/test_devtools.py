@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from app.ai.agents.admin import ADMIN
 from app.ai.agents.customer import CUSTOMER
+from app.domain.organizations.enums import Role
 from app.main import app
 from devtools.openapi import CONTRACT, document
 from devtools.rehearsal import read_order
@@ -53,3 +55,25 @@ def test_how_a_person_tries_an_action_without_a_model() -> None:
         assert tools[order.name].checked(arguments) is not None
     for text in ("cancel_complaint now", "/get_my_complaints", "/", "Hello"):
         assert read_order(text) is None
+
+
+def test_how_an_admin_tries_a_tool_without_a_model() -> None:
+    tools = {tool.name: tool for tool in ADMIN.tools}
+    for text, expected in (
+        ("/get_operational_summary", {}),
+        ('/list_overdue_complaints {"hours": 24}', {"hours": 24}),
+        ("/release_technician He is ill.", {"reason": "He is ill."}),
+        (
+            '/record_review_decision {"reference": "FO-3", "decision": "reject", "comment": "No."}',
+            {"reference": "FO-3", "decision": "reject", "comment": "No."},
+        ),
+    ):
+        order = read_order(text, Role.ADMIN)
+        assert order is not None
+        arguments = json.loads(order.arguments)
+        assert arguments == expected
+        assert tools[order.name].checked(arguments) is not None
+    # A customer has none of them, and an admin none of the customer's.
+    assert read_order("/release_technician He is ill.") is None
+    assert read_order("/cancel_complaint We bought a new one.", Role.ADMIN) is None
+    assert read_order("/change_complaint urgent", Role.ADMIN) is None
