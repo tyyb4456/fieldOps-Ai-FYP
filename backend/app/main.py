@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.ai.agents.admin import ADMIN
 from app.ai.agents.customer import CUSTOMER
 from app.ai.ports import TokenLimits
 from app.ai.services.responder import AgentResponder
@@ -57,7 +58,7 @@ def _build_responder(
         open_unit_of_work,
         SqlRunDirectory(session_factory),
         models,
-        [CUSTOMER],
+        [CUSTOMER, ADMIN],
         TokenLimits(
             per_day=settings.llm_tokens_per_day,
             per_person_per_day=settings.llm_tokens_per_person_per_day,

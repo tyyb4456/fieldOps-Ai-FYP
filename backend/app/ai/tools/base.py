@@ -15,6 +15,8 @@ from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.ai.context import AnswerContext
+from app.application.context import ActorContext
+from app.application.permissions import Permission
 from app.common.exceptions import AppError
 
 logger = logging.getLogger(__name__)
@@ -41,6 +43,12 @@ class AgentTool[ArgumentsT: Arguments]:
     run: Callable[[AnswerContext, ArgumentsT], Mapping[str, object]]
     # Arguments with text of a person. The record of the answer is kept without them.
     private: frozenset[str] = frozenset()
+    # The person needs all of these, or the tool does not exist for them (Doc 04 §9). The use
+    # case checks its own permission again.
+    permissions: frozenset[Permission] = frozenset()
+
+    def allowed_for(self, actor: ActorContext) -> bool:
+        return self.permissions <= actor.permissions
 
     def checked(self, values: Mapping[str, object]) -> ArgumentsT | None:
         try:
@@ -105,7 +113,7 @@ def run_tool(
     context.watch.check()
     refused = partial(_refused, is_last_try=is_last_try)
     tool = tools.get(name)
-    if tool is None:
+    if tool is None or not tool.allowed_for(context.question.actor):
         return refused(UNKNOWN_TOOL, "There is no such tool.")
     arguments = tool.checked(values)
     if arguments is None:

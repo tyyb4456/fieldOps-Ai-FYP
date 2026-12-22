@@ -917,6 +917,17 @@ Mutating, restricted:
 - Safe approval/assignment actions.
 - Audit and evaluation tests.
 
+### Parts
+
+ADR 0012 has the decisions. Each part has its own branch and pull request.
+
+- **A. Reading:** the general admin conversation, role-aware context, the tool registry with permissions, all tools that read, the query endpoints of Doc 09 §25.1, and `GET /complaints/{id}/technician-recommendations` (tasks 1 to 6, part of 7). Migration 0024.
+- **B. Review decisions in the chat:** cards for complaint, reopen, cancellation-request, and report reviews, confirmed by the admin and run by the same use cases as the review screen (tasks 8 to 10).
+- **C. Assignment and changes:** cards to assign, to release (reassign), and to change the priority, the severity, or the asset (tasks 7, 9, 10).
+- **D. Evaluation:** operational summaries and the safety of actions, with fake models in CI, and the exit check (task 11).
+
+Part A is built. An admin's chat now has the Admin Agent (`admin-1`). A general conversation starts with the numbers of now, a conversation about a complaint with its details, and the complaints named in a message are looked up. Thirteen tools read: decisions that wait, statistics, lists of complaints (also unassigned, waiting too long, and blocked), the jobs of the technicians, the technicians and who is working, and one complaint with its investigation and who can do its job. A tool without its permission is neither offered nor run. There are no deadlines in the app, so "overdue" means too many hours in the same status (`complaints.status_changed_at`, migration 0024). The same use cases answer the new endpoints of Doc 09 §25.1 and §13.1. Tested with fake models only: what the model gets, that every list and number is the one of the records, nothing of another organization, no contact details, a tool without its permission, and an order hidden in a complaint that asks for a decision tool, which does not exist for the model. The agent cannot change anything yet.
+
 ### Exit criteria
 
 An administrator can ask operational questions in a general conversation, receive data-grounded results, and perform authorized actions without needing to open a complaint-specific conversation. Consequential actions are validated and auditable.

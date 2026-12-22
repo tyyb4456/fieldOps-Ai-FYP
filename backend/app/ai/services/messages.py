@@ -61,6 +61,8 @@ def _first_look(agent: Agent, context: AnswerContext) -> list[AnyMessage]:
     question = context.question
     found: list[tuple[str, Mapping[str, object], str]] = []
     for tool in agent.profile.first_look(question.conversation):
+        if not tool.allowed_for(question.actor):
+            continue
         found.append((tool.name, {}, run_tool(agent.tools, tool.name, {}, context).content))
     for tool, values in agent.profile.named_in(question.text):
         answer = run_tool(agent.tools, tool.name, values, context)

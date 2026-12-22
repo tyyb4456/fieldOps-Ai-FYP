@@ -8,7 +8,13 @@ from typing import Any, cast
 
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
-from app.ai.agents.factory import Agent, AgentProfile, build_agent, may_use_tools
+from app.ai.agents.factory import (
+    Agent,
+    AgentProfile,
+    allowed_tools,
+    build_agent,
+    may_use_tools,
+)
 from app.ai.context import AnswerContext, Watch, WatchModel
 from app.ai.ports import ChatModels, TokenLimits
 from app.ai.services.messages import build_messages
@@ -75,7 +81,9 @@ class AgentResponder:
         )
         with closing(cast("Generator[tuple[str, Any]]", steps)):
             try:
-                yield from _outputs(agent, steps, self._error_as_answer)
+                yield from _outputs(
+                    agent, steps, self._error_as_answer, allowed_tools(agent.tools, context)
+                )
             finally:
                 # A model that is still at work stops at its next piece.
                 watch.stopped.set()
@@ -89,7 +97,9 @@ class AgentResponder:
             raise AnswerError(RunError.ASSISTANT_UNAVAILABLE)
 
 
-def _outputs(agent: Agent, steps: Any, error_as_answer: str | None) -> Generator[Output]:
+def _outputs(
+    agent: Agent, steps: Any, error_as_answer: str | None, allowed: frozenset[str]
+) -> Generator[Output]:
     speaking: str | None = None
     ends_line = False
     spoken = SpokenText(error_as_answer)
@@ -133,7 +143,7 @@ def _outputs(agent: Agent, steps: Any, error_as_answer: str | None) -> Generator
                     )
                     raise AnswerError(RunError.ANSWER_FAILED)
                 results.append(message)
-                for output in _started(agent, message):
+                for output in _started(agent, message, allowed):
                     open_calls.add(output.call_id)
                     yield output
             elif isinstance(message, ToolMessage):
@@ -160,11 +170,13 @@ def _called(agent: Agent, message: AIMessage) -> ModelCalled:
     )
 
 
-def _started(agent: Agent, message: AIMessage) -> Generator[ToolStarted]:
+def _started(agent: Agent, message: AIMessage, allowed: frozenset[str]) -> Generator[ToolStarted]:
     for call in message.tool_calls:
         tool = agent.tools.get(call["name"])
-        if tool is None or call["id"] is None:
-            continue  # A name that the model made up is not shown and not saved.
+        if tool is None or call["id"] is None or tool.name not in allowed:
+            # A name that the model made up, or of a tool that this person may not use, is not
+            # shown and not saved.
+            continue
         arguments = tool.checked(call["args"])
         yield ToolStarted(
             call["id"],

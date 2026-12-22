@@ -1176,9 +1176,16 @@ GET /api/v1/complaints/{complaint_id}/technician-recommendations
 
 Response includes authorized candidates, relevant skills/availability,
 recommendation rationale, and version/timestamp. Do not reveal protected
-personal data or unsupported ranking claims. Not built yet: the review details
-carry the ranking (§13.2), and this endpoint comes with the admin agent's tools
-(Phase 8; ADR 0011).
+personal data or unsupported ranking claims.
+
+Built in Phase 8 (ADR 0012), with `assignment:approve`. For the complaint's open work order it returns
+`technicians` (`eligible`, best fit first with `rank` and `rank_reasons`, `not_eligible`, `warnings`, in the
+form of the review details), calculated now with the rules of the recommendation; `review`, the newest
+assignment review of that work order (`review_id`, `status`, `version`, `attempt`, `manual_selection`);
+`recommendation`, what the workflow saved for it (`recommendation_id`, `ranking_version`, `candidates` with
+their rank and reasons, `warnings`, `created_at`); the `investigation`; and `calculated_at`. Without an open
+work order, `work_order_id`, `technicians`, `review`, and `recommendation` are `null`. A complaint of
+another organization is a `404`. The decision checks the technician again.
 
 ### 13.2 Request assignment decision
 
@@ -1354,11 +1361,37 @@ always has whole words. The texts are not in the record of the tools.
 -   `get_technician_recommendations`
 -   `get_technician_availability`
 -   `list_complaints`, `list_unassigned_complaints`,
-    `list_overdue_complaints`, `list_active_work_orders`,
+    `list_overdue_complaints`, `list_blocked_complaints`, `list_active_work_orders`,
     `list_technicians`, `get_complaint_statistics`,
     `get_operational_summary`
 -   `record_review_decision` (permission- and confirmation-gated)
 -   `record_assignment_decision` (permission- and confirmation-gated)
+
+The tools that read are built (Phase 8, Part A; ADR 0012). They call the use cases of §13.1 and §25.1,
+and each needs a permission: the tool does not exist for an admin without it (it is neither offered to
+the model nor run).
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `get_operational_summary` | none | Decisions that wait by type, open complaints by status, safety risks |
+| `list_pending_approvals` | `type` | At most 10, safety risks first, then the oldest; attempt and manual selection |
+| `get_complaint_statistics` | `days` (1 to 90, 7) | Open by status, priority, severity; reported, completed, cancelled, rejected in the days |
+| `list_complaints` | `status`, `priority`, `severity`, `search`, `longest_waiting_first` | At most 10, and whether there are more |
+| `list_unassigned_complaints` | none | Approved, nobody has the job; the longest waiting first |
+| `list_overdue_complaints` | `hours` (1 to 720, 48), `status` | Open and unchanged in their status for longer |
+| `list_blocked_complaints` | `hours` (1 to 720, 48) | Nobody eligible, workflow failed or stalled, or no answer of the customer for `hours`; with the reason |
+| `list_active_work_orders` | `technician_id`, `status` | Jobs that a technician has |
+| `list_technicians` | `search` | Name, `technician_id`, skills, regions, open jobs |
+| `get_technician_availability` | `search` | Working now, time off, next free time, open jobs |
+| `get_complaint_details` | `reference` | The admin's view: problem, account, equipment, job and technician, notes, questions, decisions that wait, the last 5 changes |
+| `get_investigation_results` | `reference` | Of the open work order, or of the last finished one |
+| `get_technician_recommendations` | `reference` | The best 5 with their reasons, why others cannot, the review's attempt |
+
+A `status` can also be written in words ("Pending assignment approval"). `reference` can be left out in a
+chat about one complaint. Times are in UTC with hours, because admins ask about hours. The results have
+names of customer accounts and of technicians, never email addresses, phone numbers, or site addresses. A
+status comes with the words of the admin's screens and its code. The decision tools follow in Parts B
+and C.
 
 ### Technician Agent
 
@@ -1619,12 +1652,19 @@ These are the read endpoints behind the general Admin and Technician conversatio
 ### 25.1 Admin queries
 
 -   Pending approvals: `GET /api/v1/reviews/pending` (§11.1). There is no separate `/admin/approvals` endpoint.
--   `GET /api/v1/admin/complaints?status=...&priority=...&overdue_hours=...`
--   `GET /api/v1/admin/complaints/statistics`
--   `GET /api/v1/admin/complaints/unassigned`
--   `GET /api/v1/admin/work-orders?status=...`
+-   `GET /api/v1/admin/complaints?status=...&priority=...&severity=...&overdue_hours=...&q=...&sort=newest|longest_waiting`
+-   `GET /api/v1/admin/complaints/statistics?days=7`
+-   `GET /api/v1/admin/complaints/unassigned` (the longest waiting first)
+-   `GET /api/v1/admin/complaints/overdue?hours=48&status=...` (open, unchanged in their status for longer)
+-   `GET /api/v1/admin/complaints/blocked?hours=48&limit=...` (each with `why`: `nobody_eligible`, `workflow_failed`, `workflow_stalled`, `waiting_for_customer`, and `since`)
+-   `GET /api/v1/admin/work-orders?status=...&technician_id=...` (jobs that a technician has)
 -   Technicians and their availability: §26.3.
 -   `GET /api/v1/admin/operations/summary` (from Phase 4): `pending_reviews` by type, `complaints` by status (also with 0), `open_complaints`, and `open_safety_risks`.
+
+Built in Phase 8, Part A (ADR 0012), without screens: the Admin Agent's tools and these endpoints call the
+same use cases. The lists of complaints carry the open work order's reference and its technician, and
+`status_changed_at`. There are no deadlines in the app, so "overdue" means: open, and in the same status
+for more than the given hours. `hours` is 1 to 720, `days` 1 to 90.
 
 All of them require admin authorization and organization scoping. Filters are validated, pagination is bounded, and DTOs are minimized. Counts and summaries are computed from authoritative persisted records, never from agent memory or conversation history.
 

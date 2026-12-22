@@ -233,7 +233,7 @@ What the assistant has prepared and the customer confirms with a button on a car
 
 **complaints** - ID (PK), organization ID (FK), human-readable reference (unique per organization) - customer account ID, initiating user ID, conversation ID - asset ID (nullable if
 permitted) - complaint description/validated summary -
-severity (`safety_risk`, `not_working`, `partly_working`, `minor`; reported by the customer, optional, an admin can correct it) - priority (`low`, `normal`, `high`, `urgent`; set by an admin, default `normal`; never derived from the severity) - status (canonical enum, §4.6), created/updated timestamps
+severity (`safety_risk`, `not_working`, `partly_working`, `minor`; reported by the customer, optional, an admin can correct it) - priority (`low`, `normal`, `high`, `urgent`; set by an admin, default `normal`; never derived from the severity) - status (canonical enum, §4.6), `status_changed_at` (when it got its current status; the time of the transaction that added its newest status history row; the admin's lists of complaints that wait too long use it, ADR 0012), created/updated timestamps
 
 **reference_counters** - ID, organization ID, `prefix` (`FO` for complaints, `WO` for work orders), last number used.
 Unique on (organization, prefix). The row is locked while a number is taken, so no number is used twice.
@@ -859,7 +859,7 @@ effects.
 Add indexes based on query patterns and confirm them with query plans.
 Likely initial indexes: - primary keys and unique complaint reference; -
 complaints by account + created time; - complaints by status + created
-time (admin queue); - messages by conversation + sequence/time; -
+time (admin queue); - complaints by status + `status_changed_at` (waiting too long, ADR 0012); - messages by conversation + sequence/time; -
 conversations by person + last activity; -
 approval requests by status + created time and approver + status; - work
 orders by complaint + status; - assignments by technician + status and

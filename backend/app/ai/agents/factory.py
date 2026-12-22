@@ -71,6 +71,12 @@ def _failed_tries(messages: Sequence[object]) -> int:
     )
 
 
+def allowed_tools(tools: Mapping[str, AgentTool[Any]], context: AnswerContext) -> frozenset[str]:
+    """The names of the tools that this person may use now."""
+    actor = context.question.actor
+    return frozenset(name for name, tool in tools.items() if tool.allowed_for(actor))
+
+
 def may_use_tools(messages: Sequence[object]) -> bool:
     return _failed_tries(messages) < FAILED_TRIES
 
@@ -78,9 +84,10 @@ def may_use_tools(messages: Sequence[object]) -> bool:
 class _CallModel(AgentMiddleware[Any, AnswerContext, Any]):
     """Asks the main model, and the reserve when the provider does not work."""
 
-    def __init__(self, models: ChatModels) -> None:
+    def __init__(self, models: ChatModels, tools: Mapping[str, AgentTool[Any]]) -> None:
         super().__init__()
         self._models = models
+        self._tools = tools
 
     @override
     def wrap_model_call(
@@ -89,6 +96,11 @@ class _CallModel(AgentMiddleware[Any, AnswerContext, Any]):
         handler: Callable[[ModelRequest[AnswerContext]], ModelResponse[Any]],
     ) -> ModelResponse[Any] | AIMessage:
         watch = request.runtime.context.watch
+        allowed = allowed_tools(self._tools, request.runtime.context)
+        # A tool that the person may not use does not exist for the model either.
+        request = request.override(
+            tools=[tool for tool in request.tools if getattr(tool, "name", None) in allowed]
+        )
         if not may_use_tools(request.messages):
             request = request.override(tool_choice="none")
         options = [request]
@@ -157,7 +169,7 @@ def build_agent(profile: AgentProfile, models: ChatModels) -> Agent:
     middleware: list[AgentMiddleware[Any, AnswerContext, Any]] = [
         ModelCallLimitMiddleware(run_limit=MODEL_CALLS, exit_behavior="error"),
         ToolCallLimitMiddleware(run_limit=TOOL_CALLS, exit_behavior="continue"),
-        _CallModel(models),
+        _CallModel(models, tools),
         _CallTools(tools),
     ]
     graph = create_agent(

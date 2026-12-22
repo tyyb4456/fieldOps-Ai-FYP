@@ -770,3 +770,18 @@ Part D of Phase 7 (ADR 0011). New migration 0023 (`workflow_runs.checkpoints_del
 | An ignored stale event saves the progress of a run whose row is behind its checkpoint | 06 §13.2, ADR 0011 (64) |
 | A graph has ended only with neither a next node nor a task (a step's writes saved without its checkpoint) | 06 §13.2, ADR 0011 (65) |
 | Results: all 30 proof tests in a Linux container; wake time p95 0.57 s there, 1.24 s on Windows | 06 §13.1, 12 Phase 7 |
+
+## Revision 2.32 -- Phase 8, the admin conversation and its tools that read
+
+Part A of Phase 8 (ADR 0012). New migration 0024 (`complaints.status_changed_at`). Six new endpoints, all for admins: five lists and numbers of Doc 09 §25.1, and `GET /complaints/{id}/technician-recommendations` (Doc 09 §13.1). No new package, no new event, no new setting, and no change to the permissions. No real model calls.
+
+| Decision | Where |
+|---|---|
+| The plan of Phase 8 in four parts, its 10 recommendations, and the defaults for its four questions | 12 Phase 8, ADR 0012 |
+| The Admin Agent (`admin-1`) answers admins in general conversations and in conversations about a complaint | 05 §5.5, §8.1, ADR 0012 |
+| A tool needs permissions; without them it is neither offered to the model nor run | 05 §8.1, 09 §15, ADR 0012 |
+| Thirteen tools that read, with `list_blocked_complaints` new in the canonical list | 09 §15, ADR 0012 |
+| "Overdue" is too many hours in the same status; there are no deadlines in the app | 09 §25.1, ADR 0012 |
+| "Blocked": nobody eligible, a failed or stalled workflow, or no answer of the customer | 09 §25.1, ADR 0012 |
+| `complaints.status_changed_at`, set with every status change | 03 §4.5, §10, ADR 0012 |
+| The query endpoints of §25.1 and the recommendations endpoint are built, without screens | 09 §13.1, §25.1, ADR 0012 |

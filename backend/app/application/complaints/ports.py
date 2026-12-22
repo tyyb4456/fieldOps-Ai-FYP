@@ -46,6 +46,8 @@ class ComplaintRecord:
     version: int
     created_at: datetime
     updated_at: datetime
+    # When it got its current status.
+    status_changed_at: datetime
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

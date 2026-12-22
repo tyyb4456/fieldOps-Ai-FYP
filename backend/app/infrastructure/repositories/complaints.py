@@ -200,7 +200,10 @@ class SqlComplaintLifecycleRepository:
     def change_status(
         self, complaint_id: UUID, status: ComplaintStatus, values: Mapping[str, object]
     ) -> ComplaintRecord:
-        return self._save(complaint_id, {**values, "status": status})
+        changed = {"status_changed_at": func.now()}
+        if self._complaints.get(complaint_id).status is status:
+            changed = {}
+        return self._save(complaint_id, {**values, "status": status, **changed})
 
     def _save(self, complaint_id: UUID, values: Mapping[str, object]) -> ComplaintRecord:
         row = self._complaints.get(complaint_id)
