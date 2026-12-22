@@ -11,6 +11,7 @@ from types import MappingProxyType
 from app.application.operations.queries import BlockedReason
 from app.domain.approvals.enums import ApprovalType
 from app.domain.complaints.enums import ComplaintStatus, Priority, Severity
+from app.domain.conversations.actions import ActionState, EndReason
 from app.domain.technicians.eligibility import Ineligibility
 from app.domain.work_orders.enums import WorkOrderStatus
 from app.domain.workflows.investigation import Confidence, InvestigationStatus
@@ -115,4 +116,65 @@ INVESTIGATION: Mapping[InvestigationStatus, str] = MappingProxyType(
 
 CONFIDENCE: Mapping[Confidence, str] = MappingProxyType(
     {confidence: f"{confidence.value} confidence" for confidence in Confidence}
+)
+
+# --- Cards of decisions (frontend/src/features/conversations/words.ts) ----------------------
+
+# By the review (its type, or "reopen") and the decision: the button on the card.
+DECISION_BUTTON: Mapping[tuple[str, str], str] = MappingProxyType(
+    {
+        ("complaint_review", "approved"): "Approve",
+        ("complaint_review", "rejected"): "Reject",
+        ("complaint_review", "changes_requested"): "Ask the customer",
+        ("reopen", "approved"): "Approve reopening",
+        ("reopen", "rejected"): "Reject reopening",
+        ("reopen", "changes_requested"): "Ask the customer",
+        ("report_review", "approved"): "Accept report",
+        ("report_review", "changes_requested"): "Send back to technician",
+        ("cancellation_request", "approved"): "Cancel the complaint",
+        ("cancellation_request", "rejected"): "Refuse to cancel",
+    }
+)
+
+# What the click does.
+DECISION_WILL: Mapping[tuple[str, str], str] = MappingProxyType(
+    {
+        ("complaint_review", "approved"): "The complaint is approved, and the work is prepared.",
+        ("complaint_review", "rejected"): "The complaint is rejected. The customer reads the"
+        " reason.",
+        ("complaint_review", "changes_requested"): "The customer gets the question, and the"
+        " complaint waits for their answer.",
+        ("reopen", "approved"): "The complaint is open again, and new work is prepared.",
+        ("reopen", "rejected"): "The complaint stays completed. The customer reads the reason.",
+        ("reopen", "changes_requested"): "The customer gets the question, and the complaint waits"
+        " for their answer.",
+        ("report_review", "approved"): "The report is accepted, and the job is finished.",
+        ("report_review", "changes_requested"): "The technician gets the question and corrects"
+        " the report. The customer does not see it.",
+        ("cancellation_request", "approved"): "The complaint is cancelled, and all work on it"
+        " stops.",
+        ("cancellation_request", "rejected"): "The work goes on. The customer reads the reason.",
+    }
+)
+
+# What became of a card, for the agent's next answer.
+CARD: Mapping[ActionState, str] = MappingProxyType(
+    {
+        ActionState.OPEN: "Waits for the admin to press a button on the card. Nothing is decided"
+        " yet.",
+        ActionState.DONE: "The admin confirmed it on the card, and the decision was recorded.",
+        ActionState.REFUSED: "The admin said no on the card. Nothing was decided.",
+        ActionState.FAILED: "The admin confirmed it, but it did not work. Nothing was decided.",
+    }
+)
+
+ENDED: Mapping[EndReason, str] = MappingProxyType(
+    {
+        EndReason.EXPIRED: "Nobody confirmed it within 24 hours. This card decided nothing.",
+        EndReason.REPLACED: "A newer card took its place. This card decided nothing.",
+        EndReason.NOT_POSSIBLE: "Something has changed, so it is not possible any more. This card"
+        " decided nothing.",
+        EndReason.DECIDED_ELSEWHERE: "The review was decided on its page or in another chat. This"
+        " card decided nothing.",
+    }
 )

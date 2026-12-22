@@ -785,3 +785,18 @@ Part A of Phase 8 (ADR 0012). New migration 0024 (`complaints.status_changed_at`
 | "Blocked": nobody eligible, a failed or stalled workflow, or no answer of the customer | 09 §25.1, ADR 0012 |
 | `complaints.status_changed_at`, set with every status change | 03 §4.5, §10, ADR 0012 |
 | The query endpoints of §25.1 and the recommendations endpoint are built, without screens | 09 §13.1, §25.1, ADR 0012 |
+
+## Revision 2.33 -- Phase 8, review decisions in the admin chat
+
+Part B of Phase 8 (ADR 0012, decisions 26 to 37). New migration 0025 (`prepared_actions.approval_request_id`, the kind `decide_review`, and the results `approved`, `rejected`, `changes_requested`). The cards of `GET /conversations/{id}/messages` and the answers of `confirm` and `refuse` have a new field `review`, and `end_reason` a new value `decided_elsewhere`. No new endpoint, package, event, setting, or permission. No real model calls.
+
+| Decision | Where |
+|---|---|
+| `record_review_decision` prepares a card for a decision about a complaint review (also a reopen review), a report review, or a request to cancel; the admin decides with its button | 05 §5.5, 09 §11, §15, ADR 0012 |
+| The click runs the use case of the review screen from one map, in the transaction of the card, with the same checks, audit and outbox event | 09 §8.5, §11, ADR 0012 |
+| A decision is a prepared action `decide_review` that points to its review; its version is the review's | 03 §4.4, 09 §8.5, ADR 0012 |
+| A card whose review was decided elsewhere ends (`decided_elsewhere`); its click is refused with `REVIEW_NOT_PENDING` | 09 §8.5, ADR 0012 |
+| The comment is in the admin's words and shown whole on the card; it is not in the record of the tools | 09 §15, ADR 0012 |
+| The rules `admin-2`: the button decides, a written "yes" decides nothing | 05 §5.5, ADR 0012 |
+| The admin's chat shows and confirms these cards | ADR 0012 |
+| Part B is built | 12 Phase 8 |

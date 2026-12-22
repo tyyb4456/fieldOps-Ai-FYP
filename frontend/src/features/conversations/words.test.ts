@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changesSomething, toolText } from './words'
+import { changesSomething, DECISION_BUTTON, DECISION_WILL, decisionKey, toolText } from './words'
 
 const ADMIN_TOOLS = [
   'get_operational_summary',
@@ -30,5 +30,26 @@ describe('the steps of the admin assistant', () => {
     expect(toolText({ name: 'list_blocked_complaints', status: 'running' })).toBe(
       'Looking up blocked complaints…',
     )
+  })
+})
+
+describe('the decisions of an admin', () => {
+  it('prepares a card and says so', () => {
+    expect(changesSomething('record_review_decision')).toBe(true)
+    expect(toolText({ name: 'record_review_decision', status: 'succeeded' })).toBe(
+      'Prepared a card for your decision',
+    )
+  })
+
+  it('names a reopen review apart from a new complaint', () => {
+    const review = { id: 'r', type: 'complaint_review', decision: 'rejected' } as const
+    expect(decisionKey({ ...review, kind: 'reopen' })).toBe('reopen:rejected')
+    expect(decisionKey({ ...review, kind: 'initial' })).toBe('complaint_review:rejected')
+    expect(DECISION_BUTTON['reopen:rejected']).toBe('Reject reopening')
+  })
+
+  it('has a button and words for every decision that a card can make', () => {
+    expect(Object.keys(DECISION_BUTTON).sort()).toEqual(Object.keys(DECISION_WILL).sort())
+    expect(Object.keys(DECISION_BUTTON)).toHaveLength(10)
   })
 })

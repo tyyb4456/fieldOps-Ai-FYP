@@ -120,19 +120,19 @@ class ReviewDecision:
         )
         return uow.reviews.add_decision(open_.review.id, self._outcome, reason=comment)
 
-    def _finish(
+    def _record(
         self,
         uow: UnitOfWork,
         actor: ActorContext,
         open_: OpenReview,
         moved: ComplaintRecord,
         decision: DecisionRecord,
-        key: str,
         *,
         event_type: str,
         payload: EventPayload | None = None,
         changes: Mapping[str, object] | None = None,
     ) -> DecisionResult:
+        """The audit and the outbox event, in the transaction of the decision."""
         uow.audit.record(
             action=self._action,
             resource_type="complaint",
@@ -163,17 +163,6 @@ class ReviewDecision:
                 **(payload or {}),
             },
         )
-        uow.idempotency.complete(
-            operation="review.decide",
-            key=key,
-            resource_id=decision.id,
-            result={
-                "complaint_id": moved.id,
-                "complaint_status": moved.status,
-                "recorded_at": decision.decided_at.isoformat(),
-            },
-        )
-        uow.commit()
         return DecisionResult(
             review_id=open_.review.id,
             decision_id=decision.id,
@@ -182,6 +171,46 @@ class ReviewDecision:
             complaint_status=moved.status,
             recorded_at=decision.decided_at,
         )
+
+    @staticmethod
+    def _complete(uow: UnitOfWork, key: str, result: DecisionResult) -> None:
+        uow.idempotency.complete(
+            operation="review.decide",
+            key=key,
+            resource_id=result.decision_id,
+            result={
+                "complaint_id": result.complaint_id,
+                "complaint_status": result.complaint_status,
+                "recorded_at": result.recorded_at.isoformat(),
+            },
+        )
+
+    def _finish(
+        self,
+        uow: UnitOfWork,
+        actor: ActorContext,
+        open_: OpenReview,
+        moved: ComplaintRecord,
+        decision: DecisionRecord,
+        key: str,
+        *,
+        event_type: str,
+        payload: EventPayload | None = None,
+        changes: Mapping[str, object] | None = None,
+    ) -> DecisionResult:
+        result = self._record(
+            uow,
+            actor,
+            open_,
+            moved,
+            decision,
+            event_type=event_type,
+            payload=payload,
+            changes=changes,
+        )
+        self._complete(uow, key, result)
+        uow.commit()
+        return result
 
     def _replay(self, decision: DecisionInput, stored: StoredResult) -> DecisionResult:
         assert stored.resource_id is not None  # noqa: S101 - _finish always stores it
@@ -193,3 +222,43 @@ class ReviewDecision:
             complaint_status=ComplaintStatus(str(stored.result["complaint_status"])),
             recorded_at=datetime.fromisoformat(str(stored.result["recorded_at"])),
         )
+
+
+class OrdinaryDecision(ReviewDecision):
+    """Every decision but an assignment: it needs nothing but a comment. So the review screen and
+    a card in the admin's chat (ADR 0012) run the same code, with the same checks, audit and
+    outbox event."""
+
+    _comment_required: ClassVar[bool] = False
+
+    @classmethod
+    def comment_required(cls) -> bool:
+        return cls._comment_required
+
+    def execute(
+        self, actor: ActorContext, decision: DecisionInput, *, idempotency_key: str
+    ) -> DecisionResult:
+        """From the review screen."""
+        actor.require(self.required_permission)
+        comment = clean_comment(decision.comment, required=self._comment_required)
+        with self._open_unit_of_work(actor) as uow:
+            stored = self._begin(uow, decision, comment, idempotency_key)
+            if stored is not None:
+                return self._replay(decision, stored)
+            result = self.decide_in(uow, actor, decision)
+            self._complete(uow, idempotency_key, result)
+            uow.commit()
+            return result
+
+    def decide_in(
+        self, uow: UnitOfWork, actor: ActorContext, decision: DecisionInput
+    ) -> DecisionResult:
+        """In the caller's transaction, which commits. The click on a card calls this."""
+        actor.require(self.required_permission)
+        comment = clean_comment(decision.comment, required=self._comment_required)
+        return self._apply(uow, actor, self._open(uow, decision), comment)
+
+    def _apply(
+        self, uow: UnitOfWork, actor: ActorContext, open_: OpenReview, comment: str | None
+    ) -> DecisionResult:
+        raise NotImplementedError

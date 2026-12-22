@@ -565,21 +565,26 @@ answer with the action, in the form that the card has in `action`:
   "asks_for_account": false,
   "expires_at": "2026-12-17T09:00:00Z",
   "closed_at": null,
-  "allowed_actions": ["confirm", "refuse"]
+  "allowed_actions": ["confirm", "refuse"],
+  "review": null
 }
 ```
 
 `kind` is `cancel_complaint`, `reopen_complaint`, `create_complaint`, or
-`answer_question`, and then `question` is what was asked. For `create_complaint`,
+`answer_question`, and then `question` is what was asked. In an admin's chat it is
+`decide_review` (ADR 0012): then `review` has the `id`, `type`, `kind` and `decision`
+(`approved`, `rejected`, `changes_requested`) of the review, `version` is the
+review's (as on the review screen), and `lines` has the admin's `comment`, if there
+is one. For `create_complaint`,
 the complaint ID, reference, status, and version are `null` until it is confirmed.
 While it waits, `similar_complaints` has the form of §27.2.
 
 | `state` | Meaning |
 |---|---|
-| `open` | It waits. `effect` is what a click does **now**: `cancelled`, `cancellation_requested` (work has started), `reopened`, `answered`, `completed`, or `created` |
+| `open` | It waits. `effect` is what a click does **now**: `cancelled`, `cancellation_requested` (work has started), `reopened`, `answered`, `completed`, or `created`; for a decision `approved`, `rejected`, or `changes_requested` |
 | `done` | It was confirmed, and `effect` is what it did |
 | `refused` | The person said no |
-| `ended` | Nobody confirmed it. `end_reason`: `expired` (24 hours), `replaced` (by a newer card), or `not_possible` (the complaint has changed, or the equipment is not in use any more) |
+| `ended` | Nobody confirmed it. `end_reason`: `expired` (24 hours), `replaced` (by a newer card), `not_possible` (the complaint has changed, or the equipment is not in use any more), or `decided_elsewhere` (the review was decided on its page or in another chat) |
 | `failed` | It was confirmed but was not possible any more. `error_code` is the code that the form would have got. Nothing was changed |
 
 - The click runs the same code as the form, with the rights of the person who
@@ -597,6 +602,11 @@ While it waits, `similar_complaints` has the form of §27.2.
   an old version.
 - A business rule that says no is a `200` with `state: "failed"`, because the
   card must keep it. An error on our side changes nothing, and the card stays open.
+- A decision (`decide_review`) runs the use case of `POST /reviews/{id}/decision`
+  (§11) in the transaction of the card: the same permission, state and version
+  checks, the same audit and outbox event. A review that was decided meanwhile
+  ends the card as `failed` with `REVIEW_NOT_PENDING`. Only the admin whose chat
+  it is can press the buttons; for anybody else the action does not exist.
 
 ## 9. Chat streaming event contract
 
@@ -928,6 +938,12 @@ Same decision endpoint, with an explicit decision value (these are API command v
 `workflow_resume: scheduled` means a durable event was recorded for
 asynchronous execution. It does not mean the next workflow stage has
 already completed.
+
+**In the admin's chat (Phase 8, Part B; ADR 0012).** The Admin Agent can prepare
+these decisions with `record_review_decision` (§15), but it never decides: it puts a
+card into the chat, and the admin's click (§8.5) runs the same use case as this
+endpoint, with the same checks, audit and outbox event. Assignment reviews (§13.2)
+are not decided in the chat yet.
 
 A review that was already decided returns `409 REVIEW_NOT_PENDING`.
 
@@ -1390,8 +1406,22 @@ the model nor run).
 A `status` can also be written in words ("Pending assignment approval"). `reference` can be left out in a
 chat about one complaint. Times are in UTC with hours, because admins ask about hours. The results have
 names of customer accounts and of technicians, never email addresses, phone numbers, or site addresses. A
-status comes with the words of the admin's screens and its code. The decision tools follow in Parts B
-and C.
+status comes with the words of the admin's screens and its code.
+
+The tool that prepares a decision is built (Part B; ADR 0012). It decides nothing: it puts a card into the
+chat (§8.5), and the admin decides with its button.
+
+| Tool | Arguments | What it needs |
+|---|---|---|
+| `record_review_decision` | `reference`, `review`, `decision`, `comment` | A complaint review (also a reopen review), a report review, or a request to cancel that waits, a decision that it allows now, and the permission of that decision |
+
+`decision` is `approve`, `reject`, or `request_changes` (also in words); a report can be approved or sent
+back, and a request to cancel approved or rejected. `review` (`complaint_review`, `report_review`,
+`cancellation_request`, also "report" or "reopen") can be left out when only one review waits. `comment` is
+required to reject and to request changes; it is in the admin's words and shown whole on the card, and it
+is not in the record of the tools. `reference` can be left out in a chat about one complaint, and there only
+this complaint can be decided. Assignment reviews are refused until Part C. `record_assignment_decision`
+follows in Part C.
 
 ### Technician Agent
 

@@ -336,6 +336,14 @@ Restrictions:
 
 Illustrative tools include `list_pending_approvals`, `get_complaint_details`, `get_investigation_results`, `get_technician_recommendations`, and the authorized decision tools. Canonical contracts are in Doc 09 §15.
 
+**Built for review decisions (Phase 8, Part B; ADR 0012).** `record_review_decision` prepares a decision
+about a complaint review (also a reopen review), a report review, or a customer's request to cancel. It
+decides nothing: it puts a card into the chat, and the admin decides with its button. The click runs the
+use case of the review screen, with the same permission, state and version checks, audit, and outbox
+event. A written "yes" decides nothing. A reason or a question is in the admin's words and shown whole on
+the card. A chat has one open card, a chat about one complaint decides only this complaint, and a general
+chat never starts or resumes a workflow by itself. The rules are `admin-2`. Assignments follow in Part C.
+
 ### 5.6 General operational assistants
 
 Admin and Technician agents support general operational conversations in addition to complaint-focused and work-order-focused ones. They use the same shared runtime and agent factory. This is not a separate multi-agent subsystem.

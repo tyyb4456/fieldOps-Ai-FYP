@@ -1,7 +1,8 @@
-"""What the Admin Agent can look up (Doc 09 §15, ADR 0012).
+"""What the Admin Agent can look up, and the decisions it can prepare (Doc 09 §15, ADR 0012).
 
 Everything comes from the same use cases as the admin's screens, and every number from the
-records. Lists are short: at most 10, and whether there are more. Names of customer accounts and of
+records. A decision is only prepared: a card waits in the chat, and the admin's click decides.
+Lists are short: at most 10, and whether there are more. Names of customer accounts and of
 technicians are in it, because the admin decides with them; email addresses, phone numbers and
 site addresses are not.
 """
@@ -17,7 +18,11 @@ from app.ai.context import AnswerContext
 from app.ai.text import shorten
 from app.ai.tools.admin_words import (
     BLOCKED,
+    CARD,
     CONFIDENCE,
+    DECISION_BUTTON,
+    DECISION_WILL,
+    ENDED,
     INVESTIGATION,
     NO_SEVERITY,
     NOT_ELIGIBLE,
@@ -33,6 +38,8 @@ from app.ai.tools.base import AgentTool, Arguments
 from app.ai.tools.customer import written_reference
 from app.application.complaints.ports import AssetSummary, TimelineEntry
 from app.application.complaints.read import GetComplaint, GetComplaintTimeline
+from app.application.conversations.actions import ActionView, ListPreparedActions, Place
+from app.application.conversations.prepare_decision import PrepareReviewDecision, WantedDecision
 from app.application.investigations.ports import InvestigationRecord
 from app.application.operations.ports import (
     ActiveWorkOrder,
@@ -64,7 +71,7 @@ from app.application.setup.views import TechnicianFilter
 from app.common.exceptions import InvalidInputError, NotFoundError
 from app.common.types import ActorType
 from app.domain.approvals.attempts import REJECTION_CAP
-from app.domain.approvals.enums import ApprovalType, ReviewKind
+from app.domain.approvals.enums import ApprovalType, DecisionOutcome, ReviewKind
 from app.domain.complaints.enums import ComplaintStatus, Priority, Severity
 from app.domain.lifecycle import FINISHED
 from app.domain.technicians.ranking import RankReason, RankReasonCode
@@ -171,6 +178,62 @@ class FindWork(Arguments):
 
 class FindTechnicians(Arguments):
     search: _Search = Field(default=None, description="A part of a name or an employee number.")
+
+
+# How admins and models name the reviews and the decisions.
+_REVIEWS = {
+    "complaint": ApprovalType.COMPLAINT_REVIEW,
+    "complaint_review": ApprovalType.COMPLAINT_REVIEW,
+    "reopen": ApprovalType.COMPLAINT_REVIEW,
+    "reopen_review": ApprovalType.COMPLAINT_REVIEW,
+    "report": ApprovalType.REPORT_REVIEW,
+    "report_review": ApprovalType.REPORT_REVIEW,
+    "cancellation": ApprovalType.CANCELLATION_REQUEST,
+    "cancellation_request": ApprovalType.CANCELLATION_REQUEST,
+    "request_to_cancel": ApprovalType.CANCELLATION_REQUEST,
+    "assignment": ApprovalType.ASSIGNMENT_REVIEW,
+    "assignment_review": ApprovalType.ASSIGNMENT_REVIEW,
+}
+_DECISIONS = {
+    "approve": DecisionOutcome.APPROVED,
+    "approved": DecisionOutcome.APPROVED,
+    "accept": DecisionOutcome.APPROVED,
+    "reject": DecisionOutcome.REJECTED,
+    "rejected": DecisionOutcome.REJECTED,
+    "refuse": DecisionOutcome.REJECTED,
+    "request_changes": DecisionOutcome.CHANGES_REQUESTED,
+    "changes_requested": DecisionOutcome.CHANGES_REQUESTED,
+    "ask": DecisionOutcome.CHANGES_REQUESTED,
+    "send_back": DecisionOutcome.CHANGES_REQUESTED,
+}
+
+
+def _named(names: dict[str, Any]) -> Callable[[object], object]:
+    def read(value: object) -> object:
+        said = _code(value)
+        return names.get(said, said) if isinstance(said, str) else said
+
+    return read
+
+
+class Decide(AboutComplaint):
+    review: Annotated[ApprovalType | None, BeforeValidator(_named(_REVIEWS))] = Field(
+        default=None,
+        description="Which review: complaint_review (also a reopen), report_review or"
+        " cancellation_request. Leave it out when only one waits on the complaint.",
+    )
+    decision: Annotated[DecisionOutcome, BeforeValidator(_named(_DECISIONS))] = Field(
+        description="approve, reject or request_changes. A report can be approved or sent back"
+        " (request_changes); a request to cancel can be approved or rejected."
+    )
+    comment: Annotated[
+        Annotated[str, Field(min_length=1, max_length=2000)] | None,
+        BeforeValidator(_nothing_if_empty),
+    ] = Field(
+        default=None,
+        description="The reason or the question, in the admin's own words and language, as they"
+        " wrote it. Required to reject and to request changes. If the admin gave none, ask.",
+    )
 
 
 # --- In the form that the model gets --------------------------------------------------------
@@ -381,9 +444,23 @@ def complaint_of(context: AnswerContext, wanted: AboutComplaint) -> UUID:
     return find_complaint(context, wanted.reference)
 
 
+def _card(card: ActionView) -> dict[str, object]:
+    result = ENDED[card.end_reason] if card.end_reason is not None else CARD[card.state]
+    return {"on": _at(card.created_at), "card": card.title, "result": result}
+
+
+def _cards(context: AnswerContext) -> dict[str, object]:
+    """What became of the cards of this chat. Only this says whether something was decided."""
+    found = ListPreparedActions(context.open_unit_of_work).execute(
+        context.question.actor, context.question.conversation.id
+    )
+    return _without_gaps({"your_cards_in_this_chat": [_card(card) for card in found]})
+
+
 def _summary(context: AnswerContext, _: NoArguments) -> dict[str, object]:
     found = GetOperationsSummary(context.open_unit_of_work).execute(context.question.actor)
     return {
+        **_cards(context),
         "now": _at(_now()),
         "waiting_for_a_decision": {REVIEW[kind]: n for kind, n in found.pending_reviews.items()},
         "open_complaints": found.open_complaints,
@@ -582,6 +659,7 @@ def _details(context: AnswerContext, wanted: AboutComplaint) -> dict[str, object
     symptoms = list((complaint.symptoms or {}).items())[:_AT_MOST]
     cancellation = details.cancellation_request
     return {
+        **_cards(context),
         "now": _at(_now()),
         "reference": complaint.reference,
         "status": STATUS[complaint.status],
@@ -702,6 +780,30 @@ def _recommendations(context: AnswerContext, wanted: AboutComplaint) -> dict[str
     )
 
 
+def _decide(context: AnswerContext, wanted: Decide) -> dict[str, object]:
+    question = context.question
+    found = PrepareReviewDecision(context.open_unit_of_work).execute(
+        question.actor,
+        Place(conversation_id=question.conversation.id, run_id=question.run_id),
+        complaint_of(context, wanted),
+        WantedDecision(review=wanted.review, decision=wanted.decision, comment=wanted.comment),
+    )
+    chosen = (found.review, wanted.decision.value)
+    return _without_gaps(
+        {
+            "done": False,
+            "result": "The same card waits in this chat already."
+            if found.prepared.was_there
+            else "A card is in this chat now. Nothing is decided yet.",
+            "button_that_the_admin_must_press": DECISION_BUTTON[chosen],
+            "what_happens_only_then": DECISION_WILL[chosen],
+            "comment_on_the_card": found.comment,
+            "say": "The admin decides by pressing the button on the card. A written yes decides"
+            " nothing.",
+        }
+    )
+
+
 def _tool(
     name: str,
     description: str,
@@ -802,6 +904,19 @@ GET_TECHNICIAN_RECOMMENDATIONS = _tool(
     AboutComplaint,
     _recommendations,
     frozenset({Permission.ASSIGNMENT_APPROVE}),
+)
+
+RECORD_REVIEW_DECISION = AgentTool(
+    name="record_review_decision",
+    description="Prepares the admin's decision about a review of a complaint: approve, reject or"
+    " request changes for a complaint or a reopening, accept or send back a technician's report,"
+    " approve or reject a request to cancel. Not for choosing a technician. It decides nothing:"
+    " it only puts a card into this chat, and nothing happens until the admin presses its"
+    " button. Only when the admin clearly wants this decision.",
+    arguments=Decide,
+    run=_decide,
+    private=frozenset({"comment"}),
+    permissions=_READ_ALL,
 )
 
 READ_TOOLS = (

@@ -21,7 +21,10 @@ class NewAction:
     # Only for a new problem, and both can be missing.
     asset_id: UUID | None = None
     follow_up_of_complaint_id: UUID | None = None
-    # Exactly what will be saved: the ``reason``, the ``answers``, or the new problem.
+    # Only for an admin's decision: the review.
+    approval_request_id: UUID | None = None
+    # Exactly what will be saved: the ``reason``, the ``answers``, the new problem, or the
+    # ``decision`` with its ``comment``.
     content: Mapping[str, object]
     expires_at: datetime
 

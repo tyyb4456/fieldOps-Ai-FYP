@@ -99,10 +99,57 @@ part that builds it.
 25. **The chat names each new tool** while it works (`frontend/src/features/conversations/words.ts`), and
     tools that begin with `list_` count as tools that only read.
 
+### Decisions made while building Part B
+
+26. **One map of decisions** (`app/application/reviews/ordinary.py`, `ORDINARY_DECISIONS`) chooses the use
+    case for a review type and a decision. The review screen (`POST /reviews/{id}/decision`) and the card
+    use it, so they cannot run different code. Every decision but an assignment is an `OrdinaryDecision`:
+    `execute` (the screen) opens the transaction, checks the idempotency key and commits; `decide_in`
+    (the card) runs the same checks, decision, status change, history, question, audit and outbox event in
+    the transaction of the card, which commits. Nothing of a decision is written twice.
+27. **A decision is a prepared action** of the kind `decide_review` (migration 0025): the row points to
+    the review (`approval_request_id`, a tenant key), and `content` has the `review` (its type, or
+    `reopen`), the `decision`, and the `comment`. The results are `approved`, `rejected` and
+    `changes_requested`. No new table; the customer's cards are unchanged.
+28. **The card's version is the review's**, as on the review screen, and the click sends it back. A review
+    keeps its version until it is decided, so a changed review is a new review: a card points to one
+    review and never moves to another.
+29. **A stale card:** when its review is decided on the page or in another chat, the card reads as ended
+    with the new reason `decided_elsewhere` and has no buttons. A click from a page that still shows them is
+    refused by the use case (`REVIEW_NOT_PENDING`); the card ends as `failed` with this code and nothing is
+    decided. An old version is `409 STALE_VERSION`, and the card stays open, as for customers.
+30. **What a click does now** is worked out when the card is read: the permission of the decision, that
+    the review waits, and the rules of `allowed_decisions` (for example no acceptance of a report that is
+    not fixed, and no answer to a request to cancel while a report waits). The use case checks all of it
+    again.
+31. **Preparing locks the complaint and then the conversation**, as for customers; the click locks the
+    complaint, the conversation and then the review. The screen locks the complaint and the review, so
+    the two wait for each other on the complaint and never the other way round.
+32. **Which review:** the tool takes `review` (also in words such as "report" or "reopen") and can leave
+    it out when only one review that it can decide waits on the complaint. Assignment reviews are refused
+    with a pointer to the review page until Part C.
+33. **The comment is not checked against the admin's messages.** The customer's notes are exact quotes
+    because they have no card; a decision has a card that shows the comment whole before the click, as the
+    customer's reason to cancel. The rules say to copy the admin's words without a change or a
+    translation, and the comment is not in the record of the tools.
+34. **Only the admin whose chat it is** can press the buttons. For a customer, a technician, another admin
+    or another organization the card does not exist (`404`), because the conversation is not theirs.
+35. **The agent learns what became of its last three cards** (`your_cards_in_this_chat`) in the first
+    look of each answer, as the customer's agent does. A click starts no answer.
+36. **The rules `admin-2`** replace decision 24: the agent prepares a card only when the admin asks for
+    this decision in their own message, says that the button decides, and never says that something was
+    decided unless a result says so. A written "yes" decides nothing.
+37. **The admin's chat shows the card** with the customer's frame and buttons, the button named after the
+    decision ("Reject", "Accept report", "Refuse to cancel"), the comment whole, links to the review and
+    the complaint, and "Only this button decides". The words of the buttons are in
+    `frontend/src/features/conversations/words.ts` and `admin_words.py`, compared by a test.
+
 ## Consequences
 
 - An admin can ask about the work of the organization in a general chat, and every number comes from the
   records through the same use cases as the endpoints.
+- An admin can decide reviews in the chat with a click on a card, and the decision is the same as on the
+  review screen.
 - The admin's chat appears as soon as the agent answers for admins (`me.chat_areas`).
 - A new status, a new review type, or a new reason for "blocked" needs words for the agent; a test fails
   without them.
@@ -120,3 +167,9 @@ None in Phase 8 so far.
 - Decisions, assignments, releases, and changes in the chat (Parts B and C). The canonical names
   `record_review_decision` and `record_assignment_decision` do not exist for the model yet.
 - The evaluation (Part D). The rules `admin-1` were never tried with a real model.
+
+## Not done in Part B
+
+- Assignments, releases, and changes of a complaint in the chat (Part C). `record_assignment_decision`
+  does not exist for the model yet, and an assignment review is refused by `record_review_decision`.
+- The evaluation (Part D). The rules `admin-2` were never tried with a real model.

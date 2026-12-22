@@ -12,7 +12,7 @@ from app.application.conversations.actions import ActionView
 from app.application.conversations.card_views import CardEntity, CardView
 from app.application.information_requests.ports import AnsweredQuestion
 from app.application.reviews.ports import ReviewRecord
-from app.domain.approvals.enums import ApprovalStatus, ApprovalType, ReviewKind
+from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome, ReviewKind
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.conversations.actions import (
     ActionButton,
@@ -87,6 +87,15 @@ class StatusUpdateCard(BaseModel):
     )
 
 
+class ReviewOnCardOut(BaseModel):
+    """The review that an admin's card decides (ADR 0012)."""
+
+    id: UUID
+    type: ApprovalType
+    kind: ReviewKind | None
+    decision: DecisionOutcome
+
+
 class PreparedActionOut(BaseModel):
     """What the assistant has prepared. Nothing has happened until the person confirms it."""
 
@@ -110,7 +119,10 @@ class PreparedActionOut(BaseModel):
     )
     complaint_reference: str | None
     complaint_status: ComplaintStatus | None = Field(description="Of the complaint now.")
-    version: int | None = Field(description="Of the complaint now. Send it as `expected_version`.")
+    version: int | None = Field(
+        description="Of the complaint now, or of the review for `decide_review`. Send it as"
+        " `expected_version`."
+    )
     question: str | None = Field(description="For an answer: what was asked.")
     lines: list[AnswerLine] = Field(description="Exactly what will be saved, or was saved.")
     similar_complaints: list[SimilarComplaintOut] = Field(
@@ -123,6 +135,10 @@ class PreparedActionOut(BaseModel):
     expires_at: datetime
     closed_at: datetime | None
     allowed_actions: list[ActionButton] = Field(description="Empty when nothing can be done.")
+    review: ReviewOnCardOut | None = Field(
+        description="Only for `decide_review`: the review, and the decision that a click makes."
+        " The click runs the same use case as `POST /reviews/{id}/decision`."
+    )
 
     @classmethod
     def of(cls, view: ActionView) -> Self:
@@ -145,6 +161,14 @@ class PreparedActionOut(BaseModel):
             expires_at=view.expires_at,
             closed_at=view.closed_at,
             allowed_actions=list(view.buttons),
+            review=None
+            if view.review is None
+            else ReviewOnCardOut(
+                id=view.review.id,
+                type=view.review.type,
+                kind=view.review.kind,
+                decision=view.review.decision,
+            ),
         )
 
 

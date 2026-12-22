@@ -138,9 +138,28 @@ export const confirmationCard = (
     expires_at: '2026-12-02T09:00:00Z',
     closed_at: null,
     allowed_actions: ['confirm', 'refuse'],
+    review: null,
     ...change,
   },
 })
+
+/** An admin's decision that the assistant has prepared (ADR 0012). */
+export const decisionCard = (
+  change: Partial<Prepared> = {},
+  title = 'Reject complaint FO-7?',
+): ConfirmationCard =>
+  confirmationCard(
+    {
+      id: 'd1',
+      kind: 'decide_review',
+      effect: 'rejected',
+      version: 1,
+      lines: [{ key: 'comment', label: 'Reason', value: 'Ye warranty mein nahi hai.\nSorry.' }],
+      review: { id: 'r1', type: 'complaint_review', kind: 'initial', decision: 'rejected' },
+      ...change,
+    },
+    title,
+  )
 
 const encoder = new TextEncoder()
 const line = (id: number, name: string, data: object) =>
