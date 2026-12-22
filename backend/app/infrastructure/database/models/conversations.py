@@ -253,7 +253,8 @@ class AgentRunEvent(CreatedAtMixin, TenantBase):
 
 
 class PreparedAction(TimestampMixin, TenantBase):
-    """What the assistant has prepared for a customer. It changes nothing until they confirm it.
+    """What the assistant has prepared for a customer, or a decision for an admin (ADR 0012). It
+    changes nothing until the person confirms it.
 
     Whoever changes a row locks its conversation first.
     """
@@ -267,9 +268,14 @@ class PreparedAction(TimestampMixin, TenantBase):
         tenant_fk("prepared_actions", "information_request_id", "information_requests"),
         tenant_fk("prepared_actions", "asset_id", "assets"),
         tenant_fk("prepared_actions", "follow_up_of_complaint_id", "complaints"),
+        tenant_fk("prepared_actions", "approval_request_id", "approval_requests"),
         CheckConstraint(
             "(kind = 'answer_question') = (information_request_id IS NOT NULL)",
             name="only_answers_have_a_question",
+        ),
+        CheckConstraint(
+            "(kind = 'decide_review') = (approval_request_id IS NOT NULL)",
+            name="only_decisions_have_a_review",
         ),
         # The click creates the complaint, so before it there is none.
         CheckConstraint(
@@ -308,7 +314,10 @@ class PreparedAction(TimestampMixin, TenantBase):
     # Only of a new problem: the equipment, and the finished complaint that it goes on with.
     asset_id: Mapped[UUID | None]
     follow_up_of_complaint_id: Mapped[UUID | None]
-    # Exactly what will be saved: the ``reason``, the ``answers``, or the new problem.
+    # Only of an admin's decision: the review that it decides.
+    approval_request_id: Mapped[UUID | None]
+    # Exactly what will be saved: the ``reason``, the ``answers``, the new problem, or the
+    # ``decision`` with its ``comment``.
     content: Mapped[JsonObject]
     status: Mapped[ActionStatus] = mapped_column(
         enum_type(ActionStatus, "status"), default=ActionStatus.OPEN

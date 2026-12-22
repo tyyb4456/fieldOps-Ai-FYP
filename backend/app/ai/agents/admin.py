@@ -5,7 +5,12 @@ from typing import Any
 
 from app.ai.agents.factory import AgentProfile
 from app.ai.prompts import admin as prompt
-from app.ai.tools.admin import GET_COMPLAINT_DETAILS, GET_OPERATIONAL_SUMMARY, READ_TOOLS
+from app.ai.tools.admin import (
+    GET_COMPLAINT_DETAILS,
+    GET_OPERATIONAL_SUMMARY,
+    READ_TOOLS,
+    RECORD_REVIEW_DECISION,
+)
 from app.ai.tools.base import AgentTool
 from app.ai.tools.customer import written_references
 from app.application.conversations.ports import ConversationRecord
@@ -31,7 +36,7 @@ ADMIN = AgentProfile(
     role=Role.ADMIN,
     prompt=prompt.TEXT,
     prompt_version=prompt.VERSION,
-    tools=READ_TOOLS,
+    tools=(*READ_TOOLS, RECORD_REVIEW_DECISION),
     first_look=_first_look,
     named_in=_named_in,
 )

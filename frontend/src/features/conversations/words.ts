@@ -36,6 +36,7 @@ const TOOLS: Record<string, readonly [string, string, string]> = {
   get_technician_availability: forms('who is working'),
   get_investigation_results: forms('the investigation'),
   get_technician_recommendations: forms('who can do the job'),
+  record_review_decision: card('for your decision'),
 }
 
 function forms(what: string) {
@@ -85,9 +86,12 @@ export const CANCELLATION: Partial<Record<Schemas['ApprovalStatus'], string>> & 
 
 type Effect = Schemas['ActionEffect']
 type Kind = Schemas['ActionKind']
+/** What an admin's decision does. Its words are below, with the review. */
+export type DecisionEffect = Extract<Effect, 'approved' | 'rejected' | 'changes_requested'>
+export type CustomerEffect = Exclude<Effect, DecisionEffect>
 
 /** The assistant names these buttons too: backend/app/ai/tools/customer_words.py. */
-export const CONFIRM: Record<Effect, string> = {
+export const CONFIRM: Record<CustomerEffect, string> = {
   cancelled: 'Yes, cancel it',
   cancellation_requested: 'Ask to cancel',
   reopened: 'Open it again',
@@ -104,10 +108,11 @@ export const REFUSE: Record<Kind, string> = {
   reopen_complaint: 'No, leave it',
   answer_question: 'Don’t send it',
   create_complaint: 'Don’t send it',
+  decide_review: 'Not now',
 }
 
 /** What a click does now. */
-export const WILL: Record<Effect, string> = {
+export const WILL: Record<CustomerEffect, string> = {
   cancelled: 'We will cancel the complaint at once and stop all work on it.',
   cancellation_requested:
     'Work has started already, so our team decides. The work goes on until then.',
@@ -118,7 +123,7 @@ export const WILL: Record<Effect, string> = {
 }
 
 /** What a click has done. */
-export const DID: Record<Effect, string> = {
+export const DID: Record<CustomerEffect, string> = {
   cancelled: 'You confirmed this. The complaint is cancelled.',
   cancellation_requested: 'You confirmed this. We asked our team to cancel it, and they decide.',
   reopened: 'You confirmed this. The complaint was opened again.',
@@ -132,6 +137,7 @@ export const REFUSED: Record<Kind, string> = {
   reopen_complaint: 'You said no. The complaint was not opened again.',
   answer_question: 'You said no. Nothing was sent.',
   create_complaint: 'You said no. Nothing was reported.',
+  decide_review: 'You said no. Nothing was decided.',
 }
 
 export const ENDED: Record<Schemas['EndReason'], string> = {
@@ -139,6 +145,52 @@ export const ENDED: Record<Schemas['EndReason'], string> = {
   replaced: 'This card has ended, because a newer one took its place. Nothing was changed by it.',
   not_possible:
     'This is not possible any more, because something has changed. Nothing was changed by this card.',
+  decided_elsewhere:
+    'This card has ended, because the review was decided on its page or in another chat. Nothing was changed by it.',
+}
+
+/** An admin's decision, by the review (its type, or `reopen`) and the decision. */
+export type DecisionKey = `${Schemas['ApprovalType'] | 'reopen'}:${DecisionEffect}`
+
+export function decisionKey({ type, kind, decision }: Schemas['ReviewOnCardOut']): DecisionKey {
+  return `${kind === 'reopen' ? 'reopen' : type}:${decision as DecisionEffect}`
+}
+
+/** The assistant names these buttons too: backend/app/ai/tools/admin_words.py. */
+export const DECISION_BUTTON: Partial<Record<DecisionKey, string>> = {
+  'complaint_review:approved': 'Approve',
+  'complaint_review:rejected': 'Reject',
+  'complaint_review:changes_requested': 'Ask the customer',
+  'reopen:approved': 'Approve reopening',
+  'reopen:rejected': 'Reject reopening',
+  'reopen:changes_requested': 'Ask the customer',
+  'report_review:approved': 'Accept report',
+  'report_review:changes_requested': 'Send back to technician',
+  'cancellation_request:approved': 'Cancel the complaint',
+  'cancellation_request:rejected': 'Refuse to cancel',
+}
+
+/** What the click does, the same as on the page of the review. */
+export const DECISION_WILL: Partial<Record<DecisionKey, string>> = {
+  'complaint_review:approved': 'The complaint is approved, and the work is prepared.',
+  'complaint_review:rejected': 'The complaint is rejected. The customer reads the reason.',
+  'complaint_review:changes_requested':
+    'The customer gets the question, and the complaint waits for their answer.',
+  'reopen:approved': 'The complaint is open again, and new work is prepared.',
+  'reopen:rejected': 'The complaint stays completed. The customer reads the reason.',
+  'reopen:changes_requested':
+    'The customer gets the question, and the complaint waits for their answer.',
+  'report_review:approved': 'The report is accepted, and the job is finished.',
+  'report_review:changes_requested':
+    'The technician gets the question and corrects the report. The customer does not see it.',
+  'cancellation_request:approved': 'The complaint is cancelled, and all work on it stops.',
+  'cancellation_request:rejected': 'The work goes on. The customer reads the reason.',
+}
+
+export const DECISION_DID: Record<DecisionEffect, string> = {
+  approved: 'You confirmed this. The approval is recorded, as on the page of the review.',
+  rejected: 'You confirmed this. The rejection is recorded, as on the page of the review.',
+  changes_requested: 'You confirmed this. The question was sent, as on the page of the review.',
 }
 
 /** Below an answer that is not complete. */

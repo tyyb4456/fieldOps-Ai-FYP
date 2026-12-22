@@ -52,7 +52,13 @@ def _use_cases() -> dict[str, type[Any]]:
             defined_here = inspect.isclass(value) and value.__module__ == module.__name__
             if defined_here and callable(getattr(value, "execute", None)):
                 found[name] = value
-    return found
+    # A base without a permission of its own, such as ``OrdinaryDecision``: only its subclasses
+    # are used, and each of them is checked.
+    return {
+        name: value
+        for name, value in found.items()
+        if hasattr(value, "required_permission") or not value.__subclasses__()
+    }
 
 
 USE_CASES = _use_cases()

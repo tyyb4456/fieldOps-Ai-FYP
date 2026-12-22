@@ -1,4 +1,4 @@
-"""What the assistant prepares, and the customer confirms on a card (ADR 0010, decision 4)."""
+"""What the assistant prepares, and the person confirms on a card (ADR 0010, ADR 0012)."""
 
 from collections.abc import Mapping
 from datetime import datetime, timedelta
@@ -14,6 +14,8 @@ class ActionKind(StrEnum):
     REOPEN_COMPLAINT = "reopen_complaint"
     ANSWER_QUESTION = "answer_question"
     CREATE_COMPLAINT = "create_complaint"
+    # Only for admins: a decision about a review, as on the review screen.
+    DECIDE_REVIEW = "decide_review"
 
 
 class ActionStatus(StrEnum):
@@ -38,6 +40,10 @@ class ActionEffect(StrEnum):
     COMPLETED = "completed"
     # The complaint did not exist before.
     CREATED = "created"
+    # Of a review, as the admin decided it.
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    CHANGES_REQUESTED = "changes_requested"
 
 
 class ActionState(StrEnum):
@@ -55,6 +61,8 @@ class EndReason(StrEnum):
     REPLACED = "replaced"
     # Something has changed, for example because the person has used the page of the complaint.
     NOT_POSSIBLE = "not_possible"
+    # The review was decided on its page or in another chat.
+    DECIDED_ELSEWHERE = "decided_elsewhere"
 
 
 class ActionButton(StrEnum):
@@ -71,14 +79,47 @@ _TITLES: Mapping[ActionKind, str] = MappingProxyType(
     }
 )
 
+# By the review (its type, or ``reopen`` for a reopen review) and the decision.
+_DECISION_TITLES: Mapping[tuple[str, str], str] = MappingProxyType(
+    {
+        ("complaint_review", "approved"): "Approve complaint {}?",
+        ("complaint_review", "rejected"): "Reject complaint {}?",
+        ("complaint_review", "changes_requested"): "Ask the customer about complaint {}?",
+        ("reopen", "approved"): "Approve reopening complaint {}?",
+        ("reopen", "rejected"): "Reject reopening complaint {}?",
+        ("reopen", "changes_requested"): "Ask the customer about reopening complaint {}?",
+        ("report_review", "approved"): "Accept the report of complaint {}?",
+        ("report_review", "changes_requested"): "Send the report of complaint {} back?",
+        ("cancellation_request", "approved"): "Cancel complaint {} as the customer asked?",
+        ("cancellation_request", "rejected"): "Refuse to cancel complaint {}?",
+    }
+)
 
-def action_title(kind: ActionKind, reference: str | None) -> str:
-    """A new problem has no reference yet, and its title stays the same afterwards."""
+
+def decision_title(review: str, decision: str, reference: str) -> str:
+    """``review`` is the type of the review, or ``reopen``."""
+    return _DECISION_TITLES[review, decision].format(reference)
+
+
+def action_title(
+    kind: ActionKind, reference: str | None, content: Mapping[str, object] | None = None
+) -> str:
+    """A new problem has no reference yet, and its title stays the same afterwards. A decision
+    needs the ``content`` of its card."""
+    if kind is ActionKind.DECIDE_REVIEW:
+        if content is None or reference is None:
+            raise RuntimeError("a decision always has its review and its complaint")
+        return decision_title(str(content["review"]), str(content["decision"]), reference)
     return _TITLES[kind].format(reference)
 
 
 def state_of(
-    status: ActionStatus, *, expires_at: datetime, possible: bool, now: datetime
+    status: ActionStatus,
+    *,
+    expires_at: datetime,
+    possible: bool,
+    now: datetime,
+    decided_elsewhere: bool = False,
 ) -> tuple[ActionState, EndReason | None]:
     if status is ActionStatus.REPLACED:
         return ActionState.ENDED, EndReason.REPLACED
@@ -86,6 +127,8 @@ def state_of(
         return ActionState(status.value), None
     if now >= expires_at:
         return ActionState.ENDED, EndReason.EXPIRED
+    if decided_elsewhere:
+        return ActionState.ENDED, EndReason.DECIDED_ELSEWHERE
     if not possible:
         return ActionState.ENDED, EndReason.NOT_POSSIBLE
     return ActionState.OPEN, None

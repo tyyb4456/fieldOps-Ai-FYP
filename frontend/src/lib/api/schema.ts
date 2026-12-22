@@ -1004,9 +1004,11 @@ export interface paths {
          * Confirm Action
          * @description Does what the card shows, with the same rules as the forms and without the assistant. The
          *     answer says what happened: look at `state`, it can be `failed`. A second click shows what the
-         *     first one did. `STALE_VERSION`: the complaint has changed since the card was shown.
-         *     `POSSIBLE_DUPLICATE`: a similar problem was reported since then. With both, nothing happened.
-         *     Load the card again and let the person decide.
+         *     first one did. `STALE_VERSION`: the complaint has changed since the card was shown (for an
+         *     admin's `decide_review`: the review). `POSSIBLE_DUPLICATE`: a similar problem was reported
+         *     since then. With both, nothing happened. Load the card again and let the person decide. A
+         *     decision that was made elsewhere meanwhile ends the card as `failed` with
+         *     `REVIEW_NOT_PENDING`.
          */
         post: operations["confirm_action"];
         delete?: never;
@@ -1750,12 +1752,12 @@ export interface components {
          * @description What a click does to the complaint, or has done.
          * @enum {string}
          */
-        ActionEffect: "cancelled" | "cancellation_requested" | "reopened" | "answered" | "completed" | "created";
+        ActionEffect: "cancelled" | "cancellation_requested" | "reopened" | "answered" | "completed" | "created" | "approved" | "rejected" | "changes_requested";
         /**
          * ActionKind
          * @enum {string}
          */
-        ActionKind: "cancel_complaint" | "reopen_complaint" | "answer_question" | "create_complaint";
+        ActionKind: "cancel_complaint" | "reopen_complaint" | "answer_question" | "create_complaint" | "decide_review";
         /**
          * ActionState
          * @description As the person sees it now.
@@ -3084,6 +3086,11 @@ export interface components {
             recorded_at: string;
         };
         /**
+         * DecisionOutcome
+         * @enum {string}
+         */
+        DecisionOutcome: "approved" | "rejected" | "changes_requested";
+        /**
          * DecisionRecorded
          * @description ``scheduled`` means that an event was saved. The next step has not happened yet.
          */
@@ -3142,7 +3149,7 @@ export interface components {
          * EndReason
          * @enum {string}
          */
-        EndReason: "expired" | "replaced" | "not_possible";
+        EndReason: "expired" | "replaced" | "not_possible" | "decided_elsewhere";
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -4239,7 +4246,7 @@ export interface components {
             complaint_status: components["schemas"]["ComplaintStatus"] | null;
             /**
              * Version
-             * @description Of the complaint now. Send it as `expected_version`.
+             * @description Of the complaint now, or of the review for `decide_review`. Send it as `expected_version`.
              */
             version: number | null;
             /**
@@ -4274,6 +4281,8 @@ export interface components {
              * @description Empty when nothing can be done.
              */
             allowed_actions: components["schemas"]["ActionButton"][];
+            /** @description Only for `decide_review`: the review, and the decision that a click makes. The click runs the same use case as `POST /reviews/{id}/decision`. */
+            review: components["schemas"]["ReviewOnCardOut"] | null;
         };
         /**
          * Priority
@@ -4597,6 +4606,20 @@ export interface components {
          * @enum {string}
          */
         ReviewKind: "initial" | "reopen";
+        /**
+         * ReviewOnCardOut
+         * @description The review that an admin's card decides (ADR 0012).
+         */
+        ReviewOnCardOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            type: components["schemas"]["ApprovalType"];
+            kind: components["schemas"]["ReviewKind"] | null;
+            decision: components["schemas"]["DecisionOutcome"];
+        };
         /**
          * ReviewTypeFilter
          * @enum {string}

@@ -9166,7 +9166,7 @@
           "conversations"
         ],
         "summary": "Confirm Action",
-        "description": "Does what the card shows, with the same rules as the forms and without the assistant. The\nanswer says what happened: look at `state`, it can be `failed`. A second click shows what the\nfirst one did. `STALE_VERSION`: the complaint has changed since the card was shown.\n`POSSIBLE_DUPLICATE`: a similar problem was reported since then. With both, nothing happened.\nLoad the card again and let the person decide.",
+        "description": "Does what the card shows, with the same rules as the forms and without the assistant. The\nanswer says what happened: look at `state`, it can be `failed`. A second click shows what the\nfirst one did. `STALE_VERSION`: the complaint has changed since the card was shown (for an\nadmin's `decide_review`: the review). `POSSIBLE_DUPLICATE`: a similar problem was reported\nsince then. With both, nothing happened. Load the card again and let the person decide. A\ndecision that was made elsewhere meanwhile ends the card as `failed` with\n`REVIEW_NOT_PENDING`.",
         "operationId": "confirm_action",
         "security": [
           {
@@ -17130,7 +17130,10 @@
           "reopened",
           "answered",
           "completed",
-          "created"
+          "created",
+          "approved",
+          "rejected",
+          "changes_requested"
         ],
         "title": "ActionEffect",
         "description": "What a click does to the complaint, or has done."
@@ -17141,7 +17144,8 @@
           "cancel_complaint",
           "reopen_complaint",
           "answer_question",
-          "create_complaint"
+          "create_complaint",
+          "decide_review"
         ],
         "title": "ActionKind"
       },
@@ -20935,6 +20939,15 @@
         ],
         "title": "DecisionDetails"
       },
+      "DecisionOutcome": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "rejected",
+          "changes_requested"
+        ],
+        "title": "DecisionOutcome"
+      },
       "DecisionRecorded": {
         "properties": {
           "review_id": {
@@ -21048,7 +21061,8 @@
         "enum": [
           "expired",
           "replaced",
-          "not_possible"
+          "not_possible",
+          "decided_elsewhere"
         ],
         "title": "EndReason"
       },
@@ -23906,7 +23920,7 @@
               }
             ],
             "title": "Version",
-            "description": "Of the complaint now. Send it as `expected_version`."
+            "description": "Of the complaint now, or of the review for `decide_review`. Send it as `expected_version`."
           },
           "question": {
             "anyOf": [
@@ -23965,6 +23979,17 @@
             "type": "array",
             "title": "Allowed Actions",
             "description": "Empty when nothing can be done."
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewOnCardOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for `decide_review`: the review, and the decision that a click makes. The click runs the same use case as `POST /reviews/{id}/decision`."
           }
         },
         "type": "object",
@@ -23986,7 +24011,8 @@
           "asks_for_account",
           "expires_at",
           "closed_at",
-          "allowed_actions"
+          "allowed_actions",
+          "review"
         ],
         "title": "PreparedActionOut",
         "description": "What the assistant has prepared. Nothing has happened until the person confirms it."
@@ -24818,6 +24844,40 @@
         ],
         "title": "ReviewKind",
         "description": "Only complaint reviews have a kind (Doc 03 §4.18)."
+      },
+      "ReviewOnCardOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ApprovalType"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "$ref": "#/components/schemas/DecisionOutcome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "kind",
+          "decision"
+        ],
+        "title": "ReviewOnCardOut",
+        "description": "The review that an admin's card decides (ADR 0012)."
       },
       "ReviewTypeFilter": {
         "type": "string",

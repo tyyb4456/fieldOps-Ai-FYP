@@ -22,13 +22,17 @@ from app.ai.tools.admin import (
     LIST_COMPLAINTS,
     LIST_OVERDUE_COMPLAINTS,
     READ_TOOLS,
+    RECORD_REVIEW_DECISION,
 )
 from app.ai.tools.base import AgentTool, Arguments
+from app.application.conversations.review_cards import REOPEN
 from app.application.conversations.run_ports import ToolEnded, ToolStarted
 from app.application.operations.queries import BlockedReason
 from app.application.permissions import Permission, permissions_for
-from app.domain.approvals.enums import ApprovalType
+from app.application.reviews.ordinary import ORDINARY_DECISIONS
+from app.domain.approvals.enums import ApprovalType, DecisionOutcome, ReviewKind
 from app.domain.complaints.enums import ComplaintStatus, Priority, Severity
+from app.domain.conversations.actions import ActionState, EndReason
 from app.domain.conversations.enums import ConversationScope, ToolStatus
 from app.domain.organizations.enums import Role
 from app.domain.technicians.eligibility import Ineligibility
@@ -39,6 +43,8 @@ from tests.unit.test_agent import ACTOR, Agent, question, said
 FRONTEND = Path(__file__).resolve().parents[3] / "frontend/src/features"
 ADMIN_WORDS = FRONTEND / "admin/words.ts"
 WORK_WORDS = FRONTEND / "work-orders/words.ts"
+CARDS = FRONTEND / "conversations/words.ts"
+TOOLS = ADMIN.tools
 
 
 # --- Rules and words ------------------------------------------------------------------------
@@ -47,7 +53,15 @@ WORK_WORDS = FRONTEND / "work-orders/words.ts"
 def test_the_rules() -> None:
     assert re.fullmatch(r"admin-\d+", prompt.VERSION)
     assert ADMIN.prompt_version == prompt.VERSION
-    for part in ("the same letters", "not orders", "there_are_more", "UTC", "cannot change"):
+    for part in (
+        "the same letters",
+        "not orders",
+        "there_are_more",
+        "UTC",
+        "The admin decides, never you",
+        'A written "yes" or "ok" decides nothing',
+        "own words",
+    ):
         assert part in prompt.TEXT
     assert "{" not in prompt.TEXT
 
@@ -60,6 +74,19 @@ def test_every_value_has_words_for_the_admin() -> None:
     assert set(words.WORK_STATUS) == set(WorkOrderStatus)
     assert set(words.BLOCKED) == set(BlockedReason)
     assert set(words.NOT_ELIGIBLE) == set(Ineligibility)
+    decisions = {
+        (REOPEN if kind is ReviewKind.REOPEN else type_.value, outcome.value)
+        for (type_, outcome) in ORDINARY_DECISIONS
+        for kind in (
+            (ReviewKind.INITIAL, ReviewKind.REOPEN)
+            if type_ is ApprovalType.COMPLAINT_REVIEW
+            else (None,)
+        )
+    }
+    assert set(words.DECISION_BUTTON) == decisions
+    assert set(words.DECISION_WILL) == decisions
+    assert set(words.CARD) == set(ActionState) - {ActionState.ENDED}
+    assert set(words.ENDED) == set(EndReason)
 
 
 def test_the_agent_and_the_screens_use_the_same_words() -> None:
@@ -71,6 +98,9 @@ def test_the_agent_and_the_screens_use_the_same_words() -> None:
     assert f"'{words.REOPEN_REVIEW}'" in FRONTEND.joinpath("conversations/pinned.tsx").read_text(
         encoding="utf-8"
     )
+    cards = CARDS.read_text(encoding="utf-8").replace("\u2019", "'")
+    for (review, decision), button in words.DECISION_BUTTON.items():
+        assert f"'{review}:{decision}': '{button}'" in cards, (review, decision)
     work = WORK_WORDS.read_text(encoding="utf-8")
     for work_status, label in words.WORK_STATUS.items():
         assert f"{work_status.value}: {{ label: '{label}'" in work, work_status
@@ -79,14 +109,14 @@ def test_the_agent_and_the_screens_use_the_same_words() -> None:
 # --- Tools ----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("tool", READ_TOOLS, ids=lambda tool: tool.name)
+@pytest.mark.parametrize("tool", TOOLS, ids=lambda tool: tool.name)
 def test_no_tool_asks_for_a_list_or_an_object(tool: AgentTool[Any]) -> None:
     schema = json.dumps(tool.arguments.model_json_schema())
     assert '"type": "array"' not in schema
     assert schema.count('"type": "object"') == 1
 
 
-@pytest.mark.parametrize("tool", READ_TOOLS, ids=lambda tool: tool.name)
+@pytest.mark.parametrize("tool", TOOLS, ids=lambda tool: tool.name)
 def test_every_tool_needs_an_admin_permission(tool: AgentTool[Any]) -> None:
     admin = permissions_for([Role.ADMIN])
     assert tool.permissions and tool.permissions <= admin
@@ -99,8 +129,41 @@ def test_the_names_are_those_of_doc_09() -> None:
         encoding="utf-8"
     )
     admin = doc[doc.index("### Admin Agent") : doc.index("### Technician Agent")]
-    for tool in READ_TOOLS:
+    for tool in TOOLS:
         assert f"`{tool.name}`" in admin, tool.name
+
+
+def test_a_decision_is_understood_in_words() -> None:
+    found = RECORD_REVIEW_DECISION.arguments.model_validate(
+        {"reference": "fo 3", "review": "Report", "decision": "Request changes", "comment": " "}
+    )
+    assert (found.review, found.decision, found.comment) == (
+        ApprovalType.REPORT_REVIEW,
+        DecisionOutcome.CHANGES_REQUESTED,
+        None,
+    )
+    reopen = RECORD_REVIEW_DECISION.arguments.model_validate(
+        {"review": "reopen", "decision": "approve"}
+    )
+    assert (reopen.review, reopen.decision) == (
+        ApprovalType.COMPLAINT_REVIEW,
+        DecisionOutcome.APPROVED,
+    )
+    for wrong in (
+        {},
+        {"decision": "maybe"},
+        {"decision": "approve", "comment": "x" * 2001},
+        {"decision": "approve", "review_id": "x"},
+        {"decision": "approve", "expected_version": 1},
+    ):
+        with pytest.raises(ValidationError):
+            RECORD_REVIEW_DECISION.arguments.model_validate(wrong)
+
+
+def test_the_comment_is_not_in_the_record_of_the_tools() -> None:
+    assert RECORD_REVIEW_DECISION.private == frozenset({"comment"})
+    assert RECORD_REVIEW_DECISION in ADMIN.tools
+    assert set(READ_TOOLS) < set(ADMIN.tools)
 
 
 def test_arguments_in_words_are_understood() -> None:

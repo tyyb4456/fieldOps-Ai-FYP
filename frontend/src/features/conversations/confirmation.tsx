@@ -14,7 +14,17 @@ import { messageOf, type ApiError } from '@/lib/api/errors'
 import { Frame } from './card-frame'
 import { focusChat, TEXT } from './card-helpers'
 import { useConfirmAction, useRefuseAction, type ConfirmationCard, type Prepared } from './queries'
-import { CONFIRM, CONFIRM_DIFFERENT, DID, ENDED, REFUSE, REFUSED, WILL } from './words'
+import { DecisionInChat } from './decision'
+import {
+  CONFIRM,
+  CONFIRM_DIFFERENT,
+  DID,
+  ENDED,
+  REFUSE,
+  REFUSED,
+  WILL,
+  type CustomerEffect,
+} from './words'
 
 const ICONS = {
   open: CircleHelp,
@@ -50,6 +60,17 @@ export function ConfirmationInChat({ card, at, chatId }: ConfirmationProps) {
       <Frame title={title} at={at} icon={Ban}>
         <p>You cannot see this any more.</p>
       </Frame>
+    )
+  }
+  if (action.review) {
+    return (
+      <DecisionInChat
+        title={title}
+        at={at}
+        chatId={chatId}
+        action={action}
+        review={action.review}
+      />
     )
   }
   const { state, question, lines } = action
@@ -171,9 +192,9 @@ const FAILED: Record<string, string> = {
 function stateText({ state, effect, end_reason: reason, kind, error_code: code }: Prepared) {
   switch (state) {
     case 'open':
-      return effect && WILL[effect]
+      return effect && WILL[effect as CustomerEffect]
     case 'done':
-      return effect && DID[effect]
+      return effect && DID[effect as CustomerEffect]
     case 'refused':
       return REFUSED[kind]
     case 'ended':
@@ -268,7 +289,7 @@ function Buttons({ action, chatId }: { action: Prepared; chatId: string }) {
             ? 'Sending…'
             : similar.length > 0
               ? CONFIRM_DIFFERENT
-              : CONFIRM[effect]}
+              : CONFIRM[effect as CustomerEffect]}
         </Button>
         <Button
           type="button"

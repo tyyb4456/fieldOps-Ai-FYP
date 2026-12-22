@@ -9,8 +9,8 @@ from app.api.dependencies.context import CurrentActor, IdempotencyKey, UnitOfWor
 from app.api.pagination import decode_cursor, encode_cursor
 from app.api.v1.reviews.schemas import (
     APPROVAL_TYPES,
+    DECISIONS,
     AssignmentDecisionBody,
-    Decision,
     DecisionBody,
     DecisionRecorded,
     PendingReviewItem,
@@ -19,41 +19,14 @@ from app.api.v1.reviews.schemas import (
     ReviewTypeFilter,
 )
 from app.application.reviews.assignment_decisions import ApproveAssignment, RejectAssignment
-from app.application.reviews.cancellation_decisions import (
-    ApproveCancellation,
-    RejectCancellation,
-)
-from app.application.reviews.complaint_decisions import (
-    ApproveComplaint,
-    RejectComplaint,
-    RequestComplaintChanges,
-)
 from app.application.reviews.decisions import DecisionInput
+from app.application.reviews.ordinary import ordinary_decision
 from app.application.reviews.read import GetReview, GetReviewType, ListPendingReviews
-from app.application.reviews.report_decisions import AcceptReport, RequestReportChanges
 from app.common.exceptions import InvalidInputError
-from app.domain.approvals.enums import ApprovalType
 
 router = APIRouter(prefix="/reviews", tags=["reviews"])
 
-_DecisionUseCase = (
-    type[ApproveComplaint]
-    | type[RejectComplaint]
-    | type[RequestComplaintChanges]
-    | type[AcceptReport]
-    | type[RequestReportChanges]
-    | type[ApproveCancellation]
-    | type[RejectCancellation]
-)
-_USE_CASES: dict[tuple[ApprovalType, Decision], _DecisionUseCase] = {
-    (ApprovalType.COMPLAINT_REVIEW, Decision.APPROVE): ApproveComplaint,
-    (ApprovalType.COMPLAINT_REVIEW, Decision.REJECT): RejectComplaint,
-    (ApprovalType.COMPLAINT_REVIEW, Decision.REQUEST_CHANGES): RequestComplaintChanges,
-    (ApprovalType.REPORT_REVIEW, Decision.APPROVE): AcceptReport,
-    (ApprovalType.REPORT_REVIEW, Decision.REQUEST_CHANGES): RequestReportChanges,
-    (ApprovalType.CANCELLATION_REQUEST, Decision.APPROVE): ApproveCancellation,
-    (ApprovalType.CANCELLATION_REQUEST, Decision.REJECT): RejectCancellation,
-}
+_OUTCOMES = {verb: outcome for outcome, verb in DECISIONS.items()}
 
 
 @router.get("/pending")
@@ -94,7 +67,7 @@ def decide(
     """For all reviews except assignments. A report cannot be rejected, only sent back. A
     request to cancel can only be approved or rejected."""
     approval_type = GetReviewType(uow).execute(actor, review_id)
-    use_case = _USE_CASES.get((approval_type, body.decision))
+    use_case = ordinary_decision(approval_type, _OUTCOMES[body.decision])
     if use_case is None:
         raise InvalidInputError(
             "This review does not allow this decision.", details={"type": approval_type}

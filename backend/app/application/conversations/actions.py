@@ -1,4 +1,4 @@
-"""What the assistant prepares and the customer confirms (ADR 0010, decision 4).
+"""What the assistant prepares and the person confirms (ADR 0010 decision 4, ADR 0012).
 
 A tool only prepares: it saves what should happen, and posts a card. A click on the card runs the
 same code as the page of the complaint, without a model. That change and the new state of the
@@ -31,6 +31,14 @@ from app.application.conversations.reports import (
     create_from,
     new_complaint,
     read_report,
+)
+from app.application.conversations.review_cards import (
+    ReviewOnCard,
+    decide_from_card,
+    decision_effect,
+    decision_lines,
+    is_decided,
+    review_on_card,
 )
 from app.application.information_requests.actions import is_addressee
 from app.application.information_requests.answer import submit_answer
@@ -87,6 +95,8 @@ def _effect(
     question: InformationRequestRecord | None,
 ) -> ActionEffect:
     """Raises when it is not possible. The use cases check again."""
+    if action.kind is ActionKind.DECIDE_REVIEW:
+        return decision_effect(uow, actor, action, complaint)
     if complaint.customer_account_id not in actor.account_ids:
         raise PermissionDeniedError()
     if action.kind is ActionKind.CANCEL_COMPLAINT:
@@ -149,6 +159,8 @@ class ActionView:
     similar: Sequence[SimilarComplaint] = ()
     # The person has several accounts and must choose one with the click.
     asks_for_whom: bool = False
+    # Of an admin's decision: the review. Then ``version`` is the review's.
+    review: ReviewOnCard | None = None
 
 
 def _lines(action: ActionRecord, question: InformationRequestRecord | None) -> Sequence[SavedLine]:
@@ -198,11 +210,17 @@ def read_actions(
         if complaint is None or (action.kind is ActionKind.ANSWER_QUESTION and question is None):
             continue
         effect = action.result
-        if action.status is ActionStatus.OPEN and now < action.expires_at:
+        waits = action.status is ActionStatus.OPEN and now < action.expires_at
+        if waits:
             try:
                 effect = _effect(uow, actor, action, complaint, question)
             except (ConflictError, PermissionDeniedError):
                 effect = None
+        if action.kind is ActionKind.DECIDE_REVIEW:
+            views[action.id] = _decision_view(
+                uow, conversation, action, complaint, effect, now=now, waits=waits
+            )
+            continue
         views[action.id] = _view_of(
             conversation,
             action,
@@ -213,6 +231,35 @@ def read_actions(
             lines=_lines(action, question),
         )
     return views
+
+
+def _decision_view(
+    uow: UnitOfWork,
+    conversation: ConversationRecord,
+    action: ActionRecord,
+    complaint: ComplaintRecord,
+    effect: ActionEffect | None,
+    *,
+    now: datetime,
+    waits: bool,
+) -> ActionView:
+    """With the review as it is now. Its version is the one that the click sends."""
+    review = review_on_card(uow, action.approval_request_id, action.content)
+    return replace(
+        _view_of(
+            conversation,
+            action,
+            complaint,
+            effect,
+            now=now,
+            lines=decision_lines(action.content),
+            decided_elsewhere=waits
+            and effect is None
+            and is_decided(uow, action.approval_request_id),
+        ),
+        version=review.version,
+        review=review,
+    )
 
 
 def _complaint_of(action: ActionRecord) -> UUID:
@@ -230,15 +277,22 @@ def _view_of(
     now: datetime,
     lines: Sequence[SavedLine],
     question: str | None = None,
+    decided_elsewhere: bool = False,
 ) -> ActionView:
     state, end_reason = state_of(
-        action.status, expires_at=action.expires_at, possible=effect is not None, now=now
+        action.status,
+        expires_at=action.expires_at,
+        possible=effect is not None,
+        now=now,
+        decided_elsewhere=decided_elsewhere,
     )
     can_write = ConversationAction.SEND_MESSAGE in conversation.allowed_actions
     return ActionView(
         id=action.id,
         kind=action.kind,
-        title=action_title(action.kind, None if complaint is None else complaint.reference),
+        title=action_title(
+            action.kind, None if complaint is None else complaint.reference, action.content
+        ),
         state=state,
         end_reason=end_reason,
         error_code=action.error_code,
@@ -412,7 +466,7 @@ def put_card(
         NewMessage(
             id=message_id,
             type=MessageType.CARD,
-            content=action_title(new.kind, reference),
+            content=action_title(new.kind, reference, new.content),
             card=CardLink(type=CardType.CONFIRMATION, prepared_action_id=action.id),
         ),
     )
@@ -434,6 +488,7 @@ def _is_same(waiting: ActionRecord, new: NewAction) -> bool:
         and waiting.information_request_id == new.information_request_id
         and waiting.asset_id == new.asset_id
         and waiting.follow_up_of_complaint_id == new.follow_up_of_complaint_id
+        and waiting.approval_request_id == new.approval_request_id
         and waiting.content == new.content
         and datetime.now(UTC) < waiting.expires_at
     )
@@ -576,6 +631,10 @@ def _change(
     expected_version: int,
 ) -> ActionEffect:
     """The same code as behind the forms. It checks the rights and the status again."""
+    if action.kind is ActionKind.DECIDE_REVIEW:
+        return decide_from_card(
+            uow, actor, action.approval_request_id, action.content, expected_version
+        )
     if action.kind is ActionKind.CANCEL_COMPLAINT:
         cancelled = cancel_as_customer(
             uow,
