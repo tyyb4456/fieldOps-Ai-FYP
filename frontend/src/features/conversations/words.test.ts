@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { changesSomething, DECISION_BUTTON, DECISION_WILL, decisionKey, toolText } from './words'
+import {
+  changesSomething,
+  DECISION_BUTTON,
+  DECISION_WILL,
+  decisionKey,
+  STEP_BUTTON,
+  toolText,
+} from './words'
 
 const ADMIN_TOOLS = [
   'get_operational_summary',
@@ -15,6 +22,7 @@ const ADMIN_TOOLS = [
   'get_complaint_details',
   'get_investigation_results',
   'get_technician_recommendations',
+  'list_customer_equipment',
 ]
 
 describe('the steps of the admin assistant', () => {
@@ -41,6 +49,19 @@ describe('the decisions of an admin', () => {
     )
   })
 
+  it.each([
+    ['record_assignment_decision', 'Prepared a card for your choice of a technician'],
+    ['release_technician', 'Prepared a card to release the technician'],
+    ['change_complaint', 'Prepared a card to change the complaint'],
+  ])('says the same for %s', (name, text) => {
+    expect(changesSomething(name)).toBe(true)
+    expect(toolText({ name, status: 'succeeded' })).toBe(text)
+  })
+
+  it('names the buttons of a release and a change', () => {
+    expect(STEP_BUTTON).toEqual({ released: 'Release technician', changed: 'Save the change' })
+  })
+
   it('names a reopen review apart from a new complaint', () => {
     const review = { id: 'r', type: 'complaint_review', decision: 'rejected' } as const
     expect(decisionKey({ ...review, kind: 'reopen' })).toBe('reopen:rejected')
@@ -50,6 +71,6 @@ describe('the decisions of an admin', () => {
 
   it('has a button and words for every decision that a card can make', () => {
     expect(Object.keys(DECISION_BUTTON).sort()).toEqual(Object.keys(DECISION_WILL).sort())
-    expect(Object.keys(DECISION_BUTTON)).toHaveLength(10)
+    expect(Object.keys(DECISION_BUTTON)).toHaveLength(12)
   })
 })

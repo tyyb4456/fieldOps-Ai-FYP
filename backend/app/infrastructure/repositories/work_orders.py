@@ -16,6 +16,7 @@ from app.application.work_orders.ports import (
     WorkOrderRecord,
     WorkUpdateRecord,
 )
+from app.common.exceptions import NotFoundError
 from app.domain.assets.enums import SkillRequirement
 from app.domain.technicians.eligibility import JobSkill
 from app.domain.work_orders.completion import CompletionContent
@@ -197,6 +198,12 @@ class SqlWorkRepository:
             TechnicianAssignment.status.in_(OPEN_ASSIGNMENTS),
         )
         return found[0] if found else None
+
+    def assignment(self, assignment_id: UUID) -> AssignmentRecord:
+        found = self._assignments(TechnicianAssignment.id == assignment_id)
+        if not found:
+            raise NotFoundError()
+        return found[0]
 
     def assignments(self, work_order_id: UUID) -> Sequence[AssignmentRecord]:
         return self._assignments(TechnicianAssignment.work_order_id == work_order_id)

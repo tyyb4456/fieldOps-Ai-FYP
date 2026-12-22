@@ -128,6 +128,10 @@ class WorkRepository(Protocol):
         """Who is responsible now: ``approved`` or ``active``."""
         ...
 
+    def assignment(self, assignment_id: UUID) -> AssignmentRecord:
+        """As it is now, also a cancelled one. Raises ``NotFoundError``."""
+        ...
+
     def assignments(self, work_order_id: UUID) -> Sequence[AssignmentRecord]:
         """Oldest first, also the ones that were cancelled."""
         ...

@@ -17,12 +17,16 @@ from app.ai.context import AnswerContext
 from app.ai.prompts import admin as prompt
 from app.ai.tools import admin_words as words
 from app.ai.tools.admin import (
+    CARD_TOOLS,
+    CHANGE_COMPLAINT,
     GET_COMPLAINT_DETAILS,
     GET_OPERATIONAL_SUMMARY,
     LIST_COMPLAINTS,
     LIST_OVERDUE_COMPLAINTS,
     READ_TOOLS,
+    RECORD_ASSIGNMENT_DECISION,
     RECORD_REVIEW_DECISION,
+    RELEASE_TECHNICIAN,
 )
 from app.ai.tools.base import AgentTool, Arguments
 from app.application.conversations.review_cards import REOPEN
@@ -83,6 +87,7 @@ def test_every_value_has_words_for_the_admin() -> None:
             else (None,)
         )
     }
+    decisions |= {("assignment_review", "approved"), ("assignment_review", "rejected")}
     assert set(words.DECISION_BUTTON) == decisions
     assert set(words.DECISION_WILL) == decisions
     assert set(words.CARD) == set(ActionState) - {ActionState.ENDED}
@@ -101,6 +106,8 @@ def test_the_agent_and_the_screens_use_the_same_words() -> None:
     cards = CARDS.read_text(encoding="utf-8").replace("\u2019", "'")
     for (review, decision), button in words.DECISION_BUTTON.items():
         assert f"'{review}:{decision}': '{button}'" in cards, (review, decision)
+    assert f"released: '{words.RELEASE_BUTTON}'" in cards
+    assert f"changed: '{words.CHANGE_BUTTON}'" in cards
     work = WORK_WORDS.read_text(encoding="utf-8")
     for work_status, label in words.WORK_STATUS.items():
         assert f"{work_status.value}: {{ label: '{label}'" in work, work_status
@@ -160,10 +167,43 @@ def test_a_decision_is_understood_in_words() -> None:
             RECORD_REVIEW_DECISION.arguments.model_validate(wrong)
 
 
+def test_an_assignment_and_a_change_are_understood_in_words() -> None:
+    technician_id = "11111111-1111-1111-1111-111111111111"
+    chosen = RECORD_ASSIGNMENT_DECISION.arguments.model_validate(
+        {"decision": "Approve", "technician_id": technician_id}
+    )
+    assert (chosen.decision, str(chosen.technician_id)) == (DecisionOutcome.APPROVED, technician_id)
+    nobody = RECORD_ASSIGNMENT_DECISION.arguments.model_validate(
+        {"decision": "reject", "technician_id": "", "comment": "Koi nahi."}
+    )
+    assert (nobody.decision, nobody.technician_id) == (DecisionOutcome.REJECTED, None)
+    changed = CHANGE_COMPLAINT.arguments.model_validate(
+        {"priority": "HIGH", "severity": "Small problem"}
+    )
+    assert (changed.priority, changed.severity, changed.asset_id) == (
+        Priority.HIGH,
+        Severity.MINOR,
+        None,
+    )
+    for tool, wrong in (
+        # A name is not enough: the technician is named by the results of tools.
+        (RECORD_ASSIGNMENT_DECISION, {"decision": "approve", "technician_id": "Ali"}),
+        (RECORD_ASSIGNMENT_DECISION, {"technician_id": technician_id}),
+        (RELEASE_TECHNICIAN, {}),
+        (RELEASE_TECHNICIAN, {"reason": ""}),
+        (CHANGE_COMPLAINT, {"status": "approved"}),
+        (CHANGE_COMPLAINT, {"priority": "highest"}),
+        (CHANGE_COMPLAINT, {"priority": "high", "expected_version": 1}),
+    ):
+        with pytest.raises(ValidationError):
+            tool.arguments.model_validate(wrong)
+
+
 def test_the_comment_is_not_in_the_record_of_the_tools() -> None:
     assert RECORD_REVIEW_DECISION.private == frozenset({"comment"})
-    assert RECORD_REVIEW_DECISION in ADMIN.tools
-    assert set(READ_TOOLS) < set(ADMIN.tools)
+    assert RECORD_ASSIGNMENT_DECISION.private == frozenset({"comment"})
+    assert RELEASE_TECHNICIAN.private == frozenset({"reason"})
+    assert ADMIN.tools == (*READ_TOOLS, *CARD_TOOLS)
 
 
 def test_arguments_in_words_are_understood() -> None:

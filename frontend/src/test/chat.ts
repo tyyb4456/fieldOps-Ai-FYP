@@ -139,6 +139,10 @@ export const confirmationCard = (
     closed_at: null,
     allowed_actions: ['confirm', 'refuse'],
     review: null,
+    technician: null,
+    not_eligible: null,
+    job: null,
+    changes: [],
     ...change,
   },
 })

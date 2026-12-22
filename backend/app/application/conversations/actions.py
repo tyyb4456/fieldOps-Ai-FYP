@@ -24,6 +24,17 @@ from app.application.complaints.ports import ComplaintRecord
 from app.application.complaints.resolution import check_reopening, reopen_as_customer
 from app.application.context import ActorContext
 from app.application.conversations.action_ports import ActionRecord, NewAction
+from app.application.conversations.change_cards import (
+    ChangeOnCard,
+    JobOnCard,
+    change_effect,
+    change_from_card,
+    changes_on_card,
+    is_released,
+    job_on_card,
+    release_effect,
+    release_from_card,
+)
 from app.application.conversations.ports import CardLink, ConversationRecord, NewMessage
 from app.application.conversations.reports import (
     SavedLine,
@@ -33,12 +44,16 @@ from app.application.conversations.reports import (
     read_report,
 )
 from app.application.conversations.review_cards import (
+    NotEligible,
     ReviewOnCard,
+    TechnicianOnCard,
     decide_from_card,
     decision_effect,
     decision_lines,
     is_decided,
+    not_eligible,
     review_on_card,
+    technician_on_card,
 )
 from app.application.information_requests.actions import is_addressee
 from app.application.information_requests.answer import submit_answer
@@ -56,6 +71,7 @@ from app.common.exceptions import (
     NotFoundError,
     PermissionDeniedError,
     PreparedActionNotOpenError,
+    TechnicianNotEligibleError,
 )
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.complaints.rules import ComplaintAction
@@ -97,6 +113,10 @@ def _effect(
     """Raises when it is not possible. The use cases check again."""
     if action.kind is ActionKind.DECIDE_REVIEW:
         return decision_effect(uow, actor, action, complaint)
+    if action.kind is ActionKind.RELEASE_ASSIGNMENT:
+        return release_effect(uow, actor, action, complaint)
+    if action.kind is ActionKind.CHANGE_COMPLAINT:
+        return change_effect(uow, actor, action, complaint)
     if complaint.customer_account_id not in actor.account_ids:
         raise PermissionDeniedError()
     if action.kind is ActionKind.CANCEL_COMPLAINT:
@@ -161,9 +181,19 @@ class ActionView:
     asks_for_whom: bool = False
     # Of an admin's decision: the review. Then ``version`` is the review's.
     review: ReviewOnCard | None = None
+    # Of an assignment or a release.
+    technician: TechnicianOnCard | None = None
+    # Of an assignment that is, or was, not possible.
+    not_eligible: NotEligible | None = None
+    # Of a release: the job. Then ``version`` is the job's.
+    job: JobOnCard | None = None
+    # Of a change of the complaint.
+    changes: Sequence[ChangeOnCard] = ()
 
 
 def _lines(action: ActionRecord, question: InformationRequestRecord | None) -> Sequence[SavedLine]:
+    if action.kind is ActionKind.CHANGE_COMPLAINT:
+        return []  # ``changes`` has the old and the new values.
     if question is None:
         return [SavedLine(key="reason", label="Reason", value=action.content["reason"])]
     given = _answers(action.content)
@@ -209,57 +239,75 @@ def read_actions(
         )
         if complaint is None or (action.kind is ActionKind.ANSWER_QUESTION and question is None):
             continue
-        effect = action.result
-        waits = action.status is ActionStatus.OPEN and now < action.expires_at
-        if waits:
+        effect, why_not, refused = action.result, EndReason.NOT_POSSIBLE, action.error_details
+        if action.status is ActionStatus.OPEN and now < action.expires_at:
             try:
                 effect = _effect(uow, actor, action, complaint, question)
-            except (ConflictError, PermissionDeniedError):
+            except (ConflictError, PermissionDeniedError) as error:
                 effect = None
-        if action.kind is ActionKind.DECIDE_REVIEW:
-            views[action.id] = _decision_view(
-                uow, conversation, action, complaint, effect, now=now, waits=waits
-            )
-            continue
-        views[action.id] = _view_of(
+                why_not = _why_not(uow, action, error)
+                if isinstance(error, TechnicianNotEligibleError):
+                    refused = error.details
+        view = _view_of(
             conversation,
             action,
             complaint,
             effect,
             now=now,
             question=None if question is None else question.prompt,
-            lines=_lines(action, question),
+            lines=decision_lines(action.content)
+            if action.kind is ActionKind.DECIDE_REVIEW
+            else _lines(action, question),
+            why_not=why_not,
         )
+        views[action.id] = _for_admin(uow, action, view, refused)
     return views
 
 
-def _decision_view(
+def _why_not(uow: UnitOfWork, action: ActionRecord, error: AppError) -> EndReason:
+    """Why a card that waits cannot be confirmed any more."""
+    if action.kind is ActionKind.DECIDE_REVIEW:
+        if isinstance(error, TechnicianNotEligibleError):
+            return EndReason.TECHNICIAN_NOT_ELIGIBLE
+        if is_decided(uow, action.approval_request_id):
+            return EndReason.DECIDED_ELSEWHERE
+    if action.kind is ActionKind.RELEASE_ASSIGNMENT and is_released(uow, action.assignment_id):
+        return EndReason.RELEASED_ELSEWHERE
+    return EndReason.NOT_POSSIBLE
+
+
+def _for_admin(
     uow: UnitOfWork,
-    conversation: ConversationRecord,
     action: ActionRecord,
-    complaint: ComplaintRecord,
-    effect: ActionEffect | None,
-    *,
-    now: datetime,
-    waits: bool,
+    view: ActionView,
+    refused: Mapping[str, object] | None,
 ) -> ActionView:
-    """With the review as it is now. Its version is the one that the click sends."""
-    review = review_on_card(uow, action.approval_request_id, action.content)
-    return replace(
-        _view_of(
-            conversation,
-            action,
-            complaint,
-            effect,
-            now=now,
-            lines=decision_lines(action.content),
-            decided_elsewhere=waits
-            and effect is None
-            and is_decided(uow, action.approval_request_id),
-        ),
-        version=review.version,
-        review=review,
-    )
+    """What only an admin's cards have, as it is now. The version is the one of what the click
+    changes: the review, the job, or the complaint."""
+    if action.kind is ActionKind.DECIDE_REVIEW:
+        review = review_on_card(uow, action.approval_request_id, action.content)
+        return replace(
+            view,
+            version=review.version,
+            review=review,
+            technician=None
+            if action.technician_id is None
+            else technician_on_card(uow, action.technician_id),
+            not_eligible=None if refused is None else not_eligible(refused),
+        )
+    if action.kind is ActionKind.RELEASE_ASSIGNMENT:
+        assignment, job = job_on_card(uow, action.assignment_id)
+        return replace(
+            view,
+            version=job.version,
+            job=job,
+            technician=TechnicianOnCard(
+                id=assignment.technician_id, name=assignment.technician_name
+            ),
+        )
+    if action.kind is ActionKind.CHANGE_COMPLAINT:
+        return replace(view, changes=changes_on_card(uow, action.content))
+    return view
 
 
 def _complaint_of(action: ActionRecord) -> UUID:
@@ -277,14 +325,14 @@ def _view_of(
     now: datetime,
     lines: Sequence[SavedLine],
     question: str | None = None,
-    decided_elsewhere: bool = False,
+    why_not: EndReason = EndReason.NOT_POSSIBLE,
 ) -> ActionView:
     state, end_reason = state_of(
         action.status,
         expires_at=action.expires_at,
         possible=effect is not None,
         now=now,
-        decided_elsewhere=decided_elsewhere,
+        why_not=why_not,
     )
     can_write = ConversationAction.SEND_MESSAGE in conversation.allowed_actions
     return ActionView(
@@ -489,6 +537,8 @@ def _is_same(waiting: ActionRecord, new: NewAction) -> bool:
         and waiting.asset_id == new.asset_id
         and waiting.follow_up_of_complaint_id == new.follow_up_of_complaint_id
         and waiting.approval_request_id == new.approval_request_id
+        and waiting.technician_id == new.technician_id
+        and waiting.assignment_id == new.assignment_id
         and waiting.content == new.content
         and datetime.now(UTC) < waiting.expires_at
     )
@@ -557,14 +607,19 @@ class PrepareAnswer(_Prepare):
 # --- The buttons --------------------------------------------------------------------------
 
 # It did not work, and trying again would not help. Everything else leaves the card open.
-_FINAL = (InvalidTransitionError, PermissionDeniedError, InvalidInputError)
+_FINAL = (
+    InvalidTransitionError,
+    PermissionDeniedError,
+    InvalidInputError,
+    TechnicianNotEligibleError,
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Click:
     """What the person has seen and chosen. What will be saved is on the card already."""
 
-    # Of the complaint. A new problem has none.
+    # Of what the card changes, as the card shows it. A new problem has none.
     expected_version: int | None = None
     # Only for a new problem: the similar complaints on the card. The click says that it is
     # another problem than these, and not than one that the person has not seen.
@@ -632,9 +687,13 @@ def _change(
 ) -> ActionEffect:
     """The same code as behind the forms. It checks the rights and the status again."""
     if action.kind is ActionKind.DECIDE_REVIEW:
-        return decide_from_card(
-            uow, actor, action.approval_request_id, action.content, expected_version
-        )
+        return decide_from_card(uow, actor, action, expected_version)
+    if action.kind is ActionKind.RELEASE_ASSIGNMENT:
+        complaint = uow.lifecycle.get(complaint_id, lock=True)
+        return release_from_card(uow, actor, action, complaint, expected_version)
+    if action.kind is ActionKind.CHANGE_COMPLAINT:
+        complaint = uow.lifecycle.get(complaint_id, lock=True)
+        return change_from_card(uow, actor, action, complaint, expected_version)
     if action.kind is ActionKind.CANCEL_COMPLAINT:
         cancelled = cancel_as_customer(
             uow,
@@ -802,7 +861,15 @@ class ConfirmPreparedAction(_Button):
                 return self._view(uow, actor, conversation_id, action_id)
             action = self._lock(uow, conversation_id, action_id)
             if action.status is ActionStatus.OPEN:
-                uow.prepared_actions.close(action_id, ActionStatus.FAILED, error_code=error.code)
+                uow.prepared_actions.close(
+                    action_id,
+                    ActionStatus.FAILED,
+                    error_code=error.code,
+                    # The card goes on showing the reasons, as the review screen does.
+                    error_details=error.details
+                    if isinstance(error, TechnicianNotEligibleError)
+                    else None,
+                )
             return self._finish(uow, actor, key, conversation_id, action_id)
 
 

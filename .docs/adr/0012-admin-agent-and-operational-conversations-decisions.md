@@ -144,12 +144,57 @@ part that builds it.
     the complaint, and "Only this button decides". The words of the buttons are in
     `frontend/src/features/conversations/words.ts` and `admin_words.py`, compared by a test.
 
+### Decisions made while building Part C
+
+38. **Four use cases run on a card too**, split as `OrdinaryDecision` (decision 26): `execute` is for the
+    screen (transaction, idempotency key, commit), and `ApproveAssignment.decide_in`,
+    `RejectAssignment.decide_in`, `ReleaseAssignment.release_in` and `UpdateComplaint.change_in` run in the
+    transaction of the card. The screens do what they did. `RejectAssignment` is an `OrdinaryDecision` now;
+    `ApproveAssignment` is not, because it needs a technician. `POST /reviews/{id}/decision` still does not
+    take assignment reviews.
+39. **An assignment decision is a card `decide_review`** with the review name `assignment_review`, because it
+    is a decision about a review: the version, `decided_elsewhere` and the audit are those of Part B. The
+    chosen technician is a column with a tenant key (`technician_profile_id`, migration 0026).
+40. **Two new kinds:** `release_assignment` and `change_complaint`, with the results `released` and `changed`.
+    Neither is a decision about a review.
+41. **A release is about one technician.** The card points to the assignment (`assignment_id`). The use case
+    releases whoever has the job, so the card checks first that it is still this assignment. If not, it has
+    ended (`released_elsewhere`), and a click is `failed` with `WORK_ORDER_STATE_CONFLICT`, also with the
+    newest version of the job.
+42. **A change is about the values that the admin saw.** The card keeps the old and the new value of each
+    field. When a field has another value now, the card has ended (`not_possible`), and a click is `failed` with
+    `COMPLAINT_STATE_CONFLICT`. So it never overwrites what somebody else has set. A change of something else
+    only raises the version: then the click is `409 STALE_VERSION`, and the card stays open.
+43. **One change card can have several fields**, only those that the admin named, as the dialog on the page.
+    Changing one never changes another, and a change writes no outbox event, as on the page.
+44. **The rules check a technician twice:** when the card is made (nobody gets a card who cannot take the job)
+    and on the click, with the technician's row locked. A technician of another organization is `NOT_FOUND`.
+45. **`TECHNICIAN_NOT_ELIGIBLE` is final on a card**, as every business rule that says no, and the card keeps
+    the reasons (`error_details`), because they can be different a minute later. While a card waits, the
+    reasons of now are shown (`technician_not_eligible`), and it is open again when the technician can take the
+    job again.
+46. **Manual selection:** after 3 rejections the tool and the click refuse another one
+    (`MANUAL_SELECTION_REQUIRED`), and only a technician can be chosen.
+47. **Tool names:** `release_technician` and `change_complaint` are added to the canonical list, and
+    `list_customer_equipment`, because equipment is named by its `asset_id` and no tool for admins had it.
+    Each tool needs the permission of its use case.
+48. **The technician's name is read when the card is read**, and is not in its title, which is saved. Titles
+    say "Assign a technician to complaint FO-12?".
+49. **The rules `admin-3`** replace the pointer to the pages: a card only when the admin asks for exactly this,
+    a technician only from a tool result of this answer, the admin says who (the agent shows the ranking), and
+    nobody else is tried without being asked. Reassigning is explained as two steps.
+50. **The admin's chat** shows the technician, the job with its status, or the old and new values above the
+    buttons "Assign technician", "Reject all technicians", "Release technician" and "Save the change". The
+    reasons are in the words of the review screen.
+
 ## Consequences
 
 - An admin can ask about the work of the organization in a general chat, and every number comes from the
   records through the same use cases as the endpoints.
 - An admin can decide reviews in the chat with a click on a card, and the decision is the same as on the
   review screen.
+- An admin can assign, release, and change a complaint in the chat with a click on a card, and the result is
+  the same as on the screens.
 - The admin's chat appears as soon as the agent answers for admins (`me.chat_areas`).
 - A new status, a new review type, or a new reason for "blocked" needs words for the agent; a test fails
   without them.
@@ -173,3 +218,8 @@ None in Phase 8 so far.
 - Assignments, releases, and changes of a complaint in the chat (Part C). `record_assignment_decision`
   does not exist for the model yet, and an assignment review is refused by `record_review_decision`.
 - The evaluation (Part D). The rules `admin-2` were never tried with a real model.
+
+## Not done in Part C
+
+- The evaluation (Part D). The rules `admin-3` were never tried with a real model.
+- Changing other fields of a complaint, its required skills, or its notes in the chat: these stay on the pages.

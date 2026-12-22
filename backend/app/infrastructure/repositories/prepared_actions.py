@@ -24,10 +24,13 @@ def _record(row: PreparedAction) -> ActionRecord:
         asset_id=row.asset_id,
         follow_up_of_complaint_id=row.follow_up_of_complaint_id,
         approval_request_id=row.approval_request_id,
+        technician_id=row.technician_profile_id,
+        assignment_id=row.assignment_id,
         content=row.content,
         status=row.status,
         result=row.result,
         error_code=row.error_code,
+        error_details=row.error_details,
         expires_at=row.expires_at,
         closed_at=row.closed_at,
         created_at=row.created_at,
@@ -53,6 +56,8 @@ class SqlPreparedActionRepository:
                     asset_id=new.asset_id,
                     follow_up_of_complaint_id=new.follow_up_of_complaint_id,
                     approval_request_id=new.approval_request_id,
+                    technician_profile_id=new.technician_id,
+                    assignment_id=new.assignment_id,
                     content=dict(new.content),
                     status=ActionStatus.OPEN,
                     expires_at=new.expires_at,
@@ -109,12 +114,15 @@ class SqlPreparedActionRepository:
         *,
         result: ActionEffect | None = None,
         error_code: str | None = None,
+        error_details: Mapping[str, object] | None = None,
         created_complaint_id: UUID | None = None,
     ) -> None:
         row = self._rows.get(action_id)
         row.status = status
         row.result = result
         row.error_code = error_code
+        if error_details is not None:
+            row.error_details = dict(error_details)
         if created_complaint_id is not None:
             row.complaint_id = created_complaint_id
         row.closed_at = func.clock_timestamp()

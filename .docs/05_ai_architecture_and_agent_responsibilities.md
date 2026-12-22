@@ -342,7 +342,15 @@ decides nothing: it puts a card into the chat, and the admin decides with its bu
 use case of the review screen, with the same permission, state and version checks, audit, and outbox
 event. A written "yes" decides nothing. A reason or a question is in the admin's words and shown whole on
 the card. A chat has one open card, a chat about one complaint decides only this complaint, and a general
-chat never starts or resumes a workflow by itself. The rules are `admin-2`. Assignments follow in Part C.
+chat never starts or resumes a workflow by itself.
+
+**Built for assignments, releases and changes (Phase 8, Part C; ADR 0012).** `record_assignment_decision`
+prepares the choice of a technician or the rejection of all of them, `release_technician` the release of the
+technician who has the job, and `change_complaint` a new priority, severity, or equipment. The cards work as
+above. A technician is named by the ID of a tool result, and the rules (skills, region, time off, job cap)
+check them when the card is made and again on the click. A card is about what the admin saw: a release never
+takes the job from a later technician, and a change never overwrites a newer value. Reassigning is two steps,
+the release and then the normal assignment review. The rules are `admin-3`.
 
 ### 5.6 General operational assistants
 

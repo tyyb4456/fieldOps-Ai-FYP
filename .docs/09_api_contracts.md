@@ -566,7 +566,11 @@ answer with the action, in the form that the card has in `action`:
   "expires_at": "2026-12-17T09:00:00Z",
   "closed_at": null,
   "allowed_actions": ["confirm", "refuse"],
-  "review": null
+  "review": null,
+  "technician": null,
+  "not_eligible": null,
+  "job": null,
+  "changes": []
 }
 ```
 
@@ -575,16 +579,21 @@ answer with the action, in the form that the card has in `action`:
 `decide_review` (ADR 0012): then `review` has the `id`, `type`, `kind` and `decision`
 (`approved`, `rejected`, `changes_requested`) of the review, `version` is the
 review's (as on the review screen), and `lines` has the admin's `comment`, if there
-is one. For `create_complaint`,
+is one. When that decision assigns somebody, `technician` has the `id` and `name`, as they
+are now. An admin's chat has two more kinds: `release_assignment` has the `technician`
+who loses the job, the `job` (`id`, `reference`, `status` now), and the reason in `lines`,
+and `version` is the job's; `change_complaint` has `changes`, each with `field` (`priority`,
+`severity`, or `asset`), `old`, and `new` (codes, and for `asset` the name of the equipment),
+and `version` is the complaint's. For `create_complaint`,
 the complaint ID, reference, status, and version are `null` until it is confirmed.
 While it waits, `similar_complaints` has the form of §27.2.
 
 | `state` | Meaning |
 |---|---|
-| `open` | It waits. `effect` is what a click does **now**: `cancelled`, `cancellation_requested` (work has started), `reopened`, `answered`, `completed`, or `created`; for a decision `approved`, `rejected`, or `changes_requested` |
+| `open` | It waits. `effect` is what a click does **now**: `cancelled`, `cancellation_requested` (work has started), `reopened`, `answered`, `completed`, or `created`; for a decision `approved`, `rejected`, or `changes_requested`; for an admin also `released` or `changed` |
 | `done` | It was confirmed, and `effect` is what it did |
 | `refused` | The person said no |
-| `ended` | Nobody confirmed it. `end_reason`: `expired` (24 hours), `replaced` (by a newer card), `not_possible` (the complaint has changed, or the equipment is not in use any more), or `decided_elsewhere` (the review was decided on its page or in another chat) |
+| `ended` | Nobody confirmed it. `end_reason`: `expired` (24 hours), `replaced` (by a newer card), `not_possible` (the complaint has changed, or the equipment is not in use any more), `decided_elsewhere` (the review was decided on its page or in another chat), `released_elsewhere` (the technician was released on the page of the job or in another chat), or `technician_not_eligible` (with the reasons in `not_eligible`) |
 | `failed` | It was confirmed but was not possible any more. `error_code` is the code that the form would have got. Nothing was changed |
 
 - The click runs the same code as the form, with the rights of the person who
@@ -607,6 +616,17 @@ While it waits, `similar_complaints` has the form of §27.2.
   checks, the same audit and outbox event. A review that was decided meanwhile
   ends the card as `failed` with `REVIEW_NOT_PENDING`. Only the admin whose chat
   it is can press the buttons; for anybody else the action does not exist.
+- A decision about an assignment review runs the use case of
+  `POST /reviews/{id}/assignment-decision` (§13.2): the eligibility rules and the job cap run
+  again. A technician who cannot take the job any more ends the card as `failed` with
+  `TECHNICIAN_NOT_ELIGIBLE`, and `not_eligible` keeps the `reasons`, `missing_skills`, and
+  `expired_skills`.
+- `release_assignment` runs the use case of `POST /work-orders/{id}/release` (§12.2b), and only
+  for the technician on the card: when they do not have the job any more, it is `failed` with
+  `WORK_ORDER_STATE_CONFLICT`, also when somebody else has the job now.
+- `change_complaint` runs the use case of `PATCH /admin/complaints/{id}`, and only for the fields
+  on the card. When one of them has another value than the `old` one on the card, it is
+  `failed` with `COMPLAINT_STATE_CONFLICT`.
 
 ## 9. Chat streaming event contract
 
@@ -942,8 +962,8 @@ already completed.
 **In the admin's chat (Phase 8, Part B; ADR 0012).** The Admin Agent can prepare
 these decisions with `record_review_decision` (§15), but it never decides: it puts a
 card into the chat, and the admin's click (§8.5) runs the same use case as this
-endpoint, with the same checks, audit and outbox event. Assignment reviews (§13.2)
-are not decided in the chat yet.
+endpoint, with the same checks, audit and outbox event. Assignment reviews have their
+own tool and endpoint (§13.2).
 
 A review that was already decided returns `409 REVIEW_NOT_PENDING`.
 
@@ -1241,6 +1261,11 @@ searches); `attempt` (`number` and `of`); and `manual_selection`. The ranking is
 for the request with the rules of the saved recommendation; the decision checks again. The workflow resumes asynchronously. Do not treat the LLM's
 suggestion as the assignment authority.
 
+**In the admin's chat (Phase 8, Part C; ADR 0012).** `record_assignment_decision` (§15) prepares
+the choice of a technician, or the rejection of all of them, as a card. The admin's click (§8.5)
+runs the same use case as this endpoint, so eligibility, the job cap, and the manual selection
+after 3 rejections are checked again. `release_technician` does the same for the release (§12.2b).
+
 ## 14. Knowledge retrieval API
 
 Knowledge search may be exposed to authorized UI clients. Agents do not call this HTTP endpoint: they call the same retrieval service through the knowledge tools in §15 (same pipeline, same filters).
@@ -1379,9 +1404,10 @@ always has whole words. The texts are not in the record of the tools.
 -   `list_complaints`, `list_unassigned_complaints`,
     `list_overdue_complaints`, `list_blocked_complaints`, `list_active_work_orders`,
     `list_technicians`, `get_complaint_statistics`,
-    `get_operational_summary`
+    `get_operational_summary`, `list_customer_equipment`
 -   `record_review_decision` (permission- and confirmation-gated)
 -   `record_assignment_decision` (permission- and confirmation-gated)
+-   `release_technician`, `change_complaint` (permission- and confirmation-gated)
 
 The tools that read are built (Phase 8, Part A; ADR 0012). They call the use cases of §13.1 and §25.1,
 and each needs a permission: the tool does not exist for an admin without it (it is neither offered to
@@ -1402,26 +1428,35 @@ the model nor run).
 | `get_complaint_details` | `reference` | The admin's view: problem, account, equipment, job and technician, notes, questions, decisions that wait, the last 5 changes |
 | `get_investigation_results` | `reference` | Of the open work order, or of the last finished one |
 | `get_technician_recommendations` | `reference` | The best 5 with their reasons, why others cannot, the review's attempt |
+| `list_customer_equipment` | `reference`, `search` | The equipment in use of the complaint's customer, with its `asset_id` (Part C) |
 
 A `status` can also be written in words ("Pending assignment approval"). `reference` can be left out in a
 chat about one complaint. Times are in UTC with hours, because admins ask about hours. The results have
 names of customer accounts and of technicians, never email addresses, phone numbers, or site addresses. A
 status comes with the words of the admin's screens and its code.
 
-The tool that prepares a decision is built (Part B; ADR 0012). It decides nothing: it puts a card into the
-chat (§8.5), and the admin decides with its button.
+The tools that prepare a card are built (Parts B and C; ADR 0012). They decide and change nothing: each
+puts a card into the chat (§8.5), and the admin decides with its button.
 
 | Tool | Arguments | What it needs |
 |---|---|---|
 | `record_review_decision` | `reference`, `review`, `decision`, `comment` | A complaint review (also a reopen review), a report review, or a request to cancel that waits, a decision that it allows now, and the permission of that decision |
+| `record_assignment_decision` | `reference`, `decision`, `technician_id`, `comment` | An assignment review that waits. `approve` needs a `technician_id` whom the rules allow now; `reject` ("none of these") needs a `comment` and is not possible after 3 rejections |
+| `release_technician` | `reference`, `reason` | A technician who has the job, and a status that allows the release (§12.2b) |
+| `change_complaint` | `reference`, `priority`, `severity`, `asset_id` | An open complaint and at least one value that is new. The equipment only before a work order exists |
 
 `decision` is `approve`, `reject`, or `request_changes` (also in words); a report can be approved or sent
 back, and a request to cancel approved or rejected. `review` (`complaint_review`, `report_review`,
 `cancellation_request`, also "report" or "reopen") can be left out when only one review waits. `comment` is
 required to reject and to request changes; it is in the admin's words and shown whole on the card, and it
 is not in the record of the tools. `reference` can be left out in a chat about one complaint, and there only
-this complaint can be decided. Assignment reviews are refused until Part C. `record_assignment_decision`
-follows in Part C.
+this complaint can be decided or changed.
+
+A technician is named by the `technician_id` of a tool result, never by a name, and equipment by its
+`asset_id`. One of another organization is `NOT_FOUND`, or not valid. A technician who cannot take the job
+gets no card: the tool answers `TECHNICIAN_NOT_ELIGIBLE` with the reasons in words. `reason` is required, in
+the admin's words, and not in the record of the tools. Giving a job to another technician is two steps: the
+release, and then the assignment review that follows from it.
 
 ### Technician Agent
 

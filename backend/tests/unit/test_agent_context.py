@@ -235,12 +235,22 @@ def test_every_value_has_words_for_the_customer() -> None:
     assert set(words.MATCH) == set(MatchReason)
     assert set(words.CANCELLATION) == set(ApprovalStatus)
     # The decisions of admins have their own words (admin_words).
-    decisions = {ActionEffect.APPROVED, ActionEffect.REJECTED, ActionEffect.CHANGES_REQUESTED}
+    decisions = {
+        ActionEffect.APPROVED,
+        ActionEffect.REJECTED,
+        ActionEffect.CHANGES_REQUESTED,
+        ActionEffect.RELEASED,
+        ActionEffect.CHANGED,
+    }
     for texts in (words.CONFIRM, words.WILL, words.DID):
         assert set(texts) == set(ActionEffect) - decisions
     # The other two have their own words.
     assert set(words.CARD) == set(ActionState) - {ActionState.DONE, ActionState.ENDED}
-    assert set(words.ENDED) == set(EndReason) - {EndReason.DECIDED_ELSEWHERE}
+    assert set(words.ENDED) == set(EndReason) - {
+        EndReason.DECIDED_ELSEWHERE,
+        EndReason.RELEASED_ELSEWHERE,
+        EndReason.TECHNICIAN_NOT_ELIGIBLE,
+    }
     customer = {
         ComplaintAction.ADD_NOTE,
         ComplaintAction.ADD_FILES,

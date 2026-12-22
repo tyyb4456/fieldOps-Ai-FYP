@@ -1,7 +1,8 @@
-"""What the Admin Agent can look up, and the decisions it can prepare (Doc 09 §15, ADR 0012).
+"""What the Admin Agent can look up, and what it can prepare (Doc 09 §15, ADR 0012).
 
 Everything comes from the same use cases as the admin's screens, and every number from the
-records. A decision is only prepared: a card waits in the chat, and the admin's click decides.
+records. A decision, a release and a change are only prepared: a card waits in the chat, and the
+admin's click does it.
 Lists are short: at most 10, and whether there are more. Names of customer accounts and of
 technicians are in it, because the admin decides with them; email addresses, phone numbers and
 site addresses are not.
@@ -19,6 +20,8 @@ from app.ai.text import shorten
 from app.ai.tools.admin_words import (
     BLOCKED,
     CARD,
+    CHANGE_BUTTON,
+    CHANGE_WILL,
     CONFIDENCE,
     DECISION_BUTTON,
     DECISION_WILL,
@@ -27,6 +30,8 @@ from app.ai.tools.admin_words import (
     NO_SEVERITY,
     NOT_ELIGIBLE,
     PRIORITY,
+    RELEASE_BUTTON,
+    RELEASE_WILL,
     REOPEN_REVIEW,
     REVIEW,
     SEVERITY,
@@ -38,8 +43,26 @@ from app.ai.tools.base import AgentTool, Arguments
 from app.ai.tools.customer import written_reference
 from app.application.complaints.ports import AssetSummary, TimelineEntry
 from app.application.complaints.read import GetComplaint, GetComplaintTimeline
-from app.application.conversations.actions import ActionView, ListPreparedActions, Place
-from app.application.conversations.prepare_decision import PrepareReviewDecision, WantedDecision
+from app.application.conversations.actions import (
+    ActionView,
+    ListPreparedActions,
+    Place,
+    Prepared,
+)
+from app.application.conversations.change_cards import ChangeOnCard
+from app.application.conversations.prepare_change import (
+    PrepareComplaintChange,
+    PrepareRelease,
+    WantedChange,
+)
+from app.application.conversations.prepare_decision import (
+    PrepareAssignmentDecision,
+    PreparedDecision,
+    PrepareReviewDecision,
+    WantedAssignment,
+    WantedDecision,
+)
+from app.application.conversations.review_cards import not_eligible
 from app.application.investigations.ports import InvestigationRecord
 from app.application.operations.ports import (
     ActiveWorkOrder,
@@ -66,12 +89,18 @@ from app.application.paging import Page
 from app.application.permissions import Permission
 from app.application.reviews.ports import PendingReview, ReviewRecord
 from app.application.reviews.read import ListPendingReviews
-from app.application.setup.read import GetTechnician, ListAvailability, ListTechnicians
-from app.application.setup.views import TechnicianFilter
-from app.common.exceptions import InvalidInputError, NotFoundError
+from app.application.setup.read import (
+    GetTechnician,
+    ListAssets,
+    ListAvailability,
+    ListTechnicians,
+)
+from app.application.setup.views import AssetFilter, TechnicianFilter
+from app.common.exceptions import InvalidInputError, NotFoundError, TechnicianNotEligibleError
 from app.common.types import ActorType
 from app.domain.approvals.attempts import REJECTION_CAP
 from app.domain.approvals.enums import ApprovalType, DecisionOutcome, ReviewKind
+from app.domain.assets.enums import AssetStatus
 from app.domain.complaints.enums import ComplaintStatus, Priority, Severity
 from app.domain.lifecycle import FINISHED
 from app.domain.technicians.ranking import RankReason, RankReasonCode
@@ -216,6 +245,12 @@ def _named(names: dict[str, Any]) -> Callable[[object], object]:
     return read
 
 
+_Comment = Annotated[
+    Annotated[str, Field(min_length=1, max_length=2000)] | None,
+    BeforeValidator(_nothing_if_empty),
+]
+
+
 class Decide(AboutComplaint):
     review: Annotated[ApprovalType | None, BeforeValidator(_named(_REVIEWS))] = Field(
         default=None,
@@ -226,13 +261,60 @@ class Decide(AboutComplaint):
         description="approve, reject or request_changes. A report can be approved or sent back"
         " (request_changes); a request to cancel can be approved or rejected."
     )
-    comment: Annotated[
-        Annotated[str, Field(min_length=1, max_length=2000)] | None,
-        BeforeValidator(_nothing_if_empty),
-    ] = Field(
+    comment: _Comment = Field(
         default=None,
         description="The reason or the question, in the admin's own words and language, as they"
         " wrote it. Required to reject and to request changes. If the admin gave none, ask.",
+    )
+
+
+class Assign(AboutComplaint):
+    decision: Annotated[DecisionOutcome, BeforeValidator(_named(_DECISIONS))] = Field(
+        description="approve: the technician in technician_id gets the job. reject: none of the"
+        " technicians, and a new review follows."
+    )
+    technician_id: Annotated[UUID | None, BeforeValidator(_nothing_if_empty)] = Field(
+        default=None,
+        description="Only to approve: the technician_id from get_technician_recommendations or"
+        " list_technicians. Never a name, and never one that you made up.",
+    )
+    comment: _Comment = Field(
+        default=None,
+        description="In the admin's own words and language, as they wrote it. Required to reject."
+        " If the admin gave no reason then, ask.",
+    )
+
+
+class Release(AboutComplaint):
+    reason: Annotated[str, Field(min_length=1, max_length=2000)] = Field(
+        description="Why the technician loses the job, in the admin's own words and language, as"
+        " they wrote it. If the admin gave no reason, ask."
+    )
+
+
+# As the screens call it.
+_SEVERITIES = {words.replace(" ", "_"): severity for severity, words in SEVERITY.items()}
+
+
+class Change(AboutComplaint):
+    priority: _Priority = Field(
+        default=None, description="The new priority. Only if the admin asks to change it."
+    )
+    severity: Annotated[Severity | None, BeforeValidator(_named(_SEVERITIES))] = Field(
+        default=None,
+        description="The new severity. Only if the admin asks to change it: it does not follow"
+        " from the priority.",
+    )
+    asset_id: Annotated[UUID | None, BeforeValidator(_nothing_if_empty)] = Field(
+        default=None,
+        description="The new equipment: the asset_id from list_customer_equipment. Only possible"
+        " before the complaint has a job.",
+    )
+
+
+class FindEquipment(AboutComplaint):
+    search: _Search = Field(
+        default=None, description="A part of the type, model, serial number or reference."
     )
 
 
@@ -446,7 +528,30 @@ def complaint_of(context: AnswerContext, wanted: AboutComplaint) -> UUID:
 
 def _card(card: ActionView) -> dict[str, object]:
     result = ENDED[card.end_reason] if card.end_reason is not None else CARD[card.state]
-    return {"on": _at(card.created_at), "card": card.title, "result": result}
+    return _without_gaps(
+        {
+            "on": _at(card.created_at),
+            "card": card.title,
+            "technician": None if card.technician is None else card.technician.name,
+            "changes": [_change(change) for change in card.changes],
+            "result": result,
+            "why_the_technician_cannot": None
+            if card.not_eligible is None
+            else [NOT_ELIGIBLE[reason] for reason in card.not_eligible.reasons],
+        }
+    )
+
+
+def _change(change: ChangeOnCard) -> dict[str, object]:
+    def said(value: str | None) -> str | None:
+        if change.field == "priority" and value is not None:
+            return PRIORITY[Priority(value)]
+        if change.field == "severity":
+            return _severity(None if value is None else Severity(value))
+        return value
+
+    field = "equipment" if change.field == "asset" else change.field
+    return {"what": field, "from": said(change.old) or "none", "to": said(change.new)}
 
 
 def _cards(context: AnswerContext) -> dict[str, object]:
@@ -780,27 +885,140 @@ def _recommendations(context: AnswerContext, wanted: AboutComplaint) -> dict[str
     )
 
 
-def _decide(context: AnswerContext, wanted: Decide) -> dict[str, object]:
-    question = context.question
-    found = PrepareReviewDecision(context.open_unit_of_work).execute(
-        question.actor,
-        Place(conversation_id=question.conversation.id, run_id=question.run_id),
-        complaint_of(context, wanted),
-        WantedDecision(review=wanted.review, decision=wanted.decision, comment=wanted.comment),
+def _equipment_of_customer(context: AnswerContext, wanted: FindEquipment) -> dict[str, object]:
+    actor = context.question.actor
+    complaint = (
+        GetComplaint(context.open_unit_of_work)
+        .execute(actor, complaint_of(context, wanted))
+        .view.complaint
     )
-    chosen = (found.review, wanted.decision.value)
+    found = ListAssets(context.open_unit_of_work).execute(
+        actor,
+        Page(limit=_AT_MOST + 1, text=wanted.search),
+        AssetFilter(customer_id=complaint.customer_account_id, status=AssetStatus.ACTIVE),
+    )
+    return {
+        "complaint": complaint.reference,
+        "equipment_of_its_customer": [
+            _without_gaps(
+                {
+                    "asset_id": str(one.id),
+                    "type": one.asset_type_name,
+                    "manufacturer": one.manufacturer,
+                    "model": one.model,
+                    "serial_number": one.serial_number,
+                    "reference": one.external_ref,
+                    "location": one.location,
+                    "on_this_complaint_now": True if one.id == complaint.asset_id else None,
+                }
+            )
+            for one in found[:_AT_MOST]
+        ],
+        "there_are_more": len(found) > _AT_MOST,
+    }
+
+
+# --- Preparing a card -----------------------------------------------------------------------
+
+
+def _place(context: AnswerContext) -> Place:
+    question = context.question
+    return Place(conversation_id=question.conversation.id, run_id=question.run_id)
+
+
+def _on_a_card(
+    prepared: Prepared, button: str, will: str, shown: dict[str, object]
+) -> dict[str, object]:
     return _without_gaps(
         {
             "done": False,
             "result": "The same card waits in this chat already."
-            if found.prepared.was_there
+            if prepared.was_there
             else "A card is in this chat now. Nothing is decided yet.",
-            "button_that_the_admin_must_press": DECISION_BUTTON[chosen],
-            "what_happens_only_then": DECISION_WILL[chosen],
-            "comment_on_the_card": found.comment,
+            "button_that_the_admin_must_press": button,
+            "what_happens_only_then": will,
+            **shown,
             "say": "The admin decides by pressing the button on the card. A written yes decides"
             " nothing.",
         }
+    )
+
+
+def _decision_on_a_card(found: PreparedDecision, decision: DecisionOutcome) -> dict[str, object]:
+    chosen = (found.review, decision.value)
+    return _on_a_card(
+        found.prepared,
+        DECISION_BUTTON[chosen],
+        DECISION_WILL[chosen],
+        {
+            "technician_on_the_card": None if found.technician is None else found.technician.name,
+            "comment_on_the_card": found.comment,
+        },
+    )
+
+
+def _decide(context: AnswerContext, wanted: Decide) -> dict[str, object]:
+    found = PrepareReviewDecision(context.open_unit_of_work).execute(
+        context.question.actor,
+        _place(context),
+        complaint_of(context, wanted),
+        WantedDecision(review=wanted.review, decision=wanted.decision, comment=wanted.comment),
+    )
+    return _decision_on_a_card(found, wanted.decision)
+
+
+def _assign(context: AnswerContext, wanted: Assign) -> dict[str, object]:
+    try:
+        found = PrepareAssignmentDecision(context.open_unit_of_work).execute(
+            context.question.actor,
+            _place(context),
+            complaint_of(context, wanted),
+            WantedAssignment(
+                decision=wanted.decision,
+                technician_id=wanted.technician_id,
+                comment=wanted.comment,
+            ),
+        )
+    except TechnicianNotEligibleError as error:
+        # The model gets only the message of an error, and the admin asks why.
+        why = "; ".join(NOT_ELIGIBLE[reason] for reason in not_eligible(error.details).reasons)
+        raise TechnicianNotEligibleError(
+            f"This technician cannot take the job: {why}. There is no card."
+        ) from error
+    return _decision_on_a_card(found, wanted.decision)
+
+
+def _release(context: AnswerContext, wanted: Release) -> dict[str, object]:
+    found = PrepareRelease(context.open_unit_of_work).execute(
+        context.question.actor,
+        _place(context),
+        complaint_of(context, wanted),
+        reason=wanted.reason,
+    )
+    return _on_a_card(
+        found.prepared,
+        RELEASE_BUTTON,
+        RELEASE_WILL,
+        {
+            "technician_on_the_card": found.technician_name,
+            "job": found.job_reference,
+            "reason_on_the_card": found.reason,
+        },
+    )
+
+
+def _change_complaint(context: AnswerContext, wanted: Change) -> dict[str, object]:
+    found = PrepareComplaintChange(context.open_unit_of_work).execute(
+        context.question.actor,
+        _place(context),
+        complaint_of(context, wanted),
+        WantedChange(priority=wanted.priority, severity=wanted.severity, asset_id=wanted.asset_id),
+    )
+    return _on_a_card(
+        found.prepared,
+        CHANGE_BUTTON,
+        CHANGE_WILL,
+        {"changes_on_the_card": [_change(change) for change in found.changes]},
     )
 
 
@@ -906,17 +1124,67 @@ GET_TECHNICIAN_RECOMMENDATIONS = _tool(
     frozenset({Permission.ASSIGNMENT_APPROVE}),
 )
 
+LIST_CUSTOMER_EQUIPMENT = _tool(
+    "list_customer_equipment",
+    "The equipment of the customer of a complaint, with the asset_id of each. For changing which"
+    " equipment a complaint is about.",
+    FindEquipment,
+    _equipment_of_customer,
+    frozenset({Permission.COMPLAINT_READ_ALL, Permission.SETUP_READ}),
+)
+
 RECORD_REVIEW_DECISION = AgentTool(
     name="record_review_decision",
     description="Prepares the admin's decision about a review of a complaint: approve, reject or"
     " request changes for a complaint or a reopening, accept or send back a technician's report,"
-    " approve or reject a request to cancel. Not for choosing a technician. It decides nothing:"
-    " it only puts a card into this chat, and nothing happens until the admin presses its"
-    " button. Only when the admin clearly wants this decision.",
+    " approve or reject a request to cancel. For a technician, use record_assignment_decision. It"
+    " decides nothing: it only puts a card into this chat, and nothing happens until the admin"
+    " presses its button. Only when the admin clearly wants this decision.",
     arguments=Decide,
     run=_decide,
     private=frozenset({"comment"}),
     permissions=_READ_ALL,
+)
+
+RECORD_ASSIGNMENT_DECISION = AgentTool(
+    name="record_assignment_decision",
+    description="Prepares the admin's choice of a technician for a complaint that needs one, or"
+    " the rejection of all of them. The rules check the technician now, and again when the admin"
+    " presses the button. It assigns nobody: it only puts a card into this chat, and nothing"
+    " happens until the admin presses its button. Only when the admin clearly wants this.",
+    arguments=Assign,
+    run=_assign,
+    private=frozenset({"comment"}),
+    permissions=_READ_ALL | {Permission.ASSIGNMENT_APPROVE},
+)
+RELEASE_TECHNICIAN = AgentTool(
+    name="release_technician",
+    description="Prepares taking a complaint's job away from the technician who has it. This is"
+    " also the first step to give the job to somebody else: after the release a new review waits,"
+    " and there the admin chooses. It releases nobody: it only puts a card into this chat, and"
+    " nothing happens until the admin presses its button. Only when the admin clearly wants this.",
+    arguments=Release,
+    run=_release,
+    private=frozenset({"reason"}),
+    permissions=_READ_ALL | {Permission.ASSIGNMENT_REJECT},
+)
+CHANGE_COMPLAINT = AgentTool(
+    name="change_complaint",
+    description="Prepares a change of a complaint's priority, severity or equipment. Give only"
+    " what the admin asks to change; the rest stays. It changes nothing: it only puts a card into"
+    " this chat, and nothing happens until the admin presses its button. Only when the admin"
+    " clearly wants this.",
+    arguments=Change,
+    run=_change_complaint,
+    permissions=_READ_ALL | {Permission.COMPLAINT_UPDATE},
+)
+
+# Each of them only puts a card into the chat.
+CARD_TOOLS = (
+    RECORD_REVIEW_DECISION,
+    RECORD_ASSIGNMENT_DECISION,
+    RELEASE_TECHNICIAN,
+    CHANGE_COMPLAINT,
 )
 
 READ_TOOLS = (
@@ -933,4 +1201,5 @@ READ_TOOLS = (
     GET_COMPLAINT_DETAILS,
     GET_INVESTIGATION_RESULTS,
     GET_TECHNICIAN_RECOMMENDATIONS,
+    LIST_CUSTOMER_EQUIPMENT,
 )
