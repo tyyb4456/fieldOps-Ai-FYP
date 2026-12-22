@@ -253,8 +253,9 @@ class AgentRunEvent(CreatedAtMixin, TenantBase):
 
 
 class PreparedAction(TimestampMixin, TenantBase):
-    """What the assistant has prepared for a customer, or a decision for an admin (ADR 0012). It
-    changes nothing until the person confirms it.
+    """What the assistant has prepared for a customer, or for an admin (ADR 0012): a decision, the
+    release of a technician, or a change of a complaint. It changes nothing until the person
+    confirms it.
 
     Whoever changes a row locks its conversation first.
     """
@@ -269,6 +270,8 @@ class PreparedAction(TimestampMixin, TenantBase):
         tenant_fk("prepared_actions", "asset_id", "assets"),
         tenant_fk("prepared_actions", "follow_up_of_complaint_id", "complaints"),
         tenant_fk("prepared_actions", "approval_request_id", "approval_requests"),
+        tenant_fk("prepared_actions", "technician_profile_id", "technician_profiles"),
+        tenant_fk("prepared_actions", "assignment_id", "technician_assignments"),
         CheckConstraint(
             "(kind = 'answer_question') = (information_request_id IS NOT NULL)",
             name="only_answers_have_a_question",
@@ -288,12 +291,27 @@ class PreparedAction(TimestampMixin, TenantBase):
             name="only_new_problems_are_created",
         ),
         CheckConstraint(
-            "kind = 'create_complaint' OR num_nonnulls(asset_id, follow_up_of_complaint_id) = 0",
-            name="only_new_problems_have_equipment",
+            "kind IN ('create_complaint', 'change_complaint') OR asset_id IS NULL",
+            name="only_reports_and_changes_have_equipment",
+        ),
+        CheckConstraint(
+            "kind = 'create_complaint' OR follow_up_of_complaint_id IS NULL",
+            name="only_new_problems_follow_up",
+        ),
+        CheckConstraint(
+            "kind = 'decide_review' OR technician_profile_id IS NULL",
+            name="only_decisions_choose_a_technician",
+        ),
+        CheckConstraint(
+            "(kind = 'release_assignment') = (assignment_id IS NOT NULL)",
+            name="only_releases_have_an_assignment",
         ),
         CheckConstraint("(status = 'open') = (closed_at IS NULL)", name="closed_has_time"),
         CheckConstraint("(status = 'done') = (result IS NOT NULL)", name="done_has_result"),
         CheckConstraint("(status = 'failed') = (error_code IS NOT NULL)", name="failed_has_error"),
+        CheckConstraint(
+            "status = 'failed' OR error_details IS NULL", name="only_failed_has_details"
+        ),
         # A chat never has two that wait for the person.
         Index(
             "uq_prepared_actions_open",
@@ -311,13 +329,18 @@ class PreparedAction(TimestampMixin, TenantBase):
     # Of a new problem: filled in by the click that creates it.
     complaint_id: Mapped[UUID | None]
     information_request_id: Mapped[UUID | None]
-    # Only of a new problem: the equipment, and the finished complaint that it goes on with.
+    # Of a new problem: the equipment. Of a change: the new equipment.
     asset_id: Mapped[UUID | None]
+    # Only of a new problem: the finished complaint that it goes on with.
     follow_up_of_complaint_id: Mapped[UUID | None]
     # Only of an admin's decision: the review that it decides.
     approval_request_id: Mapped[UUID | None]
-    # Exactly what will be saved: the ``reason``, the ``answers``, the new problem, or the
-    # ``decision`` with its ``comment``.
+    # Only when that decision assigns somebody: the technician that the admin has chosen.
+    technician_profile_id: Mapped[UUID | None]
+    # Only of a release: who has the job. A later technician of the same job is another one.
+    assignment_id: Mapped[UUID | None]
+    # Exactly what will be saved: the ``reason``, the ``answers``, the new problem, the
+    # ``decision`` with its ``comment``, or the ``changes``.
     content: Mapped[JsonObject]
     status: Mapped[ActionStatus] = mapped_column(
         enum_type(ActionStatus, "status"), default=ActionStatus.OPEN
@@ -325,6 +348,8 @@ class PreparedAction(TimestampMixin, TenantBase):
     result: Mapped[ActionEffect | None] = mapped_column(enum_type(ActionEffect, "result"))
     # The stable code of the error, never its text.
     error_code: Mapped[str | None]
+    # Why a technician could not take the job: the codes that the review screen gets.
+    error_details: Mapped[JsonObject | None]
     expires_at: Mapped[datetime]
     closed_at: Mapped[datetime | None]
 

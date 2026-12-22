@@ -129,6 +129,8 @@ DECISION_BUTTON: Mapping[tuple[str, str], str] = MappingProxyType(
         ("reopen", "approved"): "Approve reopening",
         ("reopen", "rejected"): "Reject reopening",
         ("reopen", "changes_requested"): "Ask the customer",
+        ("assignment_review", "approved"): "Assign technician",
+        ("assignment_review", "rejected"): "Reject all technicians",
         ("report_review", "approved"): "Accept report",
         ("report_review", "changes_requested"): "Send back to technician",
         ("cancellation_request", "approved"): "Cancel the complaint",
@@ -148,6 +150,9 @@ DECISION_WILL: Mapping[tuple[str, str], str] = MappingProxyType(
         ("reopen", "rejected"): "The complaint stays completed. The customer reads the reason.",
         ("reopen", "changes_requested"): "The customer gets the question, and the complaint waits"
         " for their answer.",
+        ("assignment_review", "approved"): "The technician gets the job.",
+        ("assignment_review", "rejected"): "Nobody gets the job. The technicians are ranked again,"
+        " and a new review waits for the admin.",
         ("report_review", "approved"): "The report is accepted, and the job is finished.",
         ("report_review", "changes_requested"): "The technician gets the question and corrects"
         " the report. The customer does not see it.",
@@ -156,6 +161,15 @@ DECISION_WILL: Mapping[tuple[str, str], str] = MappingProxyType(
         ("cancellation_request", "rejected"): "The work goes on. The customer reads the reason.",
     }
 )
+
+# Releasing a technician and changing a complaint are not reviews.
+RELEASE_BUTTON = "Release technician"
+RELEASE_WILL = (
+    "The technician loses the job, and what was done so far stays. Then a new review waits, where"
+    " the admin chooses who gets it."
+)
+CHANGE_BUTTON = "Save the change"
+CHANGE_WILL = "Only what the card names is changed. Nothing else changes with it."
 
 # What became of a card, for the agent's next answer.
 CARD: Mapping[ActionState, str] = MappingProxyType(
@@ -176,5 +190,9 @@ ENDED: Mapping[EndReason, str] = MappingProxyType(
         " decided nothing.",
         EndReason.DECIDED_ELSEWHERE: "The review was decided on its page or in another chat. This"
         " card decided nothing.",
+        EndReason.RELEASED_ELSEWHERE: "The technician was released on the page of the job or in"
+        " another chat. This card did nothing.",
+        EndReason.TECHNICIAN_NOT_ELIGIBLE: "The technician cannot take the job any more. This card"
+        " decided nothing.",
     }
 )

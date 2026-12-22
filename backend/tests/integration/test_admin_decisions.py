@@ -284,7 +284,7 @@ def test_what_a_review_does_not_allow_gets_no_card(room: Decisions) -> None:
     approved = room.play.at(C.PENDING_ASSIGNMENT_APPROVAL)
     told = room.prepare(room.about(approved), review="assignment", decision="approve")
     assert told["error"] == "VALIDATION_FAILED"
-    assert "page of the review" in told["message"]
+    assert "record_assignment_decision" in told["message"]
     nothing = room.play.at(C.ASSIGNED)
     assert room.prepare(room.about(nothing), decision="approve")["error"] == "VALIDATION_FAILED"
     assert room.cards(chat) == []

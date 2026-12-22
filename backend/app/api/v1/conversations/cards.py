@@ -10,6 +10,8 @@ from app.api.v1.complaints.schemas import SimilarComplaintOut
 from app.api.v1.information_requests.schemas import AnswerValue, InformationRequestDetails
 from app.application.conversations.actions import ActionView
 from app.application.conversations.card_views import CardEntity, CardView
+from app.application.conversations.change_cards import ChangeOnCard, JobOnCard
+from app.application.conversations.review_cards import NotEligible, ReviewOnCard, TechnicianOnCard
 from app.application.information_requests.ports import AnsweredQuestion
 from app.application.reviews.ports import ReviewRecord
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome, ReviewKind
@@ -22,6 +24,8 @@ from app.domain.conversations.actions import (
     EndReason,
 )
 from app.domain.conversations.enums import CardType, PinnedCardType
+from app.domain.technicians.eligibility import Ineligibility
+from app.domain.work_orders.enums import WorkOrderStatus
 
 
 class CardEntityOut(BaseModel):
@@ -95,6 +99,61 @@ class ReviewOnCardOut(BaseModel):
     kind: ReviewKind | None
     decision: DecisionOutcome
 
+    @classmethod
+    def of(cls, review: ReviewOnCard) -> Self:
+        return cls(id=review.id, type=review.type, kind=review.kind, decision=review.decision)
+
+
+class TechnicianOnCardOut(BaseModel):
+    """Whom the card is about: who gets the job, or who loses it."""
+
+    id: UUID
+    name: str
+
+    @classmethod
+    def of(cls, technician: TechnicianOnCard) -> Self:
+        return cls(id=technician.id, name=technician.name)
+
+
+class NotEligibleOut(BaseModel):
+    """As in the `details` of `TECHNICIAN_NOT_ELIGIBLE`."""
+
+    reasons: list[Ineligibility]
+    missing_skills: list[str]
+    expired_skills: list[str]
+
+    @classmethod
+    def of(cls, found: NotEligible) -> Self:
+        return cls(
+            reasons=list(found.reasons),
+            missing_skills=list(found.missing_skills),
+            expired_skills=list(found.expired_skills),
+        )
+
+
+class JobOnCardOut(BaseModel):
+    """The job of a release, as it is now."""
+
+    id: UUID
+    reference: str
+    status: WorkOrderStatus
+
+    @classmethod
+    def of(cls, job: JobOnCard) -> Self:
+        return cls(id=job.id, reference=job.reference, status=job.status)
+
+
+class ChangeOnCardOut(BaseModel):
+    field: Literal["priority", "severity", "asset"]
+    old: str | None = Field(
+        description="The code, or for `asset` the name of the equipment. `null`: there was none."
+    )
+    new: str
+
+    @classmethod
+    def of(cls, change: ChangeOnCard) -> Self:
+        return cls.model_validate(change, from_attributes=True)
+
 
 class PreparedActionOut(BaseModel):
     """What the assistant has prepared. Nothing has happened until the person confirms it."""
@@ -120,8 +179,8 @@ class PreparedActionOut(BaseModel):
     complaint_reference: str | None
     complaint_status: ComplaintStatus | None = Field(description="Of the complaint now.")
     version: int | None = Field(
-        description="Of the complaint now, or of the review for `decide_review`. Send it as"
-        " `expected_version`."
+        description="Of the complaint now, for `decide_review` of the review, and for"
+        " `release_assignment` of the job. Send it as `expected_version`."
     )
     question: str | None = Field(description="For an answer: what was asked.")
     lines: list[AnswerLine] = Field(description="Exactly what will be saved, or was saved.")
@@ -137,7 +196,24 @@ class PreparedActionOut(BaseModel):
     allowed_actions: list[ActionButton] = Field(description="Empty when nothing can be done.")
     review: ReviewOnCardOut | None = Field(
         description="Only for `decide_review`: the review, and the decision that a click makes."
-        " The click runs the same use case as `POST /reviews/{id}/decision`."
+        " The click runs the same use case as `POST /reviews/{id}/decision`, or for an"
+        " assignment review as `POST /reviews/{id}/assignment-decision`."
+    )
+    technician: TechnicianOnCardOut | None = Field(
+        description="Only when `decide_review` assigns somebody, and for `release_assignment`."
+    )
+    not_eligible: NotEligibleOut | None = Field(
+        description="Why the technician of an assignment cannot take the job: now, with"
+        " `end_reason` `technician_not_eligible`, or when it was confirmed, with `error_code`"
+        " `TECHNICIAN_NOT_ELIGIBLE`."
+    )
+    job: JobOnCardOut | None = Field(
+        description="Only for `release_assignment`. The click runs the same use case as"
+        " `POST /work-orders/{id}/release`."
+    )
+    changes: list[ChangeOnCardOut] = Field(
+        description="Only for `change_complaint`: all that a click changes. It runs the same use"
+        " case as `PATCH /admin/complaints/{id}`."
     )
 
     @classmethod
@@ -161,14 +237,13 @@ class PreparedActionOut(BaseModel):
             expires_at=view.expires_at,
             closed_at=view.closed_at,
             allowed_actions=list(view.buttons),
-            review=None
-            if view.review is None
-            else ReviewOnCardOut(
-                id=view.review.id,
-                type=view.review.type,
-                kind=view.review.kind,
-                decision=view.review.decision,
-            ),
+            review=None if view.review is None else ReviewOnCardOut.of(view.review),
+            technician=None if view.technician is None else TechnicianOnCardOut.of(view.technician),
+            not_eligible=None
+            if view.not_eligible is None
+            else NotEligibleOut.of(view.not_eligible),
+            job=None if view.job is None else JobOnCardOut.of(view.job),
+            changes=[ChangeOnCardOut.of(change) for change in view.changes],
         )
 
 

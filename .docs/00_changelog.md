@@ -800,3 +800,17 @@ Part B of Phase 8 (ADR 0012, decisions 26 to 37). New migration 0025 (`prepared_
 | The rules `admin-2`: the button decides, a written "yes" decides nothing | 05 §5.5, ADR 0012 |
 | The admin's chat shows and confirms these cards | ADR 0012 |
 | Part B is built | 12 Phase 8 |
+
+## Revision 2.34 -- Phase 8, assignments, releases and changes in the admin chat
+
+Part C of Phase 8 (ADR 0012, decisions 38 to 50). New migration 0026 (`prepared_actions.technician_profile_id`, `assignment_id` and `error_details`, the kinds `release_assignment` and `change_complaint`, and the results `released` and `changed`). The cards of `GET /conversations/{id}/messages` and the answers of `confirm` and `refuse` have new fields `technician`, `not_eligible`, `job` and `changes`, and `end_reason` new values `released_elsewhere` and `technician_not_eligible`. No new endpoint, package, event, setting, or permission, and the screens work as before. No real model calls.
+
+| Decision | Where |
+|---|---|
+| `record_assignment_decision` prepares the choice of a technician, or the rejection of all of them | 05 §5.5, 09 §13.2, §15, ADR 0012 |
+| `release_technician` and `change_complaint` are new canonical tools that prepare a card; `list_customer_equipment` is a new tool that reads | 09 §15, ADR 0012 |
+| The click runs the use cases of the screens, split into `execute` and a part that runs in the transaction of the card | 09 §8.5, ADR 0012 |
+| A release is about one technician, and a change about the values that the admin saw; otherwise the card has ended | 09 §8.5, ADR 0012 |
+| `TECHNICIAN_NOT_ELIGIBLE` ends a card, and the card keeps the reasons | 03 §4.4, 09 §8.5, ADR 0012 |
+| The rules `admin-3` | 05 §5.5, ADR 0012 |
+| Part C is built | 12 Phase 8 |

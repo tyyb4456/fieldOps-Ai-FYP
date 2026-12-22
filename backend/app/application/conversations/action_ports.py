@@ -18,13 +18,18 @@ class NewAction:
     complaint_id: UUID | None
     # Only for an answer.
     information_request_id: UUID | None = None
-    # Only for a new problem, and both can be missing.
+    # The equipment of a new problem, or the new equipment of a complaint that an admin changes.
     asset_id: UUID | None = None
+    # Only for a new problem.
     follow_up_of_complaint_id: UUID | None = None
     # Only for an admin's decision: the review.
     approval_request_id: UUID | None = None
-    # Exactly what will be saved: the ``reason``, the ``answers``, the new problem, or the
-    # ``decision`` with its ``comment``.
+    # Only when that decision assigns somebody.
+    technician_id: UUID | None = None
+    # Only for a release: who has the job.
+    assignment_id: UUID | None = None
+    # Exactly what will be saved: the ``reason``, the ``answers``, the new problem, the
+    # ``decision`` with its ``comment``, or the ``changes``.
     content: Mapping[str, object]
     expires_at: datetime
 
@@ -35,6 +40,8 @@ class ActionRecord(NewAction):
     status: ActionStatus
     result: ActionEffect | None
     error_code: str | None
+    # Of a technician who could not take the job: why not.
+    error_details: Mapping[str, object] | None
     closed_at: datetime | None
     created_at: datetime
 
@@ -66,5 +73,6 @@ class PreparedActionRepository(Protocol):
         *,
         result: ActionEffect | None = None,
         error_code: str | None = None,
+        error_details: Mapping[str, object] | None = None,
         created_complaint_id: UUID | None = None,
     ) -> None: ...

@@ -9166,7 +9166,7 @@
           "conversations"
         ],
         "summary": "Confirm Action",
-        "description": "Does what the card shows, with the same rules as the forms and without the assistant. The\nanswer says what happened: look at `state`, it can be `failed`. A second click shows what the\nfirst one did. `STALE_VERSION`: the complaint has changed since the card was shown (for an\nadmin's `decide_review`: the review). `POSSIBLE_DUPLICATE`: a similar problem was reported\nsince then. With both, nothing happened. Load the card again and let the person decide. A\ndecision that was made elsewhere meanwhile ends the card as `failed` with\n`REVIEW_NOT_PENDING`.",
+        "description": "Does what the card shows, with the same rules as the forms and without the assistant. The\nanswer says what happened: look at `state`, it can be `failed`. A second click shows what the\nfirst one did. `STALE_VERSION`: the complaint has changed since the card was shown (for an\nadmin's `decide_review`: the review, and for `release_assignment`: the job).\n`POSSIBLE_DUPLICATE`: a similar problem was reported since then. With both,\nnothing happened. Load the card again and let the person decide. A\ndecision that was made elsewhere meanwhile ends the card as `failed` with\n`REVIEW_NOT_PENDING`, and a technician who cannot take the job any more ends it with\n`TECHNICIAN_NOT_ELIGIBLE` and the reasons in `not_eligible`.",
         "operationId": "confirm_action",
         "security": [
           {
@@ -17133,7 +17133,9 @@
           "created",
           "approved",
           "rejected",
-          "changes_requested"
+          "changes_requested",
+          "released",
+          "changed"
         ],
         "title": "ActionEffect",
         "description": "What a click does to the complaint, or has done."
@@ -17145,7 +17147,9 @@
           "reopen_complaint",
           "answer_question",
           "create_complaint",
-          "decide_review"
+          "decide_review",
+          "release_assignment",
+          "change_complaint"
         ],
         "title": "ActionKind"
       },
@@ -18817,6 +18821,42 @@
           "unchanged"
         ],
         "title": "Change"
+      },
+      "ChangeOnCardOut": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "priority",
+              "severity",
+              "asset"
+            ],
+            "title": "Field"
+          },
+          "old": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old",
+            "description": "The code, or for `asset` the name of the equipment. `null`: there was none."
+          },
+          "new": {
+            "type": "string",
+            "title": "New"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "old",
+          "new"
+        ],
+        "title": "ChangeOnCardOut"
       },
       "ClosedBy": {
         "type": "string",
@@ -21062,7 +21102,9 @@
           "expired",
           "replaced",
           "not_possible",
-          "decided_elsewhere"
+          "decided_elsewhere",
+          "released_elsewhere",
+          "technician_not_eligible"
         ],
         "title": "EndReason"
       },
@@ -22539,6 +22581,30 @@
         ],
         "title": "IssueSeverity"
       },
+      "JobOnCardOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "status": {
+            "$ref": "#/components/schemas/WorkOrderStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "reference",
+          "status"
+        ],
+        "title": "JobOnCardOut",
+        "description": "The job of a release, as it is now."
+      },
       "LinkedComplaint": {
         "properties": {
           "complaint_id": {
@@ -23141,6 +23207,39 @@
           "requirement"
         ],
         "title": "NeededSkillOut"
+      },
+      "NotEligibleOut": {
+        "properties": {
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/Ineligibility"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "missing_skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Skills"
+          },
+          "expired_skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Expired Skills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reasons",
+          "missing_skills",
+          "expired_skills"
+        ],
+        "title": "NotEligibleOut",
+        "description": "As in the `details` of `TECHNICIAN_NOT_ELIGIBLE`."
       },
       "NoteCreate": {
         "properties": {
@@ -23920,7 +24019,7 @@
               }
             ],
             "title": "Version",
-            "description": "Of the complaint now, or of the review for `decide_review`. Send it as `expected_version`."
+            "description": "Of the complaint now, for `decide_review` of the review, and for `release_assignment` of the job. Send it as `expected_version`."
           },
           "question": {
             "anyOf": [
@@ -23989,7 +24088,48 @@
                 "type": "null"
               }
             ],
-            "description": "Only for `decide_review`: the review, and the decision that a click makes. The click runs the same use case as `POST /reviews/{id}/decision`."
+            "description": "Only for `decide_review`: the review, and the decision that a click makes. The click runs the same use case as `POST /reviews/{id}/decision`, or for an assignment review as `POST /reviews/{id}/assignment-decision`."
+          },
+          "technician": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TechnicianOnCardOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only when `decide_review` assigns somebody, and for `release_assignment`."
+          },
+          "not_eligible": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotEligibleOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the technician of an assignment cannot take the job: now, with `end_reason` `technician_not_eligible`, or when it was confirmed, with `error_code` `TECHNICIAN_NOT_ELIGIBLE`."
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobOnCardOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for `release_assignment`. The click runs the same use case as `POST /work-orders/{id}/release`."
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeOnCardOut"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "Only for `change_complaint`: all that a click changes. It runs the same use case as `PATCH /admin/complaints/{id}`."
           }
         },
         "type": "object",
@@ -24012,7 +24152,11 @@
           "expires_at",
           "closed_at",
           "allowed_actions",
-          "review"
+          "review",
+          "technician",
+          "not_eligible",
+          "job",
+          "changes"
         ],
         "title": "PreparedActionOut",
         "description": "What the assistant has prepared. Nothing has happened until the person confirms it."
@@ -25961,6 +26105,26 @@
           "invitation"
         ],
         "title": "TechnicianDetailsOut"
+      },
+      "TechnicianOnCardOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TechnicianOnCardOut",
+        "description": "Whom the card is about: who gets the job, or who loses it."
       },
       "TechnicianOut": {
         "properties": {

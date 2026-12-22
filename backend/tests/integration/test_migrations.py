@@ -430,6 +430,60 @@ def test_going_back_deletes_only_the_cards_of_new_problems(
     command.upgrade(config, "head")
 
 
+def test_going_back_deletes_only_the_cards_of_assignments_releases_and_changes(
+    database_url: str, engine: Engine
+) -> None:
+    """0026: the cards of Part B stay. Links are not checked here."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0026")
+    with engine.begin() as connection:
+        connection.execute(text("SET session_replication_role = replica"))
+        connection.execute(
+            text(
+                """
+                INSERT INTO prepared_actions (id, organization_id, conversation_id, run_id, kind,
+                    complaint_id, approval_request_id, technician_profile_id, assignment_id,
+                    asset_id, content, status, error_code, error_details, expires_at, closed_at)
+                SELECT gen_random_uuid(), md5('org')::uuid, gen_random_uuid(), gen_random_uuid(),
+                       kind, gen_random_uuid(), review, technician, assignment, asset,
+                       content::jsonb, status, error, details::jsonb, now(),
+                       CASE WHEN status <> 'open' THEN now() END
+                FROM (VALUES
+                    ('decide_review', gen_random_uuid(), NULL::uuid, NULL::uuid, NULL::uuid,
+                     '{"review": "report_review"}', 'open', NULL, NULL),
+                    ('decide_review', gen_random_uuid(), gen_random_uuid(), NULL, NULL,
+                     '{"review": "assignment_review"}', 'failed', 'TECHNICIAN_NOT_ELIGIBLE',
+                     '{"reasons": ["on_time_off"]}'),
+                    ('release_assignment', NULL, NULL, gen_random_uuid(), NULL, '{}', 'open',
+                     NULL, NULL),
+                    ('change_complaint', NULL, NULL, NULL, gen_random_uuid(), '{}', 'open',
+                     NULL, NULL),
+                    ('cancel_complaint', NULL, NULL, NULL, NULL, '{}', 'open', NULL, NULL)
+                ) AS rows(kind, review, technician, assignment, asset, content, status, error,
+                          details);
+                INSERT INTO messages (id, organization_id, conversation_id, sequence, message_type,
+                    content, card_type, prepared_action_id)
+                SELECT gen_random_uuid(), organization_id, conversation_id, 1, 'card', 'A card',
+                       'confirmation', id
+                FROM prepared_actions;
+                """
+            )
+        )
+
+    command.downgrade(config, "0025")
+
+    with engine.connect() as connection:
+        kept = connection.scalars(
+            text(
+                "SELECT a.kind FROM messages m JOIN prepared_actions a"
+                " ON a.id = m.prepared_action_id ORDER BY a.kind"
+            )
+        ).all()
+        cards = connection.scalar(text("SELECT count(*) FROM messages"))
+    assert (list(kept), cards) == (["cancel_complaint", "decide_review"], 2)
+    command.upgrade(config, "head")
+
+
 def test_existing_assignment_reviews_get_their_attempt(database_url: str, engine: Engine) -> None:
     """0022: rejections count since the last approved review; no old review becomes manual."""
     config = alembic_config(database_url)

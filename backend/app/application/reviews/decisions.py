@@ -68,6 +68,11 @@ class ReviewDecision:
     _outcome: ClassVar[DecisionOutcome]
     _operation: ClassVar[Operation]
     _action: ClassVar[str]
+    _comment_required: ClassVar[bool] = False
+
+    @classmethod
+    def comment_required(cls) -> bool:
+        return cls._comment_required
 
     def __init__(self, open_unit_of_work: UnitOfWorkFactory) -> None:
         self._open_unit_of_work = open_unit_of_work
@@ -185,35 +190,8 @@ class ReviewDecision:
             },
         )
 
-    def _finish(
-        self,
-        uow: UnitOfWork,
-        actor: ActorContext,
-        open_: OpenReview,
-        moved: ComplaintRecord,
-        decision: DecisionRecord,
-        key: str,
-        *,
-        event_type: str,
-        payload: EventPayload | None = None,
-        changes: Mapping[str, object] | None = None,
-    ) -> DecisionResult:
-        result = self._record(
-            uow,
-            actor,
-            open_,
-            moved,
-            decision,
-            event_type=event_type,
-            payload=payload,
-            changes=changes,
-        )
-        self._complete(uow, key, result)
-        uow.commit()
-        return result
-
     def _replay(self, decision: DecisionInput, stored: StoredResult) -> DecisionResult:
-        assert stored.resource_id is not None  # noqa: S101 - _finish always stores it
+        assert stored.resource_id is not None  # noqa: S101 - _complete always stores it
         return DecisionResult(
             review_id=decision.review_id,
             decision_id=stored.resource_id,
@@ -225,15 +203,9 @@ class ReviewDecision:
 
 
 class OrdinaryDecision(ReviewDecision):
-    """Every decision but an assignment: it needs nothing but a comment. So the review screen and
-    a card in the admin's chat (ADR 0012) run the same code, with the same checks, audit and
-    outbox event."""
-
-    _comment_required: ClassVar[bool] = False
-
-    @classmethod
-    def comment_required(cls) -> bool:
-        return cls._comment_required
+    """Every decision that needs nothing but a comment: all but the choice of a technician. So the
+    review screen and a card in the admin's chat (ADR 0012) run the same code, with the same
+    checks, audit and outbox event."""
 
     def execute(
         self, actor: ActorContext, decision: DecisionInput, *, idempotency_key: str

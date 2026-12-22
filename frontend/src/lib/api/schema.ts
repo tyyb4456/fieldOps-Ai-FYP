@@ -1005,10 +1005,12 @@ export interface paths {
          * @description Does what the card shows, with the same rules as the forms and without the assistant. The
          *     answer says what happened: look at `state`, it can be `failed`. A second click shows what the
          *     first one did. `STALE_VERSION`: the complaint has changed since the card was shown (for an
-         *     admin's `decide_review`: the review). `POSSIBLE_DUPLICATE`: a similar problem was reported
-         *     since then. With both, nothing happened. Load the card again and let the person decide. A
+         *     admin's `decide_review`: the review, and for `release_assignment`: the job).
+         *     `POSSIBLE_DUPLICATE`: a similar problem was reported since then. With both,
+         *     nothing happened. Load the card again and let the person decide. A
          *     decision that was made elsewhere meanwhile ends the card as `failed` with
-         *     `REVIEW_NOT_PENDING`.
+         *     `REVIEW_NOT_PENDING`, and a technician who cannot take the job any more ends it with
+         *     `TECHNICIAN_NOT_ELIGIBLE` and the reasons in `not_eligible`.
          */
         post: operations["confirm_action"];
         delete?: never;
@@ -1752,12 +1754,12 @@ export interface components {
          * @description What a click does to the complaint, or has done.
          * @enum {string}
          */
-        ActionEffect: "cancelled" | "cancellation_requested" | "reopened" | "answered" | "completed" | "created" | "approved" | "rejected" | "changes_requested";
+        ActionEffect: "cancelled" | "cancellation_requested" | "reopened" | "answered" | "completed" | "created" | "approved" | "rejected" | "changes_requested" | "released" | "changed";
         /**
          * ActionKind
          * @enum {string}
          */
-        ActionKind: "cancel_complaint" | "reopen_complaint" | "answer_question" | "create_complaint" | "decide_review";
+        ActionKind: "cancel_complaint" | "reopen_complaint" | "answer_question" | "create_complaint" | "decide_review" | "release_assignment" | "change_complaint";
         /**
          * ActionState
          * @description As the person sees it now.
@@ -2349,6 +2351,21 @@ export interface components {
          * @enum {string}
          */
         Change: "created" | "updated" | "unchanged";
+        /** ChangeOnCardOut */
+        ChangeOnCardOut: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "priority" | "severity" | "asset";
+            /**
+             * Old
+             * @description The code, or for `asset` the name of the equipment. `null`: there was none.
+             */
+            old: string | null;
+            /** New */
+            new: string;
+        };
         /**
          * ClosedBy
          * @enum {string}
@@ -3149,7 +3166,7 @@ export interface components {
          * EndReason
          * @enum {string}
          */
-        EndReason: "expired" | "replaced" | "not_possible" | "decided_elsewhere";
+        EndReason: "expired" | "replaced" | "not_possible" | "decided_elsewhere" | "released_elsewhere" | "technician_not_eligible";
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -3738,6 +3755,20 @@ export interface components {
          * @enum {string}
          */
         IssueSeverity: "blocker" | "warning";
+        /**
+         * JobOnCardOut
+         * @description The job of a release, as it is now.
+         */
+        JobOnCardOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reference */
+            reference: string;
+            status: components["schemas"]["WorkOrderStatus"];
+        };
         /** LinkedComplaint */
         LinkedComplaint: {
             /**
@@ -3977,6 +4008,18 @@ export interface components {
             /** Name */
             name: string;
             requirement: components["schemas"]["SkillRequirement"];
+        };
+        /**
+         * NotEligibleOut
+         * @description As in the `details` of `TECHNICIAN_NOT_ELIGIBLE`.
+         */
+        NotEligibleOut: {
+            /** Reasons */
+            reasons: components["schemas"]["Ineligibility"][];
+            /** Missing Skills */
+            missing_skills: string[];
+            /** Expired Skills */
+            expired_skills: string[];
         };
         /** NoteCreate */
         NoteCreate: {
@@ -4246,7 +4289,7 @@ export interface components {
             complaint_status: components["schemas"]["ComplaintStatus"] | null;
             /**
              * Version
-             * @description Of the complaint now, or of the review for `decide_review`. Send it as `expected_version`.
+             * @description Of the complaint now, for `decide_review` of the review, and for `release_assignment` of the job. Send it as `expected_version`.
              */
             version: number | null;
             /**
@@ -4281,8 +4324,19 @@ export interface components {
              * @description Empty when nothing can be done.
              */
             allowed_actions: components["schemas"]["ActionButton"][];
-            /** @description Only for `decide_review`: the review, and the decision that a click makes. The click runs the same use case as `POST /reviews/{id}/decision`. */
+            /** @description Only for `decide_review`: the review, and the decision that a click makes. The click runs the same use case as `POST /reviews/{id}/decision`, or for an assignment review as `POST /reviews/{id}/assignment-decision`. */
             review: components["schemas"]["ReviewOnCardOut"] | null;
+            /** @description Only when `decide_review` assigns somebody, and for `release_assignment`. */
+            technician: components["schemas"]["TechnicianOnCardOut"] | null;
+            /** @description Why the technician of an assignment cannot take the job: now, with `end_reason` `technician_not_eligible`, or when it was confirmed, with `error_code` `TECHNICIAN_NOT_ELIGIBLE`. */
+            not_eligible: components["schemas"]["NotEligibleOut"] | null;
+            /** @description Only for `release_assignment`. The click runs the same use case as `POST /work-orders/{id}/release`. */
+            job: components["schemas"]["JobOnCardOut"] | null;
+            /**
+             * Changes
+             * @description Only for `change_complaint`: all that a click changes. It runs the same use case as `PATCH /admin/complaints/{id}`.
+             */
+            changes: components["schemas"]["ChangeOnCardOut"][];
         };
         /**
          * Priority
@@ -5080,6 +5134,19 @@ export interface components {
              */
             can_edit_person: boolean;
             invitation: components["schemas"]["InvitationOut"] | null;
+        };
+        /**
+         * TechnicianOnCardOut
+         * @description Whom the card is about: who gets the job, or who loses it.
+         */
+        TechnicianOnCardOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** TechnicianOut */
         TechnicianOut: {

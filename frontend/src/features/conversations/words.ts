@@ -36,7 +36,11 @@ const TOOLS: Record<string, readonly [string, string, string]> = {
   get_technician_availability: forms('who is working'),
   get_investigation_results: forms('the investigation'),
   get_technician_recommendations: forms('who can do the job'),
+  list_customer_equipment: forms('the customer’s equipment'),
   record_review_decision: card('for your decision'),
+  record_assignment_decision: card('for your choice of a technician'),
+  release_technician: card('to release the technician'),
+  change_complaint: card('to change the complaint'),
 }
 
 function forms(what: string) {
@@ -88,7 +92,9 @@ type Effect = Schemas['ActionEffect']
 type Kind = Schemas['ActionKind']
 /** What an admin's decision does. Its words are below, with the review. */
 export type DecisionEffect = Extract<Effect, 'approved' | 'rejected' | 'changes_requested'>
-export type CustomerEffect = Exclude<Effect, DecisionEffect>
+/** What else only an admin does: release a technician, or change a complaint. */
+export type StepEffect = Extract<Effect, 'released' | 'changed'>
+export type CustomerEffect = Exclude<Effect, DecisionEffect | StepEffect>
 
 /** The assistant names these buttons too: backend/app/ai/tools/customer_words.py. */
 export const CONFIRM: Record<CustomerEffect, string> = {
@@ -109,6 +115,8 @@ export const REFUSE: Record<Kind, string> = {
   answer_question: 'Don’t send it',
   create_complaint: 'Don’t send it',
   decide_review: 'Not now',
+  release_assignment: 'Not now',
+  change_complaint: 'Not now',
 }
 
 /** What a click does now. */
@@ -138,6 +146,8 @@ export const REFUSED: Record<Kind, string> = {
   answer_question: 'You said no. Nothing was sent.',
   create_complaint: 'You said no. Nothing was reported.',
   decide_review: 'You said no. Nothing was decided.',
+  release_assignment: 'You said no. The technician still has the job.',
+  change_complaint: 'You said no. The complaint was not changed.',
 }
 
 export const ENDED: Record<Schemas['EndReason'], string> = {
@@ -147,6 +157,10 @@ export const ENDED: Record<Schemas['EndReason'], string> = {
     'This is not possible any more, because something has changed. Nothing was changed by this card.',
   decided_elsewhere:
     'This card has ended, because the review was decided on its page or in another chat. Nothing was changed by it.',
+  released_elsewhere:
+    'This card has ended, because the technician was released on the page of the job or in another chat. Nothing was changed by it.',
+  technician_not_eligible:
+    'This is not possible now, because the technician cannot take the job. Nobody was assigned by this card.',
 }
 
 /** An admin's decision, by the review (its type, or `reopen`) and the decision. */
@@ -164,6 +178,8 @@ export const DECISION_BUTTON: Partial<Record<DecisionKey, string>> = {
   'reopen:approved': 'Approve reopening',
   'reopen:rejected': 'Reject reopening',
   'reopen:changes_requested': 'Ask the customer',
+  'assignment_review:approved': 'Assign technician',
+  'assignment_review:rejected': 'Reject all technicians',
   'report_review:approved': 'Accept report',
   'report_review:changes_requested': 'Send back to technician',
   'cancellation_request:approved': 'Cancel the complaint',
@@ -180,6 +196,9 @@ export const DECISION_WILL: Partial<Record<DecisionKey, string>> = {
   'reopen:rejected': 'The complaint stays completed. The customer reads the reason.',
   'reopen:changes_requested':
     'The customer gets the question, and the complaint waits for their answer.',
+  'assignment_review:approved': 'The technician gets the job. The rules are checked again first.',
+  'assignment_review:rejected':
+    'Nobody gets the job. The technicians are ranked again, and a new review waits for you.',
   'report_review:approved': 'The report is accepted, and the job is finished.',
   'report_review:changes_requested':
     'The technician gets the question and corrects the report. The customer does not see it.',
@@ -191,6 +210,24 @@ export const DECISION_DID: Record<DecisionEffect, string> = {
   approved: 'You confirmed this. The approval is recorded, as on the page of the review.',
   rejected: 'You confirmed this. The rejection is recorded, as on the page of the review.',
   changes_requested: 'You confirmed this. The question was sent, as on the page of the review.',
+}
+
+/** Releasing and changing. The assistant names these buttons too: admin_words.py. */
+export const STEP_BUTTON: Record<StepEffect, string> = {
+  released: 'Release technician',
+  changed: 'Save the change',
+}
+
+export const STEP_WILL: Record<StepEffect, string> = {
+  released:
+    'The technician loses the job, and what was done so far stays. After that you choose who gets it.',
+  changed: 'Only this is changed. Nothing else changes with it.',
+}
+
+export const STEP_DID: Record<StepEffect, string> = {
+  released:
+    'You confirmed this. The technician no longer has the job. A new review follows, where you choose who gets it.',
+  changed: 'You confirmed this. The complaint was changed.',
 }
 
 /** Below an answer that is not complete. */

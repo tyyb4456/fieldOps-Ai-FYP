@@ -104,8 +104,12 @@ export const PROFICIENCIES: Record<Schemas['Proficiency'], string> = {
 
 type Technician = Schemas['TechnicianAssessment']
 
+/** A card in the chat has only the reasons, without the number of jobs. */
+type NotEligible = Schemas['NotEligibleOut'] &
+  Partial<Pick<Technician, 'open_jobs' | 'max_active_jobs'>>
+
 /** Why this person cannot take the job, one sentence for each reason. */
-export function whyNot(technician: Technician): string[] {
+export function whyNot(technician: NotEligible): string[] {
   const names = (codes: string[]) => codes.map(skillName).join(', ')
   return technician.reasons.map((reason) => {
     switch (reason) {
@@ -126,15 +130,20 @@ export function whyNot(technician: Technician): string[] {
       case 'on_time_off':
         return 'Has time off.'
       case 'job_cap_reached':
-        return `Has enough jobs already (${jobs(technician)}).`
+        return technician.open_jobs === undefined
+          ? 'Has enough jobs already.'
+          : `Has enough jobs already (${jobs(technician)}).`
       case 'excluded':
         return 'Was ruled out for this job.'
     }
   })
 }
 
-export const jobs = ({ open_jobs, max_active_jobs }: Technician) =>
-  max_active_jobs === null ? `${open_jobs}` : `${open_jobs} of ${max_active_jobs}`
+export const jobs = ({
+  open_jobs,
+  max_active_jobs,
+}: Partial<Pick<Technician, 'open_jobs' | 'max_active_jobs'>>) =>
+  max_active_jobs == null ? `${open_jobs}` : `${open_jobs} of ${max_active_jobs}`
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
 

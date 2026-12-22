@@ -16,6 +16,10 @@ class ActionKind(StrEnum):
     CREATE_COMPLAINT = "create_complaint"
     # Only for admins: a decision about a review, as on the review screen.
     DECIDE_REVIEW = "decide_review"
+    # Only for admins: take the job away from its technician. A new assignment review follows.
+    RELEASE_ASSIGNMENT = "release_assignment"
+    # Only for admins: the priority, the severity, or the equipment.
+    CHANGE_COMPLAINT = "change_complaint"
 
 
 class ActionStatus(StrEnum):
@@ -44,6 +48,10 @@ class ActionEffect(StrEnum):
     APPROVED = "approved"
     REJECTED = "rejected"
     CHANGES_REQUESTED = "changes_requested"
+    # The technician no longer has the job.
+    RELEASED = "released"
+    # The fields of the complaint that the card names.
+    CHANGED = "changed"
 
 
 class ActionState(StrEnum):
@@ -63,6 +71,10 @@ class EndReason(StrEnum):
     NOT_POSSIBLE = "not_possible"
     # The review was decided on its page or in another chat.
     DECIDED_ELSEWHERE = "decided_elsewhere"
+    # The technician was released on the page of the job or in another chat.
+    RELEASED_ELSEWHERE = "released_elsewhere"
+    # The chosen technician cannot take the job any more.
+    TECHNICIAN_NOT_ELIGIBLE = "technician_not_eligible"
 
 
 class ActionButton(StrEnum):
@@ -76,6 +88,8 @@ _TITLES: Mapping[ActionKind, str] = MappingProxyType(
         ActionKind.REOPEN_COMPLAINT: "Open complaint {} again?",
         ActionKind.ANSWER_QUESTION: "Send your answer for complaint {}?",
         ActionKind.CREATE_COMPLAINT: "Report this problem?",
+        ActionKind.RELEASE_ASSIGNMENT: "Release the technician of complaint {}?",
+        ActionKind.CHANGE_COMPLAINT: "Change complaint {}?",
     }
 )
 
@@ -88,6 +102,8 @@ _DECISION_TITLES: Mapping[tuple[str, str], str] = MappingProxyType(
         ("reopen", "approved"): "Approve reopening complaint {}?",
         ("reopen", "rejected"): "Reject reopening complaint {}?",
         ("reopen", "changes_requested"): "Ask the customer about reopening complaint {}?",
+        ("assignment_review", "approved"): "Assign a technician to complaint {}?",
+        ("assignment_review", "rejected"): "Reject all technicians for complaint {}?",
         ("report_review", "approved"): "Accept the report of complaint {}?",
         ("report_review", "changes_requested"): "Send the report of complaint {} back?",
         ("cancellation_request", "approved"): "Cancel complaint {} as the customer asked?",
@@ -119,7 +135,7 @@ def state_of(
     expires_at: datetime,
     possible: bool,
     now: datetime,
-    decided_elsewhere: bool = False,
+    why_not: EndReason = EndReason.NOT_POSSIBLE,
 ) -> tuple[ActionState, EndReason | None]:
     if status is ActionStatus.REPLACED:
         return ActionState.ENDED, EndReason.REPLACED
@@ -127,8 +143,6 @@ def state_of(
         return ActionState(status.value), None
     if now >= expires_at:
         return ActionState.ENDED, EndReason.EXPIRED
-    if decided_elsewhere:
-        return ActionState.ENDED, EndReason.DECIDED_ELSEWHERE
     if not possible:
-        return ActionState.ENDED, EndReason.NOT_POSSIBLE
+        return ActionState.ENDED, why_not
     return ActionState.OPEN, None

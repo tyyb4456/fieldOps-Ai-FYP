@@ -12,9 +12,9 @@ import { MATCHES, STATUS } from '@/features/customer/words'
 import { useSession } from '@/features/identity/session'
 import { messageOf, type ApiError } from '@/lib/api/errors'
 import { Frame } from './card-frame'
-import { focusChat, TEXT } from './card-helpers'
+import { focusChat, isAdminAction, TEXT } from './card-helpers'
 import { useConfirmAction, useRefuseAction, type ConfirmationCard, type Prepared } from './queries'
-import { DecisionInChat } from './decision'
+import { AdminActionInChat } from './decision'
 import {
   CONFIRM,
   CONFIRM_DIFFERENT,
@@ -62,16 +62,8 @@ export function ConfirmationInChat({ card, at, chatId }: ConfirmationProps) {
       </Frame>
     )
   }
-  if (action.review) {
-    return (
-      <DecisionInChat
-        title={title}
-        at={at}
-        chatId={chatId}
-        action={action}
-        review={action.review}
-      />
-    )
+  if (isAdminAction(action)) {
+    return <AdminActionInChat title={title} at={at} chatId={chatId} action={action} />
   }
   const { state, question, lines } = action
   const isOpen = state === 'open'
