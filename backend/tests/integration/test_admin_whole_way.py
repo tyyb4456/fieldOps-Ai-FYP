@@ -135,7 +135,11 @@ def test_an_admin_asks_and_acts_in_a_general_chat(desk: Desk, signed_in_app: Fas
     # Auditable: who decided, through which way, and the event for the workflow.
     with desk.session_factory() as session:
         audit: Any = session.scalars(
-            select(AuditEvent).where(AuditEvent.action == "assignment.approved")
+            select(AuditEvent).where(
+                AuditEvent.organization_id == desk.chats.world.organization_id,
+                AuditEvent.action == "assignment.approved",
+                AuditEvent.resource_id == waiting,
+            )
         ).one()
         events = session.scalars(
             select(OutboxEvent.event_type).where(
