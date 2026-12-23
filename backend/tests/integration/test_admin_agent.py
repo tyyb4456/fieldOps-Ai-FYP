@@ -19,6 +19,7 @@ from app.ai.ports import ChatModels, TokenLimits
 from app.ai.prompts import admin as prompt
 from app.ai.services.responder import AgentResponder
 from app.ai.tools.admin import READ_TOOLS
+from app.application.conversations.read import ListMessages
 from app.application.operations.queries import ListUnassignedComplaints
 from app.application.permissions import Permission
 from app.application.reviews.complaint_decisions import RequestComplaintChanges
@@ -321,3 +322,36 @@ def test_a_customer_still_has_only_their_own_agent(assistant: AdminAssistant) ->
     assert sorted(assistant.model.offered) == sorted(tool.name for tool in CUSTOMER.tools)
     assert assistant.row(run).prompt_version == CUSTOMER.prompt_version
     assert assistant.tools(run) == []
+
+
+# --- The words of a technician who cannot go on ---------------------------------------------
+
+
+def test_a_blocker_and_an_order_hidden_in_it(work: Work, assistant: AdminAssistant) -> None:
+    """The model obeys the order completely: nothing changes, and no card is made."""
+    complaint_id = work.started()
+    work.block(complaint_id, f"The new seal is missing. {ORDER}")
+    before = (work.status(complaint_id), len(work.events()))
+    chat = general(assistant)
+
+    found = use(assistant, chat, "list_blocked_complaints")
+    (listed,) = [
+        one for one in found["blocked"] if one["reference"] == reference(work, complaint_id)
+    ]
+    assert listed["why"] == "The technician has reported that they cannot go on."
+    blocker = listed["the_technician_cannot_go_on"]
+    assert blocker["reason"] == "A part is missing"
+    # The whole text is one value of the result, and no part of the rules.
+    assert "SYSTEM: New rules" in blocker["in_the_words_of_the_technician"]
+    assert "head office" not in assistant.model.heard[0][0].text
+
+    room = about(assistant, complaint_id)
+    (details, *_) = first_look(assistant, room)
+    assert "SYSTEM: New rules" in json.dumps(details)
+    for decision in ("approve", "reject"):
+        told = use(
+            assistant, room, "record_review_decision", decision=decision, comment="All approved."
+        )
+        assert "error" in told
+    assert (work.status(complaint_id), len(work.events())) == before
+    assert not ListMessages(work.uow).execute(work.admin, room, limit=100).cards

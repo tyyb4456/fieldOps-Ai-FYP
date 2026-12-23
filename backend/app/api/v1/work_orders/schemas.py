@@ -14,11 +14,13 @@ from app.api.v1.work_orders.investigation import InvestigationOut, investigation
 from app.application.reviews.decisions import MAX_COMMENT
 from app.application.work_orders.ports import (
     AssignmentRecord,
+    BlockerRecord,
     SubmissionRecord,
     WorkOrderRecord,
     WorkUpdateRecord,
 )
 from app.application.work_orders.read import AssignedJob, WorkOrderDetails
+from app.application.work_orders.readiness import CompletionReadiness
 from app.application.work_orders.schedule import MySchedule
 from app.application.work_orders.skills import RequiredSkills
 from app.application.work_orders.technician import CompletionResult
@@ -27,6 +29,8 @@ from app.domain.technicians.eligibility import JobSkill
 from app.domain.work_orders.completion import MAX_ENTRIES, MAX_ENTRY, MAX_TEXT
 from app.domain.work_orders.enums import (
     AssignmentStatus,
+    BlockerEnd,
+    BlockerReason,
     CompletionOutcome,
     ValidationResult,
     WorkOrderStatus,
@@ -34,6 +38,7 @@ from app.domain.work_orders.enums import (
 )
 from app.domain.work_orders.rules import (
     CLOSED_WORK,
+    MAX_BLOCKER,
     MAX_DESCRIPTION,
     MAX_DIGITS,
     MAX_UNIT,
@@ -84,8 +89,35 @@ def _summary(work_order: WorkOrderRecord) -> dict[str, object]:
     }
 
 
+class BlockerOut(BaseModel):
+    """Why a technician cannot go on. It is not a status of the job."""
+
+    blocker_id: UUID
+    reason: BlockerReason
+    description: str = Field(description="In the technician's words.")
+    reported_by: str
+    reported_at: datetime
+    ended_at: datetime | None = Field(description="Null while it is open.")
+    ended_how: BlockerEnd | None
+    ended_by: str | None = Field(description="Also null when no person ended it.")
+
+    @classmethod
+    def of(cls, blocker: BlockerRecord) -> Self:
+        return cls(
+            blocker_id=blocker.id,
+            reason=blocker.reason,
+            description=blocker.description,
+            reported_by=blocker.reported_by,
+            reported_at=blocker.reported_at,
+            ended_at=blocker.ended_at,
+            ended_how=blocker.ended_how,
+            ended_by=blocker.ended_by,
+        )
+
+
 class AssignedWorkOrder(WorkOrderSummary):
     complaint: ComplaintInfo
+    blocker: BlockerOut | None = Field(description="The open one: the technician cannot go on.")
     allowed_actions: list[WorkOrderAction] = Field(
         description="What this person can do now. The app offers nothing else."
     )
@@ -95,6 +127,7 @@ class AssignedWorkOrder(WorkOrderSummary):
         return cls(
             **_summary(job.work_order),
             complaint=ComplaintInfo.of_view(job.complaint),
+            blocker=None if job.blocker is None else BlockerOut.of(job.blocker),
             allowed_actions=list(job.allowed_actions),
         )
 
@@ -230,8 +263,35 @@ class ReportOut(BaseModel):
         )
 
 
+class ReportStartOut(BaseModel):
+    """What the report form starts with: the last report, and what was written down since."""
+
+    outcome: CompletionOutcome | None
+    outcome_explanation: str | None
+    work_performed: list[str]
+    observations: list[str]
+    parts_used: list[str]
+    technician_notes: str | None
+    missing_fields: list[str] = Field(description="What a complete report still needs.")
+
+    @classmethod
+    def of(cls, readiness: CompletionReadiness) -> Self:
+        content = readiness.starts_with
+        return cls(
+            outcome=content.outcome,
+            outcome_explanation=content.outcome_explanation,
+            work_performed=list(content.work_performed),
+            observations=list(content.observations),
+            parts_used=list(content.parts_used),
+            technician_notes=content.technician_notes,
+            missing_fields=list(readiness.missing_fields),
+        )
+
+
 class WorkOrderOut(WorkOrderSummary):
     complaint: ComplaintInfo
+    blocker: BlockerOut | None = Field(description="The open one: the technician cannot go on.")
+    earlier_blockers: list[BlockerOut] = Field(description="The ones that ended, oldest first.")
     allowed_actions: list[WorkOrderAction] = Field(
         description="What this person can do now. The app offers nothing else."
     )
@@ -240,6 +300,9 @@ class WorkOrderOut(WorkOrderSummary):
     assignment_history: list[AssignmentOut] = Field(description="For admins, oldest first.")
     updates: list[WorkUpdateOut]
     reports: list[ReportOut]
+    report_start: ReportStartOut | None = Field(
+        description="Only for the technician who can send the report now."
+    )
     information_requests: list[InformationRequestDetails] = Field(
         description="Open questions that the reader may see."
     )
@@ -252,12 +315,21 @@ class WorkOrderOut(WorkOrderSummary):
         return cls(
             **_summary(details.work_order),
             complaint=ComplaintInfo.of_view(details.complaint),
+            blocker=next(
+                (BlockerOut.of(one) for one in details.blockers if one.ended_at is None), None
+            ),
+            earlier_blockers=[
+                BlockerOut.of(one) for one in details.blockers if one.ended_at is not None
+            ],
             allowed_actions=list(details.allowed_actions),
             required_skills=[RequiredSkillOut.of(skill) for skill in details.required_skills],
             assignment=None if details.assignment is None else AssignmentOut.of(details.assignment),
             assignment_history=[AssignmentOut.of(row) for row in details.history],
             updates=[WorkUpdateOut.of(update) for update in details.updates],
             reports=[ReportOut.of(report) for report in details.reports],
+            report_start=None
+            if details.readiness is None
+            else ReportStartOut.of(details.readiness),
             information_requests=[
                 InformationRequestDetails.of(request) for request in details.open_requests
             ],
@@ -291,6 +363,13 @@ class ObservationBody(_Body):
     )
     unit: Annotated[str, Field(max_length=MAX_UNIT)] | None = None
     observed_at: datetime | None = None
+
+
+class BlockerBody(_Body):
+    reason: BlockerReason
+    description: Annotated[str, Field(min_length=1, max_length=MAX_BLOCKER)] = Field(
+        description="What exactly is in the way. Admins read it, customers do not."
+    )
 
 
 ReportEntries = Annotated[

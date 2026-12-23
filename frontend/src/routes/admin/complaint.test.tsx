@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import type { Complaint } from '@/features/complaints/queries'
-import { assigned, emptyAdmin, JOB_ID, openAsAdmin, report, workOrder } from '@/test/admin'
+import { blocker, assigned, emptyAdmin, JOB_ID, openAsAdmin, report, workOrder } from '@/test/admin'
 import { complaint, entry, heading, ID, listed, OLD_ID, question } from '@/test/customer'
 import { answerGet, answerPost, page, refusal, server, url } from '@/test/server'
 
@@ -81,6 +81,36 @@ describe('what the page shows', () => {
     expect(region('Work order WO-3')).toHaveTextContent('Skills neededPumps, HVAC (good to have)')
     expect(region('Work order WO-3')).toHaveTextContent('Changed the seal.')
     expect(job.getByRole('button', { name: 'Take the job from Amir Raza' })).toBeInTheDocument()
+  })
+
+  it('says why the technician cannot go on, and why not before', async () => {
+    answerGet('/work-orders/:id', () =>
+      Response.json(
+        workOrder({
+          blocker: blocker(),
+          earlier_blockers: [
+            blocker({
+              blocker_id: 'b0',
+              reason: 'no_access',
+              description: 'The cellar was locked.',
+              ended_at: '2026-12-02',
+              ended_how: 'by_technician',
+            }),
+          ],
+        }),
+      ),
+    )
+    await show({
+      status: 'in_progress',
+      work_orders: [{ work_order_id: JOB_ID, display_reference: 'WO-3', status: 'in_progress' }],
+    })
+
+    expect(
+      await screen.findByRole('region', { name: 'The technician cannot go on' }),
+    ).toHaveTextContent('A part is missing: The new seal is not here.')
+    expect(region('Work order WO-3')).toHaveTextContent('The cellar was locked.')
+    // Only the technician can end it.
+    expect(screen.queryByRole('button', { name: 'I can go on' })).not.toBeInTheDocument()
   })
 
   it('links to every decision that waits', async () => {

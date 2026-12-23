@@ -133,6 +133,18 @@ class WorkOrderStateError(InvalidTransitionError):
     default_message = "The work order's current status does not allow this."
 
 
+class AlreadyBlockedError(InvalidTransitionError):
+    """A job has at most one open blocker."""
+
+    default_code = "ALREADY_BLOCKED"
+    default_message = "It was already reported that this job cannot go on."
+
+
+class BlockerNotOpenError(InvalidTransitionError):
+    default_code = "BLOCKER_NOT_OPEN"
+    default_message = "This has ended already."
+
+
 class ReportNotFixedError(InvalidTransitionError):
     default_code = "REPORT_NOT_FIXED"
     default_message = (

@@ -841,3 +841,17 @@ Part A of Phase 9 (ADR 0013). One new endpoint, `GET /technician/schedule`, and 
 | The investigation is part of the job, as advice | 09 §12.2, 10 §6.3, ADR 0013 |
 | When a tool fails, each role is sent to its own page | ADR 0013 |
 | Part A is built | 12 Phase 9 |
+
+## Revision 2.37 -- Phase 9, recording the work
+
+Part B of Phase 9 (ADR 0013). Migration 0027 (`work_order_blockers`, update type `part_used`). Two new endpoints, `POST /work-orders/{id}/blockers` and `POST /work-orders/{id}/blockers/{blocker_id}/end`, and new fields `blocker`, `earlier_blockers` and `report_start` in `GET /work-orders/{id}`. No new package, event, setting, or permission. No real model calls.
+
+| Decision | Where |
+|---|---|
+| A technician can report that they cannot go on. It is a record and no status; one is open at a time, and a release, a complete report and a cancellation end it | 03 §4.10, 09 §12.3a, ADR 0013 |
+| Error codes `ALREADY_BLOCKED` and `BLOCKER_NOT_OPEN` | 09 §12.3a |
+| Parts are a type of update, as free text | 03 §4.10, 09 §12.3 |
+| The report form starts with what was written down; only a person says that it is fixed | 09 §12.2, 10 §11, ADR 0013 |
+| `technician_blocked` is a reason in the list of blocked complaints, with the technician's words | 09 §15, §25.1, ADR 0013 |
+| The Technician Agent (`technician-2`) saves observations, measurements and parts at once, only as exact words of the technician | 05 §5.3, 09 §15, ADR 0013 |
+| Part B is built | 12 Phase 9 |

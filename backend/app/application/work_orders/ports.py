@@ -12,6 +12,8 @@ from app.domain.technicians.eligibility import JobSkill
 from app.domain.work_orders.completion import CompletionContent
 from app.domain.work_orders.enums import (
     AssignmentStatus,
+    BlockerEnd,
+    BlockerReason,
     ValidationResult,
     WorkOrderStatus,
     WorkUpdateType,
@@ -66,6 +68,20 @@ class WorkUpdateRecord:
     observed_at: datetime | None
     author_name: str
     created_at: datetime
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class BlockerRecord:
+    id: UUID
+    reason: BlockerReason
+    description: str
+    reported_by: str
+    reported_at: datetime
+    # All empty while it is open.
+    ended_at: datetime | None
+    ended_how: BlockerEnd | None
+    # Also empty when no person ended it.
+    ended_by: str | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -151,6 +167,24 @@ class WorkRepository(Protocol):
 
     def updates(self, work_order_id: UUID) -> Sequence[WorkUpdateRecord]:
         """Oldest first, from every technician who worked on it."""
+        ...
+
+    def add_blocker(
+        self, work_order_id: UUID, reason: BlockerReason, description: str
+    ) -> BlockerRecord:
+        """The actor of the unit of work reports it. The caller has checked that none is open."""
+        ...
+
+    def end_blocker(self, work_order_id: UUID, how: BlockerEnd) -> BlockerRecord | None:
+        """Ends the open one. None: there was none."""
+        ...
+
+    def open_blocker(self, work_order_id: UUID) -> BlockerRecord | None:
+        """At most one."""
+        ...
+
+    def blockers(self, work_order_id: UUID) -> Sequence[BlockerRecord]:
+        """Oldest first, also the ones that ended."""
         ...
 
     def add_submission(

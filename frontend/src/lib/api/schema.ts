@@ -191,7 +191,7 @@ export interface paths {
         /**
          * List Blocked Complaints
          * @description What does not go on without somebody: nobody can take the job, the workflow failed or
-         *     stalled, or the customer has not answered for `hours`.
+         *     stalled, the technician cannot go on, or the customer has not answered for `hours`.
          */
         get: operations["list_blocked_complaints"];
         put?: never;
@@ -644,6 +644,46 @@ export interface paths {
          * @description While the technician works. Nothing is changed or deleted later.
          */
         post: operations["add_observation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{work_order_id}/blockers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Blocker
+         * @description The technician cannot go on. The status of the job stays as it is.
+         */
+        post: operations["report_blocker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{work_order_id}/blockers/{blocker_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Blocker
+         * @description The technician can go on. A release, a complete report, and a cancellation end it too.
+         */
+        post: operations["end_blocker"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2118,6 +2158,8 @@ export interface components {
              */
             created_at: string;
             complaint: components["schemas"]["ComplaintInfo"];
+            /** @description The open one: the technician cannot go on. */
+            blocker: components["schemas"]["BlockerOut"] | null;
             /**
              * Allowed Actions
              * @description What this person can do now. The app offers nothing else.
@@ -2289,7 +2331,63 @@ export interface components {
          * BlockedReason
          * @enum {string}
          */
-        BlockedReason: "nobody_eligible" | "workflow_failed" | "workflow_stalled" | "waiting_for_customer";
+        BlockedReason: "nobody_eligible" | "workflow_failed" | "workflow_stalled" | "waiting_for_customer" | "technician_blocked";
+        /** BlockerBody */
+        BlockerBody: {
+            reason: components["schemas"]["BlockerReason"];
+            /**
+             * Description
+             * @description What exactly is in the way. Admins read it, customers do not.
+             */
+            description: string;
+        };
+        /**
+         * BlockerEnd
+         * @description How a blocker ended.
+         * @enum {string}
+         */
+        BlockerEnd: "by_technician" | "released" | "reported" | "cancelled";
+        /**
+         * BlockerOut
+         * @description Why a technician cannot go on. It is not a status of the job.
+         */
+        BlockerOut: {
+            /**
+             * Blocker Id
+             * Format: uuid
+             */
+            blocker_id: string;
+            reason: components["schemas"]["BlockerReason"];
+            /**
+             * Description
+             * @description In the technician's words.
+             */
+            description: string;
+            /** Reported By */
+            reported_by: string;
+            /**
+             * Reported At
+             * Format: date-time
+             */
+            reported_at: string;
+            /**
+             * Ended At
+             * @description Null while it is open.
+             */
+            ended_at: string | null;
+            ended_how: components["schemas"]["BlockerEnd"] | null;
+            /**
+             * Ended By
+             * @description Also null when no person ended it.
+             */
+            ended_by: string | null;
+        };
+        /**
+         * BlockerReason
+         * @description Why a technician cannot go on. What exactly is wrong is in the text.
+         * @enum {string}
+         */
+        BlockerReason: "part_missing" | "tool_missing" | "no_access" | "not_safe" | "help_needed" | "other";
         /** CancelBody */
         CancelBody: {
             /** Reason Text */
@@ -4115,6 +4213,20 @@ export interface components {
             /** Observed At */
             observed_at?: string | null;
         };
+        /** OpenBlockerOut */
+        OpenBlockerOut: {
+            reason: components["schemas"]["BlockerReason"];
+            /**
+             * Description
+             * @description In the technician's words.
+             */
+            description: string;
+            /**
+             * Reported At
+             * Format: date-time
+             */
+            reported_at: string;
+        };
         /** OperationalComplaintOut */
         OperationalComplaintOut: {
             /**
@@ -4154,6 +4266,8 @@ export interface components {
              * @description Who has the open work order.
              */
             technician_name: string | null;
+            /** @description Why the technician cannot go on. */
+            blocker: components["schemas"]["OpenBlockerOut"] | null;
         };
         /** OperationalComplaintPage */
         OperationalComplaintPage: {
@@ -4562,6 +4676,28 @@ export interface components {
              * Format: date-time
              */
             submitted_at: string;
+        };
+        /**
+         * ReportStartOut
+         * @description What the report form starts with: the last report, and what was written down since.
+         */
+        ReportStartOut: {
+            outcome: components["schemas"]["CompletionOutcome"] | null;
+            /** Outcome Explanation */
+            outcome_explanation: string | null;
+            /** Work Performed */
+            work_performed: string[];
+            /** Observations */
+            observations: string[];
+            /** Parts Used */
+            parts_used: string[];
+            /** Technician Notes */
+            technician_notes: string | null;
+            /**
+             * Missing Fields
+             * @description What a complete report still needs.
+             */
+            missing_fields: string[];
         };
         /** RequestCancellation */
         RequestCancellation: {
@@ -5572,7 +5708,7 @@ export interface components {
          * WorkOrderAction
          * @enum {string}
          */
-        WorkOrderAction: "start" | "add_update" | "add_files" | "submit_completion" | "release" | "edit_required_skills";
+        WorkOrderAction: "start" | "add_update" | "add_files" | "submit_completion" | "report_blocker" | "end_blocker" | "release" | "edit_required_skills";
         /** WorkOrderItemOut */
         WorkOrderItemOut: {
             /**
@@ -5649,6 +5785,13 @@ export interface components {
              */
             created_at: string;
             complaint: components["schemas"]["ComplaintInfo"];
+            /** @description The open one: the technician cannot go on. */
+            blocker: components["schemas"]["BlockerOut"] | null;
+            /**
+             * Earlier Blockers
+             * @description The ones that ended, oldest first.
+             */
+            earlier_blockers: components["schemas"]["BlockerOut"][];
             /**
              * Allowed Actions
              * @description What this person can do now. The app offers nothing else.
@@ -5667,6 +5810,8 @@ export interface components {
             updates: components["schemas"]["WorkUpdateOut"][];
             /** Reports */
             reports: components["schemas"]["ReportOut"][];
+            /** @description Only for the technician who can send the report now. */
+            report_start: components["schemas"]["ReportStartOut"] | null;
             /**
              * Information Requests
              * @description Open questions that the reader may see.
@@ -5742,7 +5887,7 @@ export interface components {
          * WorkUpdateType
          * @enum {string}
          */
-        WorkUpdateType: "observation" | "measurement" | "work_performed" | "note";
+        WorkUpdateType: "observation" | "measurement" | "work_performed" | "note" | "part_used";
     };
     responses: never;
     parameters: never;
@@ -8928,6 +9073,209 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkUpdateOut"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    report_blocker: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                work_order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockerBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockerOut"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    end_blocker: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                work_order_id: string;
+                blocker_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockerOut"];
                 };
             };
             /** @description The request could not be read, has an unknown field, or needs an organization. */

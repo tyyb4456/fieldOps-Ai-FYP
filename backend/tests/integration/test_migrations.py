@@ -529,3 +529,34 @@ def test_existing_assignment_reviews_get_their_attempt(database_url: str, engine
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT count(*) FROM approval_requests")) == 6
     command.upgrade(config, "head")
+
+
+def test_going_back_keeps_the_parts_as_notes(database_url: str, engine: Engine) -> None:
+    """0027: no text of a technician is lost. Links are not checked here."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0027")
+    with engine.begin() as connection:
+        connection.execute(text("SET session_replication_role = replica"))
+        connection.execute(
+            text(
+                """
+                INSERT INTO work_order_updates (id, organization_id, work_order_id, author_user_id,
+                    update_type, description)
+                SELECT gen_random_uuid(), md5('parts')::uuid, gen_random_uuid(),
+                       gen_random_uuid(), type, type
+                FROM (VALUES ('part_used'), ('observation')) AS rows(type)
+                """
+            )
+        )
+
+    command.downgrade(config, "0026")
+
+    with engine.connect() as connection:
+        kept = connection.execute(
+            text(
+                "SELECT description, update_type FROM work_order_updates"
+                " WHERE organization_id = md5('parts')::uuid ORDER BY description"
+            )
+        ).all()
+    assert [tuple(row) for row in kept] == [("observation", "observation"), ("part_used", "note")]
+    command.upgrade(config, "head")

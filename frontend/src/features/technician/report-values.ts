@@ -51,15 +51,20 @@ export const reportSchema = z
 
 export type ReportValues = z.infer<typeof reportSchema>
 
-/** Empty, or with the last report, so only what is wrong has to be changed. */
-export const startValues = (last: Schemas['ReportOut'] | undefined): ReportValues => ({
-  outcome: last?.outcome ?? '',
-  outcome_explanation: last?.outcome_explanation ?? '',
-  work_performed: last?.work_performed.join('\n') ?? '',
-  observations: last?.observations.join('\n') ?? '',
-  parts_used: last?.parts_used.join('\n') ?? '',
-  technician_notes: last?.technician_notes ?? '',
+type Start = Schemas['ReportStartOut'] | null
+
+/** What was reported before and written down since, so nobody types it again. */
+export const startValues = (start: Start): ReportValues => ({
+  outcome: start?.outcome ?? '',
+  outcome_explanation: start?.outcome_explanation ?? '',
+  work_performed: start?.work_performed.join('\n') ?? '',
+  observations: start?.observations.join('\n') ?? '',
+  parts_used: start?.parts_used.join('\n') ?? '',
+  technician_notes: start?.technician_notes ?? '',
 })
+
+export const hasRecorded = (start: Start) =>
+  !!start && [start.work_performed, start.observations, start.parts_used].some((one) => one.length)
 
 export const toReport = (
   values: ReportValues,

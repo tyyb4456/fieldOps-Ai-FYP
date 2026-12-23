@@ -29,7 +29,13 @@ from app.application.reviews.complaint_decisions import ApproveComplaint
 from app.application.reviews.decisions import DecisionInput, DecisionResult
 from app.application.reviews.read import GetReview
 from app.application.reviews.report_decisions import AcceptReport, RequestReportChanges
-from app.application.work_orders.ports import NewWorkUpdate, WorkOrderRecord, WorkUpdateRecord
+from app.application.work_orders.blockers import EndBlocker, ReportBlocker
+from app.application.work_orders.ports import (
+    BlockerRecord,
+    NewWorkUpdate,
+    WorkOrderRecord,
+    WorkUpdateRecord,
+)
 from app.application.work_orders.read import GetWorkOrder, ListAssignedWorkOrders
 from app.application.work_orders.release import ReleaseAssignment
 from app.application.work_orders.skills import (
@@ -84,6 +90,7 @@ from app.domain.technicians.enums import Proficiency, TechnicianStatus, TimeOffK
 from app.domain.work_orders.completion import CompletionContent
 from app.domain.work_orders.enums import (
     AssignmentStatus,
+    BlockerReason,
     CompletionOutcome,
     ValidationResult,
     WorkOrderStatus,
@@ -309,6 +316,25 @@ class Work:
             options.get(
                 "update", NewWorkUpdate(update_type=WorkUpdateType.OBSERVATION, description=text)
             ),
+            idempotency_key=options.get("key", key()),
+        )
+
+    def block(
+        self, complaint_id: UUID, text: str = "The new seal is missing.", **options: Any
+    ) -> BlockerRecord:
+        return ReportBlocker(self.uow).execute(
+            options.get("actor", self.technician),
+            self.order(complaint_id).id,
+            reason=options.get("reason", BlockerReason.PART_MISSING),
+            description=text,
+            idempotency_key=options.get("key", key()),
+        )
+
+    def go_on(self, complaint_id: UUID, blocker_id: UUID, **options: Any) -> BlockerRecord:
+        return EndBlocker(self.uow).execute(
+            options.get("actor", self.technician),
+            self.order(complaint_id).id,
+            blocker_id,
             idempotency_key=options.get("key", key()),
         )
 
@@ -1552,6 +1578,8 @@ def test_each_role_is_refused_what_it_must_not_do(http: Http, work: Work) -> Non
         (f"{order}/start", version, "POST"),
         (f"{order}/observations", {"observation_type": "note", "description": "x"}, "POST"),
         (f"{order}/completion", version, "POST"),
+        (f"{order}/blockers", {"reason": "other", "description": "x"}, "POST"),
+        (f"{order}/blockers/{uuid4()}/end", None, "POST"),
     ]
     admin_only: list[tuple[str, dict[str, Any] | None, str]] = [
         (f"{order}/release", {"reason": "x", **version}, "POST"),

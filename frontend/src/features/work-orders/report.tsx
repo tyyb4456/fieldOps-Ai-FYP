@@ -3,7 +3,7 @@ import { Facts, type Fact } from '@/components/facts'
 import { StatusBadge } from '@/components/status-badge'
 import { symptomName } from '@/features/complaints/words'
 import type { Schemas } from '@/lib/api/client'
-import { OUTCOMES, skillName, UPDATE_TYPES } from './words'
+import { BLOCKER_ENDS, BLOCKER_REASONS, OUTCOMES, skillName, UPDATE_TYPES } from './words'
 
 const lines = (texts: string[]) => (
   <ul className="flex flex-col gap-1">
@@ -79,6 +79,40 @@ export function WorkUpdates({ updates }: { updates: Schemas['WorkUpdateOut'][] }
           <p className="mt-1 text-sm text-muted-foreground">
             {update.author_name} · <DateTime at={update.observed_at ?? update.created_at} />
           </p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Why the technician cannot go on, in their own words. */
+export function BlockerText({ blocker }: { blocker: Schemas['BlockerOut'] }) {
+  return (
+    <>
+      <p className="wrap-anywhere whitespace-pre-wrap">
+        <span className="font-medium">{BLOCKER_REASONS[blocker.reason]}:</span>{' '}
+        {blocker.description}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {blocker.reported_by} · <DateTime at={blocker.reported_at} />
+        {blocker.ended_at && blocker.ended_how && (
+          <>
+            {' '}
+            · Ended <DateTime at={blocker.ended_at} />: {BLOCKER_ENDS[blocker.ended_how]}
+          </>
+        )}
+      </p>
+    </>
+  )
+}
+
+/** The ones that ended. */
+export function EarlierBlockers({ blockers }: { blockers: Schemas['BlockerOut'][] }) {
+  return (
+    <ul className="flex flex-col gap-3">
+      {blockers.map((blocker) => (
+        <li key={blocker.blocker_id} className="flex flex-col gap-1 rounded-lg bg-muted p-4">
+          <BlockerText blocker={blocker} />
         </li>
       ))}
     </ul>

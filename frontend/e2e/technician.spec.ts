@@ -53,7 +53,32 @@ test('does a job and reports it', async ({ page, request }) => {
   )
   await expectGood(page)
 
+  await page.getByRole('button', { name: 'I cannot go on' }).click()
+  await inDialog(page, 'Tell our team').click()
+  await expect(page.getByText('Write what is in the way.')).toBeVisible()
+  await expectGood(page)
+  await page.getByRole('radio', { name: 'A part is missing' }).check()
+  await box(page, 'Describe it').fill('The new seal is in the van.')
+  await inDialog(page, 'Tell our team').click()
+  const blocked = page.getByRole('region', { name: 'You cannot go on' })
+  await expect(blocked).toContainText('A part is missing: The new seal is in the van.')
+  await expectGood(page)
+  await blocked.getByRole('button', { name: 'I can go on' }).click()
+  await expect(page.getByRole('region', { name: 'Could not go on before' })).toBeVisible()
+  await expectGood(page)
+
+  await page.getByRole('button', { name: 'Add a part' }).click()
+  await box(page, 'Which part did you use?').fill('Seal 12 mm')
+  await expectGood(page)
+  await inDialog(page, 'Save part').click()
+  await expect(page.getByRole('region', { name: 'During the work' })).toContainText(
+    'Part used: Seal 12 mm',
+  )
+
   await page.getByRole('button', { name: 'Finish and report' }).click()
+  // What was written down is there already.
+  await expect(box(page, 'What did you see?')).toHaveValue('Pressure: 2.50 bar')
+  await expect(box(page, /Which parts did you use/)).toHaveValue('Seal 12 mm')
   await inDialog(page, 'Send report').click()
   await expect(page.getByText('Choose an answer.')).toBeVisible()
   await expectGood(page)

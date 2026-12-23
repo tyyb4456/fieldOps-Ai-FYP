@@ -93,7 +93,7 @@ def join_quotes(quotes: Sequence[Quote]) -> str:
     return "\n".join(quote.text for quote in joined)
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     return " ".join(text.translate(_STRAIGHT).casefold().split())
 
 
@@ -127,7 +127,7 @@ class SaveQuotedNote:
                 details={"field": "text"},
             )
         message_id, quote = found.message.id, found.text
-        if _plain(quote) in {_plain(note.body) for note in notes}:
+        if plain(quote) in {plain(note.body) for note in notes}:
             return QuotedNote(text=quote, was_there=True)
         try:
             note = AddComplaintNote(self._open_unit_of_work).execute(

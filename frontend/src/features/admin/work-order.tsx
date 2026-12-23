@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { Attention } from '@/components/attention'
 import { DateTime } from '@/components/date-time'
 import { Facts, type Fact } from '@/components/facts'
 import { TextDialog } from '@/components/forms/text-dialog'
@@ -9,7 +10,13 @@ import { QueryState } from '@/components/states'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { useWorkOrder, type WorkOrder } from '@/features/work-orders/queries'
-import { Reports, RequiredSkills, WorkUpdates } from '@/features/work-orders/report'
+import {
+  BlockerText,
+  EarlierBlockers,
+  Reports,
+  RequiredSkills,
+  WorkUpdates,
+} from '@/features/work-orders/report'
 import { skillName, WORK_STATUS } from '@/features/work-orders/words'
 import { useRelease, useSetRequiredSkills } from './queries'
 import { SkillNeedsDialog, type Need } from './skill-needs'
@@ -42,6 +49,11 @@ function Details({ workOrder }: { workOrder: WorkOrder }) {
   ]
   return (
     <div className="flex flex-col gap-4">
+      {workOrder.blocker && (
+        <Attention title="The technician cannot go on">
+          <BlockerText blocker={workOrder.blocker} />
+        </Attention>
+      )}
       <Facts facts={facts} />
       <div className="flex flex-col gap-2 empty:hidden sm:flex-row sm:flex-wrap">
         <EditSkillsButton workOrder={workOrder} />
@@ -51,6 +63,12 @@ function Details({ workOrder }: { workOrder: WorkOrder }) {
         <div className="flex flex-col gap-3">
           <h3 className="font-medium">During the work</h3>
           <WorkUpdates updates={updates} />
+        </div>
+      )}
+      {workOrder.earlier_blockers.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <h3 className="font-medium">Could not go on before</h3>
+          <EarlierBlockers blockers={workOrder.earlier_blockers} />
         </div>
       )}
       {reports.length > 0 && <Reports reports={reports} />}

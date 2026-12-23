@@ -35,9 +35,14 @@ export function NextStep({ job, onOpen }: NextStepProps) {
   const canReport = allowed_actions.includes('submit_completion')
   const questions = questionsOf(job)
   const update = allowed_actions.includes('add_update') && (
-    <Button variant="outline" onClick={() => onOpen({ kind: 'update' })}>
-      Add an update
-    </Button>
+    <>
+      <Button variant="outline" onClick={() => onOpen({ kind: 'update' })}>
+        Add an update
+      </Button>
+      <Button variant="outline" onClick={() => onOpen({ kind: 'part' })}>
+        Add a part
+      </Button>
+    </>
   )
 
   if (allowed_actions.includes('start')) return <Start job={job} />

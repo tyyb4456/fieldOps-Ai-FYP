@@ -38,7 +38,7 @@ from app.domain.complaints.enums import CancelReason, ComplaintStatus, Priority,
 from app.domain.lifecycle import FINISHED
 from app.domain.organizations.enums import Role
 from app.domain.technicians.enums import TechnicianStatus
-from app.domain.work_orders.enums import WorkOrderStatus
+from app.domain.work_orders.enums import BlockerReason, WorkOrderStatus
 from app.domain.workflows.enums import WorkflowExecutionStatus
 from app.infrastructure.database.models import Complaint, ComplaintStatusHistory, WorkflowRun
 from tests.integration.signin import error_code
@@ -237,6 +237,8 @@ def test_blocked_complaints_say_why(work: Work) -> None:
         run = session.scalars(select(WorkflowRun).where(WorkflowRun.complaint_id == failed)).one()
         run.execution_status = WorkflowExecutionStatus.FAILED
         run.last_error_code = "UNEXPECTED_LIFECYCLE_STATE"
+    stuck = work.started()
+    blocker = work.block(stuck, "The new seal is missing.")
     work.change_technician(status=TechnicianStatus.INACTIVE)
     nobody = work.approved()
 
@@ -251,6 +253,17 @@ def test_blocked_complaints_say_why(work: Work) -> None:
         "UNEXPECTED_LIFECYCLE_STATE",
     )
     assert found[nobody].why is BlockedReason.NOBODY_ELIGIBLE
+    one = found[stuck]
+    assert (one.why, one.since) == (BlockedReason.TECHNICIAN_BLOCKED, blocker.reported_at)
+    assert one.complaint.blocker is not None
+    assert (one.complaint.blocker.reason, one.complaint.blocker.description) == (
+        BlockerReason.PART_MISSING,
+        "The new seal is missing.",
+    )
+    work.go_on(stuck, blocker.id)
+    after = ListBlockedComplaints(work.uow).execute(work.admin, hours=48, limit=50)
+    assert stuck not in {one.complaint.id for one in after}
+    assert GetOperationalComplaint(work.uow).execute(work.admin, stuck).blocker is None
     shorter = ListBlockedComplaints(work.uow).execute(work.admin, hours=100, limit=50)
     assert asked not in {one.complaint.id for one in shorter}
     assert len(ListBlockedComplaints(work.uow).execute(work.admin, limit=1)) == 1

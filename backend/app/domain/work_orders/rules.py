@@ -9,6 +9,7 @@ from app.domain.lifecycle import WORK_ORDER_RULES, Condition, Operation, Party, 
 from app.domain.work_orders.enums import WorkOrderStatus, WorkUpdateType
 
 MAX_DESCRIPTION = 4000
+MAX_BLOCKER = 1000
 MAX_UNIT = 20
 MAX_DIGITS = 30
 # The clock of a phone may be a little ahead of ours.
@@ -20,6 +21,9 @@ WORK_UNDER_WAY = frozenset(
     {WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.AWAITING_COMPLETION_DETAILS}
 )
 
+# From the assignment on: also a technician who cannot even start needs help.
+CAN_BE_BLOCKED = WORK_UNDER_WAY | {WorkOrderStatus.ASSIGNED}
+
 
 class WorkOrderAction(StrEnum):
     # For the technician who is responsible now.
@@ -28,13 +32,18 @@ class WorkOrderAction(StrEnum):
     # Photos and files for the job. The report and answers take them too.
     ADD_FILES = "add_files"
     SUBMIT_COMPLETION = "submit_completion"
+    REPORT_BLOCKER = "report_blocker"
+    END_BLOCKER = "end_blocker"
     # For admins.
     RELEASE = "release"
     EDIT_REQUIRED_SKILLS = "edit_required_skills"
 
 
-def technician_actions(status: WorkOrderStatus) -> list[WorkOrderAction]:
-    """Only for the technician who is responsible now. The use cases check again."""
+def technician_actions(
+    status: WorkOrderStatus, *, is_blocked: bool = False
+) -> list[WorkOrderAction]:
+    """Only for the technician who is responsible now. The use cases check again. A blocker
+    takes nothing away: it is no status, and the technician may work on what is possible."""
 
     def allowed(
         target: WorkOrderStatus, operation: Operation, conditions: tuple[Condition, ...] = ()
@@ -59,6 +68,10 @@ def technician_actions(status: WorkOrderStatus) -> list[WorkOrderAction]:
         (Condition.COMPLETION_COMPLETE,),
     ):
         actions.append(WorkOrderAction.SUBMIT_COMPLETION)
+    if is_blocked:
+        actions.append(WorkOrderAction.END_BLOCKER)
+    elif status in CAN_BE_BLOCKED:
+        actions.append(WorkOrderAction.REPORT_BLOCKER)
     return actions
 
 
@@ -78,6 +91,17 @@ def admin_actions(status: WorkOrderStatus, *, not_fixed: bool) -> list[WorkOrder
 def can_edit_required_skills(status: WorkOrderStatus) -> bool:
     """Until a technician is assigned. After that the list says why they were chosen."""
     return status is WorkOrderStatus.CREATED
+
+
+def check_blocker(description: str) -> str:
+    """The cleaned text. A reason alone does not tell an admin what to do."""
+    description = description.strip()
+    if not description or len(description) > MAX_BLOCKER:
+        raise InvalidInputError(
+            "Say what is in the way." if not description else "This text is too long.",
+            details={"field": "description"},
+        )
+    return description
 
 
 def check_update(

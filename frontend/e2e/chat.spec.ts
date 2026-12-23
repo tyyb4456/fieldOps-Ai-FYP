@@ -182,7 +182,7 @@ test('a technician asks about a job, and can only read after losing it', async (
   await expectGood(page)
 })
 
-test('a technician asks the assistant for their jobs, one job, and the manuals', async ({
+test('a technician asks the assistant for their jobs, one job, the manuals, and to write down', async ({
   page,
   request,
 }) => {
@@ -205,7 +205,15 @@ test('a technician asks the assistant for their jobs, one job, and the manuals',
   await ask(page, '/search_technical_knowledge E4 on a pump')
   await expect(messages(page).getByText('Looked for technical knowledge')).toBeVisible()
   await expect(messages(page).getByText(/knowledge unavailable/)).toBeVisible()
+  await ask(page, '/record_technician_observation The belt is worn.')
+  await expect(messages(page).getByText('Wrote it down')).toBeVisible()
+  await ask(page, '/record_parts_used Belt 8 mm')
+  await expect(messages(page).getByText('Wrote down the parts')).toBeVisible()
   await expectGood(page)
+  await page.goto(`/technician/jobs/${work_order_id}`)
+  const written = page.getByRole('region', { name: 'During the work' })
+  await expect(written).toContainText('Seen: The belt is worn.')
+  await expect(written).toContainText('Part used: Belt 8 mm')
   // An open job would count for the other tests.
   await others.cancel(id)
 })

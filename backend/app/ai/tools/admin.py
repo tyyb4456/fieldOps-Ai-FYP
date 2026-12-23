@@ -19,6 +19,7 @@ from app.ai.context import AnswerContext
 from app.ai.text import shorten
 from app.ai.tools.admin_words import (
     BLOCKED,
+    BLOCKER_REASON,
     CARD,
     CHANGE_BUTTON,
     CHANGE_WILL,
@@ -67,6 +68,7 @@ from app.application.investigations.ports import InvestigationRecord
 from app.application.operations.ports import (
     ActiveWorkOrder,
     ComplaintOrder,
+    OpenBlocker,
     OperationalComplaint,
     OperationsFilter,
 )
@@ -358,8 +360,19 @@ def _complaint(found: OperationalComplaint) -> dict[str, object]:
             "reported": _at(found.created_at),
             "job": found.work_order_reference,
             "technician": found.technician_name,
+            "the_technician_cannot_go_on": _blocker(found.blocker),
         }
     )
+
+
+def _blocker(blocker: OpenBlocker | None) -> dict[str, object] | None:
+    if blocker is None:
+        return None
+    return {
+        "reason": BLOCKER_REASON[blocker.reason],
+        "in_the_words_of_the_technician": shorten(blocker.description, _TEXT),
+        "reported": _at(blocker.reported_at),
+    }
 
 
 def _listed(found: Sequence[OperationalComplaint]) -> dict[str, object]:
@@ -782,6 +795,7 @@ def _details(context: AnswerContext, wanted: AboutComplaint) -> dict[str, object
                 "equipment": None if view.asset is None else _equipment(view.asset),
                 "job": listed.work_order_reference,
                 "technician": listed.technician_name,
+                "the_technician_cannot_go_on": _blocker(listed.blocker),
                 "times_reopened": complaint.reopen_count or None,
                 "follow_up_of": None if view.related_to is None else view.related_to.reference,
                 "request_to_cancel": None
@@ -1076,7 +1090,8 @@ LIST_OVERDUE_COMPLAINTS = _tool(
 LIST_BLOCKED_COMPLAINTS = _tool(
     "list_blocked_complaints",
     "Complaints that do not go on without somebody: no technician can take the job, the"
-    " automatic processing failed or is stuck, or the customer has not answered a question.",
+    " automatic processing failed or is stuck, the technician has reported that they cannot go"
+    " on, or the customer has not answered a question.",
     Blocked,
     _blocked,
 )

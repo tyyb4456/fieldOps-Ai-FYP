@@ -57,7 +57,7 @@ export function TextDialog<Input, Result>({
       onDone(result)
     },
     // The same text has another name in each request.
-    fieldNames: { comment: 'text', reason: 'text', reason_text: 'text' },
+    fieldNames: { comment: 'text', reason: 'text', reason_text: 'text', description: 'text' },
   })
   return (
     <FormDialog

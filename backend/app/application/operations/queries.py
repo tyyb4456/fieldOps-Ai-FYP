@@ -172,6 +172,8 @@ class BlockedReason(StrEnum):
     WORKFLOW_STALLED = "workflow_stalled"
     # The customer was asked a question and has not answered for ``hours``.
     WAITING_FOR_CUSTOMER = "waiting_for_customer"
+    # The technician has reported that they cannot go on. Their words are on the complaint.
+    TECHNICIAN_BLOCKED = "technician_blocked"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -202,6 +204,17 @@ class ListBlockedComplaints(_Query):
                     found.setdefault(
                         review.complaint_id,
                         (BlockedReason.NOBODY_ELIGIBLE, review.created_at, None),
+                    )
+            blocked_work = uow.operations.complaints(
+                OperationsFilter(is_blocked=True, order=ComplaintOrder.LONGEST_WAITING),
+                after_id=None,
+                limit=_CHECKED_AT_MOST,
+            )
+            for complaint in blocked_work:
+                if complaint.blocker is not None:
+                    found.setdefault(
+                        complaint.id,
+                        (BlockedReason.TECHNICIAN_BLOCKED, complaint.blocker.reported_at, None),
                     )
             waiting = uow.operations.complaints(
                 OperationsFilter(

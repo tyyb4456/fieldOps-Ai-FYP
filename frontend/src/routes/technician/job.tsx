@@ -6,7 +6,9 @@ import { EmptyState, QueryState } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { AddFilesDialog } from '@/features/files/add-files-dialog'
 import { AnswerDialog } from '@/features/questions/answer-dialog'
+import { BlockerDialog } from '@/features/technician/blocker'
 import { JobDetail } from '@/features/technician/job-detail'
+import { PartDialog } from '@/features/technician/part-dialog'
 import { questionsOf, type JobDialog } from '@/features/technician/questions'
 import { ReportDialog } from '@/features/technician/report-dialog'
 import { UpdateDialog } from '@/features/technician/update-dialog'
@@ -66,6 +68,12 @@ function OpenDialog({ dialog, job, onClose }: OpenDialogProps) {
   switch (dialog.kind) {
     case 'update':
       return <UpdateDialog {...shared} allowed={!!job?.allowed_actions.includes('add_update')} />
+    case 'part':
+      return <PartDialog {...shared} allowed={!!job?.allowed_actions.includes('add_update')} />
+    case 'blocker':
+      return (
+        <BlockerDialog {...shared} allowed={!!job?.allowed_actions.includes('report_blocker')} />
+      )
     case 'files':
       return (
         <AddFilesDialog

@@ -19,6 +19,7 @@ W = WorkOrderStatus
 T = ApprovalType
 APPROVE, REJECT, CHANGES = DecisionOutcome
 WORKING = [WorkOrderAction.ADD_UPDATE, WorkOrderAction.ADD_FILES, WorkOrderAction.SUBMIT_COMPLETION]
+REPORT_BLOCKER, END_BLOCKER = WorkOrderAction.REPORT_BLOCKER, WorkOrderAction.END_BLOCKER
 
 
 @pytest.mark.parametrize("status", W)
@@ -28,7 +29,11 @@ def test_work_orders(status: WorkOrderStatus) -> None:
         W.IN_PROGRESS: WORKING,
         W.AWAITING_COMPLETION_DETAILS: WORKING,
     }
-    assert technician_actions(status) == technician.get(status, [])
+    possible = technician.get(status, [])
+    assert technician_actions(status) == [*possible, *([REPORT_BLOCKER] if possible else [])]
+    # A blocker takes nothing away.
+    if possible:
+        assert technician_actions(status, is_blocked=True) == [*possible, END_BLOCKER]
 
     always = {W.ASSIGNED, W.IN_PROGRESS, W.AWAITING_COMPLETION_DETAILS}
     assert bool(admin_actions(status, not_fixed=False)) is (status in always)

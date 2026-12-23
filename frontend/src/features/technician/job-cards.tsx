@@ -10,7 +10,8 @@ import { JOB_STATUS } from './words'
 export function JobCards({ jobs }: { jobs: Job[] }) {
   return (
     <ul aria-label="Jobs" className="flex flex-col gap-3">
-      {jobs.map(({ work_order_id, display_reference, status, complaint, scheduled_start }) => {
+      {jobs.map(({ work_order_id, display_reference, status, complaint, ...job }) => {
+        const { scheduled_start, blocker } = job
         const { asset, account_name, description } = complaint
         const place = [account_name, asset?.site_address, asset?.location]
         return (
@@ -30,6 +31,7 @@ export function JobCards({ jobs }: { jobs: Job[] }) {
             </div>
             <p className="mt-1 line-clamp-2 wrap-anywhere">{description}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              {blocker && <StatusBadge label="Cannot go on" tone="attention" />}
               <Alerts severity={complaint.severity} priority={complaint.priority} />
               <span className="wrap-anywhere">{place.filter(Boolean).join(' · ')}</span>
               {scheduled_start && <DateTime at={scheduled_start} />}

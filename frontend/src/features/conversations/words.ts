@@ -30,6 +30,12 @@ const TOOLS: Record<string, readonly [string, string, string]> = {
     'Looked for technical knowledge',
     'Could not look for technical knowledge',
   ],
+  record_technician_observation: ['Writing it down…', 'Wrote it down', 'Could not write it down'],
+  record_parts_used: [
+    'Writing down the parts…',
+    'Wrote down the parts',
+    'Could not write down the parts',
+  ],
   get_operational_summary: forms('the current numbers'),
   list_pending_approvals: forms('the decisions that wait'),
   get_complaint_statistics: forms('the numbers of complaints'),

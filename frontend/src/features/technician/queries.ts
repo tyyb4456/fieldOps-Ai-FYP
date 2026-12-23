@@ -48,6 +48,30 @@ export function useAddUpdate(workOrderId: string) {
   )
 }
 
+export function useReportBlocker(workOrderId: string) {
+  const api = useApi()
+  return useAction((body: Schemas['BlockerBody'], key) =>
+    send(
+      api.POST('/api/v1/work-orders/{work_order_id}/blockers', {
+        params: parameters(workOrderId, key),
+        body,
+      }),
+    ),
+  )
+}
+
+export function useEndBlocker(workOrderId: string) {
+  const api = useApi()
+  return useAction((blockerId: string, key) => {
+    const { path, header } = parameters(workOrderId, key)
+    return send(
+      api.POST('/api/v1/work-orders/{work_order_id}/blockers/{blocker_id}/end', {
+        params: { path: { ...path, blocker_id: blockerId }, header },
+      }),
+    )
+  })
+}
+
 export function useSendReport(workOrderId: string) {
   const api = useApi()
   return useAction((body: Schemas['CompletionBody'], key) =>

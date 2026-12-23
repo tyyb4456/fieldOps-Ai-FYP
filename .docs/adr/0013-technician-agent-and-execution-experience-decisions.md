@@ -76,6 +76,44 @@ decision names the part that builds it.
     or the page of the complaint and the form. Before, admins were sent to the customer's form.
 26. **A measured value goes to the model as text**, digit by digit as it was written.
 
+### Decisions made while building Part B
+
+27. **A blocker has a reason from a short list and a text** (at most 1,000 characters): `part_missing`,
+    `tool_missing`, `no_access`, `not_safe`, `help_needed`, `other`. Both are required: the reason is for lists, the
+    text says what to do. The row stays after the end, with who ended it and how (`by_technician`, `released`,
+    `reported`, `cancelled`). At most one is open for a job, in the use case and in the database.
+28. **A blocker takes nothing away.** The technician can still start, write things down and send the report. It does
+    not change the version of the job. Only a complete report ends it, also when the answer to a question completes
+    it; an incomplete one does not.
+29. **The technician ends the blocker that they see**, by its ID, so an old screen never ends a newer one.
+30. **Admins see it, and cannot end it.** It is on the job, on each complaint in the lists of the operations, and a
+    reason of its own in "blocked" (`technician_blocked`). An admin acts on the cause, or releases the job.
+31. **The audit log has the reason and not the text**, as with updates: a text can be about people.
+32. **What was written down becomes the start of the report** (`report_start`, `GetCompletionReadiness`): the last
+    report, and then what is newer. Work done, things seen, measurements and parts go to their fields word for word,
+    one line for each entry. A note does not. Nothing twice, except parts. The outcome is never filled in from an
+    update: only a person says that it is fixed. The technician reads the form and sends it, and `SubmitCompletion` checks
+    it as before.
+33. **The backend finds the words, not the model.** `SaveQuotedWork` saves the part of the technician's message that
+    the model points to, as the technician wrote it. An answer of the agent, a result of a tool, or a translation is
+    not in the messages of the technician, so an order hidden in them cannot be saved.
+34. **The number of a measurement is read from the text**, directly before its unit. "2.5" is not in "12.5" or "2-5",
+    and "m" is not in "mm" or "m/s". "2,5" is 2.5, and "2.50" keeps its last digit. A comma that can also stand for
+    thousands ("1,200 rpm") is refused, and the technician is asked to write it without the comma. Nothing is converted.
+35. **The same words are saved once.** A retry, or a second call for the same place in a message, makes no second
+    entry. The same part in a later message is a new one.
+36. **A message that names another job is not saved on this one**, whatever the model says. If the technician
+    describes a job in a general chat without its reference ("the pump at the hotel"), the model may choose it from
+    their own jobs; the answer names the job that was written to.
+37. **Several parts can be in one call**, one on each line. All lines are checked before the first is saved. Each
+    part is saved in its own transaction, so a failure between two parts keeps the first; the next try adds only the
+    rest.
+38. **The agent cannot report a blocker yet.** `technician-2` sends the technician to the button "I cannot go on",
+    and says that a saved entry does not tell the team that they are stuck. The card follows in Part C.
+39. **The words of the technician reach the Admin Agent** (the blocker). They are one value in a tool result,
+    never a part of the rules. `admin-3` has the rule for such texts already, so its version stays.
+40. **Going back from migration 0027** deletes the blockers and keeps the parts as notes.
+
 ## Consequences
 
 - With `CHAT_RESPONDER=agent`, technicians have the chat too (`me.chat_areas`).
@@ -89,9 +127,8 @@ decision names the part that builds it.
 |---|---|---|---|---|---|
 | — | — | — | 0 | 0 | — |
 
-## Not done in Part A
+## Not done yet
 
-- Everything that writes (Parts B and C). The names `record_technician_observation`, `record_parts_used`,
-  `report_blocker`, `attach_evidence`, `submit_requested_information` and `submit_completion_details` do not exist for
-  this agent yet.
-- The evaluation (Part D). The rules `technician-1` were never tried with a real model.
+- The cards (Part C). The names `report_blocker`, `attach_evidence`, `submit_requested_information` and
+  `submit_completion_details` do not exist for this agent yet.
+- The evaluation (Part D). The rules `technician-1` and `technician-2` were never tried with a real model.

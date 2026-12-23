@@ -14,10 +14,12 @@ from app.application.permissions import Permission
 from app.application.ports import UnitOfWorkFactory
 from app.application.work_orders.ports import (
     AssignmentRecord,
+    BlockerRecord,
     SubmissionRecord,
     WorkOrderRecord,
     WorkUpdateRecord,
 )
+from app.application.work_orders.readiness import CompletionReadiness, readiness_of
 from app.domain.information_requests.enums import InformationRequestStatus
 from app.domain.technicians.eligibility import JobSkill
 from app.domain.work_orders.enums import CompletionOutcome, WorkOrderStatus
@@ -34,6 +36,7 @@ def _actions(
     work_order: WorkOrderRecord,
     assignment: AssignmentRecord | None,
     reports: Sequence[SubmissionRecord],
+    blocker: BlockerRecord | None,
 ) -> list[WorkOrderAction]:
     """A person can be an admin and the technician of this job at the same time."""
     actions = []
@@ -47,7 +50,7 @@ def _actions(
         Permission.WORK_ORDER_UPDATE_ASSIGNED in actor.permissions
         and assignment.technician_user_id == actor.user_id
     ):
-        actions += technician_actions(work_order.status)
+        actions += technician_actions(work_order.status, is_blocked=blocker is not None)
     if Permission.ASSIGNMENT_REJECT in actor.permissions:
         last = reports[-1].content.outcome if reports else None
         actions += admin_actions(work_order.status, not_fixed=last is CompletionOutcome.NOT_FIXED)
@@ -58,6 +61,8 @@ def _actions(
 class AssignedJob:
     work_order: WorkOrderRecord
     complaint: ComplaintView
+    # Why the technician cannot go on. None: they can.
+    blocker: BlockerRecord | None
     allowed_actions: Sequence[WorkOrderAction]
 
 
@@ -78,21 +83,26 @@ class ListAssignedWorkOrders:
     ) -> Sequence[AssignedJob]:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            return [
-                AssignedJob(
-                    work_order=work_order,
-                    complaint=uow.lifecycle.view(work_order.complaint_id),
-                    allowed_actions=_actions(
-                        actor,
-                        work_order,
-                        uow.work.open_assignment(work_order.id),
-                        uow.work.submissions(work_order.id),
-                    ),
+            jobs = []
+            for work_order in uow.work.assigned_page(
+                statuses=statuses, reference=reference, after_id=after_id, limit=limit
+            ):
+                blocker = uow.work.open_blocker(work_order.id)
+                jobs.append(
+                    AssignedJob(
+                        work_order=work_order,
+                        complaint=uow.lifecycle.view(work_order.complaint_id),
+                        blocker=blocker,
+                        allowed_actions=_actions(
+                            actor,
+                            work_order,
+                            uow.work.open_assignment(work_order.id),
+                            uow.work.submissions(work_order.id),
+                            blocker,
+                        ),
+                    )
                 )
-                for work_order in uow.work.assigned_page(
-                    statuses=statuses, reference=reference, after_id=after_id, limit=limit
-                )
-            ]
+            return jobs
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -106,10 +116,14 @@ class WorkOrderDetails:
     history: Sequence[AssignmentRecord]
     # From every technician, so the next one can go on.
     updates: Sequence[WorkUpdateRecord]
+    # Every blocker, oldest first. At most one is open: the last one.
+    blockers: Sequence[BlockerRecord]
     reports: Sequence[SubmissionRecord]
     # Open questions that the reader may see.
     open_requests: Sequence[InformationRequestRecord]
     allowed_actions: Sequence[WorkOrderAction]
+    # Only for the technician who can send the report now.
+    readiness: CompletionReadiness | None
     # Advice from before the assignment. It decides nothing.
     investigation: InvestigationRecord | None = None
 
@@ -128,6 +142,10 @@ class GetWorkOrder:
             work_order = uow.work.get(work_order_id)
             assignment = uow.work.open_assignment(work_order_id)
             reports = uow.work.submissions(work_order_id)
+            updates = uow.work.updates(work_order_id)
+            blockers = uow.work.blockers(work_order_id)
+            open_blocker = next((one for one in blockers if one.ended_at is None), None)
+            actions = _actions(actor, work_order, assignment, reports, open_blocker)
             return WorkOrderDetails(
                 work_order=work_order,
                 complaint=uow.lifecycle.view(work_order.complaint_id),
@@ -136,7 +154,8 @@ class GetWorkOrder:
                 history=uow.work.assignments(work_order_id)
                 if Permission.WORK_ORDER_READ_ALL in actor.permissions
                 else (),
-                updates=uow.work.updates(work_order_id),
+                updates=updates,
+                blockers=blockers,
                 reports=reports,
                 open_requests=[
                     for_reader(actor, request)
@@ -144,6 +163,9 @@ class GetWorkOrder:
                         status=InformationRequestStatus.OPEN, work_order_id=work_order_id, limit=10
                     )
                 ],
-                allowed_actions=_actions(actor, work_order, assignment, reports),
+                allowed_actions=actions,
+                readiness=readiness_of(updates, reports)
+                if WorkOrderAction.SUBMIT_COMPLETION in actions
+                else None,
                 investigation=uow.artifacts.investigation_for(work_order_id),
             )

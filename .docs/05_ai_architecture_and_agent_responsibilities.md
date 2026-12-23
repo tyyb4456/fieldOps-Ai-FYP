@@ -303,7 +303,14 @@ information beyond what is required for the job.
 with its investigation, the questions to the technician, and the search for knowledge, which says
 "knowledge unavailable" until Phase 10. It names jobs by their reference, and gives no values, error codes or
 repair steps from the model's own memory. Names of customers and the address of the site do not go to the
-model. Recording and sending follow in Parts B and C.
+model.
+
+**Built in Part B.** `technician-2` also writes down what the technician saw, measured or did
+(`record_technician_observation`) and the parts that they used (`record_parts_used`). Both save at once, without a
+card, and only an exact part of the technician's own message; for a measurement the number and the unit must be in
+it. The backend checks this, not the model. A conversation about a job writes only to this job. The agent also sees
+why the technician cannot go on, and what the report still needs. Reporting a blocker, files, answers and the
+report follow as cards in Part C.
 
 ### 5.4 Report-generation capability
 
@@ -436,6 +443,9 @@ one agent.
 
   `record_technician_observation`    Persist a structured Record job
                                      observation          observation
+
+  `record_parts_used`                Persist the parts    Record job
+                                     that were used       observation
 
   `submit_completion_details`        Submit technician    Submit work
                                      completion data      completion

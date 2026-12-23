@@ -54,6 +54,16 @@ describe('the steps of the technician assistant', () => {
   })
 })
 
+describe('what the technician assistant writes down', () => {
+  it.each([
+    ['record_technician_observation', 'Wrote it down'],
+    ['record_parts_used', 'Wrote down the parts'],
+  ])('says so for %s', (name, text) => {
+    expect(toolText({ name, status: 'succeeded' })).toBe(text)
+    expect(changesSomething(name)).toBe(true)
+  })
+})
+
 describe('the decisions of an admin', () => {
   it('prepares a card and says so', () => {
     expect(changesSomething('record_review_decision')).toBe(true)

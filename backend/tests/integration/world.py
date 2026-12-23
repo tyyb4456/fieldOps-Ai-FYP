@@ -37,7 +37,12 @@ from app.domain.organizations.enums import (
 )
 from app.domain.setup.imports import ImportStatus, ImportType, RowAction
 from app.domain.technicians.enums import Proficiency, TimeOffKind, TimeOffSource
-from app.domain.work_orders.enums import ValidationResult, WorkUpdateType
+from app.domain.work_orders.enums import (
+    BlockerEnd,
+    BlockerReason,
+    ValidationResult,
+    WorkUpdateType,
+)
 from app.domain.workflows.enums import WorkflowRunKind
 from app.domain.workflows.investigation import InvestigationStatus
 from app.infrastructure.database.base import TenantBase
@@ -86,6 +91,7 @@ from app.infrastructure.database.models import (
     WorkflowLease,
     WorkflowRun,
     WorkOrder,
+    WorkOrderBlocker,
     WorkOrderRequiredSkill,
     WorkOrderUpdate,
 )
@@ -393,6 +399,18 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 author_user_id=technician.id,
                 update_type=WorkUpdateType.OBSERVATION,
                 description="The filter is blocked.",
+            )
+        )
+        # Ended, so it is in no list of what is blocked.
+        add(
+            WorkOrderBlocker(
+                work_order_id=work_order.id,
+                reason=BlockerReason.NO_ACCESS,
+                description="The cellar is locked.",
+                reported_by_user_id=technician.id,
+                ended_at=datetime.now(UTC),
+                ended_by_user_id=technician.id,
+                ended_how=BlockerEnd.BY_TECHNICIAN,
             )
         )
         add(

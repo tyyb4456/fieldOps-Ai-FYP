@@ -14,6 +14,8 @@ from app.domain.evidence.enums import EvidenceStatus, EvidenceType, FileUse
 from app.domain.organizations.enums import Role
 from app.domain.work_orders.enums import (
     AssignmentStatus,
+    BlockerEnd,
+    BlockerReason,
     CompletionOutcome,
     ValidationResult,
     WorkOrderStatus,
@@ -143,6 +145,41 @@ class WorkOrderUpdate(CreatedAtMixin, TenantBase):
     value: Mapped[Decimal | None]
     unit: Mapped[str | None]
     observed_at: Mapped[datetime | None]
+
+
+class WorkOrderBlocker(CreatedAtMixin, TenantBase):
+    """Why a technician cannot go on. It is no status of the job (ADR 0013). ``created_at`` is
+    when it was reported. The row stays after the end."""
+
+    __tablename__ = "work_order_blockers"
+    __table_args__ = (
+        tenant_fk("work_order_blockers", "work_order_id", "work_orders"),
+        CheckConstraint("(ended_at IS NULL) = (ended_how IS NULL)", name="end_is_complete"),
+        CheckConstraint(
+            "ended_by_user_id IS NULL OR ended_at IS NOT NULL", name="only_ended_has_ender"
+        ),
+        CheckConstraint(
+            "ended_how <> 'by_technician' OR ended_by_user_id IS NOT NULL",
+            name="technician_is_known",
+        ),
+        # One at a time.
+        Index(
+            "uq_work_order_blockers_open",
+            "work_order_id",
+            unique=True,
+            postgresql_where=text("ended_at IS NULL"),
+        ),
+        Index(None, "work_order_id", "created_at"),
+    )
+
+    work_order_id: Mapped[UUID]
+    reason: Mapped[BlockerReason] = mapped_column(enum_type(BlockerReason, "reason"))
+    description: Mapped[str]
+    reported_by_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    ended_at: Mapped[datetime | None]
+    # Empty when no person did it.
+    ended_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    ended_how: Mapped[BlockerEnd | None] = mapped_column(enum_type(BlockerEnd, "ended_how"))
 
 
 class CompletionSubmission(CreatedAtMixin, TenantBase):

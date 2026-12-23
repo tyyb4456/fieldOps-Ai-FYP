@@ -12,7 +12,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.domain.complaints.enums import ComplaintStatus, Priority, Severity
-from app.domain.work_orders.enums import WorkOrderStatus
+from app.domain.work_orders.enums import BlockerReason, WorkOrderStatus
 
 
 class ComplaintOrder(StrEnum):
@@ -28,8 +28,19 @@ class OperationsFilter:
     severity: Severity | None = None
     # Only those that have had their status since before this time.
     unchanged_since: datetime | None = None
+    # Only those whose technician cannot go on.
+    is_blocked: bool = False
     text: str | None = None
     order: ComplaintOrder = ComplaintOrder.NEWEST
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OpenBlocker:
+    """Why the technician of a job cannot go on now, in their own words."""
+
+    reason: BlockerReason
+    description: str
+    reported_at: datetime
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -47,6 +58,7 @@ class OperationalComplaint:
     # Of the open work order, and its technician when one is assigned.
     work_order_reference: str | None
     technician_name: str | None
+    blocker: OpenBlocker | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

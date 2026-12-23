@@ -1,13 +1,15 @@
 """When a technician's report is complete, and what to ask if it is not (Doc 03 §4.12)."""
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Any
 
 from app.common.exceptions import InvalidInputError
 from app.domain.information_requests.enums import FieldType
 from app.domain.information_requests.fields import Answers, FieldSpec
-from app.domain.work_orders.enums import CompletionOutcome
+from app.domain.work_orders.enums import CompletionOutcome, WorkUpdateType
 
 MAX_ENTRIES = 50
 MAX_ENTRY = 1000
@@ -59,6 +61,53 @@ def missing_fields(content: CompletionContent) -> tuple[str, ...]:
     elif content.outcome is CompletionOutcome.NOT_FIXED and content.outcome_explanation is None:
         missing.append("outcome_explanation")
     return tuple(missing)
+
+
+# A note is for the team, and not a part of the report.
+_FIELD_OF = {
+    WorkUpdateType.WORK_PERFORMED: "work_performed",
+    WorkUpdateType.OBSERVATION: "observations",
+    WorkUpdateType.MEASUREMENT: "observations",
+    WorkUpdateType.PART_USED: "parts_used",
+}
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Recorded:
+    """What a technician wrote down during the work."""
+
+    update_type: WorkUpdateType
+    description: str
+    value: Decimal | None = None
+    unit: str | None = None
+
+    def lines(self) -> list[str]:
+        lines = [line for one in self.description.splitlines() if (line := one.strip())]
+        if self.value is not None:
+            measured = f"{self.value:f} {self.unit or ''}".strip()
+            # In a chat, the number is a part of the sentence already.
+            if not _says(self.description, f"{self.value:f}", self.unit or ""):
+                lines[-1] = f"{lines[-1]}: {measured}"
+        return lines
+
+
+def _says(text: str, value: str, unit: str) -> bool:
+    measured = rf"(?<![\d.]){re.escape(value)}\s*{re.escape(unit)}(?!\w)"
+    return re.search(measured, text.replace(",", "."), re.IGNORECASE) is not None
+
+
+def with_recorded(content: CompletionContent, recorded: Iterable[Recorded]) -> CompletionContent:
+    """The start of a report: what is there already, and then what was written down, word for
+    word. Nothing twice, except parts: the same part can be used two times."""
+    lists: dict[str, list[str]] = {name: list(getattr(content, name)) for name in _LISTS}
+    for one in recorded:
+        field = _FIELD_OF.get(one.update_type)
+        if field is not None:
+            lists[field] += [
+                line for line in one.lines() if field == "parts_used" or line not in lists[field]
+            ]
+    changes: dict[str, Any] = {name: tuple(entries) for name, entries in lists.items()}
+    return replace(content, **changes)
 
 
 _ONE_PER_LINE = "One entry per line."

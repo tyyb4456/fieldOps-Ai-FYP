@@ -447,10 +447,20 @@ retain reason and lead to a new proposal or explicit manual selection.
 ### 4.10 Job Updates and Evidence
 
 **work_order_updates** - ID, organization ID, work-order ID, author user ID - type
-(`observation`, `measurement`, `work_performed`, `note`), description, value and unit
+(`observation`, `measurement`, `work_performed`, `note`, `part_used`), description, value and unit
 (only for a measurement, and kept exactly as sent), observed time, created time. Rows are
 only added, while the work order is `in_progress` or `awaiting_completion_details`. They
-stay after a release, and the next technician sees them.
+stay after a release, and the next technician sees them. A part is free text: there is no
+parts catalog (ADR 0013).
+
+**work_order_blockers** - ID, organization ID, work-order ID - reason (`part_missing`,
+`tool_missing`, `no_access`, `not_safe`, `help_needed`, `other`), description (the
+technician's words) - reported-by user, created time - ended time, ended-by user, and how
+it ended (`by_technician`, `released`, `reported`, `cancelled`), all empty while it is open.
+A partial unique index allows one open blocker per work order. A blocker is not a status of
+the work order, and there is no outbox event for it (ADR 0013). It can be reported while the
+work order is `assigned`, `in_progress`, or `awaiting_completion_details`. The technician ends
+it; a release, a complete report, and a cancellation end it too.
 
 **evidence_items** - ID, organization ID, complaint ID (required),
 work-order ID (nullable: customers attach evidence before any work order
@@ -951,6 +961,7 @@ immediately.
   work_order_required_skills Skills a work order needs
   technician_assignments     Assignment history
   work_order_updates         Progress
+  work_order_blockers        Why a technician cannot go on
   evidence_items             File metadata
   completion_reports         Report versions
   investigation_reports      Persisted investigation findings
