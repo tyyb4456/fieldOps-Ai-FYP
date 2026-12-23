@@ -43,8 +43,20 @@ UPDATE: Mapping[WorkUpdateType, str] = MappingProxyType(
         WorkUpdateType.MEASUREMENT: "Measured",
         WorkUpdateType.WORK_PERFORMED: "Done",
         WorkUpdateType.NOTE: "Note",
+        WorkUpdateType.PART_USED: "Part used",
     }
 )
+
+# What a complete report can still need: the keys of ``missing_fields``.
+STILL_NEEDED: Mapping[str, str] = MappingProxyType(
+    {
+        "work_performed": "what the technician did",
+        "observations": "what the technician saw or measured",
+        "outcome": "whether the problem is fixed",
+        "outcome_explanation": "why it is not fixed",
+    }
+)
+NOTHING_NEEDED = "nothing: it can be sent from the page of the job"
 
 OUTCOME: Mapping[CompletionOutcome, str] = MappingProxyType(
     {CompletionOutcome.FIXED: "Fixed", CompletionOutcome.NOT_FIXED: "Not fixed"}

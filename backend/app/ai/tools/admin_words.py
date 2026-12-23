@@ -13,7 +13,7 @@ from app.domain.approvals.enums import ApprovalType
 from app.domain.complaints.enums import ComplaintStatus, Priority, Severity
 from app.domain.conversations.actions import ActionState, EndReason
 from app.domain.technicians.eligibility import Ineligibility
-from app.domain.work_orders.enums import WorkOrderStatus
+from app.domain.work_orders.enums import BlockerReason, WorkOrderStatus
 from app.domain.workflows.investigation import Confidence, InvestigationStatus
 
 _S = ComplaintStatus
@@ -88,6 +88,19 @@ BLOCKED: Mapping[BlockedReason, str] = MappingProxyType(
         " operator must recover it.",
         BlockedReason.WORKFLOW_STALLED: "The automatic processing is stuck and is being retried.",
         BlockedReason.WAITING_FOR_CUSTOMER: "The customer has not answered the question.",
+        BlockedReason.TECHNICIAN_BLOCKED: "The technician has reported that they cannot go on.",
+    }
+)
+
+# frontend/src/features/work-orders/words.ts
+BLOCKER_REASON: Mapping[BlockerReason, str] = MappingProxyType(
+    {
+        BlockerReason.PART_MISSING: "A part is missing",
+        BlockerReason.TOOL_MISSING: "A tool is missing",
+        BlockerReason.NO_ACCESS: "No access to the place or the equipment",
+        BlockerReason.NOT_SAFE: "It is not safe",
+        BlockerReason.HELP_NEEDED: "Help of somebody else is needed",
+        BlockerReason.OTHER: "Something else",
     }
 )
 

@@ -25,7 +25,7 @@ from app.domain.approvals.enums import ApprovalStatus, ApprovalType, ReviewKind
 from app.domain.complaints.enums import CancelReason, ClosedBy, ComplaintStatus, RelationKind
 from app.domain.information_requests.enums import InformationRequestStatus
 from app.domain.lifecycle import Condition, Operation, Party
-from app.domain.work_orders.enums import AssignmentStatus, WorkOrderStatus
+from app.domain.work_orders.enums import AssignmentStatus, BlockerEnd, WorkOrderStatus
 
 # A customer reads both.
 COMPLAINT_WAS_CANCELLED = "The complaint was cancelled."
@@ -208,7 +208,9 @@ def cancel_complaint(
 
     work_order = uow.work.open_for(complaint.id)
     assignment_id: UUID | None = None
+    blocker = None
     if work_order is not None:
+        blocker = uow.work.end_blocker(work_order.id, BlockerEnd.CANCELLED)
         move_work_order(
             uow, work_order, WorkOrderStatus.CANCELLED, operation=operation, party=party
         )
@@ -236,6 +238,7 @@ def cancel_complaint(
         "cancelled_assignment": assignment_id,
         "cancelled_reviews": reviews,
         "cancelled_questions": [question.id for question in questions],
+        "ended_blocker": None if blocker is None else blocker.id,
         "status": {"old": complaint.status, "new": moved.status},
     }
     payload: EventPayload = {

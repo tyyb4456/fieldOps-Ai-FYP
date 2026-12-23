@@ -56,6 +56,7 @@ from app.infrastructure.database.models.work_orders import (
     EvidenceItem,
     TechnicianAssignment,
     WorkOrder,
+    WorkOrderBlocker,
     WorkOrderRequiredSkill,
     WorkOrderUpdate,
 )
@@ -104,6 +105,7 @@ __all__ = [
     "User",
     "UserInvitation",
     "WorkOrder",
+    "WorkOrderBlocker",
     "WorkOrderRequiredSkill",
     "WorkOrderUpdate",
     "WorkflowLease",

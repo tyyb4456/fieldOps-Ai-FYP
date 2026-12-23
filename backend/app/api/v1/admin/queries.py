@@ -24,6 +24,7 @@ from app.api.v1.work_orders.investigation import InvestigationOut, investigation
 from app.application.operations.ports import (
     ActiveWorkOrder,
     ComplaintOrder,
+    OpenBlocker,
     OperationalComplaint,
     OperationsFilter,
 )
@@ -43,7 +44,7 @@ from app.application.operations.queries import (
 from app.domain.approvals.attempts import REJECTION_CAP
 from app.domain.approvals.enums import ApprovalStatus
 from app.domain.complaints.enums import ComplaintStatus, Priority, Severity
-from app.domain.work_orders.enums import WorkOrderStatus
+from app.domain.work_orders.enums import BlockerReason, WorkOrderStatus
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 recommendations_router = APIRouter(prefix="/complaints", tags=["admin"])
@@ -51,6 +52,20 @@ recommendations_router = APIRouter(prefix="/complaints", tags=["admin"])
 Hours = Annotated[int, Query(ge=1, le=MOST_HOURS)]
 # The customer gave no severity.
 NOT_GIVEN = "not_given"
+
+
+class OpenBlockerOut(BaseModel):
+    reason: BlockerReason
+    description: str = Field(description="In the technician's words.")
+    reported_at: datetime
+
+    @classmethod
+    def of(cls, blocker: OpenBlocker) -> Self:
+        return cls(
+            reason=blocker.reason,
+            description=blocker.description,
+            reported_at=blocker.reported_at,
+        )
 
 
 class OperationalComplaintOut(BaseModel):
@@ -66,6 +81,7 @@ class OperationalComplaintOut(BaseModel):
     status_changed_at: datetime = Field(description="When it got its current status.")
     work_order_reference: str | None = Field(description="Of the open work order.")
     technician_name: str | None = Field(description="Who has the open work order.")
+    blocker: OpenBlockerOut | None = Field(description="Why the technician cannot go on.")
 
     @classmethod
     def of(cls, found: OperationalComplaint) -> Self:
@@ -82,6 +98,7 @@ class OperationalComplaintOut(BaseModel):
             status_changed_at=found.status_changed_at,
             work_order_reference=found.work_order_reference,
             technician_name=found.technician_name,
+            blocker=None if found.blocker is None else OpenBlockerOut.of(found.blocker),
         )
 
 
@@ -179,7 +196,7 @@ def list_blocked_complaints(
     limit: Limit = 25,
 ) -> BlockedComplaints:
     """What does not go on without somebody: nobody can take the job, the workflow failed or
-    stalled, or the customer has not answered for `hours`."""
+    stalled, the technician cannot go on, or the customer has not answered for `hours`."""
     found = ListBlockedComplaints(uow).execute(actor, hours=hours, limit=limit)
     return BlockedComplaints(
         items=[

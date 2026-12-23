@@ -87,6 +87,8 @@ def test_how_a_technician_tries_a_tool_without_a_model() -> None:
         ('/get_my_work_orders {"which": "finished"}', {"which": "finished"}),
         ("/get_work_order_details WO-3", {"job": "WO-3"}),
         ("/search_technical_knowledge E4 on a pump", {"query": "E4 on a pump"}),
+        ("/record_technician_observation It hums.", {"text": "It hums."}),
+        ("/record_parts_used Seal 12 mm", {"text": "Seal 12 mm"}),
     ):
         order = read_order(text, Role.TECHNICIAN)
         assert order is not None

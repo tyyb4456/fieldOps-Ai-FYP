@@ -8,7 +8,13 @@ import { OpenChatButton } from '@/features/conversations/open-chat-button'
 import { FilesSection } from '@/features/files/saved-files'
 import { Investigation } from '@/features/work-orders/investigation'
 import type { WorkOrder } from '@/features/work-orders/queries'
-import { Reports, RequiredSkills, WorkUpdates } from '@/features/work-orders/report'
+import {
+  EarlierBlockers,
+  Reports,
+  RequiredSkills,
+  WorkUpdates,
+} from '@/features/work-orders/report'
+import { Blocker } from './blocker'
 import { NextStep } from './next-step'
 import type { JobDialog } from './questions'
 
@@ -34,6 +40,7 @@ export function JobDetail({ job, onOpen }: JobDetailProps) {
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
         <NextStep job={job} onOpen={onOpen} />
+        <Blocker job={job} onOpen={onOpen} />
         <OpenChatButton
           area="technician"
           about={{ workOrderId: job.work_order_id }}
@@ -69,6 +76,11 @@ export function JobDetail({ job, onOpen }: JobDetailProps) {
       {updates.length > 0 && (
         <Section title="During the work">
           <WorkUpdates updates={updates} />
+        </Section>
+      )}
+      {job.earlier_blockers.length > 0 && (
+        <Section title="Could not go on before">
+          <EarlierBlockers blockers={job.earlier_blockers} />
         </Section>
       )}
       {reports.length > 0 && (

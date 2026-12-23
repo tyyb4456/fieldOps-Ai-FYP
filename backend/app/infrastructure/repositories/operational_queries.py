@@ -17,6 +17,7 @@ from app.application.operations.ports import (
     ActiveWorkOrder,
     ComplaintOrder,
     ComplaintStatistics,
+    OpenBlocker,
     OperationalComplaint,
     OperationsFilter,
     TroubledRun,
@@ -36,6 +37,7 @@ from app.infrastructure.database.models import (
     User,
     WorkflowRun,
     WorkOrder,
+    WorkOrderBlocker,
 )
 from app.infrastructure.execution.recovery import MOVING
 from app.infrastructure.repositories.operations import ComplaintRepository, WorkOrderRepository
@@ -54,12 +56,24 @@ class SqlOperationalQueries:
     # --- Complaints -------------------------------------------------------------------------
 
     def _open_work(self) -> Any:
-        """The open work order of each complaint, and the technician who has it."""
+        """The open work order of each complaint, the technician who has it, and the one
+        blocker that can be open."""
         return (
             select(
                 WorkOrder.complaint_id.label("complaint_id"),
                 WorkOrder.reference.label("reference"),
                 User.display_name.label("technician_name"),
+                WorkOrderBlocker.reason.label("blocker_reason"),
+                WorkOrderBlocker.description.label("blocker_description"),
+                WorkOrderBlocker.created_at.label("blocker_reported_at"),
+            )
+            .outerjoin(
+                WorkOrderBlocker,
+                and_(
+                    WorkOrderBlocker.organization_id == WorkOrder.organization_id,
+                    WorkOrderBlocker.work_order_id == WorkOrder.id,
+                    WorkOrderBlocker.ended_at.is_(None),
+                ),
             )
             .outerjoin(
                 TechnicianAssignment,
@@ -81,8 +95,14 @@ class SqlOperationalQueries:
             .subquery()
         )
 
-    def _listed(self) -> Select[Any]:
+    def _listed(self, *, only_blocked: bool = False) -> Select[Any]:
         work = self._open_work()
+        statement = self._with_work(work)
+        if only_blocked:
+            statement = statement.where(work.c.blocker_reason.is_not(None))
+        return statement
+
+    def _with_work(self, work: Any) -> Select[Any]:
         return (
             self._complaints.query()
             .with_only_columns(
@@ -91,6 +111,9 @@ class SqlOperationalQueries:
                 AssetType.name,
                 work.c.reference,
                 work.c.technician_name,
+                work.c.blocker_reason,
+                work.c.blocker_description,
+                work.c.blocker_reported_at,
             )
             .join(CustomerAccount, CustomerAccount.id == Complaint.customer_account_id)
             .outerjoin(Asset, Asset.id == Complaint.asset_id)
@@ -100,7 +123,8 @@ class SqlOperationalQueries:
 
     @staticmethod
     def _complaint(row: Any) -> OperationalComplaint:
-        complaint, account_name, asset_type, work_order_reference, technician_name = row
+        complaint, account_name, asset_type, work_order_reference, technician_name = row[:5]
+        reason, description, reported_at = row[5:]
         return OperationalComplaint(
             id=complaint.id,
             reference=complaint.reference,
@@ -114,12 +138,15 @@ class SqlOperationalQueries:
             status_changed_at=complaint.status_changed_at,
             work_order_reference=work_order_reference,
             technician_name=technician_name,
+            blocker=None
+            if reason is None
+            else OpenBlocker(reason=reason, description=description, reported_at=reported_at),
         )
 
     def complaints(
         self, wanted: OperationsFilter, *, after_id: UUID | None, limit: int
     ) -> Sequence[OperationalComplaint]:
-        statement = self._listed()
+        statement = self._listed(only_blocked=wanted.is_blocked)
         if wanted.statuses is not None:
             statement = statement.where(Complaint.status.in_(wanted.statuses))
         if wanted.priority is not None:

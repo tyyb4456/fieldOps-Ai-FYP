@@ -35,6 +35,12 @@ A technician can use every tool of the Technician Agent:
     /get_my_schedule
     /get_work_order_details WO-3
     /search_technical_knowledge E4 on a pump
+    /record_technician_observation The filter is dirty.
+    /record_technician_observation {"kind": "measurement", "text": "Pressure 2.50 bar",
+        "value": "2.50", "unit": "bar"}
+    /record_parts_used Seal 12 mm
+
+The last two save at once, on the job of this chat, or on the only one that is under way.
 """
 
 import json
@@ -73,6 +79,8 @@ _TECHNICIAN_TEXT_FOR: Mapping[str, str | None] = {
     **{tool.name: None for tool in TECHNICIAN.tools},
     "get_work_order_details": "job",
     "search_technical_knowledge": "query",
+    "record_technician_observation": "text",
+    "record_parts_used": "text",
 }
 _TEXTS: Mapping[Role, Mapping[str, str | None]] = {
     Role.CUSTOMER: _TEXT_FOR,

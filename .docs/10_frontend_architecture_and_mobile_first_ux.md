@@ -259,6 +259,8 @@ Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritiz
 
 A technician's job detail should make next action obvious, including start/resume, required checklist, evidence, blockers, parts, and submit completion.
 
+**From Phase 9 (ADR 0013).** A job has "Add a part" beside "Add an update", and "I cannot go on" with a reason and a text. While a blocker is open, the page shows it with the button "I can go on", and the card in the list of jobs says "Cannot go on". The other buttons stay. An admin sees the blocker, and the earlier ones, on the work order.
+
 **What Phase 4 has.** My jobs and Profile. Schedule, assistant, and knowledge follow with their phases, and photos in Phase 4.5. "My time off" is in the Profile (§6.4).
 
 - **My jobs**: "Needs your attention" with new jobs and the questions to this technician, and below it the open or finished jobs. Both refresh by themselves every half minute.
@@ -617,6 +619,8 @@ The job workflow screen should be optimized for field use:
 - Network failure and retry behavior.
 
 Avoid requiring long text entry in the field when structured observations, voice input (platform support), or concise notes are more practical. Voice transcription can be an optional input capability, not an assumed backend feature.
+
+The report form starts with what is there already: the last report, and what was written down since (`report_start`, Doc 09 §12.2). It says so, and the technician reads and changes it before sending. "Is the problem fixed?" is never filled in from an update.
 
 ## 12. Photos and files
 

@@ -2,15 +2,17 @@
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import fields
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import delete, func, select, tuple_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.application.context import ActorContext
 from app.application.work_orders.ports import (
     AssignmentRecord,
+    BlockerRecord,
     NewWorkUpdate,
     SubmissionRecord,
     WorkOrderRecord,
@@ -20,7 +22,13 @@ from app.common.exceptions import NotFoundError
 from app.domain.assets.enums import SkillRequirement
 from app.domain.technicians.eligibility import JobSkill
 from app.domain.work_orders.completion import CompletionContent
-from app.domain.work_orders.enums import AssignmentStatus, ValidationResult, WorkOrderStatus
+from app.domain.work_orders.enums import (
+    AssignmentStatus,
+    BlockerEnd,
+    BlockerReason,
+    ValidationResult,
+    WorkOrderStatus,
+)
 from app.domain.work_orders.rules import CLOSED_WORK
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.models import (
@@ -30,6 +38,7 @@ from app.infrastructure.database.models import (
     TechnicianProfile,
     User,
     WorkOrder,
+    WorkOrderBlocker,
     WorkOrderRequiredSkill,
     WorkOrderUpdate,
 )
@@ -270,6 +279,71 @@ class SqlWorkRepository:
                 created_at=row.created_at,
             )
             for row, name in rows
+        ]
+
+    # --- Blockers -------------------------------------------------------------------------
+
+    def add_blocker(
+        self, work_order_id: UUID, reason: BlockerReason, description: str
+    ) -> BlockerRecord:
+        row = self._rows(WorkOrderBlocker).add(
+            WorkOrderBlocker(
+                work_order_id=work_order_id,
+                reason=reason,
+                description=description,
+                reported_by_user_id=self._author(),
+            )
+        )
+        return self._blockers(WorkOrderBlocker.id == row.id)[0]
+
+    def end_blocker(self, work_order_id: UUID, how: BlockerEnd) -> BlockerRecord | None:
+        row = self._session.scalars(
+            self._rows(WorkOrderBlocker)
+            .query()
+            .where(
+                WorkOrderBlocker.work_order_id == work_order_id,
+                WorkOrderBlocker.ended_at.is_(None),
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        row.ended_at, row.ended_how = datetime.now(UTC), how
+        row.ended_by_user_id = self._actor.user_id
+        self._session.flush()
+        return self._blockers(WorkOrderBlocker.id == row.id)[0]
+
+    def open_blocker(self, work_order_id: UUID) -> BlockerRecord | None:
+        found = self._blockers(
+            WorkOrderBlocker.work_order_id == work_order_id, WorkOrderBlocker.ended_at.is_(None)
+        )
+        return found[0] if found else None
+
+    def blockers(self, work_order_id: UUID) -> Sequence[BlockerRecord]:
+        return self._blockers(WorkOrderBlocker.work_order_id == work_order_id)
+
+    def _blockers(self, *filters: Any) -> Sequence[BlockerRecord]:
+        ender = aliased(User)
+        rows = self._session.execute(
+            self._rows(WorkOrderBlocker)
+            .query()
+            .with_only_columns(WorkOrderBlocker, User.display_name, ender.display_name)
+            .join(User, User.id == WorkOrderBlocker.reported_by_user_id)
+            .outerjoin(ender, ender.id == WorkOrderBlocker.ended_by_user_id)
+            .where(*filters)
+            .order_by(WorkOrderBlocker.created_at, WorkOrderBlocker.id)
+        )
+        return [
+            BlockerRecord(
+                id=row.id,
+                reason=row.reason,
+                description=row.description,
+                reported_by=reporter,
+                reported_at=row.created_at,
+                ended_at=row.ended_at,
+                ended_how=row.ended_how,
+                ended_by=ended_by,
+            )
+            for row, reporter, ended_by in rows
         ]
 
     # --- Reports --------------------------------------------------------------------------

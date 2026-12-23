@@ -584,7 +584,14 @@ def test_the_numbers_of_the_overview(http: Http, closing: Closing, org_b: World)
 # --- What is offered is what works --------------------------------------------------------
 
 
-WORK_STEPS = {"start", "add_update", "submit_completion", "release", "edit_required_skills"}
+WORK_STEPS = {
+    "start",
+    "add_update",
+    "submit_completion",
+    "report_blocker",
+    "release",
+    "edit_required_skills",
+}
 
 
 def _steps(closing: Closing, folder: Path) -> dict[str, Callable[[UUID], object]]:
@@ -616,6 +623,7 @@ def _steps(closing: Closing, folder: Path) -> dict[str, Callable[[UUID], object]
         "start": closing.start,
         "add_update": closing.note,
         "submit_completion": closing.submit,
+        "report_blocker": closing.block,
         "release": closing.release,
         "edit_required_skills": lambda complaint_id: SetWorkOrderRequiredSkills(
             closing.uow
@@ -706,4 +714,9 @@ def test_what_a_question_offers_to_each_role(http: Http, closing: Closing) -> No
     ).json()["items"]
     assert (listed["id"], listed["allowed_actions"]) == (str(to_technician), ["answer"])
     (job,) = http(Role.TECHNICIAN, "/work-orders/assigned?status=active").json()["items"]
-    assert job["allowed_actions"] == ["add_update", "add_files", "submit_completion"]
+    assert job["allowed_actions"] == [
+        "add_update",
+        "add_files",
+        "submit_completion",
+        "report_blocker",
+    ]

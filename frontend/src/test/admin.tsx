@@ -136,9 +136,24 @@ export const workOrder = (change: Partial<WorkOrder> = {}): WorkOrder => ({
   assignment: assigned(),
   assignment_history: [assigned()],
   updates: [],
+  blocker: null,
+  earlier_blockers: [],
   reports: [],
+  report_start: null,
   information_requests: [],
   investigation: null,
+  ...change,
+})
+
+export const blocker = (change: Partial<Schemas['BlockerOut']> = {}): Schemas['BlockerOut'] => ({
+  blocker_id: 'b1',
+  reason: 'part_missing',
+  description: 'The new seal is not here.',
+  reported_by: 'Amir Raza',
+  reported_at: AT,
+  ended_at: null,
+  ended_how: null,
+  ended_by: null,
   ...change,
 })
 

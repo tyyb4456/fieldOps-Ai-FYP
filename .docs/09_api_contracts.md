@@ -1017,8 +1017,13 @@ endpoint below sends back as `expected_version`. Admins also get
 From Phase 9: `investigation`, as in the assignment review (§13), or null. It is
 advice only.
 
-`allowed_actions` has `start`, `add_update`, and `submit_completion` for the
-technician who is responsible now, and `release` and `edit_required_skills` for
+Also from Phase 9 (ADR 0013): `blocker`, the open one or null, and `earlier_blockers` (§12.3a);
+and `report_start`, only for the technician who can send the report now: what the report form
+starts with (the last report, and what was written down since, word for word) and
+`missing_fields`, what a complete report still needs.
+
+`allowed_actions` has `start`, `add_update`, `submit_completion`, `report_blocker`, and
+`end_blocker` for the technician who is responsible now, and `release` and `edit_required_skills` for
 an admin. The assigned list
 (§12.1) has it too.
 
@@ -1070,10 +1075,28 @@ data schema, units where applicable, and work-order state. Measurements
 should preserve raw value/unit and avoid silently converting or changing
 them.
 
-`observation_type` is `observation`, `measurement`, `work_performed`, or
-`note`. Only a measurement has `value` and `unit`, and it needs both. `value`
+`observation_type` is `observation`, `measurement`, `work_performed`, `part_used`, or
+`note`. A part is free text. Only a measurement has `value` and `unit`, and it needs both. `value`
 may be sent as text, which keeps `280.10` as it is, and is returned as text.
 Returns `201`.
+
+### 12.3a Report and end a blocker
+
+``` http
+POST /api/v1/work-orders/{work_order_id}/blockers
+POST /api/v1/work-orders/{work_order_id}/blockers/{blocker_id}/end
+Idempotency-Key: <unique-key>
+```
+
+The first one needs a `reason` (`part_missing`, `tool_missing`, `no_access`, `not_safe`, `help_needed`, `other`) and a
+`description` (1 to 1,000 characters), and returns `201`. The second one has no body. Both return the blocker:
+`blocker_id`, `reason`, `description`, `reported_by`, `reported_at`, `ended_at`, `ended_how` (`by_technician`,
+`released`, `reported`, `cancelled`), and `ended_by`.
+
+Only the technician who has the job, while it is `assigned`, `in_progress`, or `awaiting_completion_details`
+(otherwise `409 WORK_ORDER_STATE_CONFLICT`). The status and the version of the job do not change. A second open
+blocker is `409 ALREADY_BLOCKED`; one that has ended is `409 BLOCKER_NOT_OPEN`. A release, a complete report, and a
+cancellation end it too.
 
 ### 12.4 Photos and files
 
@@ -1424,7 +1447,7 @@ the model nor run).
 | `list_complaints` | `status`, `priority`, `severity`, `search`, `longest_waiting_first` | At most 10, and whether there are more |
 | `list_unassigned_complaints` | none | Approved, nobody has the job; the longest waiting first |
 | `list_overdue_complaints` | `hours` (1 to 720, 48), `status` | Open and unchanged in their status for longer |
-| `list_blocked_complaints` | `hours` (1 to 720, 48) | Nobody eligible, workflow failed or stalled, or no answer of the customer for `hours`; with the reason |
+| `list_blocked_complaints` | `hours` (1 to 720, 48) | Nobody eligible, workflow failed or stalled, the technician cannot go on (with their words), or no answer of the customer for `hours`; with the reason |
 | `list_active_work_orders` | `technician_id`, `status` | Jobs that a technician has |
 | `list_technicians` | `search` | Name, `technician_id`, skills, regions, open jobs |
 | `get_technician_availability` | `search` | Working now, time off, next free time, open jobs |
@@ -1483,9 +1506,25 @@ site are not in the results.
 |---|---|---|
 | `get_my_work_orders` | `which`: `open`, `not_started`, `finished` | At most 10 jobs, the newest first, with the next step of each |
 | `get_my_schedule` | none | Work hours of the next 7 days, time off, and open jobs with a planned time, on the technician's own clock |
-| `get_work_order_details` | `job` (left out in a chat about a job) | The problem, equipment, instructions, updates, reports, files by name, open questions, the investigation if it has findings, and the next step |
+| `get_work_order_details` | `job` (left out in a chat about a job) | The problem, equipment, instructions, updates, reports, files by name, open questions, the investigation if it has findings, why the technician cannot go on, what the report still needs, and the next step |
 | `get_open_information_requests` | none | Questions to the technician, with their jobs |
 | `search_technical_knowledge` | below, and `job` in a general chat | Below |
+
+Two tools write (Part B; rules `technician-2`). They save at once, without a card:
+
+| Tool | Arguments | Saves |
+|---|---|---|
+| `record_technician_observation` | `kind` (`observation`, `measurement`, `work_performed`, `note`), `text`, `value`, `unit`, `job` | One thing that the technician saw, measured or did |
+| `record_parts_used` | `text` (one part on each line), `job` | Each part as an entry of its own |
+
+`text` must be an exact part of a message that the technician wrote in this conversation; otherwise nothing is saved
+(`VALIDATION_FAILED`). For a measurement, the number must be directly before its unit in this text, and it is saved as
+written. In a conversation about a job, only this job can be written to. In a general one `job` is required,
+unless only one job is under way. A message that names another job is refused. The work must be under way
+(`WORK_ORDER_STATE_CONFLICT`). The same words of a message are saved once. The texts are not in the record of the
+tools. The result says what was saved, on which job, and what the report still needs.
+
+`report_blocker`, `attach_evidence`, `submit_requested_information` and `submit_completion_details` follow in Part C.
 
 `get_my_pending_jobs`, `get_my_completed_jobs` (use `which`), `get_my_overdue_jobs` (there are no deadlines),
 `get_work_order_history` and `get_equipment_history` were listed here before and are not built (ADR 0013).
@@ -1744,7 +1783,7 @@ These are the read endpoints behind the general Admin and Technician conversatio
 -   `GET /api/v1/admin/complaints/statistics?days=7`
 -   `GET /api/v1/admin/complaints/unassigned` (the longest waiting first)
 -   `GET /api/v1/admin/complaints/overdue?hours=48&status=...` (open, unchanged in their status for longer)
--   `GET /api/v1/admin/complaints/blocked?hours=48&limit=...` (each with `why`: `nobody_eligible`, `workflow_failed`, `workflow_stalled`, `waiting_for_customer`, and `since`)
+-   `GET /api/v1/admin/complaints/blocked?hours=48&limit=...` (each with `why`: `nobody_eligible`, `workflow_failed`, `workflow_stalled`, `technician_blocked`, `waiting_for_customer`, and `since`; `complaint.blocker` has the reason and the technician's words)
 -   `GET /api/v1/admin/work-orders?status=...&technician_id=...` (jobs that a technician has)
 -   Technicians and their availability: §26.3.
 -   `GET /api/v1/admin/operations/summary` (from Phase 4): `pending_reviews` by type, `complaints` by status (also with 0), `open_complaints`, and `open_safety_risks`.

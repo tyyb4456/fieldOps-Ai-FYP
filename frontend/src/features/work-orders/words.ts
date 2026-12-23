@@ -23,6 +23,24 @@ export const UPDATE_TYPES: Record<Schemas['WorkUpdateType'], string> = {
   measurement: 'Measured',
   work_performed: 'Done',
   note: 'Note',
+  part_used: 'Part used',
+}
+
+/** Why a technician cannot go on. */
+export const BLOCKER_REASONS: Record<Schemas['BlockerReason'], string> = {
+  part_missing: 'A part is missing',
+  tool_missing: 'A tool is missing',
+  no_access: 'No access to the place or the equipment',
+  not_safe: 'It is not safe',
+  help_needed: 'Help of somebody else is needed',
+  other: 'Something else',
+}
+
+export const BLOCKER_ENDS: Record<Schemas['BlockerEnd'], string> = {
+  by_technician: 'the technician could go on',
+  released: 'the job was taken from the technician',
+  reported: 'the report was sent',
+  cancelled: 'the job was cancelled',
 }
 
 export const INVESTIGATION: Record<Schemas['InvestigationStatus'], string> = {

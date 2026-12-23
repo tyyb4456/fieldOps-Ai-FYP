@@ -1,7 +1,8 @@
 """The Technician Agent on real data, with a model that follows a script (ADR 0013).
 
 A scripted model cannot show whether a real one answers well: that is the work of the evaluation.
-These tests show what it gets, that nothing of others is in it, and that nothing changes.
+These tests show what it gets and that nothing of others is in it. What it writes is in
+``test_technician_records.py``.
 """
 
 import json
@@ -109,6 +110,11 @@ class TechnicianAssistant(Assistant):
 
     def use(self, chat: UUID, tool: str, **arguments: object) -> Any:
         self.ask(chat, [Call(tool, json.dumps(arguments))], ["Here."])
+        return self.found()
+
+    def says(self, chat: UUID, text: str, tool: str, /, **arguments: object) -> Any:
+        """The technician writes this, and the model calls the tool."""
+        self.ask(chat, [Call(tool, json.dumps(arguments))], ["Here."], text=text)
         return self.found()
 
     def heard(self) -> str:
@@ -392,9 +398,13 @@ def test_no_names_addresses_or_contact_details(assistant: TechnicianAssistant) -
     assert view.asset is not None
     assert (view.asset.site_address, view.account_name) == (secrets[0], secrets[1])
 
+    needed = {
+        "search_technical_knowledge": {"query": "E4"},
+        "record_technician_observation": {"text": "It hums."},
+        "record_parts_used": {"text": "It hums."},
+    }
     for tool in TECHNICIAN.tools:
-        arguments = {"query": "E4"} if tool.name == "search_technical_knowledge" else {}
-        found = assistant.use(chat, tool.name, **arguments)
+        found = assistant.says(chat, "It hums.", tool.name, **needed.get(tool.name, {}))
         assert "error" not in found, tool.name
         for secret in secrets:
             assert secret not in assistant.heard(), (tool.name, secret)

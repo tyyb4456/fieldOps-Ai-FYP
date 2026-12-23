@@ -16,14 +16,17 @@ from pydantic import BeforeValidator, Field
 from app.ai.context import AnswerContext
 from app.ai.investigation.search import search_content
 from app.ai.text import shorten
+from app.ai.tools.admin_words import BLOCKER_REASON
 from app.ai.tools.base import AgentTool, Arguments
 from app.ai.tools.customer import written_reference
 from app.ai.tools.technician_words import (
     NEXT_STEP,
+    NOTHING_NEEDED,
     OUTCOME,
     QUESTION,
     SEVERITY,
     STATUS_LABEL,
+    STILL_NEEDED,
     UPDATE,
 )
 from app.application.complaints.ports import AssetSummary
@@ -40,13 +43,14 @@ from app.application.knowledge.retrieval import (
     SearchScope,
 )
 from app.application.permissions import Permission
-from app.application.work_orders.ports import SubmissionRecord, WorkUpdateRecord
+from app.application.work_orders.ports import BlockerRecord, SubmissionRecord, WorkUpdateRecord
 from app.application.work_orders.read import (
     AssignedJob,
     GetWorkOrder,
     ListAssignedWorkOrders,
     WorkOrderDetails,
 )
+from app.application.work_orders.readiness import CompletionReadiness
 from app.application.work_orders.schedule import GetMySchedule
 from app.common.exceptions import InvalidInputError, NotFoundError
 from app.domain.information_requests.enums import InformationRequestStatus
@@ -168,6 +172,23 @@ def _planned(start: datetime | None, end: datetime | None) -> dict[str, object]:
     }
 
 
+def _blocker(blocker: BlockerRecord | None) -> dict[str, object] | None:
+    if blocker is None:
+        return None
+    return {
+        "reason": BLOCKER_REASON[blocker.reason],
+        "text": shorten(blocker.description, _TEXT),
+        "reported": _at(blocker.reported_at),
+    }
+
+
+def still_needed(readiness: CompletionReadiness | None) -> object:
+    """Counts what was written down so far. None: no report can be sent now."""
+    if readiness is None:
+        return None
+    return [STILL_NEEDED[field] for field in readiness.missing_fields] or NOTHING_NEEDED
+
+
 def _listed(found: AssignedJob) -> dict[str, object]:
     job, complaint = found.work_order, found.complaint.complaint
     asset = found.complaint.asset
@@ -177,6 +198,7 @@ def _listed(found: AssignedJob) -> dict[str, object]:
             "complaint": complaint.reference,
             "status": STATUS_LABEL[job.status],
             "next_step": NEXT_STEP[job.status],
+            "you_cannot_go_on": _blocker(found.blocker),
             "priority": None if complaint.priority is None else complaint.priority.value,
             "severity": None if complaint.severity is None else SEVERITY[complaint.severity],
             "problem": shorten(complaint.summary or complaint.description, _IN_A_LIST),
@@ -397,6 +419,10 @@ def _details(context: AnswerContext, wanted: AboutJob) -> dict[str, object]:
                     for file in files[-_AT_MOST:]
                 ],
                 "written_down_during_the_work": [_update(one) for one in updates[-_UPDATES:]],
+                "you_cannot_go_on": _blocker(
+                    next((one for one in details.blockers if one.ended_at is None), None)
+                ),
+                "the_report_still_needs": still_needed(details.readiness),
                 "earlier_updates_left_out": max(0, len(updates) - _UPDATES) or None,
                 "reports": [_report(one) for one in reports[-_NEWEST:]],
                 "questions_of_our_team": [
@@ -488,8 +514,8 @@ GET_MY_SCHEDULE = AgentTool(
 GET_WORK_ORDER_DETAILS = AgentTool(
     name="get_work_order_details",
     description="Everything about one of the technician's own jobs: the problem, the equipment,"
-    " what was written down and reported so far, the questions of our team, the investigation, and"
-    " the next step.",
+    " what was written down and reported so far, why the technician cannot go on, what the report"
+    " still needs, the questions of our team, the investigation, and the next step.",
     arguments=AboutJob,
     run=_details,
     permissions=_READ_JOBS,

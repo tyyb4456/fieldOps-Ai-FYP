@@ -49,6 +49,7 @@ from app.domain.work_orders.completion import (
 )
 from app.domain.work_orders.enums import (
     AssignmentStatus,
+    BlockerEnd,
     CompletionOutcome,
     ValidationResult,
     WorkOrderStatus,
@@ -314,7 +315,10 @@ def save_report(
     )
 
     withdrawn: UUID | None = None
+    blocker = None
     if not missing:
+        # The report says how it went. An incomplete one changes nothing: the work goes on.
+        blocker = uow.work.end_blocker(work_order.id, BlockerEnd.REPORTED)
         open_review(
             uow,
             complaint.id,
@@ -338,6 +342,7 @@ def save_report(
             "validation_result": submission.validation_result,
             "outcome": content.outcome,
             "closed_cancellation_request": withdrawn,
+            "ended_blocker": None if blocker is None else blocker.id,
             "status": {"old": work.work_order.status, "new": work_order.status},
         },
     )

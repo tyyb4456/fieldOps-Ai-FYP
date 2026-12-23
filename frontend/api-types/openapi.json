@@ -1251,7 +1251,7 @@
           "admin"
         ],
         "summary": "List Blocked Complaints",
-        "description": "What does not go on without somebody: nobody can take the job, the workflow failed or\nstalled, or the customer has not answered for `hours`.",
+        "description": "What does not go on without somebody: nobody can take the job, the workflow failed or\nstalled, the technician cannot go on, or the customer has not answered for `hours`.",
         "operationId": "list_blocked_complaints",
         "security": [
           {
@@ -5104,6 +5104,326 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkUpdateOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}/blockers": {
+      "post": {
+        "tags": [
+          "work orders"
+        ],
+        "summary": "Report Blocker",
+        "description": "The technician cannot go on. The status of the job stays as it is.",
+        "operationId": "report_blocker",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "work_order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Work Order Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "description": "Send the same key again to repeat a request safely.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Send the same key again to repeat a request safely."
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockerBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockerOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-orders/{work_order_id}/blockers/{blocker_id}/end": {
+      "post": {
+        "tags": [
+          "work orders"
+        ],
+        "summary": "End Blocker",
+        "description": "The technician can go on. A release, a complete report, and a cancellation end it too.",
+        "operationId": "end_blocker",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "work_order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Work Order Id"
+            }
+          },
+          {
+            "name": "blocker_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Blocker Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "description": "Send the same key again to repeat a request safely.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Send the same key again to repeat a request safely."
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockerOut"
                 }
               }
             }
@@ -18331,6 +18651,17 @@
           "complaint": {
             "$ref": "#/components/schemas/ComplaintInfo"
           },
+          "blocker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BlockerOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The open one: the technician cannot go on."
+          },
           "allowed_actions": {
             "items": {
               "$ref": "#/components/schemas/WorkOrderAction"
@@ -18353,6 +18684,7 @@
           "completed_at",
           "created_at",
           "complaint",
+          "blocker",
           "allowed_actions"
         ],
         "title": "AssignedWorkOrder"
@@ -18766,9 +19098,129 @@
           "nobody_eligible",
           "workflow_failed",
           "workflow_stalled",
-          "waiting_for_customer"
+          "waiting_for_customer",
+          "technician_blocked"
         ],
         "title": "BlockedReason"
+      },
+      "BlockerBody": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/BlockerReason"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Description",
+            "description": "What exactly is in the way. Admins read it, customers do not."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason",
+          "description"
+        ],
+        "title": "BlockerBody"
+      },
+      "BlockerEnd": {
+        "type": "string",
+        "enum": [
+          "by_technician",
+          "released",
+          "reported",
+          "cancelled"
+        ],
+        "title": "BlockerEnd",
+        "description": "How a blocker ended."
+      },
+      "BlockerOut": {
+        "properties": {
+          "blocker_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Blocker Id"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/BlockerReason"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "In the technician's words."
+          },
+          "reported_by": {
+            "type": "string",
+            "title": "Reported By"
+          },
+          "reported_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Reported At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At",
+            "description": "Null while it is open."
+          },
+          "ended_how": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BlockerEnd"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ended_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended By",
+            "description": "Also null when no person ended it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "blocker_id",
+          "reason",
+          "description",
+          "reported_by",
+          "reported_at",
+          "ended_at",
+          "ended_how",
+          "ended_by"
+        ],
+        "title": "BlockerOut",
+        "description": "Why a technician cannot go on. It is not a status of the job."
+      },
+      "BlockerReason": {
+        "type": "string",
+        "enum": [
+          "part_missing",
+          "tool_missing",
+          "no_access",
+          "not_safe",
+          "help_needed",
+          "other"
+        ],
+        "title": "BlockerReason",
+        "description": "Why a technician cannot go on. What exactly is wrong is in the text."
       },
       "CancelBody": {
         "properties": {
@@ -23548,6 +24000,30 @@
         ],
         "title": "ObservationBody"
       },
+      "OpenBlockerOut": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/BlockerReason"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "In the technician's words."
+          },
+          "reported_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Reported At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "description",
+          "reported_at"
+        ],
+        "title": "OpenBlockerOut"
+      },
       "OperationalComplaintOut": {
         "properties": {
           "complaint_id": {
@@ -23628,6 +24104,17 @@
             ],
             "title": "Technician Name",
             "description": "Who has the open work order."
+          },
+          "blocker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenBlockerOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the technician cannot go on."
           }
         },
         "type": "object",
@@ -23643,7 +24130,8 @@
           "created_at",
           "status_changed_at",
           "work_order_reference",
-          "technician_name"
+          "technician_name",
+          "blocker"
         ],
         "title": "OperationalComplaintOut"
       },
@@ -24796,6 +25284,83 @@
         ],
         "title": "ReportOut",
         "description": "One version of a technician's report."
+      },
+      "ReportStartOut": {
+        "properties": {
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompletionOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome_explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome Explanation"
+          },
+          "work_performed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Work Performed"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Observations"
+          },
+          "parts_used": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Parts Used"
+          },
+          "technician_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Technician Notes"
+          },
+          "missing_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Fields",
+            "description": "What a complete report still needs."
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "outcome_explanation",
+          "work_performed",
+          "observations",
+          "parts_used",
+          "technician_notes",
+          "missing_fields"
+        ],
+        "title": "ReportStartOut",
+        "description": "What the report form starts with: the last report, and what was written down since."
       },
       "RequestCancellation": {
         "properties": {
@@ -27240,6 +27805,8 @@
           "add_update",
           "add_files",
           "submit_completion",
+          "report_blocker",
+          "end_blocker",
           "release",
           "edit_required_skills"
         ],
@@ -27463,6 +28030,25 @@
           "complaint": {
             "$ref": "#/components/schemas/ComplaintInfo"
           },
+          "blocker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BlockerOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The open one: the technician cannot go on."
+          },
+          "earlier_blockers": {
+            "items": {
+              "$ref": "#/components/schemas/BlockerOut"
+            },
+            "type": "array",
+            "title": "Earlier Blockers",
+            "description": "The ones that ended, oldest first."
+          },
           "allowed_actions": {
             "items": {
               "$ref": "#/components/schemas/WorkOrderAction"
@@ -27511,6 +28097,17 @@
             "type": "array",
             "title": "Reports"
           },
+          "report_start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportStartOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for the technician who can send the report now."
+          },
           "information_requests": {
             "items": {
               "$ref": "#/components/schemas/InformationRequestDetails"
@@ -27544,12 +28141,15 @@
           "completed_at",
           "created_at",
           "complaint",
+          "blocker",
+          "earlier_blockers",
           "allowed_actions",
           "required_skills",
           "assignment",
           "assignment_history",
           "updates",
           "reports",
+          "report_start",
           "information_requests",
           "investigation"
         ],
@@ -27745,7 +28345,8 @@
           "observation",
           "measurement",
           "work_performed",
-          "note"
+          "note",
+          "part_used"
         ],
         "title": "WorkUpdateType"
       }

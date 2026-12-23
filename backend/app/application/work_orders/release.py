@@ -20,7 +20,12 @@ from app.domain.approvals.enums import ApprovalStatus, ApprovalType
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.information_requests.enums import InformationRequestStatus
 from app.domain.lifecycle import Condition, Operation, Party
-from app.domain.work_orders.enums import AssignmentStatus, CompletionOutcome, WorkOrderStatus
+from app.domain.work_orders.enums import (
+    AssignmentStatus,
+    BlockerEnd,
+    CompletionOutcome,
+    WorkOrderStatus,
+)
 
 
 class ReleaseAssignment:
@@ -133,6 +138,8 @@ class ReleaseAssignment:
                 closed_reason="The technician was released.",
             )
         questions = end_questions(uow, work_order_id, InformationRequestStatus.CANCELLED)
+        # It was in the way of this technician. The next one may have the part or the key.
+        blocker = uow.work.end_blocker(work_order_id, BlockerEnd.RELEASED)
 
         uow.audit.record(
             action="assignment.released",
@@ -145,6 +152,7 @@ class ReleaseAssignment:
                 "technician_id": assignment.technician_id,
                 "cancelled_report_review": None if report is None else report.id,
                 "cancelled_questions": list(questions),
+                "ended_blocker": None if blocker is None else blocker.id,
                 "status": {"old": complaint.status, "new": moved.status},
             },
         )

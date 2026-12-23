@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { WorkOrder } from '@/features/work-orders/queries'
-import { investigation, JOB_ID, report } from '@/test/admin'
+import { blocker, investigation, JOB_ID, report } from '@/test/admin'
 import { complaint, heading } from '@/test/customer'
 import { answerGet, answerPost, refusal } from '@/test/server'
 import {
@@ -22,6 +22,17 @@ beforeEach(() => {
   answerGet('/work-orders/:id', () =>
     current ? Response.json(current) : refusal(404, 'NOT_FOUND'),
   )
+})
+
+/** What the server makes of the reports. */
+const startOf = (last = report()): WorkOrder['report_start'] => ({
+  outcome: last.outcome,
+  outcome_explanation: last.outcome_explanation,
+  work_performed: last.work_performed,
+  observations: last.observations,
+  parts_used: last.parts_used,
+  technician_notes: last.technician_notes,
+  missing_fields: [],
 })
 
 async function show(change: Partial<WorkOrder> = {}) {
@@ -90,7 +101,7 @@ describe('what the page shows', () => {
       'Report, version 2',
       'Report, version 1',
     ])
-    expect(actions()).toEqual(['Finish and report', 'Add an update'])
+    expect(actions()).toEqual(['Finish and report', 'Add an update', 'Add a part'])
   })
 
   it.each([
@@ -133,7 +144,7 @@ describe('starting', () => {
     expect(await screen.findByText('The work has started.')).toBeInTheDocument()
     expect(sent[0]!.body).toEqual({ expected_version: 8 })
     expect(sent[0]!.key).toBeTruthy()
-    expect(actions()).toEqual(['Finish and report', 'Add an update'])
+    expect(actions()).toEqual(['Finish and report', 'Add an update', 'Add a part'])
     expect(screen.getByRole('main')).toHaveFocus()
   })
 
@@ -223,7 +234,115 @@ describe('an update', () => {
   })
 })
 
+describe('a part', () => {
+  it('is saved in the words of the technician', async () => {
+    await show()
+    const sent = answerPost('/work-orders/:id/observations', () =>
+      Response.json({}, { status: 201 }),
+    )
+    await press('Add a part')
+    await send('Save part')
+    expect(box('Which part did you use?')).toHaveAccessibleDescription(/Write which part/)
+    await userEvent.type(box('Which part did you use?'), ' Seal 12 mm ')
+    await send('Save part')
+
+    expect(await screen.findByText('The part was saved.')).toBeInTheDocument()
+    expect(sent.map(({ body }) => body)).toEqual([
+      { observation_type: 'part_used', description: 'Seal 12 mm' },
+    ])
+  })
+})
+
+describe('when the technician cannot go on', () => {
+  it('needs a reason and a text, also before the work has started', async () => {
+    await show({ status: 'assigned', allowed_actions: ['start', 'report_blocker'] })
+    expect(actions()).toEqual(['Start the work', 'I cannot go on'])
+    const sent = answerPost('/work-orders/:id/blockers', () => {
+      current = job({
+        status: 'assigned',
+        allowed_actions: ['start', 'end_blocker'],
+        blocker: blocker(),
+      })
+      return Response.json(blocker(), { status: 201 })
+    })
+    await press('I cannot go on')
+    await send('Tell our team')
+    expect(dialog().getByText('Choose an answer.')).toBeInTheDocument()
+    expect(box('Describe it')).toHaveAccessibleDescription(/Write what is in the way/)
+    await choose('A part is missing')
+    await userEvent.type(box('Describe it'), 'The new seal is not here.')
+    await send('Tell our team')
+
+    const card = await screen.findByRole('region', { name: 'You cannot go on' })
+    expect(card).toHaveTextContent('A part is missing: The new seal is not here.')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.key).toBeTruthy()
+    expect(sent[0]!.body).toEqual({
+      reason: 'part_missing',
+      description: 'The new seal is not here.',
+    })
+    expect(actions()).toEqual(['Start the work', 'I can go on'])
+  })
+
+  it('ends the one that is shown', async () => {
+    await show({ blocker: blocker(), allowed_actions: ['end_blocker'] })
+    const sent = answerPost('/work-orders/:id/blockers/b1/end', () => {
+      current = job({
+        allowed_actions: ['report_blocker'],
+        earlier_blockers: [blocker({ ended_at: '2026-12-02', ended_how: 'by_technician' })],
+      })
+      return Response.json(blocker())
+    })
+    await press('I can go on')
+
+    expect(await screen.findByRole('region', { name: 'Could not go on before' })).toHaveTextContent(
+      'the technician could go on',
+    )
+    expect(sent).toHaveLength(1)
+    expect(actions()).toEqual(['I cannot go on'])
+  })
+
+  it('says when it has ended already', async () => {
+    await show({ blocker: blocker(), allowed_actions: ['end_blocker'] })
+    answerPost('/work-orders/:id/blockers/b1/end', () => {
+      current = job()
+      return refusal(409, 'BLOCKER_NOT_OPEN', {}, 'This has ended already.')
+    })
+    await press('I can go on')
+    expect(await screen.findByText('This has ended already.')).toBeInTheDocument()
+  })
+})
+
 describe('the report', () => {
+  it('starts with what was written down during the work', async () => {
+    await show({
+      report_start: {
+        ...startOf()!,
+        outcome: null,
+        work_performed: ['Changed the seal.'],
+        observations: ['Outlet: 2.50 bar', 'It is dry.'],
+        parts_used: ['Seal 12 mm'],
+      },
+    })
+    const sent = answerPost('/work-orders/:id/completion', () => Response.json({}))
+    await press('Finish and report')
+    expect(dialog().getByText(/It starts with what is there already/)).toBeInTheDocument()
+    expect(box('What did you see?')).toHaveValue('Outlet: 2.50 bar\nIt is dry.')
+    expect(box(/Which parts/)).toHaveValue('Seal 12 mm')
+    // Nobody says for the technician that it is fixed.
+    for (const choice of dialog().getAllByRole('radio')) expect(choice).not.toBeChecked()
+    await choose('Yes, it is fixed')
+    await send('Send report')
+
+    await dialogIsGone()
+    expect(sent[0]!.body).toMatchObject({
+      outcome: 'fixed',
+      work_performed: ['Changed the seal.'],
+      observations: ['Outlet: 2.50 bar', 'It is dry.'],
+      parts_used: ['Seal 12 mm'],
+    })
+  })
+
   it('names everything that is missing, and sends one entry for each line', async () => {
     await show()
     const sent = answerPost('/work-orders/:id/completion', () => {
@@ -276,7 +395,11 @@ describe('the report', () => {
   })
 
   it('came back: starts with the last report, and a wrong part can be removed', async () => {
-    await show({ information_requests: [correction()], reports: [report()] })
+    await show({
+      information_requests: [correction()],
+      reports: [report()],
+      report_start: startOf(),
+    })
     const waiting = within(screen.getByRole('region', { name: 'Your report came back' }))
     expect(waiting.getByText('Which seal did you use?')).toBeInTheDocument()
     const sent = answerPost('/work-orders/:id/completion', () => Response.json({}))
@@ -297,7 +420,8 @@ describe('the report', () => {
   })
 
   it('after an old version, it goes out again with the new one and a new key', async () => {
-    await show({ reports: [report({ observations: ['It is dry.'] })] })
+    const last = report({ observations: ['It is dry.'] })
+    await show({ reports: [last], report_start: startOf(last) })
     const sent = answerPost('/work-orders/:id/completion', ({ body }) => {
       if (body.expected_version === 8) {
         current = job({ version: 9 })
@@ -319,7 +443,8 @@ describe('the report', () => {
   })
 
   it('keeps everything when the job was cancelled in the meantime', async () => {
-    await show({ reports: [report({ observations: ['It is dry.'] })] })
+    const last = report({ observations: ['It is dry.'] })
+    await show({ reports: [last], report_start: startOf(last) })
     answerPost('/work-orders/:id/completion', () => {
       current = null
       return refusal(409, 'WORK_ORDER_STATE_CONFLICT', {}, 'The job was cancelled.')
@@ -334,7 +459,8 @@ describe('the report', () => {
   })
 
   it('shows a refusal beside its field', async () => {
-    await show({ reports: [report({ observations: ['It is dry.'] })] })
+    const last = report({ observations: ['It is dry.'] })
+    await show({ reports: [last], report_start: startOf(last) })
     answerPost('/work-orders/:id/completion', () =>
       refusal(422, 'VALIDATION_FAILED', {
         fields: [{ field: 'parts_used.0', problem: 'This part is not known.' }],
@@ -405,13 +531,13 @@ describe('missing details', () => {
     expect(dialog().getByRole('button', { name: 'Send answer' })).toBeDisabled()
     await send('Close')
     // The report can still be completed without the question.
-    expect(actions()).toEqual(['Complete the report', 'Add an update'])
+    expect(actions()).toEqual(['Complete the report', 'Add an update', 'Add a part'])
   })
 
   it('a question to a customer is not answered here', async () => {
     await show({
       information_requests: [correction({ kind: 'complaint_clarification' })],
     })
-    expect(actions()).toEqual(['Finish and report', 'Add an update'])
+    expect(actions()).toEqual(['Finish and report', 'Add an update', 'Add a part'])
   })
 })

@@ -10,7 +10,7 @@ import { useUploads, waitFor } from '@/features/files/use-uploads'
 import type { Question } from '@/features/questions/use-answer'
 import type { WorkOrder } from '@/features/work-orders/queries'
 import { useSendReport } from './queries'
-import { reportSchema, startValues, toReport } from './report-values'
+import { hasRecorded, reportSchema, startValues, toReport } from './report-values'
 
 interface ReportDialogProps {
   /** The latest state, also after a conflict: its version is sent. */
@@ -26,11 +26,12 @@ const LINES = 'One entry per line.'
 export function ReportDialog({ job, question, allowed, onClose }: ReportDialogProps) {
   // As it was when the person opened it.
   const [last] = useState(() => job.reports.at(-1))
+  const [start] = useState(() => job.report_start)
   const [target] = useState(() => ({ workOrderId: job.work_order_id }))
   const uploads = useUploads({ target, draft: true })
   const { form, submit, error, isPending } = useActionForm({
     schema: reportSchema,
-    defaultValues: startValues(last),
+    defaultValues: startValues(start),
     action: useSendReport(job.work_order_id),
     input: (values) => ({
       ...toReport(values),
@@ -54,7 +55,14 @@ export function ReportDialog({ job, question, allowed, onClose }: ReportDialogPr
   return (
     <FormDialog
       title={last ? `Change the report for ${reference}` : `Report for ${reference}`}
-      description={question && <span className="whitespace-pre-wrap">{question.prompt}</span>}
+      description={
+        question ? (
+          <span className="whitespace-pre-wrap">{question.prompt}</span>
+        ) : (
+          hasRecorded(start) &&
+          'It starts with what is there already. Read it, and change what is not right.'
+        )
+      }
       submitLabel="Send report"
       allowed={allowed}
       error={error}

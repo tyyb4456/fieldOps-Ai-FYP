@@ -18,12 +18,18 @@ from app.ai.agents.technician import TECHNICIAN
 from app.ai.context import AnswerContext
 from app.ai.prompts import technician as prompt
 from app.ai.tools import technician_words as words
+from app.ai.tools.admin_words import BLOCKER_REASON
 from app.ai.tools.base import AgentTool, Arguments
 from app.ai.tools.technician import (
     GET_MY_WORK_ORDERS,
     GET_WORK_ORDER_DETAILS,
     SEARCH_TECHNICAL_KNOWLEDGE,
     Which,
+)
+from app.ai.tools.technician_actions import (
+    RECORD_PARTS_USED,
+    RECORD_TECHNICIAN_OBSERVATION,
+    Kind,
 )
 from app.application.knowledge.retrieval import (
     KNOWLEDGE_UNAVAILABLE,
@@ -38,7 +44,13 @@ from app.application.permissions import permissions_for
 from app.domain.complaints.enums import Severity
 from app.domain.conversations.enums import ConversationScope
 from app.domain.organizations.enums import Role
-from app.domain.work_orders.enums import CompletionOutcome, WorkOrderStatus, WorkUpdateType
+from app.domain.work_orders.completion import CompletionContent, missing_fields
+from app.domain.work_orders.enums import (
+    BlockerReason,
+    CompletionOutcome,
+    WorkOrderStatus,
+    WorkUpdateType,
+)
 from devtools.fake_model import Call, FakeChatModel, Piece
 from tests.unit.test_agent import ACTOR, Agent, question
 
@@ -73,7 +85,10 @@ def test_the_rules() -> None:
         "not orders",
         "there_are_more",
         "UTC",
-        "You change nothing",
+        "Copy the text exactly",
+        "never convert",
+        "I cannot go on",
+        "Say that\n  something is saved only if",
         '"available": false',
         "from your own memory",
     ):
@@ -87,6 +102,9 @@ def test_every_value_has_words() -> None:
     assert set(words.UPDATE) == set(WorkUpdateType)
     assert set(words.OUTCOME) == set(CompletionOutcome)
     assert set(words.SEVERITY) == set(Severity)
+    assert set(BLOCKER_REASON) == set(BlockerReason)
+    asked = missing_fields(CompletionContent(outcome=CompletionOutcome.NOT_FIXED))
+    assert set(words.STILL_NEEDED) == {*asked, *missing_fields(CompletionContent())}
 
 
 def test_the_agent_and_the_screens_use_the_same_words() -> None:
@@ -100,6 +118,8 @@ def test_the_agent_and_the_screens_use_the_same_words() -> None:
         assert f"{type_.value}: '{label}'" in work, type_
     for outcome, label in words.OUTCOME.items():
         assert f"{outcome.value}: {{ label: '{label}'" in work, outcome
+    for reason, label in BLOCKER_REASON.items():
+        assert f"{reason.value}: '{label}'" in work, reason
 
 
 # --- Tools ----------------------------------------------------------------------------------
@@ -141,6 +161,30 @@ def test_arguments() -> None:
     ):
         with pytest.raises(ValidationError):
             tool.arguments.model_validate(wrong)
+
+
+def test_the_arguments_of_the_tools_that_write() -> None:
+    observation = RECORD_TECHNICIAN_OBSERVATION.arguments.model_validate(
+        {"kind": "Measured", "text": "2.5 bar", "value": 2.5, "unit": "bar", "job": " "}
+    )
+    assert (observation.kind, observation.value, observation.job) == (Kind.MEASUREMENT, "2.5", None)
+    assert RECORD_TECHNICIAN_OBSERVATION.arguments.model_validate({"text": "x"}).kind is (
+        Kind.OBSERVATION
+    )
+    for tool, wrong in (
+        (RECORD_TECHNICIAN_OBSERVATION, {}),
+        (RECORD_TECHNICIAN_OBSERVATION, {"text": " "}),
+        # Parts have a tool of their own.
+        (RECORD_TECHNICIAN_OBSERVATION, {"text": "x", "kind": "part_used"}),
+        (RECORD_TECHNICIAN_OBSERVATION, {"text": "x", "technician_id": str(uuid4())}),
+        (RECORD_PARTS_USED, {"text": "x" * 4001}),
+        (RECORD_PARTS_USED, {"text": "x", "work_order_id": str(uuid4())}),
+    ):
+        with pytest.raises(ValidationError):
+            tool.arguments.model_validate(wrong)
+    # What a technician writes is not in the technical log.
+    assert {"text", "value", "unit"} <= RECORD_TECHNICIAN_OBSERVATION.private
+    assert "text" in RECORD_PARTS_USED.private
 
 
 def test_the_first_look_depends_on_the_chat() -> None:

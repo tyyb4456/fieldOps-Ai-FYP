@@ -12,6 +12,8 @@ from app.api.v1.work_orders.schemas import (
     AssignedFilter,
     AssignedWorkOrder,
     AssignedWorkOrderPage,
+    BlockerBody,
+    BlockerOut,
     CompletionBody,
     CompletionOut,
     MyScheduleOut,
@@ -24,6 +26,7 @@ from app.api.v1.work_orders.schemas import (
     WorkOrderSummary,
     WorkUpdateOut,
 )
+from app.application.work_orders.blockers import EndBlocker, ReportBlocker
 from app.application.work_orders.ports import NewWorkUpdate
 from app.application.work_orders.read import GetWorkOrder, ListAssignedWorkOrders
 from app.application.work_orders.release import ReleaseAssignment
@@ -111,6 +114,40 @@ def add_observation(
     )
     return WorkUpdateOut.of(
         AddWorkUpdate(uow).execute(actor, work_order_id, update, idempotency_key=idempotency_key)
+    )
+
+
+@router.post("/{work_order_id}/blockers", status_code=status.HTTP_201_CREATED)
+def report_blocker(
+    work_order_id: UUID,
+    body: BlockerBody,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> BlockerOut:
+    """The technician cannot go on. The status of the job stays as it is."""
+    return BlockerOut.of(
+        ReportBlocker(uow).execute(
+            actor,
+            work_order_id,
+            reason=body.reason,
+            description=body.description,
+            idempotency_key=idempotency_key,
+        )
+    )
+
+
+@router.post("/{work_order_id}/blockers/{blocker_id}/end")
+def end_blocker(
+    work_order_id: UUID,
+    blocker_id: UUID,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> BlockerOut:
+    """The technician can go on. A release, a complete report, and a cancellation end it too."""
+    return BlockerOut.of(
+        EndBlocker(uow).execute(actor, work_order_id, blocker_id, idempotency_key=idempotency_key)
     )
 
 
