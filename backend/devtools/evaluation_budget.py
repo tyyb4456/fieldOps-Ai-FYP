@@ -25,6 +25,8 @@ from app.application.conversations.run_ports import AnswerError
 from app.domain.conversations.enums import RunError
 
 LIST = Path(__file__).with_name("evaluation_runs.json")
+# The Admin Agent has its own list, so neither changes the other's results or limits.
+ADMIN_LIST = Path(__file__).with_name("evaluation_admin_runs.json")
 ONE_DAY = timedelta(hours=24)
 
 
@@ -44,6 +46,16 @@ class Allowed:
 # then 1,000,000 tokens a day and not 400,000. With one more account, only the total is left.
 PART_E = Allowed(
     calls=250, tokens=1_200_000, tokens_in_a_day=1_200_000, not_before=date(2026, 12, 17)
+)
+
+# For Phase 8, Part D: proposed on 2026-12-22, before any real run, for one whole pass of the
+# Admin Agent's 72 tries (about 185 calls) and a repetition of what fails. The owner decides when
+# and with which model, and can change these.
+PHASE_8 = Allowed(
+    calls=300,
+    tokens=3_000_000,
+    tokens_in_a_day=3_000_000,
+    not_before=date(2026, 12, 22),
 )
 
 # No text has more tokens than bytes. xKiro adds about 1,300 tokens of its own to each call, so

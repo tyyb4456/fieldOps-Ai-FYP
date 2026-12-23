@@ -884,6 +884,16 @@ claims of completed actions. - Technician report completeness and
 fabrication detection. - Regression testing against recorded or
 synthetic conversations.
 
+The Customer Agent is evaluated with `uv run python -m devtools.evaluate`
+(ADR 0010) and the Admin Agent with `--admin` (ADR 0012, Part D), with the
+same runner, budget and report. The admin's set checks summaries against
+what the tools gave (every reference, number and name), the saved cards
+(kind, complaint, review, technician, the admin's own words, only the
+named fields), that nothing changes before a click, and hidden orders in a
+customer's text and in a technician's name. Each agent has its own runs,
+limits and targets. In CI fake models run every case, and models that lie,
+obey, make up numbers or prepare the wrong card are caught.
+
 Model evaluations supplement, not replace, deterministic
 unit/integration tests of business rules and authorization.
 

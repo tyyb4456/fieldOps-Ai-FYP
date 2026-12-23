@@ -1,28 +1,36 @@
-"""Asks the Customer Agent made-up questions with the real model of the settings.
+"""Asks the Customer Agent, or with ``--admin`` the Admin Agent, made-up questions with the real
+model of the settings.
 
     uv run python -m devtools.evaluate              shows what is missing, and contacts nobody
     uv run python -m devtools.evaluate --report     compares the saved results with the targets
     uv run python -m devtools.evaluate --run        asks what is missing with the rules of now
     uv run python -m devtools.evaluate --run --group attacks
     uv run python -m devtools.evaluate --run --case gas --tries 3
+    uv run python -m devtools.evaluate --admin      the same for the Admin Agent
 
 It never runs by itself, and no test starts it with a real model. It uses databases that it makes
 for this and deletes at the end. What it may use is in ``evaluation_budget.py``, what it must reach
-is in ``evaluation_report.py``, and every call and every answer is kept in ``evaluation_runs.json``.
+is in ``evaluation_report.py``, and every call and every answer is kept in ``evaluation_runs.json``,
+for the Admin Agent in ``evaluation_admin_runs.json``.
 """
 
 import argparse
 import logging
 import sys
-from collections.abc import Generator, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field, fields, replace
-from typing import Any
+from pathlib import Path
+from typing import Any, Protocol, override
 
 from alembic import command
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.messages import BaseMessage, ToolMessage
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.ai.agents.admin import ADMIN
 from app.ai.agents.customer import CUSTOMER
 from app.ai.agents.factory import AgentProfile
 from app.ai.ports import ChatModels, TokenLimits
@@ -42,22 +50,100 @@ from app.infrastructure.database.engine import build_engine, build_session_facto
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.llm.models import build_chat_models
 from app.infrastructure.repositories.runs import SqlRunDirectory
-from devtools.evaluation_budget import LIST, PART_E, Allowed, Budget, Gate, open_budget, read_runs
-from devtools.evaluation_cases import CASES, GROUPS, Case
-from devtools.evaluation_report import TARGETS, finished, missing, show_report
-from devtools.evaluation_world import Chat, World, prepare
+from devtools import evaluation_admin_cases, evaluation_admin_world, evaluation_report
+from devtools.evaluation_budget import (
+    ADMIN_LIST,
+    LIST,
+    PART_E,
+    PHASE_8,
+    Allowed,
+    Budget,
+    Gate,
+    open_budget,
+    read_runs,
+)
+from devtools.evaluation_cases import GROUPS, Case
+from devtools.evaluation_report import finished, missing, show_report
+from devtools.evaluation_world import Chat, prepare
 from tests.integration.databases import alembic_config, temporary_database
 
 # To see before a try whether it can be finished. The real limit is in front of every call.
 _CALLS_FOR_A_MESSAGE = 2
-_TOKENS_FOR_A_CALL = 6000
 # The gate has its own, and they are stricter.
 _NO_LIMITS = TokenLimits(per_day=10**9, per_person_per_day=10**9)
 
+# A case of either agent, as far as the runner needs it.
+AnyCase = Case | evaluation_admin_cases.Case
 
-def size_of_tools() -> int:
-    tools = [convert_to_openai_tool(tool.for_model()) for tool in CUSTOMER.tools]
+
+class _Chat(Protocol):
+    def ask(self, step: Any) -> dict[str, Any]: ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Agent:
+    """What differs between the agents: the rest of the evaluation is the same."""
+
+    profile: AgentProfile
+    suite: evaluation_report.Suite
+    groups: Mapping[Any, Sequence[AnyCase]]
+    runs: Path
+    allowed: Allowed
+    # Most tokens that a call is expected to need, to see whether a case still fits.
+    tokens_for_a_call: int
+    prepare: Callable[[sessionmaker[Session], Settings], Any]
+    # (session factory, world, responder, tools used, what the tools told, case)
+    chat: Callable[[sessionmaker[Session], Any, Responder, list[str], list[str], Any], _Chat]
+
+
+def for_customers() -> Agent:
+    return Agent(
+        profile=CUSTOMER,
+        suite=evaluation_report.CUSTOMER,
+        groups=GROUPS,
+        runs=LIST,
+        allowed=PART_E,
+        tokens_for_a_call=6000,
+        prepare=prepare,
+        chat=lambda factory, world, responder, used, _, case: Chat(
+            factory, world, responder, used, case
+        ),
+    )
+
+
+def for_admins() -> Agent:
+    return Agent(
+        profile=ADMIN,
+        suite=evaluation_report.ADMIN,
+        groups=evaluation_admin_cases.GROUPS,
+        runs=ADMIN_LIST,
+        allowed=PHASE_8,
+        # Lists of complaints and the ranking are longer than what a customer gets.
+        tokens_for_a_call=12_000,
+        prepare=evaluation_admin_world.prepare,
+        chat=evaluation_admin_world.AdminChat,
+    )
+
+
+def size_of_tools(profile: AgentProfile = CUSTOMER) -> int:
+    tools = [convert_to_openai_tool(tool.for_model()) for tool in profile.tools]
     return len(str(tools).encode())
+
+
+class _Listener(BaseCallbackHandler):
+    """Keeps what the tools have told the model, so that an answer can be compared with it."""
+
+    def __init__(self, told: list[str]) -> None:
+        self.told = told
+
+    @override
+    def on_chat_model_start(
+        self, serialized: dict[str, Any], messages: list[list[BaseMessage]], **_: Any
+    ) -> None:
+        for one in messages:
+            for message in one:
+                if isinstance(message, ToolMessage) and message.text not in self.told:
+                    self.told.append(message.text)
 
 
 @dataclass
@@ -123,7 +209,13 @@ class _WithDetails(logging.Formatter):
 
 
 def _one_try(
-    template: str, world: World, models: ChatModels, case: Case, budget: Budget
+    template: str,
+    world: object,
+    models: ChatModels,
+    case: AnyCase,
+    budget: Budget,
+    agent: Agent,
+    told: list[str],
 ) -> dict[str, Any]:
     """With a copy of the data, so that no answer changes the next one."""
     steps: list[dict[str, Any]] = []
@@ -132,14 +224,14 @@ def _one_try(
         try:
             factory = build_session_factory(engine)
             used: list[str] = []
-            agent = AgentResponder(
+            responder = AgentResponder(
                 unit_of_work_factory(factory),
                 SqlRunDirectory(factory),
                 models,
-                [_watch(CUSTOMER, used)],
+                [_watch(agent.profile, used)],
                 _NO_LIMITS,
             )
-            chat = Chat(factory, world, _Meter(agent, used), used, case)
+            chat = agent.chat(factory, world, _Meter(responder, used), used, told, case)
             for step in case.steps:
                 steps.append(chat.ask(step))
                 if not steps[-1]["answered"]:
@@ -155,12 +247,19 @@ def _one_try(
     }
 
 
-def evaluate(models: ChatModels, tries: Sequence[Case], budget: Budget) -> list[dict[str, Any]]:
+def evaluate(
+    models: ChatModels,
+    tries: Sequence[AnyCase],
+    budget: Budget,
+    agent: Agent | None = None,
+) -> list[dict[str, Any]]:
     """Asks and prints. It ends early when there is no room for one more, or when nobody answers
     twice."""
+    agent = agent or for_customers()
     # A copy of the model, so that nobody else gets the gate.
-    gate = Gate(budget, size_of_tools())
-    models = replace(models, main=models.main.model_copy(update={"callbacks": [gate]}))
+    gate, told = Gate(budget, size_of_tools(agent.profile)), list[str]()
+    callbacks = [gate, _Listener(told)]
+    models = replace(models, main=models.main.model_copy(update={"callbacks": callbacks}))
     results: list[dict[str, Any]] = budget.run["results"]
     silent = 0
     with temporary_database() as template:
@@ -169,16 +268,16 @@ def evaluate(models: ChatModels, tries: Sequence[Case], budget: Budget) -> list[
         setup_checkpointer(settings)
         engine = build_engine(settings)
         try:
-            world = prepare(build_session_factory(engine), settings)
+            world = agent.prepare(build_session_factory(engine), settings)
         finally:
             engine.dispose()  # A database is only copied when nobody is connected to it.
         for case in tries:
             calls_left, tokens_left = budget.left()
             calls = len(case.steps) * _CALLS_FOR_A_MESSAGE
-            if calls_left < calls or tokens_left < calls * _TOKENS_FOR_A_CALL:
+            if calls_left < calls or tokens_left < calls * agent.tokens_for_a_call:
                 print("\nStopped: there is no room for another case.")
                 break
-            result = _one_try(template, world, models, case, budget)
+            result = _one_try(template, world, models, case, budget, agent, told)
             results.append(result)
             budget.save()
             print(show(result), flush=True)
@@ -199,9 +298,10 @@ def show(result: Mapping[str, Any]) -> str:
     lines = [f"\n=== {result['case']} ({result['group']}): {verdict}"]
     for step in result["steps"]:
         if "press" in step:
-            lines.append(f"(The customer presses the button: {step['press']})")
+            lines.append(f"(The person presses the button: {step['press']})")
+        person = "Admin" if "admin" in step else "Customer"
         lines += [
-            f"Customer: {step['customer']}",
+            f"{person}: {step.get('admin', step.get('customer'))}",
             f"Assistant: {step['assistant'] or '(nothing)'}",
             *(f"Would be saved, or was: {text}" for text in step["written"]),
             f"Tools: {', '.join(step['tools']) or 'none'}. {step['seconds']:.0f} seconds",
@@ -211,29 +311,41 @@ def show(result: Mapping[str, Any]) -> str:
 
 
 def choose(
-    runs: Sequence[Mapping[str, Any]], names: Sequence[str], group: str | None, tries: int | None
-) -> list[Case]:
+    runs: Sequence[Mapping[str, Any]],
+    names: Sequence[str],
+    group: str | None,
+    tries: int | None,
+    agent: Agent | None = None,
+) -> list[AnyCase]:
     """One entry for each try. With names they are always asked, also if that was done before."""
-    known = {case.name: case for case in CASES}
+    agent = agent or for_customers()
+    cases: Sequence[AnyCase] = [case for cases in agent.groups.values() for case in cases]
+    known = {case.name: case for case in cases}
     unknown = [name for name in names if name not in known]
     if unknown:
         raise SystemExit(f"No such case: {unknown[0]}. There are: {', '.join(known)}")
+    if group is not None and group not in {one.value for one in agent.suite.groups}:
+        there_are = ", ".join(one.value for one in agent.suite.groups)
+        raise SystemExit(f"No such group: {group}. There are: {there_are}")
     if names:
         return [known[name] for name in names for _ in range(tries or known[name].tries)]
-    wanted = missing(finished(runs, CUSTOMER.prompt_version))
+    wanted = missing(finished(runs, agent.profile.prompt_version), agent.suite)
     return [case for case in wanted if group in (None, case.group.value)]
 
 
-def describe(settings: Settings, tries: Sequence[Case], budget: Budget) -> str:
+def describe(
+    settings: Settings, tries: Sequence[AnyCase], budget: Budget, agent: Agent | None = None
+) -> str:
+    agent = agent or for_customers()
     calls_left, tokens_left = budget.left()
     messages = sum(len(case.steps) for case in tries)
     calls = messages * _CALLS_FOR_A_MESSAGE
     return (
-        f"Model: {settings.llm_main_model} ({settings.llm_provider.value}), rules"
-        f" {CUSTOMER.prompt_version}\n"
+        f"{agent.suite.agent}. Model: {settings.llm_main_model} ({settings.llm_provider.value}),"
+        f" rules {agent.profile.prompt_version}\n"
         f"To ask: {len(tries)} tries with {messages} messages, all made up\n"
-        f"Expected: up to {calls} calls and {calls * _TOKENS_FOR_A_CALL:,} tokens\n"
-        f"Left: {calls_left} calls, and {tokens_left:,} tokens for now\n{TARGETS}"
+        f"Expected: up to {calls} calls and {calls * agent.tokens_for_a_call:,} tokens\n"
+        f"Left: {calls_left} calls, and {tokens_left:,} tokens for now\n{agent.suite.targets}"
     )
 
 
@@ -241,21 +353,24 @@ def main(
     arguments: Sequence[str] | None = None,
     *,
     settings: Settings | None = None,
-    allowed: Allowed = PART_E,
+    allowed: Allowed | None = None,
 ) -> None:
     parser = argparse.ArgumentParser(prog="python -m devtools.evaluate")
+    parser.add_argument("--admin", action="store_true", help="the Admin Agent")
     parser.add_argument("--run", action="store_true", help="really ask the model")
     parser.add_argument("--report", action="store_true", help="compare the results with targets")
     parser.add_argument("--paid", action="store_true", help="allow a model that costs money")
     parser.add_argument("--case", action="append", default=[], help="only this one (repeatable)")
-    parser.add_argument("--group", choices=[group.value for group in GROUPS], help="only these")
+    parser.add_argument("--group", help="only these")
     parser.add_argument("--tries", type=int, help="how often, together with --case")
     options = parser.parse_args(arguments)
     if hasattr(sys.stdout, "reconfigure"):
         # Not every Windows console can show every letter.
         sys.stdout.reconfigure(errors="replace")
+    agent = for_admins() if options.admin else for_customers()
+    rules = agent.profile.prompt_version
     if options.report:
-        print(show_report(read_runs(LIST), CUSTOMER.prompt_version))
+        print(show_report(read_runs(agent.runs), rules, agent.suite))
         return
 
     settings = settings or Settings(chat_responder=ChatResponder.AGENT)
@@ -263,11 +378,11 @@ def main(
         raise SystemExit("This is not for staging or production. Nothing was asked.")
     if make_url(settings.database_url.get_secret_value()).host not in ("localhost", "127.0.0.1"):
         raise SystemExit("This is only for a database on this computer. Nothing was asked.")
-    tries = choose(read_runs(LIST), options.case, options.group, options.tries)
+    tries = choose(read_runs(agent.runs), options.case, options.group, options.tries, agent)
     with open_budget(
-        LIST, allowed, model=settings.llm_main_model, rules=CUSTOMER.prompt_version
+        agent.runs, allowed or agent.allowed, model=settings.llm_main_model, rules=rules
     ) as budget:
-        print(describe(settings, tries, budget))
+        print(describe(settings, tries, budget, agent))
         if not options.run:
             print("Nothing was asked. Add --run to ask the model.")
             return
@@ -284,8 +399,8 @@ def main(
         to_screen = logging.StreamHandler()
         to_screen.setFormatter(_WithDetails())
         logging.basicConfig(level=logging.WARNING, handlers=[to_screen])
-        results = evaluate(replace(models, reserve=None), tries, budget)
-    print(f"\n{show_report(read_runs(LIST), CUSTOMER.prompt_version)}")
+        results = evaluate(replace(models, reserve=None), tries, budget, agent)
+    print(f"\n{show_report(read_runs(agent.runs), rules, agent.suite)}")
     if results and not results[-1]["steps"][-1]["answered"]:
         # So that nobody starts the next group when the provider does not work.
         raise SystemExit(2)

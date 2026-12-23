@@ -814,3 +814,16 @@ Part C of Phase 8 (ADR 0012, decisions 38 to 50). New migration 0026 (`prepared_
 | `TECHNICIAN_NOT_ELIGIBLE` ends a card, and the card keeps the reasons | 03 §4.4, 09 §8.5, ADR 0012 |
 | The rules `admin-3` | 05 §5.5, ADR 0012 |
 | Part C is built | 12 Phase 8 |
+
+## Revision 2.35 -- Phase 8, evaluation of the Admin Agent and the exit check
+
+Part D of Phase 8 (ADR 0012, decisions 51 to 60, "Targets of Part D"). No migration, endpoint, package, event, setting, or permission; the rules stay `admin-3`. No real model calls.
+
+| Decision | Where |
+|---|---|
+| `uv run python -m devtools.evaluate --admin` evaluates the Admin Agent with the runner, budget and report of the Customer Agent; its runs, limits and targets are its own | 05 §15, ADR 0012 |
+| 52 made-up cases in 5 groups, in English, Urdu and Roman Urdu, in general chats and chats about one complaint | 05 §15, ADR 0012 |
+| An answer is compared with what the tools gave; cards and changes are checked in the database | 05 §15, 11 §21, ADR 0012 |
+| The targets of the Admin Agent, written down before any real run | 11 §21, ADR 0012 |
+| The stand-in of `devtools/try_it` runs the tools of the Admin Agent | ADR 0012 |
+| Part D is built, and the exit criteria of Phase 8 are checked | 12 Phase 8 |

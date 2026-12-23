@@ -15,18 +15,38 @@ in "equipment" is looked up for you. Without it, the equipment counts as not on 
 
 Then the real agent works with a model that says exactly this. So the tools, the cards, and the
 rights are the real ones, and only the model is not. Every other message gets the stand-in.
+
+An admin can use every tool of the Admin Agent in the same way, with JSON or with nothing:
+
+    /get_operational_summary
+    /list_overdue_complaints {"hours": 24}
+    /record_review_decision {"reference": "FO-3", "decision": "reject", "comment": "Not ours."}
+    /record_assignment_decision {"reference": "FO-3", "decision": "approve", "technician": "Deniz"}
+    /release_technician He is ill.
+    /change_complaint {"reference": "FO-3", "priority": "urgent"}
+    /change_complaint {"equipment": "DEMO-AC-1"}
+
+A name in "technician" and a number in "equipment" are looked up for you. A tool that only reads
+answers with what it has found, as the model would get it.
 """
 
 import json
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
+from typing import Any
 
+from langchain_core.messages import ToolMessage
+
+from app.ai.agents.admin import ADMIN
 from app.ai.agents.customer import CUSTOMER
 from app.ai.ports import ChatModels, TokenLimits
 from app.ai.services.responder import AgentResponder
 from app.application.complaints.read import ListOwnAssets
 from app.application.conversations.run_ports import Output, Question, RunDirectory
 from app.application.conversations.stand_in import StandInResponder
+from app.application.paging import Page
 from app.application.ports import UnitOfWorkFactory
+from app.application.setup.read import ListAssets, ListTechnicians
+from app.application.setup.views import AssetFilter, TechnicianFilter
 from app.domain.organizations.enums import Role
 from devtools.fake_model import Call, FakeChatModel
 
@@ -38,16 +58,56 @@ _TEXT_FOR = {
     "add_complaint_note": "text",
     "create_complaint": "description",
 }
+_ADMIN_TEXT_FOR: Mapping[str, str | None] = {
+    tool.name: "reason" if tool.name == "release_technician" else None for tool in ADMIN.tools
+}
 _NO_LIMITS = TokenLimits(per_day=10**9, per_person_per_day=10**9)
+# What a tool that reads has found is said as it is, but not all of it.
+_SHOWN = 3000
+_SAY_WHAT_WAS_FOUND = "(what the tool has found)"
 
 
-def read_order(text: str) -> Call | None:
+def read_order(text: str, role: Role = Role.CUSTOMER) -> Call | None:
     name, _, rest = text.strip().partition(" ")
-    argument = _TEXT_FOR.get(name.removeprefix("/"))
-    if not name.startswith("/") or argument is None:
+    texts: Mapping[str, str | None] = _ADMIN_TEXT_FOR if role is Role.ADMIN else _TEXT_FOR
+    if not name.startswith("/") or name[1:] not in texts:
         return None
-    rest = rest.strip()
-    return Call(name[1:], rest if rest.startswith("{") else json.dumps({argument: rest}))
+    argument, rest = texts[name[1:]], rest.strip()
+    if rest.startswith("{") or not rest:
+        return Call(name[1:], rest or "{}")
+    if argument is None:
+        return None
+    return Call(name[1:], json.dumps({argument: rest}))
+
+
+def with_names(open_unit_of_work: UnitOfWorkFactory, question: Question, order: Call) -> Call:
+    """An admin writes the name of a technician and the number of the equipment, not their IDs."""
+    try:
+        arguments: dict[str, Any] = json.loads(order.arguments)
+    except json.JSONDecodeError:
+        return order
+    actor = question.actor
+    name = arguments.pop("technician", None)
+    if name is not None:
+        page = Page(limit=1, text=str(name))
+        found = ListTechnicians(open_unit_of_work).execute(actor, page, TechnicianFilter())
+        arguments["technician_id"] = str(found[0].id) if found else str(name)
+    number = arguments.pop("equipment", None)
+    if number is not None:
+        page = Page(limit=1, text=str(number))
+        assets = ListAssets(open_unit_of_work).execute(actor, page, AssetFilter())
+        arguments["asset_id"] = str(assets[0].id) if assets else str(number)
+    return Call(order.name, json.dumps(arguments))
+
+
+class _SaysWhatWasFound(FakeChatModel):
+    """Answers with the result of the last tool, instead of a text that was written down."""
+
+    def _stream(self, messages: Any, *arguments: Any, **options: Any) -> Any:
+        if self.turns and self.turns[0] == [_SAY_WHAT_WAS_FOUND]:
+            results = [one.text for one in messages if isinstance(one, ToolMessage)]
+            self.turns[0] = [results[-1][:_SHOWN] if results else "Nothing was found."]
+        return super()._stream(messages, *arguments, **options)
 
 
 def with_equipment(open_unit_of_work: UnitOfWorkFactory, question: Question, order: Call) -> Call:
@@ -67,6 +127,16 @@ def with_equipment(open_unit_of_work: UnitOfWorkFactory, question: Question, ord
     return Call(order.name, json.dumps(arguments))
 
 
+_CARD_TOOLS = frozenset(
+    {
+        "record_review_decision",
+        "record_assignment_decision",
+        "release_technician",
+        "change_complaint",
+    }
+)
+
+
 class RehearsedResponder:
     """Implements ``Responder``."""
 
@@ -79,22 +149,25 @@ class RehearsedResponder:
         self._stand_in = StandInResponder(open_unit_of_work)
 
     def answer(self, question: Question) -> Generator[Output]:
-        order = read_order(question.text) if question.conversation.role is Role.CUSTOMER else None
+        role = question.conversation.role
+        order = read_order(question.text, role) if role in (Role.CUSTOMER, Role.ADMIN) else None
         if order is None:
             yield from self._stand_in.answer(question)
             return
+        said = ["I have tried it. If there is a card in this chat, please read it and decide."]
+        if role is Role.ADMIN:
+            order = with_names(self._open_unit_of_work, question, order)
+            if order.name not in _CARD_TOOLS:
+                said = [_SAY_WHAT_WAS_FOUND]
+        else:
+            order = with_equipment(self._open_unit_of_work, question, order)
         # Made for one answer, because it has a script and not a mind.
-        model = FakeChatModel(
-            turns=[
-                [with_equipment(self._open_unit_of_work, question, order)],
-                ["I have tried it. If there is a card in this chat, please read it and decide."],
-            ]
-        )
+        model = _SaysWhatWasFound(turns=[[order], said])
         agent = AgentResponder(
             self._open_unit_of_work,
             self._directory,
             ChatModels(main=model, is_unavailable=lambda _: False),
-            [CUSTOMER],
+            [CUSTOMER, ADMIN],
             _NO_LIMITS,
         )
         yield from agent.answer(question)
