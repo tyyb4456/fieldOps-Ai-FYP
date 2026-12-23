@@ -14,6 +14,7 @@ from app.api.v1.work_orders.schemas import (
     AssignedWorkOrderPage,
     CompletionBody,
     CompletionOut,
+    MyScheduleOut,
     ObservationBody,
     ReleaseBody,
     RequiredSkillsBody,
@@ -26,6 +27,7 @@ from app.api.v1.work_orders.schemas import (
 from app.application.work_orders.ports import NewWorkUpdate
 from app.application.work_orders.read import GetWorkOrder, ListAssignedWorkOrders
 from app.application.work_orders.release import ReleaseAssignment
+from app.application.work_orders.schedule import GetMySchedule
 from app.application.work_orders.skills import (
     GetWorkOrderRequiredSkills,
     RequiredSkillInput,
@@ -35,6 +37,13 @@ from app.application.work_orders.technician import AddWorkUpdate, StartWork, Sub
 from app.domain.work_orders.completion import CompletionContent
 
 router = APIRouter(prefix="/work-orders", tags=["work orders"])
+schedule_router = APIRouter(prefix="/technician/schedule", tags=["technician"])
+
+
+@schedule_router.get("")
+def get_my_schedule(actor: CurrentActor, uow: UnitOfWorkFactoryDep) -> MyScheduleOut:
+    """The caller's own work hours, time off, and open jobs with a planned time."""
+    return MyScheduleOut.of(GetMySchedule(uow).execute(actor))
 
 
 @router.get("/assigned")

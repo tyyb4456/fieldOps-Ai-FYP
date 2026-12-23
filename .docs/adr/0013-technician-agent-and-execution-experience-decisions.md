@@ -1,0 +1,97 @@
+# ADR 0013 — Technician Agent and execution experience decisions
+
+- **Status:** Accepted (2026-12-23)
+- **Date:** 2026-12-23
+- **Deciders:** Project owner
+- **Related docs:** Doc 03 §4.8 to §4.16; Doc 05 §5.3, §5.6, §8.1; Doc 07 §10.6; Doc 09 §12, §15, §25.2;
+  Doc 10 §6.3, §11; Doc 11 §21; Doc 12 Phase 9; ADR 0010, ADR 0011, ADR 0012
+
+## Context
+
+Phase 9 gives technicians an assistant, and completes what they record during the work. It reuses the runtime
+of the other two agents: one factory, `run_tool`, the limits, exact quotes, and the cards that a person confirms.
+Most of the screens exist since Phase 4.
+
+The phase is built in four parts:
+
+- **A.** The technician's conversations and the tools that read, with the schedule and the search for knowledge.
+- **B.** Blockers and parts, and recording observations, measurements and parts in the chat.
+- **C.** Cards: a blocker, photos and files, the answer to a question, and the report.
+- **D.** The evaluation, and the check of the exit criteria.
+
+The owner accepted the plan, its 12 recommendations and the defaults for its six questions on 2026-12-23. Each
+decision names the part that builds it.
+
+## Decision
+
+### Accepted recommendations
+
+1. **Four parts**, each with its own branch and pull request.
+2. **Observations, measurements and parts are saved at once, word for word;** the other tools that write prepare
+   a card. (B, C)
+3. **A blocker is its own record and no new status of the job**, so the lifecycle graph stays as it is. (B)
+4. **A blocker can be reported from "assigned" on.** The technician ends it; a release, a complete report or a
+   cancellation ends it too. (B)
+5. **No outbox event for blockers yet.** Admins see them in lists; notifications follow in Phase 11. (B)
+6. **Parts are free text**, as in the report. There is no parts catalog and no stock. (B)
+7. **Starting work stays a button** on the page of the job. The agent points to it. (A)
+8. **A chat about a job writes only to this job.** In a general chat the job must be named, unless only one is
+   under way. (B, C)
+9. **While a question about the report is open, only its answer can be sent**, and otherwise only the report. (C)
+10. **`get_my_pending_jobs`, `get_my_completed_jobs` and `get_my_overdue_jobs` are not built.** A filter of
+    `get_my_work_orders` covers the first two, and there are no deadlines for the third. (A)
+11. **Names of customers, contact details and the address of the site do not go to the model.** The agent points
+    to the page of the job. (A)
+12. **The token limits stay**, and there are no real model calls in Phase 9 without the owner.
+
+### Defaults for the open questions
+
+13. **Observations, measurements and parts need no card.** (B)
+14. **The agent does not reword the report:** only the technician's words. (C)
+15. **No repair advice from the model's own knowledge before Phase 10:** only the records of the job and general
+    safety advice. (A)
+16. **No planning of times in this phase.** The schedule shows work hours, time off, and a planned time if a job
+    has one. Nothing in the app sets one today. (A)
+17. **Earlier repairs of the same equipment by colleagues are not shown.** `get_equipment_history` and
+    `get_work_order_history` are not built. (A)
+18. **A report needs no photo.** What a report must have stays as it is (Doc 03 §4.12). (C)
+
+### Decisions made while building Part A
+
+19. **Tools name a job by its reference** (`job: "WO-12"`), never by an ID. `ListAssignedWorkOrders` finds it among
+    the technician's own jobs, so the job of a colleague, a released job, and one of another organization give the
+    same `NOT_FOUND` as one that does not exist.
+20. **Before every answer** the app looks up the job of a job chat, or the open jobs in a general chat, and the
+    jobs named in the message, at most three.
+21. **`GetMySchedule`** takes the technician from the signed-in person. `GET /technician/schedule` calls it too.
+    The kind and the note of a time off are not in it, because they are private and nobody needs them there.
+22. **The investigation is now part of the job** (`GetWorkOrder`, Doc 09 §12.2). The technician's page and the
+    agent show it only when it has findings, and as advice: without findings it repeats the facts of the job.
+23. **"Knowledge unavailable" is its own answer.** A search result has `available`. Until Phase 10 the stub says
+    `false`, with a note, and that is a successful call: an error would use up the two tries that an answer has. The
+    investigation agent gets the same result. After Phase 10, `true` with no results means "nothing found".
+24. **At most 5 searches in one answer** (`AgentTool.at_most`), and each excerpt has an `evidence_id` that is valid in
+    this answer. The scope (organization, job, equipment model) comes from the backend.
+25. **When a tool fails, the model is told what this role can do instead:** the page of the job, the pages of the app,
+    or the page of the complaint and the form. Before, admins were sent to the customer's form.
+26. **A measured value goes to the model as text**, digit by digit as it was written.
+
+## Consequences
+
+- With `CHAT_RESPONDER=agent`, technicians have the chat too (`me.chat_areas`).
+- A new status of a job, type of update, or question to technicians needs words for the agent; a test fails without
+  them.
+- Phase 10 gives `AgentResponder` the real retrieval, and nothing else in the agent changes.
+
+## Real model calls
+
+| Date | Part | Model | Calls | Tokens | Why |
+|---|---|---|---|---|---|
+| — | — | — | 0 | 0 | — |
+
+## Not done in Part A
+
+- Everything that writes (Parts B and C). The names `record_technician_observation`, `record_parts_used`,
+  `report_blocker`, `attach_evidence`, `submit_requested_information` and `submit_completion_details` do not exist for
+  this agent yet.
+- The evaluation (Part D). The rules `technician-1` were never tried with a real model.

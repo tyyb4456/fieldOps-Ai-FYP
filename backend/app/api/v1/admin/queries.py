@@ -16,12 +16,11 @@ from app.api.v1.complaints.routes import Limit, SearchText
 from app.api.v1.reviews.schemas import (
     AssignmentCandidates,
     AttemptOut,
-    InvestigationOut,
     RankReasonOut,
     TechnicianAssessment,
-    investigation_out,
     ranked_out,
 )
+from app.api.v1.work_orders.investigation import InvestigationOut, investigation_out
 from app.application.operations.ports import (
     ActiveWorkOrder,
     ComplaintOrder,

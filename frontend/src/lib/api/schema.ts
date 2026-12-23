@@ -711,6 +711,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/technician/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Schedule
+         * @description The caller's own work hours, time off, and open jobs with a planned time.
+         */
+        get: operations["get_my_schedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/information-requests": {
         parameters: {
             query?: never;
@@ -3984,6 +4004,38 @@ export interface components {
          * @enum {string}
          */
         MessageType: "user" | "assistant" | "card";
+        /** MyScheduleOut */
+        MyScheduleOut: {
+            /**
+             * Time Zone
+             * @description The technician's own clock. The work hours are on it.
+             */
+            time_zone: string;
+            /** Work Hours */
+            work_hours: components["schemas"]["WorkHours"][];
+            /**
+             * Time Off
+             * @description What has not ended yet, the next first.
+             */
+            time_off: components["schemas"]["TimeOffPeriod"][];
+            /**
+             * At Work Now
+             * @description Inside their work hours, and not on time off.
+             */
+            at_work_now: boolean;
+            /**
+             * Next At Work
+             * @description Null: not within the next weeks.
+             */
+            next_at_work: string | null;
+            /** Open Jobs */
+            open_jobs: number;
+            /**
+             * Planned Jobs
+             * @description Open jobs with a planned time, the next first.
+             */
+            planned_jobs: components["schemas"]["WorkOrderSummary"][];
+        };
         /** NamedEntryOut */
         NamedEntryOut: {
             /**
@@ -5406,6 +5458,19 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** TimeOffPeriod */
+        TimeOffPeriod: {
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+        };
         /**
          * TimeOffSource
          * @enum {string}
@@ -5607,6 +5672,8 @@ export interface components {
              * @description Open questions that the reader may see.
              */
             information_requests: components["schemas"]["InformationRequestDetails"][];
+            /** @description Made before the assignment. Advice only. */
+            investigation: components["schemas"]["InvestigationOut"] | null;
         };
         /**
          * WorkOrderStatus
@@ -9265,6 +9332,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequiredSkillsOut"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_my_schedule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyScheduleOut"];
                 };
             };
             /** @description The request could not be read, has an unknown field, or needs an organization. */

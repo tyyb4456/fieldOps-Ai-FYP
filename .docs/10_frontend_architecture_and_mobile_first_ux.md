@@ -265,7 +265,9 @@ A technician's job detail should make next action obvious, including start/resum
 - **A job** has one clear next step at the top: start, finish and report, change a report that came back, or add what is missing. Below it: the instructions, the problem with the place and the equipment, what was done so far, also by an earlier technician, and the reports.
 - **The report** is one form. It asks for everything that a complete report needs, so most reports are complete the first time. A report that came back opens with the earlier content, and sending it again also closes the question. A report that is still incomplete, for example from the later chat, leads to a question for only what is missing.
 - **A measurement** is sent as it was typed, so no digit is lost.
-- **When the job is taken away or cancelled**, the backend no longer shows it to the technician. The page says so. An open form stays with its text, but cannot be sent. The notice "This job was cancelled" (§6.5) follows in Phase 9.
+- **When the job is taken away or cancelled**, the backend no longer shows it to the technician. The page says so. An open form stays with its text, but cannot be sent. The notice "This job was cancelled" (§6.5) follows with the notifications in Phase 11.
+
+**What Part A of Phase 9 adds (ADR 0013).** The assistant answers technicians, in the general conversation and from "Ask about this job". A job shows the investigation from before the visit when it has findings, marked as advice that can be wrong. There is no schedule screen: no job has a planned time yet.
 
 ### 6.4 Admin setup screens
 

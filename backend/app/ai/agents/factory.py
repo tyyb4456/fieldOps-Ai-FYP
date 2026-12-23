@@ -169,6 +169,13 @@ def build_agent(profile: AgentProfile, models: ChatModels) -> Agent:
     middleware: list[AgentMiddleware[Any, AnswerContext, Any]] = [
         ModelCallLimitMiddleware(run_limit=MODEL_CALLS, exit_behavior="error"),
         ToolCallLimitMiddleware(run_limit=TOOL_CALLS, exit_behavior="continue"),
+        *(
+            ToolCallLimitMiddleware[Any, AnswerContext](
+                tool_name=tool.name, run_limit=tool.at_most, exit_behavior="continue"
+            )
+            for tool in profile.tools
+            if tool.at_most is not None
+        ),
         _CallModel(models, tools),
         _CallTools(tools),
     ]

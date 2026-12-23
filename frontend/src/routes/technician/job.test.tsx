@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { WorkOrder } from '@/features/work-orders/queries'
-import { JOB_ID, report } from '@/test/admin'
+import { investigation, JOB_ID, report } from '@/test/admin'
 import { complaint, heading } from '@/test/customer'
 import { answerGet, answerPost, refusal } from '@/test/server'
 import {
@@ -43,6 +43,26 @@ const actions = () =>
     .map((button) => button.textContent)
 
 describe('what the page shows', () => {
+  it('shows what was found before the visit, as advice', async () => {
+    await show({
+      investigation: investigation({
+        status: 'completed',
+        summary: 'Probably the seal.',
+        safety_cautions: [{ text: 'Switch the pump off first.', evidence_ids: [] }],
+        confidence: 'low',
+      }),
+    })
+    const found = screen.getByRole('region', { name: 'Investigation' })
+    expect(found).toHaveTextContent('It can be wrong: check it on site.')
+    expect(found).toHaveTextContent('Switch the pump off first.')
+    expect(found).toHaveTextContent('Low confidence')
+  })
+
+  it('leaves out an investigation without findings', async () => {
+    await show({ investigation: investigation() })
+    expect(screen.queryByRole('region', { name: 'Investigation' })).not.toBeInTheDocument()
+  })
+
   it('has the problem, the place, the priority, and what was done so far', async () => {
     await show({
       instructions: 'Ring at the back door.',

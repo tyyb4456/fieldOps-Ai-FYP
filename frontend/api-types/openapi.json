@@ -5792,6 +5792,133 @@
         }
       }
     },
+    "/api/v1/technician/schedule": {
+      "get": {
+        "tags": [
+          "technician"
+        ],
+        "summary": "Get My Schedule",
+        "description": "The caller's own work hours, time off, and open jobs with a planned time.",
+        "operationId": "get_my_schedule",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyScheduleOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/information-requests": {
       "get": {
         "tags": [
@@ -23156,6 +23283,71 @@
         ],
         "title": "MessageType"
       },
+      "MyScheduleOut": {
+        "properties": {
+          "time_zone": {
+            "type": "string",
+            "title": "Time Zone",
+            "description": "The technician's own clock. The work hours are on it."
+          },
+          "work_hours": {
+            "items": {
+              "$ref": "#/components/schemas/WorkHours"
+            },
+            "type": "array",
+            "title": "Work Hours"
+          },
+          "time_off": {
+            "items": {
+              "$ref": "#/components/schemas/TimeOffPeriod"
+            },
+            "type": "array",
+            "title": "Time Off",
+            "description": "What has not ended yet, the next first."
+          },
+          "at_work_now": {
+            "type": "boolean",
+            "title": "At Work Now",
+            "description": "Inside their work hours, and not on time off."
+          },
+          "next_at_work": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At Work",
+            "description": "Null: not within the next weeks."
+          },
+          "open_jobs": {
+            "type": "integer",
+            "title": "Open Jobs"
+          },
+          "planned_jobs": {
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderSummary"
+            },
+            "type": "array",
+            "title": "Planned Jobs",
+            "description": "Open jobs with a planned time, the next first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "time_zone",
+          "work_hours",
+          "time_off",
+          "at_work_now",
+          "next_at_work",
+          "open_jobs",
+          "planned_jobs"
+        ],
+        "title": "MyScheduleOut"
+      },
       "NamedEntryOut": {
         "properties": {
           "id": {
@@ -26808,6 +27000,26 @@
         ],
         "title": "TimeOffPage"
       },
+      "TimeOffPeriod": {
+        "properties": {
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "TimeOffPeriod"
+      },
       "TimeOffSource": {
         "type": "string",
         "enum": [
@@ -27306,6 +27518,17 @@
             "type": "array",
             "title": "Information Requests",
             "description": "Open questions that the reader may see."
+          },
+          "investigation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestigationOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Made before the assignment. Advice only."
           }
         },
         "type": "object",
@@ -27327,7 +27550,8 @@
           "assignment_history",
           "updates",
           "reports",
-          "information_requests"
+          "information_requests",
+          "investigation"
         ],
         "title": "WorkOrderOut"
       },

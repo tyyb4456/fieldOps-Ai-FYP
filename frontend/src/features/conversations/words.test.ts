@@ -41,6 +41,19 @@ describe('the steps of the admin assistant', () => {
   })
 })
 
+describe('the steps of the technician assistant', () => {
+  it.each([
+    ['get_my_work_orders', 'Looked up your jobs'],
+    ['get_my_schedule', 'Looked up your schedule'],
+    ['get_work_order_details', 'Looked up the job'],
+    ['get_open_information_requests', 'Looked up our questions to you'],
+    ['search_technical_knowledge', 'Looked for technical knowledge'],
+  ])('has words for %s, which changes nothing', (name, text) => {
+    expect(toolText({ name, status: 'succeeded' })).toBe(text)
+    expect(changesSomething(name)).toBe(false)
+  })
+})
+
 describe('the decisions of an admin', () => {
   it('prepares a card and says so', () => {
     expect(changesSomething('record_review_decision')).toBe(true)

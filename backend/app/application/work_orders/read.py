@@ -9,6 +9,7 @@ from app.application.complaints.ports import ComplaintView
 from app.application.context import ActorContext
 from app.application.information_requests.actions import for_reader
 from app.application.information_requests.ports import InformationRequestRecord
+from app.application.investigations.ports import InvestigationRecord
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWorkFactory
 from app.application.work_orders.ports import (
@@ -71,6 +72,7 @@ class ListAssignedWorkOrders:
         actor: ActorContext,
         *,
         statuses: Collection[WorkOrderStatus] | None = None,
+        reference: str | None = None,
         after_id: UUID | None = None,
         limit: int,
     ) -> Sequence[AssignedJob]:
@@ -88,7 +90,7 @@ class ListAssignedWorkOrders:
                     ),
                 )
                 for work_order in uow.work.assigned_page(
-                    statuses=statuses, after_id=after_id, limit=limit
+                    statuses=statuses, reference=reference, after_id=after_id, limit=limit
                 )
             ]
 
@@ -108,6 +110,8 @@ class WorkOrderDetails:
     # Open questions that the reader may see.
     open_requests: Sequence[InformationRequestRecord]
     allowed_actions: Sequence[WorkOrderAction]
+    # Advice from before the assignment. It decides nothing.
+    investigation: InvestigationRecord | None = None
 
 
 class GetWorkOrder:
@@ -141,4 +145,5 @@ class GetWorkOrder:
                     )
                 ],
                 allowed_actions=_actions(actor, work_order, assignment, reports),
+                investigation=uow.artifacts.investigation_for(work_order_id),
             )

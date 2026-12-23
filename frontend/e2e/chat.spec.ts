@@ -181,3 +181,31 @@ test('a technician asks about a job, and can only read after losing it', async (
   await expect(page.getByRole('link', { name: `Open job ${reference}` })).toHaveCount(0)
   await expectGood(page)
 })
+
+test('a technician asks the assistant for their jobs, one job, and the manuals', async ({
+  page,
+  request,
+}) => {
+  const others = new Others(request)
+  const { complaint_id: id } = await others.report('The belt squeaks.')
+  await others.startWork(id)
+  const { work_orders } = await others.complaint(id)
+  const { work_order_id, display_reference: reference } = work_orders.at(-1)!
+  await signInAs(page, 'Amir Raza')
+  await expect(title(page, 'My jobs')).toBeVisible()
+  await page.goto(`/technician/jobs/${work_order_id}`)
+  await page.getByRole('button', { name: 'Ask about this job' }).click()
+  await expect(title(page, `Job ${reference}`)).toBeVisible()
+
+  await ask(page, '/get_work_order_details')
+  await expect(messages(page).getByText('Looked up the job')).toBeVisible()
+  await expect(messages(page).getByText(/The belt squeaks\./)).toBeVisible()
+  await ask(page, '/get_my_schedule')
+  await expect(messages(page).getByText('Looked up your schedule')).toBeVisible()
+  await ask(page, '/search_technical_knowledge E4 on a pump')
+  await expect(messages(page).getByText('Looked for technical knowledge')).toBeVisible()
+  await expect(messages(page).getByText(/knowledge unavailable/)).toBeVisible()
+  await expectGood(page)
+  // An open job would count for the other tests.
+  await others.cancel(id)
+})

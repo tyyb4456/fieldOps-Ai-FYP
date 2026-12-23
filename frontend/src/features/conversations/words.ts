@@ -24,6 +24,12 @@ const TOOLS: Record<string, readonly [string, string, string]> = {
   add_complaint_note: ['Saving your details…', 'Saved your details', 'Could not save your details'],
   get_work_order_details: forms('the job'),
   get_my_work_orders: forms('your jobs'),
+  get_my_schedule: forms('your schedule'),
+  search_technical_knowledge: [
+    'Looking for technical knowledge…',
+    'Looked for technical knowledge',
+    'Could not look for technical knowledge',
+  ],
   get_operational_summary: forms('the current numbers'),
   list_pending_approvals: forms('the decisions that wait'),
   get_complaint_statistics: forms('the numbers of complaints'),
@@ -61,7 +67,7 @@ const OTHER = ['Working on it…', 'One step was done', 'One step did not work']
 
 /** Everything else only looks something up. */
 export const changesSomething = (tool: string) =>
-  tool in TOOLS && !['get_', 'check_', 'list_'].some((start) => tool.startsWith(start))
+  tool in TOOLS && !['get_', 'check_', 'list_', 'search_'].some((start) => tool.startsWith(start))
 
 export function toolText({ name, status }: Pick<ToolCall, 'name' | 'status'>) {
   const [working, done, failed] = TOOLS[name] ?? OTHER

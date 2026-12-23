@@ -6,6 +6,7 @@ import { Notes, Problem } from '@/features/complaints/problem'
 import { staffFacts } from '@/features/complaints/staff-facts'
 import { OpenChatButton } from '@/features/conversations/open-chat-button'
 import { FilesSection } from '@/features/files/saved-files'
+import { Investigation } from '@/features/work-orders/investigation'
 import type { WorkOrder } from '@/features/work-orders/queries'
 import { Reports, RequiredSkills, WorkUpdates } from '@/features/work-orders/report'
 import { NextStep } from './next-step'
@@ -17,7 +18,7 @@ interface JobDetailProps {
 }
 
 export function JobDetail({ job, onOpen }: JobDetailProps) {
-  const { complaint, instructions, required_skills, updates, reports } = job
+  const { complaint, instructions, required_skills, updates, reports, investigation } = job
   const times = [
     ['Planned start', job.scheduled_start],
     ['Planned end', job.scheduled_end],
@@ -48,6 +49,13 @@ export function JobDetail({ job, onOpen }: JobDetailProps) {
       )}
       <Problem complaint={complaint} more={staffFacts(complaint)} />
       <Notes notes={complaint.notes} />
+      {/* Without findings it only repeats this page. */}
+      {investigation?.status === 'completed' && (
+        <Investigation
+          report={investigation}
+          note="Advice from before your visit, made automatically. It can be wrong: check it on site."
+        />
+      )}
       <FilesSection
         complaintId={complaint.complaint_id}
         action={

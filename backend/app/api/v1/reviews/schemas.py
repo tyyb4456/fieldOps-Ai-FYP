@@ -7,8 +7,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.api.v1.complaints.schemas import ComplaintInfo
+from app.api.v1.work_orders.investigation import InvestigationOut, investigation_out
 from app.api.v1.work_orders.schemas import ReportOut, WorkUpdateOut
-from app.application.investigations.ports import InvestigationRecord
 from app.application.reviews.decisions import MAX_COMMENT, DecisionResult
 from app.application.reviews.ports import PendingReview
 from app.application.reviews.read import ReviewDetails
@@ -25,12 +25,6 @@ from app.domain.technicians.eligibility import (
 )
 from app.domain.technicians.enums import Proficiency
 from app.domain.technicians.ranking import RankedTechnician, RankReasonCode
-from app.domain.workflows.investigation import (
-    Confidence,
-    Finding,
-    InvestigationStatus,
-    UnavailableReason,
-)
 
 
 class ReviewTypeFilter(StrEnum):
@@ -181,26 +175,6 @@ class AssignmentCandidates(BaseModel):
     warnings: list[RequirementWarning]
 
 
-class FindingOut(BaseModel):
-    text: str
-    evidence_ids: list[str]
-
-
-class InvestigationOut(BaseModel):
-    """The work order's investigation. Advice only: it decides nothing."""
-
-    investigation_id: UUID
-    status: InvestigationStatus
-    reason: UnavailableReason | None = Field(description="Only when the status is unavailable.")
-    summary: str
-    hypotheses: list[FindingOut]
-    recommended_checks: list[FindingOut]
-    safety_cautions: list[FindingOut]
-    confidence: Confidence | None
-    searches: int
-    created_at: datetime
-
-
 class AttemptOut(BaseModel):
     number: int = Field(description="Which try since the work order was created or released.")
     of: int = Field(description="Rejections allowed before the admin must choose by hand.")
@@ -321,27 +295,6 @@ def ranked_out(
 
 def _investigation(details: ReviewDetails) -> InvestigationOut | None:
     return investigation_out(details.investigation)
-
-
-def investigation_out(report: InvestigationRecord | None) -> InvestigationOut | None:
-    if report is None:
-        return None
-
-    def items(found: Sequence[Finding]) -> list[FindingOut]:
-        return [FindingOut(text=f.text, evidence_ids=list(f.evidence_ids)) for f in found]
-
-    return InvestigationOut(
-        investigation_id=report.id,
-        status=report.status,
-        reason=report.reason,
-        summary=report.summary,
-        hypotheses=items(report.findings.hypotheses),
-        recommended_checks=items(report.findings.recommended_checks),
-        safety_cautions=items(report.findings.safety_cautions),
-        confidence=report.findings.confidence,
-        searches=report.usage.searches,
-        created_at=report.created_at,
-    )
 
 
 class DecisionBody(BaseModel):

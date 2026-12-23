@@ -1014,6 +1014,9 @@ From Phase 3: the complaint, `required_skills`, the current `assignment`,
 endpoint below sends back as `expected_version`. Admins also get
 `assignment_history`. A released technician gets `404`.
 
+From Phase 9: `investigation`, as in the assignment review (§13), or null. It is
+advice only.
+
 `allowed_actions` has `start`, `add_update`, and `submit_completion` for the
 technician who is responsible now, and `release` and `edit_required_skills` for
 an admin. The assigned list
@@ -1460,11 +1463,9 @@ release, and then the assignment review that follows from it.
 
 ### Technician Agent
 
--   `get_my_work_orders`, `get_my_schedule`, `get_my_pending_jobs`,
-    `get_my_overdue_jobs`, `get_my_completed_jobs`
--   `get_work_order_details`, `get_work_order_history`
+-   `get_my_work_orders`, `get_my_schedule`
+-   `get_work_order_details`
 -   `search_technical_knowledge`
--   `get_equipment_history`
 -   `record_technician_observation` (observation types include
     measurements)
 -   `record_parts_used`
@@ -1473,6 +1474,21 @@ release, and then the assignment review that follows from it.
 -   `get_open_information_requests`
 -   `submit_requested_information`
 -   `submit_completion_details`
+
+The tools that read are built (Phase 9, Part A; ADR 0013). They find only the technician's own jobs, and a job is
+named by its reference. Anything else is `NOT_FOUND`. Names of customers, contact details and the address of the
+site are not in the results.
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `get_my_work_orders` | `which`: `open`, `not_started`, `finished` | At most 10 jobs, the newest first, with the next step of each |
+| `get_my_schedule` | none | Work hours of the next 7 days, time off, and open jobs with a planned time, on the technician's own clock |
+| `get_work_order_details` | `job` (left out in a chat about a job) | The problem, equipment, instructions, updates, reports, files by name, open questions, the investigation if it has findings, and the next step |
+| `get_open_information_requests` | none | Questions to the technician, with their jobs |
+| `search_technical_knowledge` | below, and `job` in a general chat | Below |
+
+`get_my_pending_jobs`, `get_my_completed_jobs` (use `which`), `get_my_overdue_jobs` (there are no deadlines),
+`get_work_order_history` and `get_equipment_history` were listed here before and are not built (ADR 0013).
 
 ### Knowledge tool contracts (agentic retrieval)
 
@@ -1503,7 +1519,14 @@ applicability, and flags (superseded, low quality). No whole documents,
 embeddings, or internal traces. An empty result is explicit:
 
 ``` json
-{ "results": [], "note": "no relevant approved knowledge found" }
+{ "available": true, "results": [], "note": "no relevant approved knowledge found" }
+```
+
+Until Phase 10 there is nothing to search, which is not the same. Every search
+then succeeds with:
+
+``` json
+{ "available": false, "results": [], "note": "knowledge unavailable: …" }
 ```
 
 The result may also carry `identifiers_not_found`: error codes, part numbers,
@@ -1512,8 +1535,8 @@ does not reveal whether another organization has them.
 
 Implementation: a LangChain `@tool(response_format="content_and_artifact")`
 wrapper over the retrieval service. Until Phase 10 the service is a stub that
-always returns the empty result above; the investigation agent already calls it
-through the port `KnowledgeRetrieval` (ADR 0011). Search caps are configuration of the
+always returns the "unavailable" result above; the investigation agent (ADR 0011) and
+the Technician Agent (ADR 0013) already call it through the port `KnowledgeRetrieval`. Search caps are configuration of the
 prebuilt `ToolCallLimitMiddleware` (`tool_name`, `run_limit`) plus an
 overall `ModelCallLimitMiddleware`, not custom code.
 
@@ -1735,17 +1758,16 @@ All of them require admin authorization and organization scoping. Filters are va
 
 ### 25.2 Technician queries
 
--   Assigned work: `GET /api/v1/work-orders/assigned` (§12.1), filterable by status.
--   `GET /api/v1/technician/schedule`
--   `GET /api/v1/technician/work-orders/overdue`
--   `GET /api/v1/technician/work-orders/completed`
--   `GET /api/v1/technician/work-orders/{work_order_id}/history`
+-   Assigned work: `GET /api/v1/work-orders/assigned` (§12.1); `status=finished` has the completed jobs.
+-   `GET /api/v1/technician/schedule` (from Phase 9): `time_zone`, `work_hours`, `time_off` that has not ended (without its kind and note), `at_work_now`, `next_at_work`, `open_jobs`, and `planned_jobs`. Needs `work_order:read_assigned`.
+
+There are no endpoints for overdue jobs, because there are no deadlines, and none for the history of a job (ADR 0013).
 
 The backend derives the technician's identity from the trusted auth context. No technician ID query parameter can widen access, and each work-order detail or history endpoint performs resource-level authorization.
 
 ### 25.3 Agent tools and query behavior
 
-The internal tool registry exposes role-appropriate names such as `list_pending_approvals`, `get_complaint_statistics`, `list_unassigned_complaints`, `get_my_work_orders`, `get_my_schedule`, and `get_my_overdue_jobs`. Tool inputs use validated filters, bounded page sizes, and explicit sorting. Tools return typed, minimized records, plus pagination and count metadata where relevant.
+The internal tool registry exposes role-appropriate names such as `list_pending_approvals`, `get_complaint_statistics`, `list_unassigned_complaints`, `get_my_work_orders`, and `get_my_schedule`. Tool inputs use validated filters, bounded page sizes, and explicit sorting. Tools return typed, minimized records, plus pagination and count metadata where relevant.
 
 Operational read tools never create or resume a complaint lifecycle workflow. Mutation tools call application use cases, enforce authorization, idempotency, concurrency, and the confirmation policy, and emit persisted domain and outbox events when workflow progression is required.
 

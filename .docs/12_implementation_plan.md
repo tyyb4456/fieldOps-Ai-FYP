@@ -1003,6 +1003,17 @@ Each tool must enforce technician scope and work-order state.
 - Evidence and measurement recording.
 - Completion flow.
 
+### Parts
+
+ADR 0013 has the decisions. Each part has its own branch and pull request.
+
+- **A. Reading:** the technician's conversations, the context, the tools that read, the schedule, and the search for knowledge that says "unavailable" (tasks 1 to 5).
+- **B. Recording the work:** blockers and parts, and tools that save observations, measurements and parts word for word (tasks 6, 8, 9, 10, 12, 13). Migration 0027.
+- **C. Cards:** a blocker, photos and files, the answer to a question, and the report (tasks 7, 9, 11, 13, 14). Migration 0028.
+- **D. Evaluation** and the exit check (task 15).
+
+Part A is built. A technician's chat now has the Technician Agent (`technician-1`). A general conversation starts with the open jobs, a conversation about a job with its details, and the jobs named in a message are looked up. Five tools read: the jobs, the schedule (also `GET /technician/schedule`), one job, the questions to the technician, and the technical knowledge, which answers "knowledge unavailable" until Phase 10. The page of a job shows the findings of the investigation as advice. Tested with fake models only: jobs of a colleague, of nobody and of another organization do not exist, a released technician finds nothing any more, a tool without its permission, no names, addresses or contact details, and an order hidden in a text. The agent cannot change anything yet.
+
 ### Exit criteria
 
 A technician can query their own work, get troubleshooting help (grounded retrieval is verified in Phase 10; until then the knowledge tool returns an explicit "knowledge unavailable" result), record execution data, report blockers, and submit completion. The agent cannot access unauthorized jobs or bypass completion requirements.
