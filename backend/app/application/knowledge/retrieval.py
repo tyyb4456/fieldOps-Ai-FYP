@@ -1,7 +1,7 @@
 """The retrieval service behind ``search_technical_knowledge`` (Doc 07 §10.6, Doc 09 §15).
 
-Phase 7 has only the contract and a stub that finds nothing. Phase 10 adds the real service
-behind the same port, and nothing that calls it changes.
+Until Phase 10 there is only the contract and a stub that says that nothing can be searched.
+Phase 10 adds the real service behind the same port, and nothing that calls it changes.
 
 The caller supplies only the query and the allowed filters. The scope (organization, complaint,
 work order, equipment, stage) comes from the backend and is never chosen by an agent.
@@ -13,6 +13,11 @@ from typing import Protocol
 from uuid import UUID
 
 NO_KNOWLEDGE = "no relevant approved knowledge found"
+# Not the same: nobody has looked, because there is nothing to search yet.
+KNOWLEDGE_UNAVAILABLE = (
+    "knowledge unavailable: the manuals and procedures are not in the app yet, so nothing was"
+    " searched"
+)
 QUERY_LENGTH = 300
 MAX_RESULTS = 5
 
@@ -76,9 +81,13 @@ class SearchResult:
     results: tuple[Evidence, ...] = ()
     # Error codes, part numbers, or models from the query that no visible document contains.
     identifiers_not_found: tuple[str, ...] = ()
+    # False: there is no knowledge to search, which says nothing about the question.
+    available: bool = True
 
     @property
     def note(self) -> str | None:
+        if not self.available:
+            return KNOWLEDGE_UNAVAILABLE
         return None if self.results else NO_KNOWLEDGE
 
 
@@ -87,7 +96,7 @@ class KnowledgeRetrieval(Protocol):
 
 
 class StubKnowledgeRetrieval:
-    """Until Phase 10 there is no approved knowledge, so every search finds nothing."""
+    """Until Phase 10 there is no approved knowledge, and every search says so."""
 
     def search(self, scope: SearchScope, request: SearchRequest) -> SearchResult:
-        return SearchResult()
+        return SearchResult(available=False)

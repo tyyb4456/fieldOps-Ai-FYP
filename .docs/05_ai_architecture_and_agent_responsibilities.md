@@ -299,6 +299,12 @@ the conversation sounds complete. - Cannot approve its own completion
 report if that approval belongs to an admin. - Cannot expose customer
 information beyond what is required for the job.
 
+**Built in Phase 9, Part A (ADR 0013).** `technician-1` reads: the technician's own jobs and schedule, one job
+with its investigation, the questions to the technician, and the search for knowledge, which says
+"knowledge unavailable" until Phase 10. It names jobs by their reference, and gives no values, error codes or
+repair steps from the model's own memory. Names of customers and the address of the site do not go to the
+model. Recording and sending follow in Parts B and C.
+
 ### 5.4 Report-generation capability
 
 A report generator can be a constrained LLM call or agent capability
@@ -358,7 +364,7 @@ Admin and Technician agents support general operational conversations in additio
 
 **General Admin assistant.** Read and query tools may include `get_complaint_statistics`, `list_complaints` (validated filters and pagination), `list_pending_approvals`, `list_unassigned_complaints`, `list_overdue_complaints`, `list_blocked_complaints`, `list_active_work_orders`, `list_technicians`, `get_technician_availability`, and `get_operational_summary`. Action tools may include decision, assignment, and rescheduling tools that application policies already govern. A tool's presence does not imply autonomous approval: human decision authority, explicit user intent, confirmation requirements, and audit policy still apply.
 
-**General Technician assistant.** Read and query tools may include `get_my_work_orders`, `get_my_schedule`, `get_my_pending_jobs`, `get_my_overdue_jobs`, `get_my_completed_jobs`, `get_work_order_details`, `get_work_order_history` (authorization checked), `search_technical_knowledge` (filters cover manuals, error codes, troubleshooting procedures, and required parts), and `get_equipment_history` (including previous repairs). Job-action tools cover observations, measurements, evidence, parts, blockers, and completion. They must be tied to a validated work order and follow its state and policy.
+**General Technician assistant.** Read and query tools are `get_my_work_orders` (with a filter for new and finished jobs), `get_my_schedule`, `get_work_order_details`, `get_open_information_requests`, and `search_technical_knowledge` (filters cover manuals, error codes, troubleshooting procedures, and required parts). There are no deadlines, so there is no tool for overdue jobs, and earlier repairs by colleagues are not shown (ADR 0013). Job-action tools cover observations, measurements, evidence, parts, blockers, and completion. They must be tied to a validated work order and follow its state and policy.
 
 For broad queries, tools return paginated, minimized data. The agent summarizes and offers narrower filters instead of retrieving unbounded records.
 
@@ -620,6 +626,10 @@ without the permission is neither offered to the model nor run. Before the model
 conversation looks up `get_operational_summary`, and a conversation about one complaint
 `get_complaint_details` with the admin's view; the complaints named in the message (at most three) are
 looked up too. Texts of customers and technicians in these results are data, as for the customer.
+
+**Built for the Technician Agent (ADR 0013).** The same again. A general conversation starts with
+`get_my_work_orders`, a conversation about a job with `get_work_order_details`, and the jobs named in the message
+(at most three) are looked up too.
 
 ### 8.2 Context assembly flow
 

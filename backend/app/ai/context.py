@@ -8,7 +8,9 @@ from typing import Any, override
 
 from langchain_core.callbacks import BaseCallbackHandler
 
+from app.ai.investigation.search import EvidenceRegister
 from app.application.conversations.run_ports import AnswerError, Question
+from app.application.knowledge.retrieval import KnowledgeRetrieval, StubKnowledgeRetrieval
 from app.application.ports import UnitOfWorkFactory
 from app.domain.conversations.enums import RunError
 
@@ -41,6 +43,9 @@ class AnswerContext:
     question: Question
     open_unit_of_work: UnitOfWorkFactory
     watch: Watch
+    knowledge: KnowledgeRetrieval = field(default_factory=StubKnowledgeRetrieval)
+    # What the searches of this answer have returned.
+    evidence: EvidenceRegister = field(default_factory=EvidenceRegister)
 
 
 class WatchModel(BaseCallbackHandler):

@@ -7,6 +7,7 @@ import pytest
 
 from app.ai.agents.admin import ADMIN
 from app.ai.agents.customer import CUSTOMER
+from app.ai.agents.technician import TECHNICIAN
 from app.domain.organizations.enums import Role
 from app.main import app
 from devtools.openapi import CONTRACT, document
@@ -77,3 +78,19 @@ def test_how_an_admin_tries_a_tool_without_a_model() -> None:
     assert read_order("/release_technician He is ill.") is None
     assert read_order("/cancel_complaint We bought a new one.", Role.ADMIN) is None
     assert read_order("/change_complaint urgent", Role.ADMIN) is None
+
+
+def test_how_a_technician_tries_a_tool_without_a_model() -> None:
+    tools = {tool.name: tool for tool in TECHNICIAN.tools}
+    for text, expected in (
+        ("/get_my_work_orders", {}),
+        ('/get_my_work_orders {"which": "finished"}', {"which": "finished"}),
+        ("/get_work_order_details WO-3", {"job": "WO-3"}),
+        ("/search_technical_knowledge E4 on a pump", {"query": "E4 on a pump"}),
+    ):
+        order = read_order(text, Role.TECHNICIAN)
+        assert order is not None
+        arguments = json.loads(order.arguments)
+        assert arguments == expected
+        assert tools[order.name].checked(arguments) is not None
+    assert read_order("/release_technician He is ill.", Role.TECHNICIAN) is None

@@ -827,3 +827,17 @@ Part D of Phase 8 (ADR 0012, decisions 51 to 60, "Targets of Part D"). No migrat
 | The targets of the Admin Agent, written down before any real run | 11 §21, ADR 0012 |
 | The stand-in of `devtools/try_it` runs the tools of the Admin Agent | ADR 0012 |
 | Part D is built, and the exit criteria of Phase 8 are checked | 12 Phase 8 |
+
+## Revision 2.36 -- Phase 9, the technician's chat and the tools that read
+
+Part A of Phase 9 (ADR 0013). One new endpoint, `GET /technician/schedule`, and a new field `investigation` in `GET /work-orders/{id}`. No migration, package, event, setting, or permission. No real model calls.
+
+| Decision | Where |
+|---|---|
+| The plan of Phase 9 in four parts, its 12 recommendations, and the defaults for its six questions | 12 Phase 9, ADR 0013 |
+| The Technician Agent (`technician-1`) answers technicians in general conversations and in conversations about a job | 05 §5.3, §8.1, ADR 0013 |
+| Five tools that read; the lists of pending, completed and overdue jobs and the histories are not built | 05 §5.6, 09 §15, §25.2, ADR 0013 |
+| `search_technical_knowledge` says `available: false` until Phase 10, which is not the same as "nothing found"; at most 5 searches in one answer | 09 §15, ADR 0013 |
+| The investigation is part of the job, as advice | 09 §12.2, 10 §6.3, ADR 0013 |
+| When a tool fails, each role is sent to its own page | ADR 0013 |
+| Part A is built | 12 Phase 9 |

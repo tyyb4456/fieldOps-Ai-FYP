@@ -29,6 +29,7 @@ from app.application.conversations.run_ports import (
     ToolEnded,
     ToolStarted,
 )
+from app.application.knowledge.retrieval import KnowledgeRetrieval, StubKnowledgeRetrieval
 from app.application.ports import UnitOfWorkFactory
 from app.domain.conversations.enums import RunError, ToolStatus
 from app.domain.conversations.runs import TIME_LIMIT
@@ -53,6 +54,7 @@ class AgentResponder:
         profiles: Sequence[AgentProfile],
         limits: TokenLimits,
         *,
+        knowledge: KnowledgeRetrieval | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._open_unit_of_work = open_unit_of_work
@@ -60,6 +62,8 @@ class AgentResponder:
         self._error_as_answer = models.error_as_answer
         self._agents = {profile.role: build_agent(profile, models) for profile in profiles}
         self._limits = limits
+        # Phase 10 gives the real one.
+        self._knowledge = knowledge or StubKnowledgeRetrieval()
         self._clock = clock
 
     @property
@@ -71,7 +75,10 @@ class AgentResponder:
         self._check_limits(question)
         watch = Watch(deadline=self._clock() + TIME_LIMIT.total_seconds(), clock=self._clock)
         context = AnswerContext(
-            question=question, open_unit_of_work=self._open_unit_of_work, watch=watch
+            question=question,
+            open_unit_of_work=self._open_unit_of_work,
+            watch=watch,
+            knowledge=self._knowledge,
         )
         steps = agent.graph.stream(
             {"messages": build_messages(agent, context)},

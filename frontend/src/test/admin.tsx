@@ -138,6 +138,7 @@ export const workOrder = (change: Partial<WorkOrder> = {}): WorkOrder => ({
   updates: [],
   reports: [],
   information_requests: [],
+  investigation: null,
   ...change,
 })
 

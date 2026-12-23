@@ -25,6 +25,18 @@ export const UPDATE_TYPES: Record<Schemas['WorkUpdateType'], string> = {
   note: 'Note',
 }
 
+export const INVESTIGATION: Record<Schemas['InvestigationStatus'], string> = {
+  plain: 'Facts only',
+  completed: 'Investigated',
+  unavailable: 'Not available',
+}
+
+export const CONFIDENCE: Record<Schemas['Confidence'], string> = {
+  low: 'Low confidence',
+  medium: 'Medium confidence',
+  high: 'High confidence',
+}
+
 /** "ELECTRICAL" → "Electrical". Short ones such as "HVAC" are abbreviations. */
 export function skillName(code: string) {
   const words = code.replaceAll('_', ' ')

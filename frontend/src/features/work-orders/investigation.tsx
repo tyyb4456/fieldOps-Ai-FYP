@@ -6,12 +6,19 @@ import { CONFIDENCE, INVESTIGATION } from './words'
 type Report = Schemas['InvestigationOut']
 type Finding = Schemas['FindingOut']
 
+interface InvestigationProps {
+  report: Report
+  /** Said above it, for somebody who has to work with it. */
+  note?: string
+}
+
 /** A short look at the job before choosing somebody. Advice only: it decides nothing. */
-export function Investigation({ report }: { report: Report }) {
+export function Investigation({ report, note }: InvestigationProps) {
   const { status, summary, safety_cautions, hypotheses, recommended_checks, confidence } = report
   return (
     <Section title="Investigation">
       <div className="flex flex-col gap-3">
+        {note && <p className="text-sm text-muted-foreground">{note}</p>}
         <p className="flex flex-wrap items-center gap-2">
           <Badge variant="outline">{INVESTIGATION[status]}</Badge>
           {confidence && (
@@ -25,7 +32,7 @@ export function Investigation({ report }: { report: Report }) {
         <Findings title="What to check" items={recommended_checks} />
         {status === 'completed' && report.searches > 0 && hypotheses.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            The knowledge base had nothing about this problem.
+            No approved document about this problem was found.
           </p>
         )}
       </div>

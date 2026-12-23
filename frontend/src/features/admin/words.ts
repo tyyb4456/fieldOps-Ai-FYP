@@ -164,18 +164,6 @@ export function whyRanked(technician: Technician): string[] {
   })
 }
 
-export const INVESTIGATION: Record<Schemas['InvestigationStatus'], string> = {
-  plain: 'Facts only',
-  completed: 'Investigated',
-  unavailable: 'Not available',
-}
-
-export const CONFIDENCE: Record<Schemas['Confidence'], string> = {
-  low: 'Low confidence',
-  medium: 'Medium confidence',
-  high: 'High confidence',
-}
-
 export const JOB_WARNINGS: Record<Schemas['RequirementWarning'], string> = {
   no_required_skills:
     'This job asks for no skill, so almost everyone looks suitable. Check it yourself.',

@@ -21,6 +21,7 @@ from app.application.knowledge.retrieval import (
     Evidence,
     KnowledgeRetrieval,
     SearchRequest,
+    SearchResult,
     SearchScope,
 )
 
@@ -85,6 +86,22 @@ def _compact(evidence_id: str, item: Evidence) -> dict[str, object]:
     }
 
 
+def search_content(
+    result: SearchResult, register: EvidenceRegister, limit: int
+) -> tuple[dict[str, object], list[str]]:
+    """What a model gets of a search, and the IDs in it. Also used by the Technician Agent."""
+    returned = [(register.add(item), item) for item in result.results[:limit]]
+    content: dict[str, object] = {
+        "available": result.available,
+        "results": [_compact(evidence_id, item) for evidence_id, item in returned],
+    }
+    if result.note is not None:
+        content["note"] = result.note
+    if result.identifiers_not_found:
+        content["identifiers_not_found"] = list(result.identifiers_not_found)
+    return content, [evidence_id for evidence_id, _ in returned]
+
+
 def search_tool(
     retrieval: KnowledgeRetrieval,
     scope: SearchScope,
@@ -107,15 +124,8 @@ def search_tool(
                 limit=checked.limit,
             ),
         )
-        returned = [(register.add(item), item) for item in result.results[: checked.limit]]
-        content: dict[str, object] = {
-            "results": [_compact(evidence_id, item) for evidence_id, item in returned]
-        }
-        if result.note is not None:
-            content["note"] = result.note
-        if result.identifiers_not_found:
-            content["identifiers_not_found"] = list(result.identifiers_not_found)
-        return json.dumps(content, ensure_ascii=False), [evidence_id for evidence_id, _ in returned]
+        content, evidence_ids = search_content(result, register, checked.limit)
+        return json.dumps(content, ensure_ascii=False), evidence_ids
 
     return StructuredTool.from_function(
         func=search,

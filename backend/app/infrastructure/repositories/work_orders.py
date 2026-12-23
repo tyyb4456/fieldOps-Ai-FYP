@@ -90,6 +90,7 @@ class SqlWorkRepository:
         self,
         *,
         statuses: Collection[WorkOrderStatus] | None,
+        reference: str | None = None,
         after_id: UUID | None,
         limit: int,
     ) -> Sequence[WorkOrderRecord]:
@@ -98,6 +99,8 @@ class SqlWorkRepository:
         statement = own
         if statuses is not None:
             statement = statement.where(WorkOrder.status.in_(statuses))
+        if reference is not None:
+            statement = statement.where(WorkOrder.reference == reference)
         if after_id is not None:
             # Through the same rule: a foreign ID in the cursor finds nothing.
             position = (

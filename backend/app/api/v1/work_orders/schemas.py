@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.api.v1.complaints.schemas import ComplaintInfo
 from app.api.v1.files.schemas import EvidenceIds
 from app.api.v1.information_requests.schemas import InformationRequestDetails
+from app.api.v1.setup.schemas import WorkHours
+from app.api.v1.work_orders.investigation import InvestigationOut, investigation_out
 from app.application.reviews.decisions import MAX_COMMENT
 from app.application.work_orders.ports import (
     AssignmentRecord,
@@ -17,6 +19,7 @@ from app.application.work_orders.ports import (
     WorkUpdateRecord,
 )
 from app.application.work_orders.read import AssignedJob, WorkOrderDetails
+from app.application.work_orders.schedule import MySchedule
 from app.application.work_orders.skills import RequiredSkills
 from app.application.work_orders.technician import CompletionResult
 from app.domain.assets.enums import SkillRequirement
@@ -93,6 +96,41 @@ class AssignedWorkOrder(WorkOrderSummary):
             **_summary(job.work_order),
             complaint=ComplaintInfo.of_view(job.complaint),
             allowed_actions=list(job.allowed_actions),
+        )
+
+
+class TimeOffPeriod(BaseModel):
+    starts_at: datetime
+    ends_at: datetime
+
+
+class MyScheduleOut(BaseModel):
+    time_zone: str = Field(description="The technician's own clock. The work hours are on it.")
+    work_hours: list[WorkHours]
+    time_off: list[TimeOffPeriod] = Field(description="What has not ended yet, the next first.")
+    at_work_now: bool = Field(description="Inside their work hours, and not on time off.")
+    next_at_work: datetime | None = Field(description="Null: not within the next weeks.")
+    open_jobs: int
+    planned_jobs: list[WorkOrderSummary] = Field(
+        description="Open jobs with a planned time, the next first."
+    )
+
+    @classmethod
+    def of(cls, schedule: MySchedule) -> Self:
+        return cls(
+            time_zone=schedule.time_zone,
+            work_hours=[
+                WorkHours(weekday=shift.weekday, start_time=shift.start, end_time=shift.end)
+                for shift in schedule.work_hours
+            ],
+            time_off=[
+                TimeOffPeriod(starts_at=period.start, ends_at=period.end)
+                for period in schedule.time_off
+            ],
+            at_work_now=schedule.at_work_now,
+            next_at_work=schedule.next_at_work,
+            open_jobs=schedule.open_jobs,
+            planned_jobs=[WorkOrderSummary.of(job) for job in schedule.planned],
         )
 
 
@@ -205,6 +243,9 @@ class WorkOrderOut(WorkOrderSummary):
     information_requests: list[InformationRequestDetails] = Field(
         description="Open questions that the reader may see."
     )
+    investigation: InvestigationOut | None = Field(
+        description="Made before the assignment. Advice only."
+    )
 
     @classmethod
     def of_details(cls, details: WorkOrderDetails) -> Self:
@@ -220,6 +261,7 @@ class WorkOrderOut(WorkOrderSummary):
             information_requests=[
                 InformationRequestDetails.of(request) for request in details.open_requests
             ],
+            investigation=investigation_out(details.investigation),
         )
 
 

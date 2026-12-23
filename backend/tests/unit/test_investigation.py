@@ -19,7 +19,7 @@ from app.application.investigations.investigator import (
     PlainInvestigator,
 )
 from app.application.knowledge.retrieval import (
-    NO_KNOWLEDGE,
+    KNOWLEDGE_UNAVAILABLE,
     Evidence,
     SearchRequest,
     SearchResult,
@@ -156,13 +156,17 @@ def test_citations_must_come_from_this_run() -> None:
     assert unknown_citations(findings, ["ev-1", "ev-2"]) == frozenset()
 
 
-def test_the_stub_finds_nothing_and_says_so() -> None:
+def test_the_stub_says_that_there_is_nothing_to_search_yet() -> None:
     register = EvidenceRegister()
     tool = search_tool(StubKnowledgeRetrieval(), SearchScope(organization_id=uuid4()), register)
     message = tool.invoke(
         {"type": "tool_call", "id": "1", "name": TOOL_NAME, "args": {"query": "E4"}}
     )
-    assert json.loads(message.content) == {"results": [], "note": NO_KNOWLEDGE}
+    assert json.loads(message.content) == {
+        "available": False,
+        "results": [],
+        "note": KNOWLEDGE_UNAVAILABLE,
+    }
     assert message.artifact == []
     assert register.searches == 1
 

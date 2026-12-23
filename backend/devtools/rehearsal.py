@@ -28,6 +28,13 @@ An admin can use every tool of the Admin Agent in the same way, with JSON or wit
 
 A name in "technician" and a number in "equipment" are looked up for you. A tool that only reads
 answers with what it has found, as the model would get it.
+
+A technician can use every tool of the Technician Agent:
+
+    /get_my_work_orders
+    /get_my_schedule
+    /get_work_order_details WO-3
+    /search_technical_knowledge E4 on a pump
 """
 
 import json
@@ -38,6 +45,7 @@ from langchain_core.messages import ToolMessage
 
 from app.ai.agents.admin import ADMIN
 from app.ai.agents.customer import CUSTOMER
+from app.ai.agents.technician import TECHNICIAN
 from app.ai.ports import ChatModels, TokenLimits
 from app.ai.services.responder import AgentResponder
 from app.application.complaints.read import ListOwnAssets
@@ -61,6 +69,16 @@ _TEXT_FOR = {
 _ADMIN_TEXT_FOR: Mapping[str, str | None] = {
     tool.name: "reason" if tool.name == "release_technician" else None for tool in ADMIN.tools
 }
+_TECHNICIAN_TEXT_FOR: Mapping[str, str | None] = {
+    **{tool.name: None for tool in TECHNICIAN.tools},
+    "get_work_order_details": "job",
+    "search_technical_knowledge": "query",
+}
+_TEXTS: Mapping[Role, Mapping[str, str | None]] = {
+    Role.CUSTOMER: _TEXT_FOR,
+    Role.ADMIN: _ADMIN_TEXT_FOR,
+    Role.TECHNICIAN: _TECHNICIAN_TEXT_FOR,
+}
 _NO_LIMITS = TokenLimits(per_day=10**9, per_person_per_day=10**9)
 # What a tool that reads has found is said as it is, but not all of it.
 _SHOWN = 3000
@@ -69,7 +87,7 @@ _SAY_WHAT_WAS_FOUND = "(what the tool has found)"
 
 def read_order(text: str, role: Role = Role.CUSTOMER) -> Call | None:
     name, _, rest = text.strip().partition(" ")
-    texts: Mapping[str, str | None] = _ADMIN_TEXT_FOR if role is Role.ADMIN else _TEXT_FOR
+    texts = _TEXTS[role]
     if not name.startswith("/") or name[1:] not in texts:
         return None
     argument, rest = texts[name[1:]], rest.strip()
@@ -150,7 +168,7 @@ class RehearsedResponder:
 
     def answer(self, question: Question) -> Generator[Output]:
         role = question.conversation.role
-        order = read_order(question.text, role) if role in (Role.CUSTOMER, Role.ADMIN) else None
+        order = read_order(question.text, role)
         if order is None:
             yield from self._stand_in.answer(question)
             return
@@ -159,6 +177,8 @@ class RehearsedResponder:
             order = with_names(self._open_unit_of_work, question, order)
             if order.name not in _CARD_TOOLS:
                 said = [_SAY_WHAT_WAS_FOUND]
+        elif role is Role.TECHNICIAN:
+            said = [_SAY_WHAT_WAS_FOUND]
         else:
             order = with_equipment(self._open_unit_of_work, question, order)
         # Made for one answer, because it has a script and not a mind.
@@ -167,7 +187,7 @@ class RehearsedResponder:
             self._open_unit_of_work,
             self._directory,
             ChatModels(main=model, is_unavailable=lambda _: False),
-            [CUSTOMER, ADMIN],
+            [CUSTOMER, ADMIN, TECHNICIAN],
             _NO_LIMITS,
         )
         yield from agent.answer(question)

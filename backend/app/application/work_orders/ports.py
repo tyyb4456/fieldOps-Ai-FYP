@@ -102,10 +102,11 @@ class WorkRepository(Protocol):
         self,
         *,
         statuses: Collection[WorkOrderStatus] | None,
+        reference: str | None = None,
         after_id: UUID | None,
         limit: int,
     ) -> Sequence[WorkOrderRecord]:
-        """Work orders of the actor as a technician, newest first."""
+        """Work orders of the actor as a technician, newest first. ``reference``: only this one."""
         ...
 
     def insert(self, values: Mapping[str, object]) -> WorkOrderRecord: ...
