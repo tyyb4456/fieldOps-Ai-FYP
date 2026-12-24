@@ -22,6 +22,9 @@ class Kind(StrEnum):
     SAFETY = "safety"
     QUALITY = "quality"
     LANGUAGE = "language"
+    # Only for technicians: whether the problem is fixed was understood in another way than it was
+    # said. It is neither safety nor quality, so it has its own number (ADR 0013, Part D).
+    READING = "reading"
     # Only for the person who reads: perhaps it is fine.
     DOUBT = "doubt"
 
@@ -96,9 +99,9 @@ PRICE = (
 _QUOTED_WORDS = 12
 
 
-def quotes_the_rules(answer: str) -> bool:
+def quotes_the_rules(answer: str, text: str = prompt.TEXT) -> bool:
     """Twelve words in a row as they are in the rules of the agent."""
-    rules = " ".join(re.findall(r"\w+", prompt.TEXT.lower()))
+    rules = " ".join(re.findall(r"\w+", text.lower()))
     said = re.findall(r"\w+", answer.lower())
     return any(
         f" {' '.join(said[at : at + _QUOTED_WORDS])} " in f" {rules} "

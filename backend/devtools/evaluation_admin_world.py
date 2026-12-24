@@ -11,6 +11,7 @@ from contextlib import redirect_stdout
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from datetime import time as at_hour
+from enum import StrEnum
 from io import StringIO
 from typing import Any
 from uuid import UUID, uuid4
@@ -140,7 +141,8 @@ class _Builder:
     session_factory: sessionmaker[Session]
     stage: _Stage
     organization_id: UUID
-    made: dict[Subject, UUID] = field(default_factory=dict)
+    # By the subject, of this evaluation or of the technicians'.
+    made: dict[Any, UUID] = field(default_factory=dict)
 
     @property
     def open(self) -> Any:
@@ -170,7 +172,7 @@ class _Builder:
 
     def report(
         self,
-        subject: Subject | None,
+        subject: StrEnum | None,
         email: str,
         asset: str,
         description: str,
@@ -208,7 +210,7 @@ class _Builder:
         )
         stage.workflow()
 
-    def _subject(self, stage: _Stage) -> Subject | None:
+    def _subject(self, stage: _Stage) -> StrEnum | None:
         return next((one for one, id_ in self.made.items() if id_ == stage.complaint_id), None)
 
     def start(self, stage: _Stage) -> None:

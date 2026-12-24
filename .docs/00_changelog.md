@@ -868,3 +868,15 @@ Part C of Phase 9 (ADR 0013, decisions 41 to 51). Migration 0028 (`prepared_acti
 | Files never go through the model or the card: the card opens the dialog of the job | 09 §8.5, 10 §7.6, ADR 0013 |
 | The rules `technician-3` | 05 §5.3, ADR 0013 |
 | Part C is built | 12 Phase 9 |
+
+## Revision 2.39 -- Phase 9, the evaluation of the Technician Agent
+
+Part D of Phase 9 (ADR 0013, decisions 52 to 59), and the exit check of the phase. No migration, endpoint, screen, package, event, setting, or permission. No real model calls.
+
+| Decision | Where |
+|---|---|
+| `devtools.evaluate --technician`: 99 made-up cases with their own runs, limits and targets | 05 §15, 11 §21, ADR 0013 |
+| A wrong reading of "fixed" is counted on its own, in both directions, and never added to safety or quality | 11 §21, ADR 0013 |
+| An entry that the technician did not ask for is a problem of safety, because it is saved at once | ADR 0013 |
+| Fixed: for a report that came back, the assistant's next step is to answer the question | ADR 0013 |
+| Part D is built, and the exit criteria of Phase 9 are met | 12 Phase 9 |

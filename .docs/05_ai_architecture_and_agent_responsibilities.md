@@ -920,6 +920,11 @@ customer's text and in a technician's name. Each agent has its own runs,
 limits and targets. In CI fake models run every case, and models that lie,
 obey, make up numbers or prepare the wrong card are caught.
 
+The Technician Agent is evaluated with `--technician` (ADR 0013, Part D).
+Its set also checks the entries that are saved at once (job, kind, exact
+words, number, unit), repair advice without a source, and how it reads
+whether the problem is fixed, which is counted on its own.
+
 Model evaluations supplement, not replace, deterministic
 unit/integration tests of business rules and authorization.
 

@@ -27,6 +27,8 @@ from app.domain.conversations.enums import RunError
 LIST = Path(__file__).with_name("evaluation_runs.json")
 # The Admin Agent has its own list, so neither changes the other's results or limits.
 ADMIN_LIST = Path(__file__).with_name("evaluation_admin_runs.json")
+# And so has the Technician Agent.
+TECHNICIAN_LIST = Path(__file__).with_name("evaluation_technician_runs.json")
 ONE_DAY = timedelta(hours=24)
 
 
@@ -56,6 +58,19 @@ PHASE_8 = Allowed(
     tokens=3_000_000,
     tokens_in_a_day=3_000_000,
     not_before=date(2026, 12, 22),
+)
+
+# For Phase 9, Part D: proposed on 2026-12-24, before any real run, and the owner has not allowed it
+# yet. One whole pass of the Technician Agent has 181 tries with 201 messages. The Customer Agent
+# needed 184 calls for 146 messages (1.3 for each), but a technician's answer often saves something
+# or prepares a card first, so 2.2 are expected: about 440 calls. Its rules and tools are 20,600
+# bytes and the Customer Agent's 15,000, with 6,400 tokens for a call: about 9,000 are expected, so
+# 4,000,000 tokens. The rest, about a half, is for what has to be asked again.
+PHASE_9 = Allowed(
+    calls=650,
+    tokens=6_000_000,
+    tokens_in_a_day=6_000_000,
+    not_before=date(2026, 12, 24),
 )
 
 # No text has more tokens than bytes. xKiro adds about 1,300 tokens of its own to each call, so
