@@ -487,6 +487,7 @@ approval and assignment reviews appear as pinned cards at the top.
 - What the assistant has prepared is a third kind of card (Phase 6, `confirmation.tsx`). It shows what a click does now, and word for word what will be saved. It is amber only while it has buttons. The button has the name of what it does ("Yes, cancel it", "Ask to cancel"), and the other one is never "Cancel". The assistant names the same buttons, and a test compares them.
 - The card says "You confirmed this" only with the answer of the server. If the complaint has changed, it says that nothing was done, and shows the new state and the new button. After a click, the focus goes to the chat. When the connection broke, pressing again uses the same `Idempotency-Key`.
 - The card of a new problem shows the equipment and every word that will be sent. It also shows similar complaints ("Is it one of these?"), and then the button is "It’s a different problem, send it". Somebody with several customer accounts chooses one on the card, if the equipment does not say which. A card with "Safety risk" says first to move to safety and to call the emergency number. After the click it shows the reference and the status of the complaint, and where photos can be added. Nothing can be edited on the card: the customer writes what is wrong, and gets a new one.
+- A technician's cards (Phase 9, `job-action.tsx`) show the whole report, the blocker or the answer, and link the job. Below "Is the problem fixed?" is the sentence that the technician wrote. "Add photos and files" opens the dialog of the job page; the card is done when it closes with at least one file. A card that ended says why: our team knows it already, the report was sent on the page, or something was written down since.
 - Not built yet, because they need notifications: badges in the list of chats, and opening a chat at a certain card.
 
 **Notification taps.** The notification opens a URL; React Router handles the deep link, the app resolves the
@@ -621,6 +622,8 @@ The job workflow screen should be optimized for field use:
 Avoid requiring long text entry in the field when structured observations, voice input (platform support), or concise notes are more practical. Voice transcription can be an optional input capability, not an assumed backend feature.
 
 The report form starts with what is there already: the last report, and what was written down since (`report_start`, Doc 09 §12.2). It says so, and the technician reads and changes it before sending. "Is the problem fixed?" is never filled in from an update.
+
+The assistant can prepare the same steps in the chat: "I cannot go on", photos and files, the answer to a question, and the report (§7.6). The technician sends each with the button of its card.
 
 ## 12. Photos and files
 

@@ -253,9 +253,9 @@ class AgentRunEvent(CreatedAtMixin, TenantBase):
 
 
 class PreparedAction(TimestampMixin, TenantBase):
-    """What the assistant has prepared for a customer, or for an admin (ADR 0012): a decision, the
-    release of a technician, or a change of a complaint. It changes nothing until the person
-    confirms it.
+    """What the assistant has prepared for a customer, for an admin (ADR 0012): a decision, the
+    release of a technician, or a change of a complaint, or for a technician (ADR 0013): a blocker,
+    photos and files, an answer, or a report. It changes nothing until the person confirms it.
 
     Whoever changes a row locks its conversation first.
     """
@@ -272,6 +272,7 @@ class PreparedAction(TimestampMixin, TenantBase):
         tenant_fk("prepared_actions", "approval_request_id", "approval_requests"),
         tenant_fk("prepared_actions", "technician_profile_id", "technician_profiles"),
         tenant_fk("prepared_actions", "assignment_id", "technician_assignments"),
+        tenant_fk("prepared_actions", "work_order_id", "work_orders"),
         CheckConstraint(
             "(kind = 'answer_question') = (information_request_id IS NOT NULL)",
             name="only_answers_have_a_question",
@@ -306,6 +307,17 @@ class PreparedAction(TimestampMixin, TenantBase):
             "(kind = 'release_assignment') = (assignment_id IS NOT NULL)",
             name="only_releases_have_an_assignment",
         ),
+        CheckConstraint(
+            "kind NOT IN ('report_blocker', 'add_files', 'submit_completion')"
+            " OR work_order_id IS NOT NULL",
+            name="work_has_a_job",
+        ),
+        # The answer of a technician has one too, and the answer of a customer has none.
+        CheckConstraint(
+            "kind IN ('report_blocker', 'add_files', 'submit_completion', 'answer_question')"
+            " OR work_order_id IS NULL",
+            name="only_work_has_a_job",
+        ),
         CheckConstraint("(status = 'open') = (closed_at IS NULL)", name="closed_has_time"),
         CheckConstraint("(status = 'done') = (result IS NOT NULL)", name="done_has_result"),
         CheckConstraint("(status = 'failed') = (error_code IS NOT NULL)", name="failed_has_error"),
@@ -339,8 +351,11 @@ class PreparedAction(TimestampMixin, TenantBase):
     technician_profile_id: Mapped[UUID | None]
     # Only of a release: who has the job. A later technician of the same job is another one.
     assignment_id: Mapped[UUID | None]
+    # Only of a technician's card: the job that it is about.
+    work_order_id: Mapped[UUID | None]
     # Exactly what will be saved: the ``reason``, the ``answers``, the new problem, the
-    # ``decision`` with its ``comment``, or the ``changes``.
+    # ``decision`` with its ``comment``, the ``changes``, or for a technician the blocker or the
+    # ``report``, with the ``basis`` from which it was made.
     content: Mapped[JsonObject]
     status: Mapped[ActionStatus] = mapped_column(
         enum_type(ActionStatus, "status"), default=ActionStatus.OPEN

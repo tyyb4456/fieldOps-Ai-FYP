@@ -102,12 +102,13 @@ def job_to_write_to(
             "More than one job is under way. Ask the technician which one it is, and give its"
             " reference."
             if under_way
-            else "No job is under way. A job is started on its page first."
+            else "No job is under way. If they mean one that has not started, ask which one, and"
+            " give its reference. A job is started on its page."
         )
     )
 
 
-def _check_under_way(job: WorkOrderRecord) -> None:
+def check_under_way(job: WorkOrderRecord) -> None:
     if job.status in WORK_UNDER_WAY:
         return
     raise WorkOrderStateError(
@@ -119,7 +120,7 @@ def _check_under_way(job: WorkOrderRecord) -> None:
     )
 
 
-def _check_job_of_message(quote: Quote, job: WorkOrderRecord) -> None:
+def check_job_of_message(quote: Quote, job: WorkOrderRecord) -> None:
     """The technician named another job in the same message."""
     named = {f"WO-{int(number)}" for number in _JOB.findall(quote.message.content)}
     if named and job.reference not in named:
@@ -129,7 +130,7 @@ def _check_job_of_message(quote: Quote, job: WorkOrderRecord) -> None:
         )
 
 
-def _is_saved(quote: Quote, update_type: WorkUpdateType, saved: Sequence[WorkUpdateRecord]) -> bool:
+def is_saved(quote: Quote, update_type: WorkUpdateType, saved: Sequence[WorkUpdateRecord]) -> bool:
     for one in saved:
         if one.update_type is not update_type:
             continue
@@ -165,7 +166,7 @@ class SaveQuotedWork:
         with self._open_unit_of_work(actor) as uow:
             conversation = uow.conversations.get(conversation_id)
             job = job_to_write_to(uow, conversation, wanted.job)
-            _check_under_way(job)
+            check_under_way(job)
             written = written_messages(uow, conversation_id, answered_message_id)
             saved = list(uow.work.updates(job.id))
         # All of them are checked before the first one is saved.
@@ -174,14 +175,14 @@ class SaveQuotedWork:
             quote = find_quote(text, written)
             if quote is None:
                 raise InvalidInputError(_NOT_THEIR_WORDS, details={"field": "text"})
-            _check_job_of_message(quote, job)
+            check_job_of_message(quote, job)
             found.append((quote, self._measured(quote, wanted)))
         if not found:
             raise InvalidInputError(_NOT_THEIR_WORDS, details={"field": "text"})
 
         entries = []
         for quote, measured in found:
-            was_there = measured is None and _is_saved(quote, wanted.update_type, saved)
+            was_there = measured is None and is_saved(quote, wanted.update_type, saved)
             if not was_there:
                 update = self._save(actor, job.id, quote, measured, wanted.update_type)
                 was_there = update is None

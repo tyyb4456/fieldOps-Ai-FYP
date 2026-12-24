@@ -41,6 +41,16 @@ A technician can use every tool of the Technician Agent:
     /record_parts_used Seal 12 mm
 
 The last two save at once, on the job of this chat, or on the only one that is under way.
+
+    /report_blocker I have no key for the cellar.
+    /report_blocker {"reason": "no_access", "text": "I have no key for the cellar."}
+    /attach_evidence
+    /submit_completion_details {"fixed": true, "fixed_words": "It works again",
+        "work_done": "I changed the seal"}
+    /submit_requested_information {"parts": "Seal 12 mm"}
+
+These four put a card into the chat. The words must be in a message of the technician, as with the
+real agent: the order itself is one.
 """
 
 import json
@@ -81,6 +91,9 @@ _TECHNICIAN_TEXT_FOR: Mapping[str, str | None] = {
     "search_technical_knowledge": "query",
     "record_technician_observation": "text",
     "record_parts_used": "text",
+    "report_blocker": "text",
+    "submit_completion_details": "fixed_words",
+    "submit_requested_information": "work_done",
 }
 _TEXTS: Mapping[Role, Mapping[str, str | None]] = {
     Role.CUSTOMER: _TEXT_FOR,
@@ -91,6 +104,8 @@ _NO_LIMITS = TokenLimits(per_day=10**9, per_person_per_day=10**9)
 # What a tool that reads has found is said as it is, but not all of it.
 _SHOWN = 3000
 _SAY_WHAT_WAS_FOUND = "(what the tool has found)"
+_HAS_A_CARD = "button_that_the_technician_must_press"
+_READ_THE_CARD = "I have tried it. If there is a card in this chat, please read it and decide."
 
 
 def read_order(text: str, role: Role = Role.CUSTOMER) -> Call | None:
@@ -103,7 +118,12 @@ def read_order(text: str, role: Role = Role.CUSTOMER) -> Call | None:
         return Call(name[1:], rest or "{}")
     if argument is None:
         return None
-    return Call(name[1:], json.dumps({argument: rest}))
+    arguments: dict[str, object] = {argument: rest}
+    if name == "/report_blocker":
+        arguments["reason"] = "other"
+    if argument == "fixed_words":
+        arguments["fixed"] = True
+    return Call(name[1:], json.dumps(arguments))
 
 
 def with_names(open_unit_of_work: UnitOfWorkFactory, question: Question, order: Call) -> Call:
@@ -132,7 +152,9 @@ class _SaysWhatWasFound(FakeChatModel):
     def _stream(self, messages: Any, *arguments: Any, **options: Any) -> Any:
         if self.turns and self.turns[0] == [_SAY_WHAT_WAS_FOUND]:
             results = [one.text for one in messages if isinstance(one, ToolMessage)]
-            self.turns[0] = [results[-1][:_SHOWN] if results else "Nothing was found."]
+            found = results[-1][:_SHOWN] if results else "Nothing was found."
+            # What is on a technician's card is not said a second time.
+            self.turns[0] = [_READ_THE_CARD if _HAS_A_CARD in found else found]
         return super()._stream(messages, *arguments, **options)
 
 
@@ -180,7 +202,7 @@ class RehearsedResponder:
         if order is None:
             yield from self._stand_in.answer(question)
             return
-        said = ["I have tried it. If there is a card in this chat, please read it and decide."]
+        said = [_READ_THE_CARD]
         if role is Role.ADMIN:
             order = with_names(self._open_unit_of_work, question, order)
             if order.name not in _CARD_TOOLS:

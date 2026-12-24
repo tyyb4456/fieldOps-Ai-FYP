@@ -142,6 +142,7 @@ export const confirmationCard = (
     technician: null,
     not_eligible: null,
     job: null,
+    said: null,
     changes: [],
     ...change,
   },

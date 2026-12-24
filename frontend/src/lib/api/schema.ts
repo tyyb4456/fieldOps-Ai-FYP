@@ -1065,12 +1065,14 @@ export interface paths {
          * @description Does what the card shows, with the same rules as the forms and without the assistant. The
          *     answer says what happened: look at `state`, it can be `failed`. A second click shows what the
          *     first one did. `STALE_VERSION`: the complaint has changed since the card was shown (for an
-         *     admin's `decide_review`: the review, and for `release_assignment`: the job).
+         *     admin's `decide_review`: the review, and for `release_assignment` and the cards of a
+         *     technician: the job).
          *     `POSSIBLE_DUPLICATE`: a similar problem was reported since then. With both,
          *     nothing happened. Load the card again and let the person decide. A
          *     decision that was made elsewhere meanwhile ends the card as `failed` with
          *     `REVIEW_NOT_PENDING`, and a technician who cannot take the job any more ends it with
-         *     `TECHNICIAN_NOT_ELIGIBLE` and the reasons in `not_eligible`.
+         *     `TECHNICIAN_NOT_ELIGIBLE` and the reasons in `not_eligible`. `add_files` answers
+         *     `VALIDATION_FAILED` and stays open until the technician has added a file to the job.
          */
         post: operations["confirm_action"];
         delete?: never;
@@ -1814,12 +1816,12 @@ export interface components {
          * @description What a click does to the complaint, or has done.
          * @enum {string}
          */
-        ActionEffect: "cancelled" | "cancellation_requested" | "reopened" | "answered" | "completed" | "created" | "approved" | "rejected" | "changes_requested" | "released" | "changed";
+        ActionEffect: "cancelled" | "cancellation_requested" | "reopened" | "answered" | "completed" | "created" | "approved" | "rejected" | "changes_requested" | "released" | "changed" | "blocker_reported" | "files_added" | "report_sent";
         /**
          * ActionKind
          * @enum {string}
          */
-        ActionKind: "cancel_complaint" | "reopen_complaint" | "answer_question" | "create_complaint" | "decide_review" | "release_assignment" | "change_complaint";
+        ActionKind: "cancel_complaint" | "reopen_complaint" | "answer_question" | "create_complaint" | "decide_review" | "release_assignment" | "change_complaint" | "report_blocker" | "add_files" | "submit_completion";
         /**
          * ActionState
          * @description As the person sees it now.
@@ -3284,7 +3286,7 @@ export interface components {
          * EndReason
          * @enum {string}
          */
-        EndReason: "expired" | "replaced" | "not_possible" | "decided_elsewhere" | "released_elsewhere" | "technician_not_eligible";
+        EndReason: "expired" | "replaced" | "not_possible" | "decided_elsewhere" | "released_elsewhere" | "technician_not_eligible" | "already_blocked" | "reported_elsewhere" | "job_changed";
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -3875,7 +3877,7 @@ export interface components {
         IssueSeverity: "blocker" | "warning";
         /**
          * JobOnCardOut
-         * @description The job of a release, as it is now.
+         * @description The job of a release, or of a technician's card, as it is now.
          */
         JobOnCardOut: {
             /**
@@ -4455,7 +4457,7 @@ export interface components {
             complaint_status: components["schemas"]["ComplaintStatus"] | null;
             /**
              * Version
-             * @description Of the complaint now, for `decide_review` of the review, and for `release_assignment` of the job. Send it as `expected_version`.
+             * @description Of the complaint now, for `decide_review` of the review, and for `release_assignment` and every card of a technician of the job. Send it as `expected_version`.
              */
             version: number | null;
             /**
@@ -4496,8 +4498,13 @@ export interface components {
             technician: components["schemas"]["TechnicianOnCardOut"] | null;
             /** @description Why the technician of an assignment cannot take the job: now, with `end_reason` `technician_not_eligible`, or when it was confirmed, with `error_code` `TECHNICIAN_NOT_ELIGIBLE`. */
             not_eligible: components["schemas"]["NotEligibleOut"] | null;
-            /** @description Only for `release_assignment`. The click runs the same use case as `POST /work-orders/{id}/release`. */
+            /** @description For `release_assignment`, where the click runs the same use case as `POST /work-orders/{id}/release`, and for every card of a technician (ADR 0013): `report_blocker` as `POST /work-orders/{id}/blockers`, `submit_completion` as `POST /work-orders/{id}/completion`, and `answer_question` as `POST /information-requests/{id}/responses`. `add_files`: the app opens its dialog, which saves the files with `POST /work-orders/{id}/files`, and confirms the card after that. */
             job: components["schemas"]["JobOnCardOut"] | null;
+            /**
+             * Said
+             * @description Only of a technician's report or answer: the sentence in which they said whether the problem is fixed. It is shown so that they can check it, and is not saved with the report.
+             */
+            said: string | null;
             /**
              * Changes
              * @description Only for `change_complaint`: all that a click changes. It runs the same use case as `PATCH /admin/complaints/{id}`.

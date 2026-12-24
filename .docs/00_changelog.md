@@ -855,3 +855,16 @@ Part B of Phase 9 (ADR 0013). Migration 0027 (`work_order_blockers`, update type
 | `technician_blocked` is a reason in the list of blocked complaints, with the technician's words | 09 §15, §25.1, ADR 0013 |
 | The Technician Agent (`technician-2`) saves observations, measurements and parts at once, only as exact words of the technician | 05 §5.3, 09 §15, ADR 0013 |
 | Part B is built | 12 Phase 9 |
+
+## Revision 2.38 -- Phase 9, cards in the technician's chat
+
+Part C of Phase 9 (ADR 0013, decisions 41 to 51). Migration 0028 (`prepared_actions.work_order_id`, three kinds, three results). No new endpoint: the cards use `POST /conversations/{id}/actions/{action_id}/confirm` and `/refuse`, and have the new field `said`. No new package, event, setting, or permission. No real model calls.
+
+| Decision | Where |
+|---|---|
+| The assistant prepares a blocker, photos and files, the answer to a question about the report, and the report; only the technician's click sends it, with the use case of the page | 05 §5.3, 09 §8.5, §15, ADR 0013 |
+| Every text on a card is the technician's own, or was written down on the job before; "fixed" needs their words, and the card shows the sentence | 09 §15, 10 §7.6, ADR 0013 |
+| A card ends when something was written down or reported since, or when the job changes hands (`already_blocked`, `reported_elsewhere`, `job_changed`) | 03 §4.4, 09 §8.5, ADR 0013 |
+| Files never go through the model or the card: the card opens the dialog of the job | 09 §8.5, 10 §7.6, ADR 0013 |
+| The rules `technician-3` | 05 §5.3, ADR 0013 |
+| Part C is built | 12 Phase 9 |

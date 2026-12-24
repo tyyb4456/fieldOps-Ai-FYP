@@ -628,6 +628,23 @@ While it waits, `similar_complaints` has the form of §27.2.
   on the card. When one of them has another value than the `old` one on the card, it is
   `failed` with `COMPLAINT_STATE_CONFLICT`.
 
+**In the technician's chat (Phase 9, Part C; ADR 0013).** Every card of a technician has `job`, and `version` is the
+version of the job.
+
+| `kind` | `effect` | The click does the same as |
+|---|---|---|
+| `report_blocker` | `blocker_reported` | `POST /work-orders/{id}/blockers` |
+| `submit_completion` | `report_sent` | `POST /work-orders/{id}/completion` |
+| `answer_question` with `job` | `answered` | `POST /information-requests/{id}/responses` |
+| `add_files` | `files_added` | nothing: the app has saved the files with `POST /work-orders/{id}/files` before |
+
+`lines` has everything that is sent. `said` is the sentence in which the technician said whether it is fixed; it is
+only shown. `confirm` of `add_files` is a `422 VALIDATION_FAILED`, and the card stays open, until the technician has
+added a file to the job after the card was made. New values of `end_reason`: `already_blocked`, `reported_elsewhere`
+(the report or the answer was sent on the page or in another chat), and `job_changed` (something was written down on the
+job since, and is not on the card). A click on such a card ends it as `failed` with the `error_code` of the page. When
+the job is not the technician's any more, `action` is `null`.
+
 ## 9. Chat streaming event contract
 
 SSE uses `event:`, `data:`, and `id:` fields. Each data payload is JSON in one
@@ -1524,7 +1541,19 @@ unless only one job is under way. A message that names another job is refused. T
 (`WORK_ORDER_STATE_CONFLICT`). The same words of a message are saved once. The texts are not in the record of the
 tools. The result says what was saved, on which job, and what the report still needs.
 
-`report_blocker`, `attach_evidence`, `submit_requested_information` and `submit_completion_details` follow in Part C.
+Four tools prepare a card (Part C; rules `technician-3`). They send nothing; the technician's click does (§8.5):
+
+| Tool | Arguments | Card |
+|---|---|---|
+| `report_blocker` | `reason` (§12.3a), `text`, `job` | `report_blocker`. Refused with `ALREADY_BLOCKED` while one is open |
+| `attach_evidence` | `job` | `add_files`. No argument names a file |
+| `submit_requested_information` | as below | `answer_question`, with only what was asked. Only while a question about the report waits |
+| `submit_completion_details` | `fixed`, `fixed_words`, `why_not_fixed`, `work_done`, `seen`, `parts`, `notes`, `job` | `submit_completion`, with the whole report. Not while a question waits |
+
+All texts are exact parts of the technician's messages (`VALIDATION_FAILED` otherwise), and are not in the record of
+the tools. `fixed` needs `fixed_words`: where the technician said it, after the work had started, and not as a question.
+The report starts with `report_start` (§12.2) without its outcome. If something is missing, there is no card and the
+result has `ask_the_technician`. The rules about the job of the conversation are those of the two tools above.
 
 `get_my_pending_jobs`, `get_my_completed_jobs` (use `which`), `get_my_overdue_jobs` (there are no deadlines),
 `get_work_order_history` and `get_equipment_history` were listed here before and are not built (ADR 0013).

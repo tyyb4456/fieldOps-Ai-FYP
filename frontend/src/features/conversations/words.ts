@@ -36,6 +36,9 @@ const TOOLS: Record<string, readonly [string, string, string]> = {
     'Wrote down the parts',
     'Could not write down the parts',
   ],
+  report_blocker: card('to say that you cannot go on'),
+  attach_evidence: card('for photos and files'),
+  submit_completion_details: card('to send the report'),
   get_operational_summary: forms('the current numbers'),
   list_pending_approvals: forms('the decisions that wait'),
   get_complaint_statistics: forms('the numbers of complaints'),
@@ -106,7 +109,10 @@ type Kind = Schemas['ActionKind']
 export type DecisionEffect = Extract<Effect, 'approved' | 'rejected' | 'changes_requested'>
 /** What else only an admin does: release a technician, or change a complaint. */
 export type StepEffect = Extract<Effect, 'released' | 'changed'>
-export type CustomerEffect = Exclude<Effect, DecisionEffect | StepEffect>
+/** What only a technician sends about a job. Their answer is `answered`, as a customer's. */
+type JobOnlyEffect = Extract<Effect, 'blocker_reported' | 'files_added' | 'report_sent'>
+export type JobEffect = JobOnlyEffect | 'answered'
+export type CustomerEffect = Exclude<Effect, DecisionEffect | StepEffect | JobOnlyEffect>
 
 /** The assistant names these buttons too: backend/app/ai/tools/customer_words.py. */
 export const CONFIRM: Record<CustomerEffect, string> = {
@@ -129,6 +135,9 @@ export const REFUSE: Record<Kind, string> = {
   decide_review: 'Not now',
   release_assignment: 'Not now',
   change_complaint: 'Not now',
+  report_blocker: 'Don’t send it',
+  add_files: 'Not now',
+  submit_completion: 'Don’t send it',
 }
 
 /** What a click does now. */
@@ -160,6 +169,9 @@ export const REFUSED: Record<Kind, string> = {
   decide_review: 'You said no. Nothing was decided.',
   release_assignment: 'You said no. The technician still has the job.',
   change_complaint: 'You said no. The complaint was not changed.',
+  report_blocker: 'You said no. Our team was not told.',
+  add_files: 'You said no. Nothing was added.',
+  submit_completion: 'You said no. The report was not sent.',
 }
 
 export const ENDED: Record<Schemas['EndReason'], string> = {
@@ -173,6 +185,34 @@ export const ENDED: Record<Schemas['EndReason'], string> = {
     'This card has ended, because the technician was released on the page of the job or in another chat. Nothing was changed by it.',
   technician_not_eligible:
     'This is not possible now, because the technician cannot take the job. Nobody was assigned by this card.',
+  already_blocked:
+    'This card has ended, because our team knows already that you cannot go on. Nothing was sent by it.',
+  reported_elsewhere:
+    'This card has ended, because the report was sent on the page of the job or in another chat. Nothing was sent by it.',
+  job_changed:
+    'This card has ended, because something was written down on the job since. Nothing was sent by it. Ask the assistant for a new card, and it has everything.',
+}
+
+/** A technician's cards. The assistant names these buttons too: technician_words.py. */
+export const JOB_BUTTON: Record<JobEffect, string> = {
+  blocker_reported: 'Tell our team',
+  files_added: 'Add photos and files',
+  answered: 'Send answer',
+  report_sent: 'Send report',
+}
+
+export const JOB_WILL: Record<JobEffect, string> = {
+  blocker_reported: 'Our team will see that you cannot go on, and why. You keep the job.',
+  files_added: 'You choose the photos and files. Our team can see them. The customer cannot.',
+  answered: 'Our team will get your answer in a new version of the report, and check it.',
+  report_sent: 'Our team will get this report and check it.',
+}
+
+export const JOB_DID: Record<JobEffect, string> = {
+  blocker_reported: 'You confirmed this. Our team sees now that you cannot go on.',
+  files_added: 'You added photos or files to the job.',
+  answered: 'You confirmed this. Our team has your answer and checks the report.',
+  report_sent: 'You confirmed this. Your report was sent, and our team checks it.',
 }
 
 /** An admin's decision, by the review (its type, or `reopen`) and the decision. */

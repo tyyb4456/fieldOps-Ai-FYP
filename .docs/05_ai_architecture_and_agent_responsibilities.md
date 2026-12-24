@@ -309,8 +309,14 @@ model.
 (`record_technician_observation`) and the parts that they used (`record_parts_used`). Both save at once, without a
 card, and only an exact part of the technician's own message; for a measurement the number and the unit must be in
 it. The backend checks this, not the model. A conversation about a job writes only to this job. The agent also sees
-why the technician cannot go on, and what the report still needs. Reporting a blocker, files, answers and the
-report follow as cards in Part C.
+why the technician cannot go on, and what the report still needs.
+
+**Built in Part C.** `technician-3` prepares cards: that the technician cannot go on (`report_blocker`), photos and
+files (`attach_evidence`), the answer to a question about the report (`submit_requested_information`), and the report
+(`submit_completion_details`). Nothing is sent before the technician presses the button of the card, and a written
+"yes" sends nothing. The agent does not write the report: it is what was written down on the job, and exact words of
+the technician. Whether the problem is fixed, and why not, must be in the technician's own words, and the card shows
+the sentence. The agent never gets a file. It cannot start a job.
 
 ### 5.4 Report-generation capability
 

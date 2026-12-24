@@ -132,6 +132,19 @@ _QUESTIONS = {
     )
 }
 
+# As a card shows a report to its technician, in the order of the form.
+REPORT_LABELS: Mapping[str, str] = {
+    key: _QUESTIONS[key].label
+    for key in (
+        "outcome",
+        "outcome_explanation",
+        "work_performed",
+        "observations",
+        "parts_used",
+        "technician_notes",
+    )
+}
+
 # Everything in a report can be corrected. An answer replaces what was there.
 CORRECTION_FIELDS = tuple(replace(spec, required=False) for spec in _QUESTIONS.values())
 
@@ -160,10 +173,22 @@ def with_answers(content: CompletionContent, answers: Answers) -> CompletionCont
 
 
 def as_facts(content: CompletionContent) -> Mapping[str, object]:
-    """Plain values, for comparing requests."""
+    """Plain values, for comparing requests, and for a card that waits."""
     return {
         **{name: list(getattr(content, name)) for name in _LISTS},
         "outcome": content.outcome,
         "outcome_explanation": content.outcome_explanation,
         "technician_notes": content.technician_notes,
     }
+
+
+def content_of(facts: Mapping[str, object]) -> CompletionContent:
+    """The other way round of ``as_facts``."""
+    values: dict[str, Any] = dict(facts)
+    outcome = values["outcome"]
+    return CompletionContent(
+        **{name: tuple(values[name]) for name in _LISTS},
+        outcome=None if outcome is None else CompletionOutcome(outcome),
+        outcome_explanation=values["outcome_explanation"],
+        technician_notes=values["technician_notes"],
+    )
