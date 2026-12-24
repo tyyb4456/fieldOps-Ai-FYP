@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, time, timedelta
 from enum import StrEnum
 from typing import Annotated, Any
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from pydantic import BeforeValidator, Field
@@ -194,7 +195,13 @@ def still_needed(readiness: CompletionReadiness | None) -> object:
     return [STILL_NEEDED[field] for field in readiness.missing_fields] or NOTHING_NEEDED
 
 
-def _listed(found: AssignedJob) -> dict[str, object]:
+def _next_step(status: WorkOrderStatus, *, is_asked: bool) -> str:
+    """A report that an admin sent back is "In progress" again, but while the question waits, only
+    its answer can be sent. As on the page of the job, the question comes first."""
+    return NEXT_STEP[WorkOrderStatus.AWAITING_COMPLETION_DETAILS if is_asked else status]
+
+
+def _listed(found: AssignedJob, *, is_asked: bool) -> dict[str, object]:
     job, complaint = found.work_order, found.complaint.complaint
     asset = found.complaint.asset
     return _without_gaps(
@@ -202,7 +209,7 @@ def _listed(found: AssignedJob) -> dict[str, object]:
             "job": job.reference,
             "complaint": complaint.reference,
             "status": STATUS_LABEL[job.status],
-            "next_step": NEXT_STEP[job.status],
+            "next_step": _next_step(job.status, is_asked=is_asked),
             "you_cannot_go_on": _blocker(found.blocker),
             "priority": None if complaint.priority is None else complaint.priority.value,
             "severity": None if complaint.severity is None else SEVERITY[complaint.severity],
@@ -331,15 +338,30 @@ def job_of(context: AnswerContext, written: str | None) -> WorkOrderDetails:
     return GetWorkOrder(context.open_unit_of_work).execute(actor, work_order_id)
 
 
+def _asked(context: AnswerContext) -> frozenset[UUID | None]:
+    """The jobs about which our team has asked the technician something."""
+    actor = context.question.actor
+    if Permission.INFORMATION_REQUEST_READ not in actor.permissions:
+        return frozenset()
+    found = ListInformationRequests(context.open_unit_of_work).execute(
+        actor,
+        status=InformationRequestStatus.OPEN,
+        addressee=Role.TECHNICIAN,
+        limit=_AT_ONCE,
+    )
+    return frozenset(one.work_order_id for one in found)
+
+
 def _my_jobs(context: AnswerContext, wanted: WhichJobs) -> dict[str, object]:
     found = ListAssignedWorkOrders(context.open_unit_of_work).execute(
         context.question.actor, statuses=_STATUSES[wanted.which], limit=_AT_MOST + 1
     )
+    asked = _asked(context)
     return {
         **_cards(context),
         "now": _now(),
         "these_are": f"only your {wanted.which.value.replace('_', ' ')} jobs, the newest first",
-        "jobs": [_listed(job) for job in found[:_AT_MOST]],
+        "jobs": [_listed(job, is_asked=job.work_order.id in asked) for job in found[:_AT_MOST]],
         "there_are_more": len(found) > _AT_MOST,
     }
 
@@ -401,12 +423,15 @@ def _details(context: AnswerContext, wanted: AboutJob) -> dict[str, object]:
     )
     symptoms = list((complaint.symptoms or {}).items())[:_AT_MOST]
     updates, reports = details.updates, details.reports
+    questions = [
+        _question(one) for one in details.open_requests if one.addressee_role is Role.TECHNICIAN
+    ]
     return {
         **_cards(context),
         "now": _now(),
         "job": job.reference,
         "status": STATUS_LABEL[job.status],
-        "next_step": NEXT_STEP[job.status],
+        "next_step": _next_step(job.status, is_asked=bool(questions)),
         **_planned(job.scheduled_start, job.scheduled_end),
         **_without_gaps(
             {
@@ -450,11 +475,7 @@ def _details(context: AnswerContext, wanted: AboutJob) -> dict[str, object]:
                 "the_report_still_needs": still_needed(details.readiness),
                 "earlier_updates_left_out": max(0, len(updates) - _UPDATES) or None,
                 "reports": [_report(one) for one in reports[-_NEWEST:]],
-                "questions_of_our_team": [
-                    _question(one)
-                    for one in details.open_requests
-                    if one.addressee_role is Role.TECHNICIAN
-                ],
+                "questions_of_our_team": questions,
                 "investigation": _investigation(details.investigation),
             }
         ),

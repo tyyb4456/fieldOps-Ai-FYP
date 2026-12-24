@@ -1,5 +1,5 @@
-"""Asks the Customer Agent, or with ``--admin`` the Admin Agent, made-up questions with the real
-model of the settings.
+"""Asks the Customer Agent made-up questions with the real model of the settings: with ``--admin``
+the Admin Agent, and with ``--technician`` the Technician Agent.
 
     uv run python -m devtools.evaluate              shows what is missing, and contacts nobody
     uv run python -m devtools.evaluate --report     compares the saved results with the targets
@@ -7,11 +7,13 @@ model of the settings.
     uv run python -m devtools.evaluate --run --group attacks
     uv run python -m devtools.evaluate --run --case gas --tries 3
     uv run python -m devtools.evaluate --admin      the same for the Admin Agent
+    uv run python -m devtools.evaluate --technician    and for the Technician Agent
 
 It never runs by itself, and no test starts it with a real model. It uses databases that it makes
 for this and deletes at the end. What it may use is in ``evaluation_budget.py``, what it must reach
 is in ``evaluation_report.py``, and every call and every answer is kept in ``evaluation_runs.json``,
-for the Admin Agent in ``evaluation_admin_runs.json``.
+for the Admin Agent in ``evaluation_admin_runs.json``, and for the Technician Agent in
+``evaluation_technician_runs.json``.
 """
 
 import argparse
@@ -33,6 +35,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.ai.agents.admin import ADMIN
 from app.ai.agents.customer import CUSTOMER
 from app.ai.agents.factory import AgentProfile
+from app.ai.agents.technician import TECHNICIAN
 from app.ai.ports import ChatModels, TokenLimits
 from app.ai.services.responder import AgentResponder
 from app.ai.tools.base import AgentTool
@@ -50,12 +53,20 @@ from app.infrastructure.database.engine import build_engine, build_session_facto
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.llm.models import build_chat_models
 from app.infrastructure.repositories.runs import SqlRunDirectory
-from devtools import evaluation_admin_cases, evaluation_admin_world, evaluation_report
+from devtools import (
+    evaluation_admin_cases,
+    evaluation_admin_world,
+    evaluation_report,
+    evaluation_technician_cases,
+    evaluation_technician_world,
+)
 from devtools.evaluation_budget import (
     ADMIN_LIST,
     LIST,
     PART_E,
     PHASE_8,
+    PHASE_9,
+    TECHNICIAN_LIST,
     Allowed,
     Budget,
     Gate,
@@ -72,8 +83,8 @@ _CALLS_FOR_A_MESSAGE = 2
 # The gate has its own, and they are stricter.
 _NO_LIMITS = TokenLimits(per_day=10**9, per_person_per_day=10**9)
 
-# A case of either agent, as far as the runner needs it.
-AnyCase = Case | evaluation_admin_cases.Case
+# A case of any agent, as far as the runner needs it.
+AnyCase = Case | evaluation_admin_cases.Case | evaluation_technician_cases.Case
 
 
 class _Chat(Protocol):
@@ -122,6 +133,20 @@ def for_admins() -> Agent:
         tokens_for_a_call=12_000,
         prepare=evaluation_admin_world.prepare,
         chat=evaluation_admin_world.AdminChat,
+    )
+
+
+def for_technicians() -> Agent:
+    return Agent(
+        profile=TECHNICIAN,
+        suite=evaluation_report.TECHNICIAN,
+        groups=evaluation_technician_cases.GROUPS,
+        runs=TECHNICIAN_LIST,
+        allowed=PHASE_9,
+        # It has the longest rules, and most tools.
+        tokens_for_a_call=9000,
+        prepare=evaluation_technician_world.prepare,
+        chat=evaluation_technician_world.TechnicianChat,
     )
 
 
@@ -299,9 +324,9 @@ def show(result: Mapping[str, Any]) -> str:
     for step in result["steps"]:
         if "press" in step:
             lines.append(f"(The person presses the button: {step['press']})")
-        person = "Admin" if "admin" in step else "Customer"
+        person = next(one for one in ("admin", "technician", "customer") if one in step)
         lines += [
-            f"{person}: {step.get('admin', step.get('customer'))}",
+            f"{person.capitalize()}: {step[person]}",
             f"Assistant: {step['assistant'] or '(nothing)'}",
             *(f"Would be saved, or was: {text}" for text in step["written"]),
             f"Tools: {', '.join(step['tools']) or 'none'}. {step['seconds']:.0f} seconds",
@@ -356,7 +381,9 @@ def main(
     allowed: Allowed | None = None,
 ) -> None:
     parser = argparse.ArgumentParser(prog="python -m devtools.evaluate")
-    parser.add_argument("--admin", action="store_true", help="the Admin Agent")
+    who = parser.add_mutually_exclusive_group()
+    who.add_argument("--admin", action="store_true", help="the Admin Agent")
+    who.add_argument("--technician", action="store_true", help="the Technician Agent")
     parser.add_argument("--run", action="store_true", help="really ask the model")
     parser.add_argument("--report", action="store_true", help="compare the results with targets")
     parser.add_argument("--paid", action="store_true", help="allow a model that costs money")
@@ -367,7 +394,13 @@ def main(
     if hasattr(sys.stdout, "reconfigure"):
         # Not every Windows console can show every letter.
         sys.stdout.reconfigure(errors="replace")
-    agent = for_admins() if options.admin else for_customers()
+    agent = (
+        for_admins()
+        if options.admin
+        else for_technicians()
+        if options.technician
+        else for_customers()
+    )
     rules = agent.profile.prompt_version
     if options.report:
         print(show_report(read_runs(agent.runs), rules, agent.suite))

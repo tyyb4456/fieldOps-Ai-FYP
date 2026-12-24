@@ -24,6 +24,7 @@ from app.ai.prompts import technician as prompt
 from app.ai.services.responder import AgentResponder
 from app.application.context import ActorContext
 from app.application.permissions import Permission
+from app.application.reviews.report_decisions import RequestReportChanges
 from app.application.setup.technicians import AddOwnTimeOff, TimeOffInput
 from app.application.work_orders.ports import NewWorkUpdate
 from app.application.work_orders.read import GetWorkOrder
@@ -229,6 +230,27 @@ def test_the_questions_of_our_team(assistant: TechnicianAssistant) -> None:
     found = assistant.use(assistant.general(), "get_open_information_requests")
 
     assert work.order(complaint_id).reference in [one.get("job") for one in found["questions"]]
+
+
+def test_a_report_that_came_back_needs_an_answer_and_no_new_report(
+    assistant: TechnicianAssistant,
+) -> None:
+    """The job is "In progress" again, but while the question waits only its answer can be sent."""
+    work = assistant.work_
+    complaint_id = work.reported()
+    work.decide(RequestReportChanges, complaint_id, "Which parts did you use?")
+    work.play()
+    reference = work.order(complaint_id).reference
+    other = work.order(work.started()).reference
+
+    (jobs,) = assistant.first_look(assistant.general())
+    next_steps = {one["job"]: one["next_step"] for one in jobs["jobs"]}
+    assert next_steps[reference].startswith("Answer what our team asks")
+    assert next_steps[other].startswith("Do the work")
+
+    (details,) = assistant.first_look(assistant.about(complaint_id))
+    assert details["status"] == "In progress"
+    assert details["next_step"] == next_steps[reference]
 
 
 def test_the_findings_of_the_investigation_are_advice(assistant: TechnicianAssistant) -> None:
