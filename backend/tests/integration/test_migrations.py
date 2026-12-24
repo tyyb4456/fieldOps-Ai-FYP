@@ -6,6 +6,7 @@ import pytest
 from alembic import command
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import IntegrityError
 
 import app.infrastructure.database.models  # noqa: F401 - registers the tables
 from app.infrastructure.database.base import Base
@@ -559,4 +560,76 @@ def test_going_back_keeps_the_parts_as_notes(database_url: str, engine: Engine) 
             )
         ).all()
     assert [tuple(row) for row in kept] == [("observation", "observation"), ("part_used", "note")]
+    command.upgrade(config, "head")
+
+
+def test_going_back_deletes_only_the_cards_of_technicians(
+    database_url: str, engine: Engine
+) -> None:
+    """0028: the answer of a customer stays, and also the blocker that a card has reported. Links
+    are not checked here."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0028")
+    with engine.begin() as connection:
+        connection.execute(text("SET session_replication_role = replica"))
+        connection.execute(
+            text(
+                """
+                INSERT INTO prepared_actions (id, organization_id, conversation_id, run_id, kind,
+                    complaint_id, information_request_id, work_order_id, content, status, result,
+                    expires_at, closed_at)
+                SELECT gen_random_uuid(), md5('cards')::uuid, gen_random_uuid(),
+                       gen_random_uuid(), kind, gen_random_uuid(), question, job, '{}', status,
+                       result, now(), CASE WHEN status <> 'open' THEN now() END
+                FROM (VALUES
+                    ('report_blocker', NULL::uuid, gen_random_uuid(), 'done', 'blocker_reported'),
+                    ('add_files', NULL, gen_random_uuid(), 'done', 'files_added'),
+                    ('submit_completion', NULL, gen_random_uuid(), 'done', 'report_sent'),
+                    ('answer_question', gen_random_uuid(), gen_random_uuid(), 'open', NULL),
+                    ('answer_question', gen_random_uuid(), NULL, 'done', 'answered'),
+                    ('cancel_complaint', NULL, NULL, 'open', NULL)
+                ) AS rows(kind, question, job, status, result);
+                INSERT INTO messages (id, organization_id, conversation_id, sequence, message_type,
+                    content, card_type, prepared_action_id)
+                SELECT gen_random_uuid(), organization_id, conversation_id, 1, 'card', 'A card',
+                       'confirmation', id
+                FROM prepared_actions WHERE organization_id = md5('cards')::uuid;
+                INSERT INTO work_order_blockers (id, organization_id, work_order_id, reason,
+                    description, reported_by_user_id)
+                VALUES (gen_random_uuid(), md5('cards')::uuid, gen_random_uuid(), 'other', 'No key',
+                    gen_random_uuid());
+                """
+            )
+        )
+        wrong = text(
+            "INSERT INTO prepared_actions (id, organization_id, conversation_id, run_id, kind,"
+            " complaint_id, work_order_id, content, status, expires_at)"
+            " VALUES (gen_random_uuid(), md5('cards')::uuid, gen_random_uuid(), gen_random_uuid(),"
+            " :kind, gen_random_uuid(), CASE WHEN :has_job THEN gen_random_uuid() END, '{}',"
+            " 'open', now())"
+        )
+        for kind, has_job in (("report_blocker", False), ("cancel_complaint", True)):
+            with pytest.raises(IntegrityError), connection.begin_nested():
+                connection.execute(wrong, {"kind": kind, "has_job": has_job})
+
+    command.downgrade(config, "0027")
+
+    with engine.connect() as connection:
+        kept = connection.scalars(
+            text(
+                "SELECT a.kind FROM messages m JOIN prepared_actions a"
+                " ON a.id = m.prepared_action_id"
+                " WHERE m.organization_id = md5('cards')::uuid ORDER BY a.kind"
+            )
+        ).all()
+        cards = connection.scalar(
+            text("SELECT count(*) FROM messages WHERE organization_id = md5('cards')::uuid")
+        )
+        blockers = connection.scalar(
+            text(
+                "SELECT count(*) FROM work_order_blockers"
+                " WHERE organization_id = md5('cards')::uuid"
+            )
+        )
+    assert (list(kept), cards, blockers) == (["answer_question", "cancel_complaint"], 2, 1)
     command.upgrade(config, "head")

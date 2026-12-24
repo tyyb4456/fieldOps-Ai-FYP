@@ -14,6 +14,7 @@ from app.ai.tools.technician import (
     READ_TOOLS,
 )
 from app.ai.tools.technician_actions import RECORD_PARTS_USED, RECORD_TECHNICIAN_OBSERVATION
+from app.ai.tools.technician_cards import CARD_TOOLS
 from app.application.conversations.ports import ConversationRecord
 from app.domain.organizations.enums import Role
 
@@ -37,7 +38,7 @@ TECHNICIAN = AgentProfile(
     role=Role.TECHNICIAN,
     prompt=prompt.TEXT,
     prompt_version=prompt.VERSION,
-    tools=(*READ_TOOLS, RECORD_TECHNICIAN_OBSERVATION, RECORD_PARTS_USED),
+    tools=(*READ_TOOLS, RECORD_TECHNICIAN_OBSERVATION, RECORD_PARTS_USED, *CARD_TOOLS),
     first_look=_first_look,
     named_in=_named_in,
 )

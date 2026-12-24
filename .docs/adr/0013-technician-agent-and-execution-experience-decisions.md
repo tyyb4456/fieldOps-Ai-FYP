@@ -114,6 +114,44 @@ decision names the part that builds it.
     never a part of the rules. `admin-3` has the rule for such texts already, so its version stays.
 40. **Going back from migration 0027** deletes the blockers and keeps the parts as notes.
 
+### Decisions made while building Part C
+
+41. **Three new kinds of card** (`report_blocker`, `add_files`, `submit_completion`), and the answer to a question
+    about the report is the old kind `answer_question` with a job. `prepared_actions.work_order_id` is new: the three
+    kinds must have it, and only a technician's cards can. The `version` of such a card is the job's.
+42. **The click runs the use case of the page in the transaction of the card**: `ReportBlocker.report_in`,
+    `SubmitCompletion.submit_in` (both split off, and `execute` calls them too) and `submit_answer`. So permission,
+    state, version, audit and outbox are the same. The answer is marked `chat_tool`.
+43. **A card remembers from what it was made** (`basis`): the assignment, how many entries can be in a report, and how
+    many reports there are. A new entry does not change the version of a job, so without this a click could send a
+    report that leaves out what was written down a minute ago. A report or an answer whose basis has changed has
+    ended (`job_changed`, `reported_elsewhere`), and the technician asks for a new one. A blocker and files depend only
+    on the assignment. The same technician who gets a released job again starts anew.
+44. **Whether it is fixed needs the technician's words.** The model says `fixed` and points to the words
+    (`fixed_words`), and the backend finds them in a message that the technician wrote after the work on the job had
+    started. A question ("Is it fixed?") is refused. The backend does not understand the sentence: whether "chal raha
+    hai" means fixed is the model's reading. So the card shows the answer, and below it the whole sentence ("You
+    wrote: …"), also when the model pointed to only a part of it and left out a "not". The technician decides.
+45. **The outcome of the last report is not taken over** into a new one. It is a new statement each time. The rest of
+    the last report is, as in the form.
+46. **The card shows the whole report**, not only what is new, and it is saved exactly like that. What is written down
+    already is not added twice. If something is missing, there is no card: the tool says what to ask for, in the words
+    of the form.
+47. **An answer has only what was asked**, and only what is different from the report. In a list the new entries follow
+    the old ones, because an answer takes the place of its field. A wrong entry is changed on the page of the job,
+    where the whole report is.
+48. **Files: the card opens the dialog of the job page** (`AddFilesDialog`). It saves each file at once with
+    `POST /work-orders/{id}/files`, which checks the job. When it closes and something was added, the app confirms the
+    card. This click changes nothing: it says `done` if this technician has added a file to the job since the card was
+    made, and otherwise answers `VALIDATION_FAILED` and leaves the card open. The card then shows the names. The model
+    gets no name, number or ID of a file. If the page is closed between the last file and the click, the file is saved
+    and the card runs out after a day.
+49. **A card about a blocker is possible before the work starts**, as on the page. The other three need work that is under
+    way. The agent must choose the reason; the text is the technician's.
+50. **A job that is not theirs any more shows nothing**: the card says "You cannot see this any more."
+51. **Going back from migration 0028** deletes every card with a job, and the messages that show them. Blockers,
+    files and reports that a click has sent stay.
+
 ## Consequences
 
 - With `CHAT_RESPONDER=agent`, technicians have the chat too (`me.chat_areas`).
@@ -129,6 +167,7 @@ decision names the part that builds it.
 
 ## Not done yet
 
-- The cards (Part C). The names `report_blocker`, `attach_evidence`, `submit_requested_information` and
-  `submit_completion_details` do not exist for this agent yet.
-- The evaluation (Part D). The rules `technician-1` and `technician-2` were never tried with a real model.
+- The evaluation (Part D). The rules `technician-1` to `technician-3` were never tried with a real model, so
+  nobody knows yet how often it reads "fixed" where the technician did not mean it (decision 44).
+- Starting work, and ending a blocker, in the chat. Both have a button on the page of the job.
+- Removing or changing an entry of a report in the chat.

@@ -21,7 +21,7 @@ const card = (page: Page, name: RegExp) => messages(page).getByRole('group', { n
 
 async function ask(page: Page, text: string) {
   await box(page).fill(text)
-  await page.getByRole('button', { name: 'Send' }).click()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
 }
 
 test('an admin asks and acts in a general chat', async ({ page, request }, info) => {

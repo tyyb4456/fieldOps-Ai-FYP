@@ -20,6 +20,9 @@ from app.ai.tools.admin_words import BLOCKER_REASON
 from app.ai.tools.base import AgentTool, Arguments
 from app.ai.tools.customer import written_reference
 from app.ai.tools.technician_words import (
+    CARD,
+    CARD_DID,
+    CARD_ENDED,
     NEXT_STEP,
     NOTHING_NEEDED,
     OUTCOME,
@@ -30,6 +33,7 @@ from app.ai.tools.technician_words import (
     UPDATE,
 )
 from app.application.complaints.ports import AssetSummary
+from app.application.conversations.actions import ActionView, ListPreparedActions
 from app.application.evidence.read import ListComplaintFiles
 from app.application.information_requests.answer import ListInformationRequests
 from app.application.information_requests.ports import InformationRequestRecord
@@ -53,6 +57,7 @@ from app.application.work_orders.read import (
 from app.application.work_orders.readiness import CompletionReadiness
 from app.application.work_orders.schedule import GetMySchedule
 from app.common.exceptions import InvalidInputError, NotFoundError
+from app.domain.conversations.actions import ActionState, EndReason
 from app.domain.information_requests.enums import InformationRequestStatus
 from app.domain.organizations.enums import Role
 from app.domain.technicians.availability import WorkShift
@@ -289,6 +294,24 @@ def _investigation(report: InvestigationRecord | None) -> dict[str, object] | No
     )
 
 
+def _card(card: ActionView) -> dict[str, object]:
+    if card.end_reason is not None:
+        result = CARD_ENDED.get(card.end_reason, CARD_ENDED[EndReason.NOT_POSSIBLE])
+    elif card.state is ActionState.DONE and card.effect is not None:
+        result = CARD_DID[card.effect]
+    else:
+        result = CARD[card.state]
+    return {"on": _at(card.created_at), "card": card.title, "result": result}
+
+
+def _cards(context: AnswerContext) -> dict[str, object]:
+    """What became of the cards of this chat. Only this says whether something was sent."""
+    found = ListPreparedActions(context.open_unit_of_work).execute(
+        context.question.actor, context.question.conversation.id
+    )
+    return _without_gaps({"your_cards_in_this_chat": [_card(card) for card in found]})
+
+
 # --- Looking up -----------------------------------------------------------------------------
 
 
@@ -313,6 +336,7 @@ def _my_jobs(context: AnswerContext, wanted: WhichJobs) -> dict[str, object]:
         context.question.actor, statuses=_STATUSES[wanted.which], limit=_AT_MOST + 1
     )
     return {
+        **_cards(context),
         "now": _now(),
         "these_are": f"only your {wanted.which.value.replace('_', ' ')} jobs, the newest first",
         "jobs": [_listed(job) for job in found[:_AT_MOST]],
@@ -378,6 +402,7 @@ def _details(context: AnswerContext, wanted: AboutJob) -> dict[str, object]:
     symptoms = list((complaint.symptoms or {}).items())[:_AT_MOST]
     updates, reports = details.updates, details.reports
     return {
+        **_cards(context),
         "now": _now(),
         "job": job.reference,
         "status": STATUS_LABEL[job.status],
@@ -463,7 +488,7 @@ def _open_requests(context: AnswerContext, _: NoArguments) -> dict[str, object]:
             for request in found[:_AT_MOST]
         ],
         "there_are_more": len(found) > _AT_MOST,
-        "answered_on": "the page of the job",
+        "answered": "with a card in this chat or on the page of the job",
     }
 
 

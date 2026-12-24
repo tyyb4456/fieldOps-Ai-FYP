@@ -234,13 +234,17 @@ def test_every_value_has_words_for_the_customer() -> None:
     assert set(words.SEVERITY) == set(Severity)
     assert set(words.MATCH) == set(MatchReason)
     assert set(words.CANCELLATION) == set(ApprovalStatus)
-    # The decisions of admins have their own words (admin_words).
+    # The decisions of admins and the cards of technicians have their own words (admin_words and
+    # technician_words).
     decisions = {
         ActionEffect.APPROVED,
         ActionEffect.REJECTED,
         ActionEffect.CHANGES_REQUESTED,
         ActionEffect.RELEASED,
         ActionEffect.CHANGED,
+        ActionEffect.BLOCKER_REPORTED,
+        ActionEffect.FILES_ADDED,
+        ActionEffect.REPORT_SENT,
     }
     for texts in (words.CONFIRM, words.WILL, words.DID):
         assert set(texts) == set(ActionEffect) - decisions
@@ -250,6 +254,9 @@ def test_every_value_has_words_for_the_customer() -> None:
         EndReason.DECIDED_ELSEWHERE,
         EndReason.RELEASED_ELSEWHERE,
         EndReason.TECHNICIAN_NOT_ELIGIBLE,
+        EndReason.ALREADY_BLOCKED,
+        EndReason.REPORTED_ELSEWHERE,
+        EndReason.JOB_CHANGED,
     }
     customer = {
         ComplaintAction.ADD_NOTE,

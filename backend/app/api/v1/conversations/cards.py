@@ -132,7 +132,7 @@ class NotEligibleOut(BaseModel):
 
 
 class JobOnCardOut(BaseModel):
-    """The job of a release, as it is now."""
+    """The job of a release, or of a technician's card, as it is now."""
 
     id: UUID
     reference: str
@@ -180,7 +180,8 @@ class PreparedActionOut(BaseModel):
     complaint_status: ComplaintStatus | None = Field(description="Of the complaint now.")
     version: int | None = Field(
         description="Of the complaint now, for `decide_review` of the review, and for"
-        " `release_assignment` of the job. Send it as `expected_version`."
+        " `release_assignment` and every card of a technician of the job. Send it as"
+        " `expected_version`."
     )
     question: str | None = Field(description="For an answer: what was asked.")
     lines: list[AnswerLine] = Field(description="Exactly what will be saved, or was saved.")
@@ -208,8 +209,17 @@ class PreparedActionOut(BaseModel):
         " `TECHNICIAN_NOT_ELIGIBLE`."
     )
     job: JobOnCardOut | None = Field(
-        description="Only for `release_assignment`. The click runs the same use case as"
-        " `POST /work-orders/{id}/release`."
+        description="For `release_assignment`, where the click runs the same use case as"
+        " `POST /work-orders/{id}/release`, and for every card of a technician (ADR 0013):"
+        " `report_blocker` as `POST /work-orders/{id}/blockers`, `submit_completion` as"
+        " `POST /work-orders/{id}/completion`, and `answer_question` as"
+        " `POST /information-requests/{id}/responses`. `add_files`: the app opens its dialog, which"
+        " saves the files with `POST /work-orders/{id}/files`, and confirms the card after that."
+    )
+    said: str | None = Field(
+        description="Only of a technician's report or answer: the sentence in which they said"
+        " whether the problem is fixed. It is shown so that they can check it, and is not saved"
+        " with the report."
     )
     changes: list[ChangeOnCardOut] = Field(
         description="Only for `change_complaint`: all that a click changes. It runs the same use"
@@ -243,6 +253,7 @@ class PreparedActionOut(BaseModel):
             if view.not_eligible is None
             else NotEligibleOut.of(view.not_eligible),
             job=None if view.job is None else JobOnCardOut.of(view.job),
+            said=view.said,
             changes=[ChangeOnCardOut.of(change) for change in view.changes],
         )
 

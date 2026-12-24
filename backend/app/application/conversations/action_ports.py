@@ -28,8 +28,11 @@ class NewAction:
     technician_id: UUID | None = None
     # Only for a release: who has the job.
     assignment_id: UUID | None = None
+    # Only of a technician's card: the job that it is about.
+    work_order_id: UUID | None = None
     # Exactly what will be saved: the ``reason``, the ``answers``, the new problem, the
-    # ``decision`` with its ``comment``, or the ``changes``.
+    # ``decision`` with its ``comment``, the ``changes``, or for a technician the blocker or the
+    # ``report``, with the ``basis`` from which it was made.
     content: Mapping[str, object]
     expires_at: datetime
 

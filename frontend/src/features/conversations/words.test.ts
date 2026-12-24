@@ -64,6 +64,18 @@ describe('what the technician assistant writes down', () => {
   })
 })
 
+describe('what the technician assistant prepares', () => {
+  it.each([
+    ['report_blocker', 'Prepared a card to say that you cannot go on'],
+    ['attach_evidence', 'Prepared a card for photos and files'],
+    ['submit_requested_information', 'Prepared a card to send your answer'],
+    ['submit_completion_details', 'Prepared a card to send the report'],
+  ])('says so for %s', (name, text) => {
+    expect(toolText({ name, status: 'succeeded' })).toBe(text)
+    expect(changesSomething(name)).toBe(true)
+  })
+})
+
 describe('the decisions of an admin', () => {
   it('prepares a card and says so', () => {
     expect(changesSomething('record_review_decision')).toBe(true)

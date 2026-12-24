@@ -239,12 +239,14 @@ def confirm_action(
     """Does what the card shows, with the same rules as the forms and without the assistant. The
     answer says what happened: look at `state`, it can be `failed`. A second click shows what the
     first one did. `STALE_VERSION`: the complaint has changed since the card was shown (for an
-    admin's `decide_review`: the review, and for `release_assignment`: the job).
+    admin's `decide_review`: the review, and for `release_assignment` and the cards of a
+    technician: the job).
     `POSSIBLE_DUPLICATE`: a similar problem was reported since then. With both,
     nothing happened. Load the card again and let the person decide. A
     decision that was made elsewhere meanwhile ends the card as `failed` with
     `REVIEW_NOT_PENDING`, and a technician who cannot take the job any more ends it with
-    `TECHNICIAN_NOT_ELIGIBLE` and the reasons in `not_eligible`."""
+    `TECHNICIAN_NOT_ELIGIBLE` and the reasons in `not_eligible`. `add_files` answers
+    `VALIDATION_FAILED` and stays open until the technician has added a file to the job."""
     return PreparedActionOut.of(
         ConfirmPreparedAction(uow).execute(
             actor,

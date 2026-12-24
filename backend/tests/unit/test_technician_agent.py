@@ -31,6 +31,13 @@ from app.ai.tools.technician_actions import (
     RECORD_TECHNICIAN_OBSERVATION,
     Kind,
 )
+from app.ai.tools.technician_cards import (
+    ATTACH_EVIDENCE,
+    CARD_TOOLS,
+    REPORT_BLOCKER,
+    SUBMIT_COMPLETION_DETAILS,
+    SUBMIT_REQUESTED_INFORMATION,
+)
 from app.application.knowledge.retrieval import (
     KNOWLEDGE_UNAVAILABLE,
     NO_KNOWLEDGE,
@@ -42,6 +49,7 @@ from app.application.knowledge.retrieval import (
 )
 from app.application.permissions import permissions_for
 from app.domain.complaints.enums import Severity
+from app.domain.conversations.actions import ActionEffect, ActionState, EndReason
 from app.domain.conversations.enums import ConversationScope
 from app.domain.organizations.enums import Role
 from app.domain.work_orders.completion import CompletionContent, missing_fields
@@ -87,7 +95,11 @@ def test_the_rules() -> None:
         "UTC",
         "Copy the text exactly",
         "never convert",
-        "I cannot go on",
+        "A card sends nothing",
+        'A written "yes"',
+        "only the technician can say",
+        "You never see or get a file",
+        "You do not write, improve, shorten or translate",
         "Say that\n  something is saved only if",
         '"available": false',
         "from your own memory",
@@ -104,6 +116,21 @@ def test_every_value_has_words() -> None:
     assert set(words.SEVERITY) == set(Severity)
     assert set(BLOCKER_REASON) == set(BlockerReason)
     asked = missing_fields(CompletionContent(outcome=CompletionOutcome.NOT_FIXED))
+    cards = {
+        ActionEffect.BLOCKER_REPORTED,
+        ActionEffect.FILES_ADDED,
+        ActionEffect.ANSWERED,
+        ActionEffect.REPORT_SENT,
+    }
+    for texts in (words.CARD_BUTTON, words.CARD_WILL, words.CARD_DID):
+        assert set(texts) == cards
+    # The other two have their own words.
+    assert set(words.CARD) == set(ActionState) - {ActionState.DONE, ActionState.ENDED}
+    assert set(words.CARD_ENDED) == set(EndReason) - {
+        EndReason.DECIDED_ELSEWHERE,
+        EndReason.RELEASED_ELSEWHERE,
+        EndReason.TECHNICIAN_NOT_ELIGIBLE,
+    }
     assert set(words.STILL_NEEDED) == {*asked, *missing_fields(CompletionContent())}
 
 
@@ -120,6 +147,10 @@ def test_the_agent_and_the_screens_use_the_same_words() -> None:
         assert f"{outcome.value}: {{ label: '{label}'" in work, outcome
     for reason, label in BLOCKER_REASON.items():
         assert f"{reason.value}: '{label}'" in work, reason
+    chat = FRONTEND.joinpath("conversations/words.ts").read_text(encoding="utf-8")
+    buttons = chat[chat.index("export const JOB_BUTTON") :].split("}")[0]
+    for effect, label in words.CARD_BUTTON.items():
+        assert f"{effect.value}: '{label}'" in buttons, effect
 
 
 # --- Tools ----------------------------------------------------------------------------------
@@ -185,6 +216,32 @@ def test_the_arguments_of_the_tools_that_write() -> None:
     # What a technician writes is not in the technical log.
     assert {"text", "value", "unit"} <= RECORD_TECHNICIAN_OBSERVATION.private
     assert "text" in RECORD_PARTS_USED.private
+
+
+def test_the_arguments_of_the_tools_that_prepare_a_card() -> None:
+    stuck = REPORT_BLOCKER.arguments.model_validate(
+        {"reason": "No access to the place or the equipment", "text": ["No key.", "No guard."]}
+    )
+    assert (stuck.reason, stuck.text) == (BlockerReason.NO_ACCESS, "No key.\nNo guard.")
+    for said, fixed in (("not_fixed", False), ("Fixed", True), ("", None), (False, False)):
+        report = SUBMIT_COMPLETION_DETAILS.arguments.model_validate({"fixed": said, "seen": " "})
+        assert (report.fixed, report.seen) == (fixed, None)
+    for tool, wrong in (
+        (REPORT_BLOCKER, {"text": "No key."}),
+        (REPORT_BLOCKER, {"reason": "no_access"}),
+        (REPORT_BLOCKER, {"reason": "tired", "text": "x"}),
+        # A file never goes through the model.
+        (ATTACH_EVIDENCE, {"file": "seal.jpg"}),
+        (ATTACH_EVIDENCE, {"evidence_ids": [str(uuid4())]}),
+        (SUBMIT_COMPLETION_DETAILS, {"evidence_ids": [str(uuid4())]}),
+        (SUBMIT_REQUESTED_INFORMATION, {"request_id": str(uuid4())}),
+        (SUBMIT_COMPLETION_DETAILS, {"work_order_id": str(uuid4())}),
+    ):
+        with pytest.raises(ValidationError):
+            tool.arguments.model_validate(wrong)
+    # Every text of a technician is private.
+    for tool in CARD_TOOLS:
+        assert set(tool.arguments.model_fields) - tool.private <= {"job", "reason", "fixed"}
 
 
 def test_the_first_look_depends_on_the_chat() -> None:

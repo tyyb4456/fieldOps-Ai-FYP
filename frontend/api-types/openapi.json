@@ -9613,7 +9613,7 @@
           "conversations"
         ],
         "summary": "Confirm Action",
-        "description": "Does what the card shows, with the same rules as the forms and without the assistant. The\nanswer says what happened: look at `state`, it can be `failed`. A second click shows what the\nfirst one did. `STALE_VERSION`: the complaint has changed since the card was shown (for an\nadmin's `decide_review`: the review, and for `release_assignment`: the job).\n`POSSIBLE_DUPLICATE`: a similar problem was reported since then. With both,\nnothing happened. Load the card again and let the person decide. A\ndecision that was made elsewhere meanwhile ends the card as `failed` with\n`REVIEW_NOT_PENDING`, and a technician who cannot take the job any more ends it with\n`TECHNICIAN_NOT_ELIGIBLE` and the reasons in `not_eligible`.",
+        "description": "Does what the card shows, with the same rules as the forms and without the assistant. The\nanswer says what happened: look at `state`, it can be `failed`. A second click shows what the\nfirst one did. `STALE_VERSION`: the complaint has changed since the card was shown (for an\nadmin's `decide_review`: the review, and for `release_assignment` and the cards of a\ntechnician: the job).\n`POSSIBLE_DUPLICATE`: a similar problem was reported since then. With both,\nnothing happened. Load the card again and let the person decide. A\ndecision that was made elsewhere meanwhile ends the card as `failed` with\n`REVIEW_NOT_PENDING`, and a technician who cannot take the job any more ends it with\n`TECHNICIAN_NOT_ELIGIBLE` and the reasons in `not_eligible`. `add_files` answers\n`VALIDATION_FAILED` and stays open until the technician has added a file to the job.",
         "operationId": "confirm_action",
         "security": [
           {
@@ -17582,7 +17582,10 @@
           "rejected",
           "changes_requested",
           "released",
-          "changed"
+          "changed",
+          "blocker_reported",
+          "files_added",
+          "report_sent"
         ],
         "title": "ActionEffect",
         "description": "What a click does to the complaint, or has done."
@@ -17596,7 +17599,10 @@
           "create_complaint",
           "decide_review",
           "release_assignment",
-          "change_complaint"
+          "change_complaint",
+          "report_blocker",
+          "add_files",
+          "submit_completion"
         ],
         "title": "ActionKind"
       },
@@ -21683,7 +21689,10 @@
           "not_possible",
           "decided_elsewhere",
           "released_elsewhere",
-          "technician_not_eligible"
+          "technician_not_eligible",
+          "already_blocked",
+          "reported_elsewhere",
+          "job_changed"
         ],
         "title": "EndReason"
       },
@@ -23182,7 +23191,7 @@
           "status"
         ],
         "title": "JobOnCardOut",
-        "description": "The job of a release, as it is now."
+        "description": "The job of a release, or of a technician's card, as it is now."
       },
       "LinkedComplaint": {
         "properties": {
@@ -24699,7 +24708,7 @@
               }
             ],
             "title": "Version",
-            "description": "Of the complaint now, for `decide_review` of the review, and for `release_assignment` of the job. Send it as `expected_version`."
+            "description": "Of the complaint now, for `decide_review` of the review, and for `release_assignment` and every card of a technician of the job. Send it as `expected_version`."
           },
           "question": {
             "anyOf": [
@@ -24801,7 +24810,19 @@
                 "type": "null"
               }
             ],
-            "description": "Only for `release_assignment`. The click runs the same use case as `POST /work-orders/{id}/release`."
+            "description": "For `release_assignment`, where the click runs the same use case as `POST /work-orders/{id}/release`, and for every card of a technician (ADR 0013): `report_blocker` as `POST /work-orders/{id}/blockers`, `submit_completion` as `POST /work-orders/{id}/completion`, and `answer_question` as `POST /information-requests/{id}/responses`. `add_files`: the app opens its dialog, which saves the files with `POST /work-orders/{id}/files`, and confirms the card after that."
+          },
+          "said": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Said",
+            "description": "Only of a technician's report or answer: the sentence in which they said whether the problem is fixed. It is shown so that they can check it, and is not saved with the report."
           },
           "changes": {
             "items": {
@@ -24836,6 +24857,7 @@
           "technician",
           "not_eligible",
           "job",
+          "said",
           "changes"
         ],
         "title": "PreparedActionOut",

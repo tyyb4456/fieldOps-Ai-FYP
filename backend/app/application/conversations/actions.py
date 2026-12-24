@@ -4,6 +4,8 @@ A tool only prepares: it saves what should happen, and posts a card. A click on 
 same code as the page of the complaint, without a model. That change and the new state of the
 card are one transaction, so a card never says something that has not happened.
 
+A technician's cards are about one of their jobs (ADR 0013): ``technician_cards``.
+
 Locks are taken in the order of all conversations: the complaint, the conversation, the run.
 """
 
@@ -54,6 +56,15 @@ from app.application.conversations.review_cards import (
     not_eligible,
     review_on_card,
     technician_on_card,
+)
+from app.application.conversations.technician_cards import (
+    added_files,
+    change_job,
+    job_effect,
+    job_lines,
+    job_reference,
+    said_on_card,
+    why_job_card_ended,
 )
 from app.application.information_requests.actions import is_addressee
 from app.application.information_requests.answer import submit_answer
@@ -117,6 +128,8 @@ def _effect(
         return release_effect(uow, actor, action, complaint)
     if action.kind is ActionKind.CHANGE_COMPLAINT:
         return change_effect(uow, actor, action, complaint)
+    if action.work_order_id is not None:
+        return job_effect(uow, actor, action, question)
     if complaint.customer_account_id not in actor.account_ids:
         raise PermissionDeniedError()
     if action.kind is ActionKind.CANCEL_COMPLAINT:
@@ -185,8 +198,11 @@ class ActionView:
     technician: TechnicianOnCard | None = None
     # Of an assignment that is, or was, not possible.
     not_eligible: NotEligible | None = None
-    # Of a release: the job. Then ``version`` is the job's.
+    # Of a release, and of every card of a technician: the job. Then ``version`` is the job's.
     job: JobOnCard | None = None
+    # Of a technician's report or answer: the sentence in which they said whether it is fixed. It
+    # is not a part of what is saved.
+    said: str | None = None
     # Of a change of the complaint.
     changes: Sequence[ChangeOnCard] = ()
 
@@ -239,13 +255,19 @@ def read_actions(
         )
         if complaint is None or (action.kind is ActionKind.ANSWER_QUESTION and question is None):
             continue
+        job = None
+        if action.work_order_id is not None:
+            try:
+                job = job_reference(uow, action)
+            except NotFoundError:
+                continue  # Somebody else has the job now, or nobody.
         effect, why_not, refused = action.result, EndReason.NOT_POSSIBLE, action.error_details
         if action.status is ActionStatus.OPEN and now < action.expires_at:
             try:
                 effect = _effect(uow, actor, action, complaint, question)
             except (ConflictError, PermissionDeniedError) as error:
                 effect = None
-                why_not = _why_not(uow, action, error)
+                why_not = _why_not(uow, action, error, question)
                 if isinstance(error, TechnicianNotEligibleError):
                     refused = error.details
         view = _view_of(
@@ -255,17 +277,31 @@ def read_actions(
             effect,
             now=now,
             question=None if question is None else question.prompt,
-            lines=decision_lines(action.content)
+            lines=job_lines(uow, actor, action)
+            if job is not None and question is None
+            else decision_lines(action.content)
             if action.kind is ActionKind.DECIDE_REVIEW
             else _lines(action, question),
             why_not=why_not,
+            job=None if job is None else job.reference,
         )
-        views[action.id] = _for_admin(uow, action, view, refused)
+        views[action.id] = (
+            _for_admin(uow, action, view, refused)
+            if job is None
+            else replace(view, version=job.version, job=job, said=said_on_card(action.content))
+        )
     return views
 
 
-def _why_not(uow: UnitOfWork, action: ActionRecord, error: AppError) -> EndReason:
+def _why_not(
+    uow: UnitOfWork,
+    action: ActionRecord,
+    error: AppError,
+    question: InformationRequestRecord | None,
+) -> EndReason:
     """Why a card that waits cannot be confirmed any more."""
+    if action.work_order_id is not None:
+        return why_job_card_ended(uow, action, question)
     if action.kind is ActionKind.DECIDE_REVIEW:
         if isinstance(error, TechnicianNotEligibleError):
             return EndReason.TECHNICIAN_NOT_ELIGIBLE
@@ -326,6 +362,7 @@ def _view_of(
     lines: Sequence[SavedLine],
     question: str | None = None,
     why_not: EndReason = EndReason.NOT_POSSIBLE,
+    job: str | None = None,
 ) -> ActionView:
     state, end_reason = state_of(
         action.status,
@@ -339,7 +376,10 @@ def _view_of(
         id=action.id,
         kind=action.kind,
         title=action_title(
-            action.kind, None if complaint is None else complaint.reference, action.content
+            action.kind,
+            None if complaint is None else complaint.reference,
+            action.content,
+            job=job,
         ),
         state=state,
         end_reason=end_reason,
@@ -487,6 +527,7 @@ def put_card(
     effect: ActionEffect,
     *,
     reference: str | None,
+    job: str | None = None,
     asks_if_different: bool = False,
     asks_for_whom: bool = False,
 ) -> Prepared:
@@ -514,7 +555,7 @@ def put_card(
         NewMessage(
             id=message_id,
             type=MessageType.CARD,
-            content=action_title(new.kind, reference, new.content),
+            content=action_title(new.kind, reference, new.content, job=job),
             card=CardLink(type=CardType.CONFIRMATION, prepared_action_id=action.id),
         ),
     )
@@ -539,6 +580,7 @@ def _is_same(waiting: ActionRecord, new: NewAction) -> bool:
         and waiting.approval_request_id == new.approval_request_id
         and waiting.technician_id == new.technician_id
         and waiting.assignment_id == new.assignment_id
+        and waiting.work_order_id == new.work_order_id
         and waiting.content == new.content
         and datetime.now(UTC) < waiting.expires_at
     )
@@ -647,6 +689,13 @@ def _check_click(uow: UnitOfWork, actor: ActorContext, action: ActionRecord, cli
             "Choose who this is for." if asks else "The account is known already.",
             details={"field": "customer_account_id"},
         )
+    if (
+        action.kind is ActionKind.ADD_FILES
+        and action.status is ActionStatus.OPEN
+        and not added_files(uow, actor, action)
+    ):
+        # The button opens the dialog, and the app comes back when something was saved.
+        raise InvalidInputError("Add a photo or a file first.")
 
 
 def _lock_subject(uow: UnitOfWork, actor: ActorContext, action: ActionRecord, click: Click) -> None:
@@ -694,6 +743,8 @@ def _change(
     if action.kind is ActionKind.CHANGE_COMPLAINT:
         complaint = uow.lifecycle.get(complaint_id, lock=True)
         return change_from_card(uow, actor, action, complaint, expected_version)
+    if action.work_order_id is not None:
+        return change_job(uow, actor, action, expected_version)
     if action.kind is ActionKind.CANCEL_COMPLAINT:
         cancelled = cancel_as_customer(
             uow,
@@ -839,7 +890,12 @@ class ConfirmPreparedAction(_Button):
                             "kind": action.kind,
                             "complaint_id": complaint_id,
                             "result": effect,
-                        },
+                        }
+                        | (
+                            {}
+                            if action.work_order_id is None
+                            else {"work_order_id": action.work_order_id}
+                        ),
                     )
                 return self._finish(uow, actor, idempotency_key, conversation_id, action_id)
         except _FINAL as error:

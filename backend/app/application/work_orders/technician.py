@@ -413,21 +413,14 @@ class SubmitCompletion(_TechnicianUseCase):
                     uow.work.submission(stored.resource_id),
                     WorkOrderStatus(str(stored.result["status"])),
                 )
-            work = lock_own_work(uow, actor, work_order_id)
-            check_work_order_version(work.work_order, expected_version)
-            submission, _, work_order = save_report(uow, work, content, evidence_ids=files)
-            use_files(
+            submission, work_order = self.submit_in(
                 uow,
                 actor,
-                files,
-                complaint_id=work.complaint.id,
-                role=Role.TECHNICIAN,
-                work_order_id=work_order_id,
-                used_for=FileUse.REPORT,
-                used_by_id=submission.id,
+                work_order_id,
+                content,
+                evidence_ids=files,
+                expected_version=expected_version,
             )
-            # This report answers what was asked, without going through the question.
-            end_questions(uow, work_order_id, InformationRequestStatus.CLOSED)
             uow.idempotency.complete(
                 operation=self._operation,
                 key=idempotency_key,
@@ -436,6 +429,37 @@ class SubmitCompletion(_TechnicianUseCase):
             )
             uow.commit()
             return _result(submission, work_order.status)
+
+    def submit_in(
+        self,
+        uow: UnitOfWork,
+        actor: ActorContext,
+        work_order_id: UUID,
+        content: CompletionContent,
+        *,
+        evidence_ids: Sequence[UUID] = (),
+        expected_version: int,
+    ) -> tuple[SubmissionRecord, WorkOrderRecord]:
+        """In the transaction of the caller, for the screen and for a card in a chat."""
+        actor.require(self.required_permission)
+        work = lock_own_work(uow, actor, work_order_id)
+        check_work_order_version(work.work_order, expected_version)
+        submission, _, work_order = save_report(
+            uow, work, clean_content(content), evidence_ids=evidence_ids
+        )
+        use_files(
+            uow,
+            actor,
+            evidence_ids,
+            complaint_id=work.complaint.id,
+            role=Role.TECHNICIAN,
+            work_order_id=work_order_id,
+            used_for=FileUse.REPORT,
+            used_by_id=submission.id,
+        )
+        # This report answers what was asked, without going through the question.
+        end_questions(uow, work_order_id, InformationRequestStatus.CLOSED)
+        return submission, work_order
 
 
 def _result(submission: SubmissionRecord, status: WorkOrderStatus) -> CompletionResult:

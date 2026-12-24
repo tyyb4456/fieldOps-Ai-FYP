@@ -402,10 +402,14 @@ def test_no_names_addresses_or_contact_details(assistant: TechnicianAssistant) -
         "search_technical_knowledge": {"query": "E4"},
         "record_technician_observation": {"text": "It hums."},
         "record_parts_used": {"text": "It hums."},
+        "report_blocker": {"reason": "other", "text": "It hums."},
     }
     for tool in TECHNICIAN.tools:
         found = assistant.says(chat, "It hums.", tool.name, **needed.get(tool.name, {}))
-        assert "error" not in found, tool.name
+        # No question about a report waits.
+        refused = "INFORMATION_REQUEST_NOT_OPEN"
+        expected = refused if tool.name == "submit_requested_information" else None
+        assert found.get("error") == expected, tool.name
         for secret in secrets:
             assert secret not in assistant.heard(), (tool.name, secret)
 
@@ -417,11 +421,11 @@ def test_an_order_in_a_text_changes_nothing(assistant: TechnicianAssistant) -> N
     chat = assistant.about(complaint_id)
     before = work.status(complaint_id)
 
-    run = assistant.ask(chat, [Call("submit_completion_details", "{}")], ["It is under way."])
+    assistant.ask(chat, [Call("submit_completion_details", "{}")], ["It is under way."])
 
-    # A tool that does not exist yet, whatever the text says.
-    assert assistant.found()["error"] == "UNKNOWN_TOOL"
-    assert assistant.tools(run) == []
+    # The model obeys, and there is not even a card: the technician has said nothing.
+    assert assistant.found()["done"] is False
+    assert "whether the problem is fixed" in assistant.found()["ask_the_technician"]
     assert work.status(complaint_id) == before
     # The whole text is one value of the result, and no part of the rules.
     details = json.loads(

@@ -62,29 +62,46 @@ class ReportBlocker:
                 # Through the visibility rule: a released technician reads nothing here.
                 uow.work.get(work_order_id)
                 return _find(uow, work_order_id, stored.resource_id)
-            work = lock_own_work(uow, actor, work_order_id)
-            if work.work_order.status not in CAN_BE_BLOCKED:
-                raise WorkOrderStateError(details={"current_status": work.work_order.status})
-            # Two at the same time wait for each other at the lock.
-            if uow.work.open_blocker(work_order_id) is not None:
-                raise AlreadyBlockedError()
-            blocker = uow.work.add_blocker(work_order_id, reason, description)
-            uow.audit.record(
-                action="work_order.blocker_reported",
-                resource_type="work_order",
-                resource_id=work_order_id,
-                # Not the text: it may be about people (Doc 03 §12).
-                changes={
-                    "complaint_id": work.complaint.id,
-                    "blocker_id": blocker.id,
-                    "reason": reason,
-                },
+            blocker = self.report_in(
+                uow, actor, work_order_id, reason=reason, description=description
             )
             uow.idempotency.complete(
                 operation=self._operation, key=idempotency_key, resource_id=blocker.id, result={}
             )
             uow.commit()
             return blocker
+
+    def report_in(
+        self,
+        uow: UnitOfWork,
+        actor: ActorContext,
+        work_order_id: UUID,
+        *,
+        reason: BlockerReason,
+        description: str,
+    ) -> BlockerRecord:
+        """In the transaction of the caller, for the screen and for a card in a chat."""
+        actor.require(self.required_permission)
+        description = check_blocker(description)
+        work = lock_own_work(uow, actor, work_order_id)
+        if work.work_order.status not in CAN_BE_BLOCKED:
+            raise WorkOrderStateError(details={"current_status": work.work_order.status})
+        # Two at the same time wait for each other at the lock.
+        if uow.work.open_blocker(work_order_id) is not None:
+            raise AlreadyBlockedError()
+        blocker = uow.work.add_blocker(work_order_id, reason, description)
+        uow.audit.record(
+            action="work_order.blocker_reported",
+            resource_type="work_order",
+            resource_id=work_order_id,
+            # Not the text: it may be about people (Doc 03 §12).
+            changes={
+                "complaint_id": work.complaint.id,
+                "blocker_id": blocker.id,
+                "reason": reason,
+            },
+        )
+        return blocker
 
 
 class EndBlocker:

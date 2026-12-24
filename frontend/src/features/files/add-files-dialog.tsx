@@ -12,7 +12,8 @@ interface AddFilesDialogProps {
   description: string
   /** False: somebody changed something, and the backend no longer takes files here. */
   allowed: boolean
-  onClose: () => void
+  /** `added`: at least one file was saved while it was open. */
+  onClose: (added: boolean) => void
 }
 
 /** Each file is saved as soon as it is sent. Closing keeps what was sent. */
@@ -25,9 +26,10 @@ export function AddFilesDialog({
 }: AddFilesDialogProps) {
   const opener = useRef(document.activeElement)
   const uploads = useUploads({ target, draft: false })
-  const { busy, total } = uploads
+  const { busy, sent, total } = uploads
+  const close = () => onClose(sent > 0)
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !busy && close()}>
       <DialogContent
         onInteractOutside={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => {
@@ -50,7 +52,7 @@ export function AddFilesDialog({
               type="button"
               variant={total ? 'default' : 'outline'}
               disabled={busy}
-              onClick={onClose}
+              onClick={close}
             >
               {busy ? 'Sending…' : total ? 'Done' : 'Close'}
             </Button>

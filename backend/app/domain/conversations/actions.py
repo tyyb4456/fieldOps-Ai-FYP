@@ -1,4 +1,4 @@
-"""What the assistant prepares, and the person confirms on a card (ADR 0010, ADR 0012)."""
+"""What the assistant prepares, and the person confirms on a card (ADR 0010, 0012 and 0013)."""
 
 from collections.abc import Mapping
 from datetime import datetime, timedelta
@@ -20,6 +20,11 @@ class ActionKind(StrEnum):
     RELEASE_ASSIGNMENT = "release_assignment"
     # Only for admins: the priority, the severity, or the equipment.
     CHANGE_COMPLAINT = "change_complaint"
+    # Only for technicians, each about one of their jobs. The answer to a question about their
+    # report is an ``ANSWER_QUESTION`` with a job.
+    REPORT_BLOCKER = "report_blocker"
+    ADD_FILES = "add_files"
+    SUBMIT_COMPLETION = "submit_completion"
 
 
 class ActionStatus(StrEnum):
@@ -52,6 +57,11 @@ class ActionEffect(StrEnum):
     RELEASED = "released"
     # The fields of the complaint that the card names.
     CHANGED = "changed"
+    # Our team sees that the technician cannot go on.
+    BLOCKER_REPORTED = "blocker_reported"
+    # The technician has added photos or files to the job.
+    FILES_ADDED = "files_added"
+    REPORT_SENT = "report_sent"
 
 
 class ActionState(StrEnum):
@@ -75,6 +85,12 @@ class EndReason(StrEnum):
     RELEASED_ELSEWHERE = "released_elsewhere"
     # The chosen technician cannot take the job any more.
     TECHNICIAN_NOT_ELIGIBLE = "technician_not_eligible"
+    # Our team knows already that the technician cannot go on.
+    ALREADY_BLOCKED = "already_blocked"
+    # The report or the answer was sent on the page of the job or in another chat.
+    REPORTED_ELSEWHERE = "reported_elsewhere"
+    # Something was written down on the job since, and the report on the card does not have it.
+    JOB_CHANGED = "job_changed"
 
 
 class ActionButton(StrEnum):
@@ -90,6 +106,16 @@ _TITLES: Mapping[ActionKind, str] = MappingProxyType(
         ActionKind.CREATE_COMPLAINT: "Report this problem?",
         ActionKind.RELEASE_ASSIGNMENT: "Release the technician of complaint {}?",
         ActionKind.CHANGE_COMPLAINT: "Change complaint {}?",
+    }
+)
+
+# Of a card about a technician's job, with the reference of the job.
+_JOB_TITLES: Mapping[ActionKind, str] = MappingProxyType(
+    {
+        ActionKind.REPORT_BLOCKER: "Tell our team that you cannot go on with {}?",
+        ActionKind.ADD_FILES: "Add photos and files to {}?",
+        ActionKind.SUBMIT_COMPLETION: "Send the report for {}?",
+        ActionKind.ANSWER_QUESTION: "Send your answer about {}?",
     }
 )
 
@@ -118,10 +144,16 @@ def decision_title(review: str, decision: str, reference: str) -> str:
 
 
 def action_title(
-    kind: ActionKind, reference: str | None, content: Mapping[str, object] | None = None
+    kind: ActionKind,
+    reference: str | None,
+    content: Mapping[str, object] | None = None,
+    *,
+    job: str | None = None,
 ) -> str:
     """A new problem has no reference yet, and its title stays the same afterwards. A decision
-    needs the ``content`` of its card."""
+    needs the ``content`` of its card. ``job``: the reference, only of a card about a job."""
+    if job is not None:
+        return _JOB_TITLES[kind].format(job)
     if kind is ActionKind.DECIDE_REVIEW:
         if content is None or reference is None:
             raise RuntimeError("a decision always has its review and its complaint")

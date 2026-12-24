@@ -91,7 +91,12 @@ def test_every_value_has_words_for_the_admin() -> None:
     assert set(words.DECISION_BUTTON) == decisions
     assert set(words.DECISION_WILL) == decisions
     assert set(words.CARD) == set(ActionState) - {ActionState.ENDED}
-    assert set(words.ENDED) == set(EndReason)
+    # The others are only of technicians (technician_words).
+    assert set(words.ENDED) == set(EndReason) - {
+        EndReason.ALREADY_BLOCKED,
+        EndReason.REPORTED_ELSEWHERE,
+        EndReason.JOB_CHANGED,
+    }
 
 
 def test_the_agent_and_the_screens_use_the_same_words() -> None:
