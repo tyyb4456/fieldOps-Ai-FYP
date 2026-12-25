@@ -1,0 +1,140 @@
+[
+ {
+  "id": "tm5-642",
+  "title": "TM 5-642 Operation and Maintenance: Small Heating Systems",
+  "org": "A",
+  "models": [],
+  "kind": "manual",
+  "public": true,
+  "url": "https://www.wbdg.org/FFC/ARMYCOE/COETM/tm_5_642.pdf",
+  "sha256": "a74a47b73b9f870512cb24644b372b94751143791c66f953309a0bce3f8ed6a6"
+ },
+ {
+  "id": "tm9-4520-260-23p",
+  "title": "TM 9-4520-260-23P Heater, Space, Radiant: Repair Parts and Special Tools List",
+  "org": "A",
+  "models": [],
+  "kind": "parts",
+  "public": true,
+  "url": "https://www.rattrig.com/Documents%20&%20Manuals/Heaters/TM%209-4520-260-23P.pdf",
+  "sha256": "ba53f617c2418dace5b024b12ce444e455466db9f727ae3e8f787082239cc1ee"
+ },
+ {
+  "id": "lennox-gwb9",
+  "title": "Lennox GWB9 Gas-Fired Hot Water Boiler Installation, Operation and Maintenance",
+  "org": "A",
+  "models": [
+   "GWB9"
+  ],
+  "kind": "manual",
+  "public": false,
+  "url": "https://www.lennox.com/lib/legacy-res/pdfs/installation_maintenance/lennox_gwb9_iom.pdf",
+  "sha256": "68050707f06f4b9f5b9706cc585ffaede5bd85e5f9a50b9625bead09967806e3"
+ },
+ {
+  "id": "lochinvar-cf-ch",
+  "title": "Lochinvar Copper-Fin CF/CH Installation and Service Manual",
+  "org": "A",
+  "models": [
+   "CF",
+   "CH"
+  ],
+  "kind": "manual",
+  "public": false,
+  "url": "https://inspectapedia.com/heat/Lochinvar-ManualsCF-CH(E)-I-S-10.pdf",
+  "sha256": "88d6f26353d1aba30ea338f418d156ee2edfc526c2039742ee66e71a8c344872"
+ },
+ {
+  "id": "rheem-hie-combi",
+  "title": "Rheem High Efficiency Condensing Combi Boiler Installation and Operation",
+  "org": "A",
+  "models": [
+   "HiE-Combi"
+  ],
+  "kind": "manual",
+  "public": false,
+  "url": "https://files.rheem.com/blobazrheem/wp-content/uploads/sites/2/120-622E1_HiE-Combi_IO.pdf",
+  "sha256": "9c7594861d97534989f9f862860b733154ce851a946d39e02a3e7f8f9a54447b"
+ },
+ {
+  "id": "haier-ge-low-ambient",
+  "title": "Haier / GE Low Ambient Cooling Ductless Service Manual",
+  "org": "A",
+  "models": [
+   "Tempo"
+  ],
+  "kind": "manual",
+  "public": false,
+  "url": "https://www.haierappliances.com/content/downloads/ductless/Tempo-Series/Haier_GE_Low_Ambient_Cooling_Service_Manual_4.11.22.pdf",
+  "sha256": "51231ba0cc8da10d8a1cf2efd94a2d74a8aa4f8f0e6fa3c32a19bebf4d18a7a7"
+ },
+ {
+  "id": "carrier-37maha",
+  "title": "37MAHA Ductless Heat Pump Service Manual",
+  "org": "B",
+  "models": [
+   "37MAHA"
+  ],
+  "kind": "manual",
+  "public": false,
+  "url": "https://www.shareddocs.com/hvac/docs/1009/Public/09/37MAHA-01SM.pdf",
+  "sha256": "591faa4d64e035ffb1721aeb703bfefdda156c0d966141fb31538a016d37b4bf"
+ },
+ {
+  "id": "bg-technoforce",
+  "title": "Bell & Gossett TechnoForce Booster Pump System IOM",
+  "org": "A",
+  "models": [
+   "TechnoForce"
+  ],
+  "kind": "manual",
+  "public": false,
+  "url": "https://prod.xylem.com/siteassets/brand/bell-amp-gossett/resources/manual/10-001-247_5_en.us_2019-03_iom_technoforce.pdf",
+  "sha256": "13a873d0acee48a032558b649aa3f0e13594a0b8a7456ff7e4fbf9ab5a93e8bb"
+ },
+ {
+  "id": "grundfos-alpha",
+  "title": "Grundfos ALPHA circulator installation and operating instructions",
+  "org": "A",
+  "models": [
+   "ALPHA"
+  ],
+  "kind": "manual",
+  "public": false,
+  "url": "https://api.grundfos.com/literature/Grundfosliterature-6908923.pdf",
+  "sha256": "19094a75e33b10115870a68d35e20ba666dc26d633b2c6af274a7de062e26612"
+ },
+ {
+  "id": "tm5-692-2",
+  "title": "TM 5-692-2 Maintenance of Mechanical and Electrical Equipment: System Design Features",
+  "org": "A",
+  "models": [],
+  "kind": "manual",
+  "public": true,
+  "url": "https://www.wbdg.org/FFC/ARMYCOE/COETM/tm_5_692_2.pdf",
+  "sha256": "3422742025def0f5d7a56adb1a388aeb921f09f93c75e2ca2a4e2d0cee7ffa77"
+ },
+ {
+  "id": "tm5-697",
+  "title": "TM 5-697 Commissioning of Mechanical Systems",
+  "org": "A",
+  "models": [],
+  "kind": "manual",
+  "public": true,
+  "url": "https://www.wbdg.org/FFC/ARMYCOE/COETM/tm_5_697.pdf",
+  "sha256": "7a331371474030f4da137c4b5fef36de62e2ae4735f7f9ecaa372875be50e3c8"
+ },
+ {
+  "id": "tm9-6115-generator-parts",
+  "title": "TM 9-6115-672-24P Generator Set 60 kW: Repair Parts and Special Tools List",
+  "org": "A",
+  "models": [
+   "MEP-806B",
+   "MEP-816B"
+  ],
+  "kind": "parts",
+  "public": true,
+  "url": "https://www.govinfo.gov/content/pkg/GOVPUB-D101-PURL-LPS37178/pdf/GOVPUB-D101-PURL-LPS37178.pdf",
+  "sha256": "24cd5c145cedbc8fcdd4e8963c65a3e404000c2e1316c7b8ae29d91cc8afec91"
+ }
+]
