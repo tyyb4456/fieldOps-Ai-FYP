@@ -133,7 +133,7 @@ the FieldOps-specific parts.
 
 | Stage | Reuse (LangChain) | We build (app-specific) |
 |-------|-------------------|--------------------------|
-| Load and parse | `BaseLoader` implementations (`lazy_load()` for large files): `PyMuPDF4LLMLoader` (digital PDFs to Markdown) and `DoclingLoader` (layout- and table-aware; PDF, DOCX, PPTX, HTML), compared in Spike B (result below); `PyPDFLoader` as a lightweight baseline; `UnstructuredLoader` for other file types | File-type allowlist, size limits, malware scan, sandboxed parsing, extraction-quality checks, review queue |
+| Load and parse | `BaseLoader` implementations (`lazy_load()` for large files): None: PyMuPDF is called directly, behind our own small interface (result below) | File-type allowlist, size limits, malware scan, sandboxed parsing, extraction-quality checks, review queue |
 | Split | `MarkdownHeaderTextSplitter` when the loader outputs Markdown (records headings in metadata), then `RecursiveCharacterTextSplitter` through `split_documents` (preserves heading metadata; `add_start_index=True`); `from_tiktoken_encoder` if token-sized chunks are needed | Post-processing only where evaluation shows a split breaks a table, procedure, or warning |
 | Embed | LangChain `Embeddings` through a provider package | Record embedding model and version in chunk metadata; re-embed when it changes |
 | Store and search | `PGVectorStore` (`langchain-postgres`; `PGVector` is deprecated) with `PGEngine`, metadata columns, metadata filtering, and native hybrid search (`HybridSearchConfig`: vector + Postgres full-text with rank fusion) | Table layout and migrations, indexes, organization/ACL/status filters |
@@ -157,14 +157,15 @@ reranker helpers (`ContextualCompressionRetriever`, `CrossEncoderReranker`,
 
 **Pinned in Spike B (ADR 0002):** langchain 1.6.0, langchain-core 1.9.4,
 langchain-classic 1.1.0, langchain-text-splitters 1.2.0, langchain-postgres
-0.0.19. The loader is not pinned yet.
+0.0.19. PyMuPDF is pinned to 2.3 (ADR 0014).
 
-**Loader result: open until the licence is settled.** `PyMuPDF4LLMLoader`
+**Loader result: PyMuPDF (ADR 0014).** It
 kept all the answer text in the comparison and was about 14 times faster.
 `DoclingLoader` lost text inside flowcharts, and its page numbers were wrong
-after a blank page. But PyMuPDF is AGPL-3.0 or paid, and its LangChain wrapper
-is AGPL-3.0, which may not suit a hosted commercial product. Docling (MIT) is
-the fallback. This is decided before Phase 10 starts.
+after a blank page. PyMuPDF is AGPL-3.0 or paid, and the project owner accepts
+the AGPL. Only `app/infrastructure/knowledge/pdf.py` may import it, so that it can
+be replaced; Docling (MIT) is the fallback. Text recognition is off, and a scan
+without text is refused.
 
 ## 4. Knowledge sources
 
@@ -413,7 +414,7 @@ Different content may require different chunking:
 ### 8.3 Overlap
 
 Overlap may help when context crosses boundaries, but excessive overlap
-creates duplicates and dilutes ranking. Start with chunks of 1000 characters and 150 overlap. In Spike B, sizes from 500 to 1500 made no measurable difference to recall, so Phase 10 tests this again on real manuals (1500/200 cut fewer procedures). Avoid blindly overlapping structured tables or numbered procedures.
+creates duplicates and dilutes ranking. Chunks have 1500 characters and 200 overlap: in Phase 10, 1000/150 missed an error code that 1500/200 finds (ADR 0014). Avoid blindly overlapping structured tables or numbered procedures.
 
 Two known splitter problems: large tables lose their header row, so a small post-processing step repeats it in every piece; and long procedures are still cut in some places, which is **not solved yet**.
 
@@ -440,11 +441,11 @@ Generate embeddings for each published chunk through a LangChain `Embeddings` in
 Track: - Model name/version. - Embedding dimensions. - Processing
 version. - Chunk content hash. - Creation time.
 
-**Provider: open until Phase 10.** The provider stays behind LangChain's
-`Embeddings` interface. Development uses the free local model
-`bge-small-en-v1.5` (English only, 512-token input, 384 dimensions).
-`gemini-embedding-2` was checked for compatibility only; its retrieval quality
-was not measured. Phase 10 runs the same question set on each candidate.
+**Model: `bge-small-en-v1.5`** (ADR 0014; English only, 512-token input, 384
+dimensions). It runs on our own machine with ONNX Runtime, so no text goes to a
+provider. Agents search in English, whatever language the user writes.
+`multilingual-e5-small` was compared with the same questions: it is better for
+short searches, and worse for new questions and for questions without an answer.
 Customer text never goes to a provider's free tier (§13).
 
 Changing embedding model or dimensions may require a new embedding
@@ -483,10 +484,9 @@ comes in Phase 10.
 several models needs a link table or one value per row. A misspelled field
 name returns nothing.
 
-**Hybrid search.** Enabled through `HybridSearchConfig` (vector similarity
-plus PostgreSQL full-text search with rank fusion) in the same store, so
-we write no lexical/vector merge code. **Build a new `HybridSearchConfig` for
-every search:** langchain-postgres 0.0.19 keeps the first search's text in a
+**Hybrid search.** Exact identifiers through PostgreSQL full-text search and
+vector similarity, ordered as in §10.4. If `HybridSearchConfig` is used for the
+keyword side, **build a new one for every search:** langchain-postgres 0.0.19 keeps the first search's text in a
 shared config and reuses it for later keyword searches.
 
 ### 9.3 Indexing
@@ -562,23 +562,24 @@ The initial retrieval design should support both:
 Hybrid retrieval is valuable in technical domains because exact tokens
 often matter more than semantic similarity.
 
-Implementation: `PGVectorStore`'s built-in hybrid search (`HybridSearchConfig` with rank fusion), so there is no custom lexical/vector merge code. Fusion settings are tuned by evaluation. If exact error-code or part-number matching proves weak, add an exact-match filter on a metadata column instead of a second search system.
+Implementation: PostgreSQL finds the exact identifiers and the nearest vectors, and `app/application/knowledge/ranking.py` orders them (ADR 0014). The built-in rank fusion of `PGVectorStore` is not used: a wiring diagram, which names every code, won over the page that explains one.
 
 Rules from Spike B (ADR 0002):
 
 -   **Only identifiers go to the keyword side:** error codes, part numbers,
     model names, and blink codes written in words ("three flashes"). Keyword
     search needs every word to match, so whole questions rarely hit.
--   **Similarity threshold.** Results below it are dropped, so a question with
-    no answer can return nothing. The value belongs to one embedding model
+-   **Similarity threshold.** When neither an identifier nor any piece reaches
+    it, nothing is returned. It does not remove single pieces (ADR 0014). The value belongs to one embedding model
     (0.70 for `bge-small-en-v1.5`) and is calibrated again for any other.
 -   **Identifier not found.** When an identifier in the query is in no document
     the caller may see, the result says so (`identifiers_not_found`). It never
     reveals whether another organization has it.
 
-**Open:** exact identifiers were found in the top 5 for 21 of 22 questions;
-the target was all of them. Phase 10 must fix this, or the project owner
-changes the target.
+**Order of the results:** pieces with an identifier of the question first, those
+of the own model before others, diagrams and tables of contents last, then by
+similarity. Neighbouring pieces of a section are one result. With this, all 22
+exact identifiers of Spike B and all 24 new ones are in the top 5 (ADR 0014).
 
 ### 10.5 Reranking
 
@@ -1035,11 +1036,9 @@ internals or directly query vector tables.
 ## 22. Decisions intentionally left open
 
 -   Document formats supported in the first release.
--   PDF loader: PyMuPDF licence (AGPL-3.0 or paid) or Docling (§3.1).
--   Embedding model, dimensions, language coverage, and hosting (§9.1).
--   The missed exact-identifier target, 21 of 22 (§10.4).
--   Final chunk size and overlap (starting value: §8.3), and how to keep long
-    procedures whole.
+-   Whether 9 of 15 is enough for English searches from questions in Urdu, or a
+    larger embedding model is tried (ADR 0014).
+-   How to keep long procedures whole.
 -   Vector index type and tuning.
 -   Whether reranking is turned on (off until Phase 10 measures it).
 -   Multimodal retrieval for diagrams/images.
@@ -1065,13 +1064,13 @@ Phase 10 repeats them on real manuals with new questions and a real LLM.
 
 | Gate | Result |
 |---|---|
-| Loader | Compared; choice **open** (licence) |
-| `PGVectorStore` on our own table, filters, hybrid search | Works; **target missed: exact identifiers 21 of 22** |
+| Loader | Compared; PyMuPDF chosen in Phase 10 (ADR 0014) |
+| `PGVectorStore` on our own table, filters, hybrid search | Works; exact identifiers 21 of 22, and 22 of 22 in Phase 10 (ADR 0014) |
 | Access filters on both paths | Passed, no leaks |
 | Indexing API | Works (§15.1) |
 | Agent tool, caps, citations, abstention | Passed with a fake model |
 | Import paths | Confirmed (§3.1) |
-| Embedding provider | Terms recorded (§13); choice **open** |
+| Embedding provider | None: a local model since Phase 10 (ADR 0014) |
 
 The gates were:
 

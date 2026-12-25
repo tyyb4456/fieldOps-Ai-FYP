@@ -102,6 +102,8 @@ def test_only_these_places_know_the_ai_libraries() -> None:
         "app/infrastructure/observability/tracing.py": {"langsmith"},
         # The checkpointer of the lifecycle workflow (Doc 06 §8).
         "app/infrastructure/checkpointing/factory.py": {"langgraph.checkpoint.postgres"},
+        # It only cuts text (ADR 0014).
+        "app/infrastructure/knowledge/splitting.py": {"langchain_text_splitters"},
     }
     for path in (BACKEND / "app").rglob("*.py"):
         name = path.relative_to(BACKEND).as_posix()
@@ -114,6 +116,18 @@ def test_only_these_places_know_the_ai_libraries() -> None:
             assert not {m for m in used if m.startswith("langchain_") and "_core" not in m}, name
         else:
             assert used == allowed.get(name, set()), name
+
+
+def test_only_the_loader_knows_pymupdf() -> None:
+    """It is AGPL-3.0 or paid, and must stay replaceable (ADR 0014)."""
+    users = {
+        path.relative_to(BACKEND).as_posix()
+        for folder in ("app", "devtools", "migrations")
+        for path in (BACKEND / folder).rglob("*.py")
+        if any(m.split(".")[0] in ("pymupdf", "pymupdf4llm", "fitz") for m in _imports(path))
+    }
+
+    assert users == {"app/infrastructure/knowledge/pdf.py"}
 
 
 def test_nothing_imports_the_spikes() -> None:

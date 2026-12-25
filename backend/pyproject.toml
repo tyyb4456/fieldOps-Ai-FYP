@@ -30,6 +30,18 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.7",
 ]
+# For the knowledge base (Phase 10, ADR 0014). PyMuPDF is AGPL-3.0 or paid: only the loader may
+# import it, so that it can be replaced.
+knowledge = [
+    "langchain-text-splitters==1.2.0",
+    "numpy>=2.5",
+    "onnxruntime>=1.32",
+    "pymupdf==2.3",
+    "tokenizers>=1.0",
+]
+
+[tool.uv]
+default-groups = ["dev", "knowledge"]
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
@@ -66,8 +78,8 @@ plugins = ["pydantic.mypy"]
 files = ["app", "devtools", "migrations", "tests"]
 
 [[tool.mypy.overrides]]
-# Celery and kombu have no types.
-module = ["celery.*", "kombu.*"]
+# Without types: Celery, kombu, ONNX Runtime, psutil.
+module = ["celery.*", "kombu.*", "onnxruntime.*", "psutil.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

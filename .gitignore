@@ -33,3 +33,6 @@ Thumbs.db
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Manuals, models and measurements of the knowledge base on this computer (ADR 0014)
+/backend/knowledge-local/

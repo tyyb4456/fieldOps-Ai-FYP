@@ -1049,12 +1049,19 @@ Provide grounded technical assistance using approved knowledge sources.
 
 ### Entry conditions (Gate 0.5, ADR 0002)
 
-These points are still open:
+- **Settled:** PyMuPDF is used. The project owner accepts the AGPL-3.0, without legal advice (ADR 0014).
+- **Settled:** the embedding model is `bge-small-en-v1.5` on our own machine, compared with one other model (ADR 0014).
+- **Settled:** T1 is met. All 22 exact identifiers of Spike B are in the top 5.
+- **Partly:** the evaluation was repeated on 12 public manuals with 87 new questions. The real LLM follows in Part F.
 
-- The PyMuPDF licence question is settled, with legal advice, or Docling is used instead.
-- The embedding provider is chosen by running the same question set on each candidate.
-- The missed target T1 (exact identifiers in the top 5: 21 of 22 found) is fixed, or the project owner changes the target.
-- The evaluation is repeated on real manuals, with new questions and a real LLM.
+### Parts (ADR 0014)
+
+- **A. Measure and decide** (tasks 2 and 15, and the loader and chunk comparison of 13): built. No endpoint, screen or migration. One target is missed: 9 of 15 English searches from questions in Urdu find the answer, instead of 12. The project owner decides. The reranker of task 15 stays off.
+- **B. Registry, upload and checks** (tasks 1, 3, 4, and the first half of 11).
+- **C. Ingestion, publishing, revoking, indexing again** (tasks 4, 5, 6, 12, and the second half of 11).
+- **D. Search service, `POST /knowledge/search`, Knowledge screen** (task 7 and the first half of 8).
+- **E. Agents and citations** (the second half of 8, tasks 9, 10, 14).
+- **F. Evaluation with fresh questions and a real LLM, and the exit check** (task 13).
 
 ### Tasks
 

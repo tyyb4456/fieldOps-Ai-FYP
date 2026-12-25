@@ -94,7 +94,7 @@ class RunPool:
             self._give_up(own, RunOutcome.INTERRUPTED, RunError.ANSWER_INTERRUPTED)
         if threads is not None:
             # A thread that is still at work sees at its next step that the run has ended.
-            threads.shutdown(wait=False, cancel_futures=True)
+            threads.shutdown(wait=True, cancel_futures=True)
 
     # --- One run --------------------------------------------------------------------------
 
