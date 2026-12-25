@@ -6,9 +6,15 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
+from app.domain.knowledge.documents import Refusal
+
 
 class UnreadableDocumentError(Exception):
     """The document cannot be used. The message is written for the person who uploaded it."""
+
+    def __init__(self, refusal: Refusal, message: str) -> None:
+        super().__init__(message)
+        self.refusal = refusal
 
 
 @dataclass(frozen=True, slots=True)

@@ -34,6 +34,12 @@ from app.infrastructure.database.models.information_requests import (
     InformationRequest,
     InformationResponse,
 )
+from app.infrastructure.database.models.knowledge import (
+    IngestionJob,
+    KnowledgeDocument,
+    KnowledgeDocumentModel,
+    KnowledgeDocVersion,
+)
 from app.infrastructure.database.models.reliability import (
     AuditEvent,
     EventReceipt,
@@ -84,7 +90,11 @@ __all__ = [
     "ImportRowRecord",
     "InformationRequest",
     "InformationResponse",
+    "IngestionJob",
     "InvestigationReport",
+    "KnowledgeDocVersion",
+    "KnowledgeDocument",
+    "KnowledgeDocumentModel",
     "Message",
     "Organization",
     "OrganizationMember",

@@ -9,6 +9,7 @@ from app.api.v1.conversations import routes as conversations
 from app.api.v1.errors import ERROR_RESPONSES
 from app.api.v1.files import routes as files
 from app.api.v1.information_requests import routes as information_requests
+from app.api.v1.knowledge import routes as knowledge
 from app.api.v1.me import routes as me
 from app.api.v1.reviews import routes as reviews
 from app.api.v1.setup import catalogs, customers, imports, invitations, technicians
@@ -34,3 +35,5 @@ api_router.include_router(technicians.own_router)
 api_router.include_router(customers.router)
 api_router.include_router(invitations.router)
 api_router.include_router(imports.router)
+api_router.include_router(knowledge.router)
+api_router.include_router(knowledge.operations_router)

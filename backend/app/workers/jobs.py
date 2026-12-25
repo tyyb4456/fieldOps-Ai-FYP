@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
+from pathlib import Path
 from typing import Any, Self
 from uuid import UUID
 
@@ -34,6 +35,13 @@ from app.application.invitations.background import (
 )
 from app.application.invitations.events import REVOKE_EVENT, SEND_EVENT
 from app.application.invitations.send import SendInvitation
+from app.application.knowledge.background import (
+    CheckDocument,
+    DeleteRejectedDocuments,
+    ResumeDocumentChecks,
+)
+from app.application.knowledge.checks import PdfInspector, VirusScanner
+from app.application.knowledge.events import CHECK_DOCUMENT_EVENT
 from app.commands.closing import close_unconfirmed
 from app.common.types import ActionSource
 from app.config import Settings
@@ -41,12 +49,15 @@ from app.infrastructure.checkpointing.factory import Checkpoints
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.execution.recovery import Housekeeping
+from app.infrastructure.knowledge.inspector import SubprocessPdfInspector
+from app.infrastructure.knowledge.scanners import build_scanner
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
 from app.infrastructure.repositories.evidence import SqlEvidenceDirectory
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
 from app.infrastructure.repositories.imports import SqlImportDirectory
+from app.infrastructure.repositories.knowledge import SqlKnowledgeDirectory
 from app.infrastructure.repositories.runs import SqlRunDirectory
-from app.infrastructure.storage.local import LocalFileStorage
+from app.infrastructure.storage.local import LocalFileStorage, delete_old_folders
 
 # 2: ``record_id`` instead of ``invitation_id``, because imports have events too.
 ENVELOPE_VERSION = 2
@@ -64,6 +75,12 @@ class Queue(StrEnum):
     # Runs of the lifecycle graph (Doc 08 §8). Its own workers, so a long import never holds
     # up a decision.
     WORKFLOW = "workflow"
+    # Opens documents of strangers (Doc 08 §13). It needs time and memory.
+    INGESTION = "ingestion"
+
+
+# What a worker without ``-Q`` listens to. The others get workers of their own.
+DEFAULT_QUEUES = (Queue.GENERAL, Queue.NOTIFICATIONS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +95,11 @@ class Services:
     import_expiry_days: int
     import_retention_days: int
     unused_file_hours: int
+    scanner: VirusScanner
+    inspector: PdfInspector
+    # For the copy of a document that is being checked. On the disk of the storage, because the
+    # one of the system can be small.
+    work_folder: Path
     # The workflow's own housekeeping. Its checkpoint pool opens only when a checkpoint is
     # deleted.
     housekeeping: Housekeeping
@@ -100,6 +122,9 @@ class Services:
             import_expiry_days=settings.import_expiry_days,
             import_retention_days=settings.import_retention_days,
             unused_file_hours=settings.unused_file_hours,
+            scanner=build_scanner(settings.malware_scanner),
+            inspector=SubprocessPdfInspector(),
+            work_folder=settings.storage_folder / ".work",
             housekeeping=Housekeeping(
                 session_factory=session_factory,
                 saver=Checkpoints(settings).saver,
@@ -128,7 +153,7 @@ class Envelope:
 
     event_id: UUID
     organization_id: UUID
-    # An invitation or an import. The job knows which.
+    # An invitation, an import, or the check of a document. The job knows which.
     record_id: UUID
     attempt: int
 
@@ -206,6 +231,16 @@ def commit_import(services: Services, envelope: Envelope) -> None:
     ).execute(envelope.event_id, envelope.organization_id, envelope.record_id)
 
 
+def check_document(services: Services, envelope: Envelope) -> None:
+    CheckDocument(
+        unit_of_work_factory(services.session_factory),
+        services.storage,
+        services.scanner,
+        services.inspector,
+        work_folder=services.work_folder,
+    ).execute(envelope.event_id, envelope.organization_id, envelope.record_id)
+
+
 @dataclass(frozen=True, slots=True)
 class EventJob:
     run: Callable[[Services, Envelope], None]
@@ -222,6 +257,7 @@ EVENT_JOBS: Mapping[str, EventJob] = {
     REVOKE_EVENT: EventJob(revoke_clerk_invitation, Queue.NOTIFICATIONS),
     CHECK_EVENT: EventJob(validate_import, Queue.GENERAL),
     APPLY_EVENT: EventJob(commit_import, Queue.GENERAL),
+    CHECK_DOCUMENT_EVENT: EventJob(check_document, Queue.INGESTION),
 }
 
 
@@ -278,6 +314,22 @@ def discard_unused_files(services: Services) -> None:
     ).execute()
 
 
+def resume_document_checks(services: Services) -> None:
+    ResumeDocumentChecks(
+        SqlKnowledgeDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+    ).execute()
+
+
+def delete_rejected_documents(services: Services) -> None:
+    DeleteRejectedDocuments(
+        SqlKnowledgeDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+        services.storage,
+    ).execute()
+    delete_old_folders(services.work_folder)
+
+
 def delete_old_run_events(services: Services) -> None:
     DeleteOldRunEvents(
         SqlRunDirectory(services.session_factory),
@@ -320,6 +372,8 @@ REGULAR_JOBS = (
     RegularJob(resume_imports, "*/10", 500),
     RegularJob(purge_import_data, "50", 3000),
     RegularJob(discard_unused_files, "40", 3000),
+    RegularJob(resume_document_checks, "*/10", 500),
+    RegularJob(delete_rejected_documents, "55", 3000),
     RegularJob(delete_old_run_events, "25", 3000),
     # The workflow (Doc 08 §15, ADR 0011 recommendations 14 and 16).
     RegularJob(reconcile_workflows, "*", 50),

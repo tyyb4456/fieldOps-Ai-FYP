@@ -219,7 +219,9 @@ def test_every_job_is_a_task_on_a_queue_that_exists(line: Line) -> None:
     assert {entry["task"] for entry in line.app.conf.beat_schedule.values()} == {
         job.name for job in REGULAR_JOBS
     }
-    assert set(line.app.conf.task_queues) == {queue.value for queue in Queue}
+    # A worker without ``-Q`` leaves the workflow and the documents to workers of their own.
+    assert set(line.app.conf.task_queues) == {"general", "notifications"}
+    assert {job.queue for job in EVENT_JOBS.values()} <= set(Queue)
     # A message must not come back while its task still runs.
     options = line.app.conf.broker_transport_options
     assert options["visibility_timeout"] > line.app.conf.task_time_limit

@@ -1343,16 +1343,20 @@ unrestricted document contents, or hidden metadata.
 
 ### 14.1 Knowledge document management (admin; `knowledge:manage`)
 
-- `POST /api/v1/knowledge/documents` -- register a document and metadata
-  (requires `Idempotency-Key`); returns `document_id`, `version_id`, and
-  an `operation_id` for ingestion.
-- `GET /api/v1/knowledge/documents` -- list with filters and pagination.
-- `GET /api/v1/knowledge/documents/{document_id}` -- detail and version
-  history.
-- `POST /api/v1/knowledge/documents/{document_id}/versions` -- upload a
-  new version.
-- `POST /api/v1/knowledge/documents/{document_id}/revoke` -- revoke a
-  version; retrieval stops using it.
+Built in Phase 10, Part B:
+
+- `POST /api/v1/knowledge/documents` -- a new document with its first file, as a form with two parts: `details` (JSON: `title`, `doc_type`, `audience`, `publisher`, `language`, `equipment`, `revision`) and `file`. Returns `201` with `document_id`, `version_id`, and the `operation_id` of the check.
+- `POST /api/v1/knowledge/documents/{document_id}/versions` -- a newer file. `details` has only `revision`. Same answer.
+- `POST /api/v1/knowledge/documents/{document_id}/versions/{version_id}/check` -- checks a file again after a check that failed. Returns `202` with a new `operation_id`. Only while the version has `check_again` in `allowed_actions`, otherwise `INVALID_STATE_TRANSITION`.
+- `GET /api/v1/knowledge/documents` -- the newest first, with `q` (title, publisher, model), `status`, `doc_type`, `audience`, `cursor`, and `limit`. Each document has only its newest version.
+- `GET /api/v1/knowledge/documents/{document_id}` -- with all versions, their status, the reason of a refusal, and the latest check.
+
+Every `POST` needs an `Idempotency-Key`. The two uploads take at most 50 MB (`413`) and only PDF files (`415`). An incomplete file is `422`, the same file in this organization `DUPLICATE_DOCUMENT`, and more than 20 uploads in an hour `RATE_LIMITED`. The permission is checked before the file is read. No answer contains the storage key or the hash.
+
+Follow in Part C:
+
+- `POST /api/v1/knowledge/documents/{document_id}/versions/{version_id}/publish` -- makes a checked version searchable.
+- `POST /api/v1/knowledge/documents/{document_id}/revoke` -- revoke a version; retrieval stops using it.
 
 Documents are scoped to the caller's organization (Doc 07 §13).
 
@@ -1362,10 +1366,7 @@ Documents are scoped to the caller's organization (Doc 07 §13).
 GET /api/v1/operations/{operation_id}
 ```
 
-For user-requested long operations (document ingestion, report
-generation). Returns `status` (`queued`, `processing`, `succeeded`,
-`failed`), progress/stage, error class, and a reference to the resulting
-resource. Technical investigation is not an operation: it is a workflow
+For user-requested long operations. So far these are the checks of documents, for `knowledge:manage`. Returns `type` (`document_check`), `status` (`queued`, `processing`, `succeeded`, `failed`), `stage`, `problem`, `result` (the status of the version), `refusal`, and the IDs of the document and version. `succeeded` means that the check came to an end, also when the file was rejected. Technical investigation is not an operation: it is a workflow
 node whose result appears on the complaint (`/complaints/{id}/...`).
 
 ## 15. Internal agent tool contracts
@@ -1871,6 +1872,7 @@ These endpoints let admins put the data that technician ranking depends on into 
 | `CODE_IN_USE` | 409 | The `code`, `employee_ref`, `account_ref`, or asset reference already exists. |
 | `TECHNICIAN_HAS_OPEN_ASSIGNMENTS` | 409 | Deactivation refused. `details.work_orders` lists their references. |
 | `IMPORT_FILE_INVALID` | 422 | The file as a whole cannot be used. `details.reason`: `encoding`, `delimiter`, `header`, `format`, `too_many_rows`, or `empty`. |
+| `DUPLICATE_DOCUMENT` | 409 | The same file is in the knowledge base of this organization already. `details.document_id` names the document (§14.1). |
 | `IMPORT_NOT_VALIDATED` | 409 | Commit requested before validation finished, after it expired or was cancelled, or when no row would change anything. `details.current_status` says which. |
 | `IMPORT_IN_PROGRESS` | 409 | Another commit of the same type is running. |
 | `INVITATION_NOT_OPEN` | 409 | The invitation is in a state in which it cannot be resent or revoked (§26.5). `details.current_status` says which. |

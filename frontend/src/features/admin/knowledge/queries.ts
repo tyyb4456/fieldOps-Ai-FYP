@@ -1,0 +1,113 @@
+import { useQuery } from '@tanstack/react-query'
+import { useApi } from '@/lib/api/api-context'
+import { send, type Schemas } from '@/lib/api/client'
+import type { ApiError } from '@/lib/api/errors'
+import { readNow, sendWithProgress } from '@/lib/api/upload'
+import { BACKGROUND_INTERVAL } from '@/lib/query/intervals'
+import { useAction } from '@/lib/query/use-action'
+import { usePages } from '@/lib/query/use-pages'
+import type { operations } from '@/lib/api/schema'
+
+export type Document = Schemas['DocumentOut']
+export type DocumentVersion = Schemas['DocumentVersionOut']
+
+type Query = NonNullable<operations['list_documents']['parameters']['query']>
+export type DocumentFilter = Pick<Query, 'q' | 'status' | 'doc_type' | 'audience'>
+
+type Form<Name extends 'register_document' | 'add_document_version'> =
+  operations[Name]['requestBody']['content']['multipart/form-data']
+export type NewDocument = Form<'register_document'>['details']
+export type NewVersion = Form<'add_document_version'>['details']
+
+const header = (idempotencyKey: string) => ({ 'Idempotency-Key': idempotencyKey })
+
+/** A worker has something to do, so the screen looks again by itself. */
+export const isBeingChecked = ({ operation }: DocumentVersion) =>
+  operation.status === 'queued' || operation.status === 'processing'
+
+const isWorking = ({ versions }: Document) => versions.some(isBeingChecked)
+
+export function useDocuments(filter: DocumentFilter) {
+  const api = useApi()
+  return usePages<Document>(
+    ['knowledge', 'list', filter],
+    (cursor, signal) =>
+      send(
+        api.GET('/api/v1/knowledge/documents', {
+          params: { query: { ...filter, cursor } },
+          signal,
+        }),
+      ),
+    { refreshAfter: (documents) => documents.some(isWorking) && BACKGROUND_INTERVAL },
+  )
+}
+
+export function useDocument(id: string) {
+  const api = useApi()
+  return useQuery<Document, ApiError>({
+    queryKey: ['knowledge', 'one', id],
+    refetchInterval: ({ state }) =>
+      Boolean(state.data && isWorking(state.data)) && BACKGROUND_INTERVAL,
+    queryFn: ({ signal }) =>
+      send(
+        api.GET('/api/v1/knowledge/documents/{document_id}', {
+          params: { path: { document_id: id } },
+          signal,
+        }),
+      ),
+  })
+}
+
+interface Upload<Details> {
+  details: Details
+  file: File
+  /** Not part of what is compared: the same file keeps its key. */
+  onProgress: (part: number) => void
+}
+
+async function formOf<Details>({ details, file, onProgress }: Upload<Details>) {
+  const form = new FormData()
+  form.set('details', JSON.stringify(details))
+  form.set('file', await readNow(file))
+  return {
+    // The generated type of a file is text.
+    body: { details, file: file.name },
+    bodySerializer: () => form,
+    fetch: sendWithProgress(form, onProgress),
+  }
+}
+
+export function useAddDocument() {
+  const api = useApi()
+  return useAction(async (upload: Upload<NewDocument>, key) =>
+    send(
+      api.POST('/api/v1/knowledge/documents', {
+        ...(await formOf(upload)),
+        params: { header: header(key) },
+      }),
+    ),
+  )
+}
+
+export function useAddVersion(documentId: string) {
+  const api = useApi()
+  return useAction(async (upload: Upload<NewVersion>, key) =>
+    send(
+      api.POST('/api/v1/knowledge/documents/{document_id}/versions', {
+        ...(await formOf(upload)),
+        params: { path: { document_id: documentId }, header: header(key) },
+      }),
+    ),
+  )
+}
+
+export function useCheckAgain(documentId: string, versionId: string) {
+  const api = useApi()
+  return useAction((_: void, key) =>
+    send(
+      api.POST('/api/v1/knowledge/documents/{document_id}/versions/{version_id}/check', {
+        params: { path: { document_id: documentId, version_id: versionId }, header: header(key) },
+      }),
+    ),
+  )
+}

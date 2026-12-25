@@ -81,6 +81,8 @@ export interface Uploaded {
   key: string | null
   name: string
   draft: string | null
+  /** The JSON of a document. */
+  details: unknown
 }
 
 /** Answers every upload of one file to this path, and keeps what was sent. */
@@ -98,6 +100,7 @@ export function answerUpload(
         key: request.headers.get('Idempotency-Key'),
         name: /name="file"; filename="([^"]*)"/.exec(text)?.[1] ?? '',
         draft: /name="draft"\r\n\r\n([^\r]*)/.exec(text)?.[1] ?? null,
+        details: JSON.parse(/name="details"\r\n\r\n([^\r]*)/.exec(text)?.[1] ?? 'null') as unknown,
       }
       sent.push(one)
       return answer(one)

@@ -203,7 +203,7 @@ Never trust role claims from local UI state alone to authorize backend actions. 
 - A person with several organizations chooses one first, and switches on the profile page. The choice (only the ID) is kept in `sessionStorage` for the tab, belongs to one person, and is deleted on sign-out.
 - The data cache belongs to one person in one organization. A change of either starts with an empty one.
 - Phones have the navigation at the bottom, and screens from 768px a sidebar.
-- Until their phases, there are no entries for schedule or knowledge. The chat has one while somebody answers in this area (`chat_areas` in `/me`): "Conversations" for customers, "Assistant" for admins and technicians.
+- Until their phases, there are no entries for schedule, nor for knowledge except for admins. The chat has one while somebody answers in this area (`chat_areas` in `/me`): "Conversations" for customers, "Assistant" for admins and technicians.
 - Every screen that loads something uses `QueryState`, which has the loading, empty, error, and "may be out of date" states.
 
 **Forms, dialogs, and changes (Phase 4)**
@@ -238,7 +238,7 @@ Phone: bottom navigation or a small role-aware navigation structure.
 
 Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritize responsive behavior and information hierarchy.
 
-**On a phone**, the profile of an admin is in the bar on top, because five entries are the most that fit at the bottom (Phase 5).
+**On a phone**, the profile of an admin is in the bar on top, because five entries are the most that fit at the bottom (Phase 5). So is Knowledge (Phase 10).
 
 **What Phase 4 has.** Overview, Reviews (the "Approvals" above, with all four kinds of decision), Complaints, and Profile. Phase 4.5 adds Setup (§6.4). Work orders are part of the complaint screen, so there is no "Work" entry yet.
 
@@ -359,6 +359,13 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 - **Open questions** are shown on the complaint, and an admin can withdraw one when `allowed_actions` has `cancel_question`.
 
 **Technician.** A cancelled job shows a "This job was cancelled" card and a notification (Web Push where supported, otherwise in-app), and leaves "My jobs". Chat history for it stays readable.
+
+### 6.6 Knowledge screens for admins (Phase 10, Part B)
+
+- **List** (`/admin/knowledge`): title, kind, equipment, audience, and the state of the newest version, with a search and three filters.
+- **Add a document** and **Upload a new version** are pages and not dialogs, because a phone has little room. The form names everything that is missing before it sends, shows how much has been sent, and leads to the document that has the same file. "Technicians and admins" is chosen unless the admin says otherwise.
+- **One document**: every version with its state and the reason in plain words, and what helps. The page looks again by itself every three seconds while a file is being checked. "Check again" is there only after a check that did not work.
+- Publishing follows in Part C, and the search in Part D. Until then the pages say that nothing can be searched yet.
 
 ## 7. Conversation architecture and UX
 

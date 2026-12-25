@@ -895,3 +895,19 @@ Part A of Phase 10 (ADR 0014). New packages: PyMuPDF, ONNX Runtime, tokenizers, 
 | `devtools.knowledge`: 136 questions and the targets, committed before the first run | ADR 0014 |
 | One target is missed and open: English searches from questions in Urdu, 60% instead of 80% | 07 §22, 12 Phase 10, ADR 0014 |
 | Part A is built | 12 Phase 10 |
+
+## Revision 2.41 -- Phase 10, the registry of documents and the checks of a file
+
+Part B of Phase 10 (ADR 0014). Migration 0029, six endpoints, the Knowledge screens for admins, the event `KnowledgeCheckRequested`, the queue `ingestion`, and the settings `MALWARE_SCANNER` and `DOCUMENTS_PER_HOUR`. No new package, permission, or model call. Nothing can be searched yet.
+
+| Decision | Where |
+|---|---|
+| Tables `knowledge_documents`, `knowledge_document_models`, `knowledge_doc_versions`, `ingestion_jobs`; every row has an organization | 03 §4.0, §4.14 |
+| Statuses of a version and of its check, and what happens in each case | 07 §5, §6.2, ADR 0014 |
+| No file passes without a clear answer of a virus scanner; without one, it stays in quarantine | 07 §6.2, 11 §7.1, ADR 0014 |
+| A PDF is opened only in a process of its own, with 60 seconds and 512 MB | 11 §7.1, ADR 0014 |
+| Endpoints for registering, uploading, checking again, listing and reading, and `GET /operations/{id}`; `DUPLICATE_DOCUMENT` | 09 §14.1, §14.2, §26.1 |
+| Fixed: a worker without `-Q` no longer takes the events of the workflow | 08 §8 |
+| Knowledge screens; on a phone the entry is in the bar on top | 10 §6.2, §6.6 |
+| The missed target of Part A is accepted until Part F | 12 Phase 10, ADR 0014 |
+| Part B is built | 12 Phase 10 |

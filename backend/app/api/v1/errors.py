@@ -39,6 +39,9 @@ class ErrorDetails(BaseModel):
     review_id: UUID | None = Field(
         default=None, description="With `CANCELLATION_ALREADY_REQUESTED`."
     )
+    document_id: UUID | None = Field(
+        default=None, description="With `DUPLICATE_DOCUMENT`: the document that has this file."
+    )
     completed_at: datetime | None = Field(default=None, description="With `REOPEN_WINDOW_CLOSED`.")
     remaining: int | None = Field(
         default=None, description="With `RATE_LIMITED`: how many more are possible now."

@@ -17,13 +17,13 @@ from app.application.knowledge.retrieval import (
     MAX_RESULTS,
     QUERY_LENGTH,
     ContentType,
-    DocType,
     Evidence,
     KnowledgeRetrieval,
     SearchRequest,
     SearchResult,
     SearchScope,
 )
+from app.domain.knowledge.documents import DocType
 
 TOOL_NAME = "search_technical_knowledge"
 # The longest excerpt that reaches the model.

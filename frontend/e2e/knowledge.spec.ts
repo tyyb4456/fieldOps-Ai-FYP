@@ -1,0 +1,115 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expectAccessible, expectNoSidewaysScroll, signInAs } from './people'
+
+/** Documents of the knowledge base: uploaded, checked by a worker in its own process, or refused. */
+
+async function expectGood(page: Page) {
+  await expectAccessible(page)
+  await expectNoSidewaysScroll(page)
+}
+
+const title = (page: Page, name: string) =>
+  page.getByRole('heading', { level: 1, name, exact: true })
+
+/** A phone and a desktop share one database, and a failed test runs again. */
+const unique = ({ project, retry }: TestInfo) => `${project.name}-${retry}-${Date.now() % 1e6}`
+
+const WORKER = { timeout: 20_000 }
+
+/** A real PDF of one page. With another text it is another file. */
+function pdf(text: string) {
+  const content = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`
+  const objects = [
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>',
+    `<</Length ${content.length}>>\nstream\n${content}\nendstream`,
+    '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>',
+  ]
+  let file = '%PDF-1.4\n'
+  const places = objects.map((object, at) => {
+    const place = file.length
+    file += `${at + 1} 0 obj${object}endobj\n`
+    return `${String(place).padStart(10, '0')} 00000 n \n`
+  })
+  const table = file.length
+  return `${file}xref\n0 6\n0000000000 65535 f \n${places.join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${table}\n%%EOF\n`
+}
+
+const choose = (page: Page, name: string, content: string) =>
+  page.getByLabel('PDF file').evaluate(
+    (input: HTMLInputElement, file) => {
+      const chosen = new DataTransfer()
+      chosen.items.add(new File([file.content], file.name, { type: 'application/pdf' }))
+      input.files = chosen.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    },
+    { name, content },
+  )
+
+const upload = (page: Page) => page.getByRole('button', { name: 'Upload and check' }).click()
+
+async function openForm(page: Page) {
+  await signInAs(page, 'Demo Admin')
+  await expect(title(page, 'Overview')).toBeVisible()
+  await page.getByRole('link', { name: 'Knowledge' }).filter({ visible: true }).click()
+  await expect(title(page, 'Knowledge')).toBeVisible()
+  await expectGood(page)
+  await page.getByRole('link', { name: 'Add document' }).click()
+  await expect(title(page, 'Add a document')).toBeVisible()
+}
+
+test('a manual is uploaded, checked, and found in the list', async ({ page }, info) => {
+  const tag = unique(info)
+  const name = `Pump manual ${tag}`
+  const file = pdf(`The pump ${tag} does not start. Check the power supply first.`)
+  await openForm(page)
+  await page.getByRole('button', { name: 'Add a model' }).click()
+  await page.getByLabel('Manufacturer').fill('Acme')
+  await page.getByLabel('Model', { exact: true }).fill(`P-${tag}`)
+  await upload(page)
+  await expect(page.getByText('Choose a file first.')).toBeVisible()
+  await expectGood(page)
+
+  await choose(page, 'pump.pdf', file)
+  await page.getByLabel('Title').fill(name)
+  await upload(page)
+  await expect(title(page, name)).toBeVisible()
+  const versions = page.getByRole('list', { name: 'Versions' })
+  await expect(versions).toContainText('1 page', WORKER)
+  await expect(versions).toContainText('It cannot be searched yet.')
+  await expectGood(page)
+
+  // The same file once more leads to this document.
+  await page.getByRole('link', { name: 'Upload a new version' }).click()
+  await choose(page, 'again.pdf', file)
+  await upload(page)
+  await expect(page.getByRole('alert')).toContainText('This file was uploaded before')
+  await expectGood(page)
+  await page.getByRole('link', { name: 'Show that document' }).click()
+  await expect(title(page, name)).toBeVisible()
+
+  await page.goto('/admin/knowledge')
+  await page.getByRole('searchbox').fill(`p-${tag}`)
+  await expect(page.getByRole('link', { name })).toBeVisible()
+  await expectGood(page)
+})
+
+test('a scan and a virus are refused with their reason', async ({ page }, info) => {
+  const tag = unique(info)
+  await openForm(page)
+  await choose(page, 'scan.pdf', pdf(tag))
+  await page.getByLabel('Title').fill(`Scan ${tag}`)
+  await upload(page)
+  const versions = page.getByRole('list', { name: 'Versions' })
+  await expect(versions).toContainText('This PDF is a scan', WORKER)
+  await expectGood(page)
+
+  await page.getByRole('link', { name: 'Upload a new version' }).click()
+  // The fake scanner of the local app knows this one.
+  await choose(page, 'bad.pdf', pdf(`FIELDOPS-TEST-VIRUS ${tag}`))
+  await upload(page)
+  await expect(versions).toContainText('The virus scanner found something', WORKER)
+  await expect(versions.getByRole('listitem')).toHaveCount(2)
+  await expectGood(page)
+})

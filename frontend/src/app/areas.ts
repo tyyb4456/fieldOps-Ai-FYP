@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   ClipboardCheck,
   ClipboardList,
   House,
@@ -46,7 +47,7 @@ export function isCurrent(
 export const areaPath = (role: Role) => `/${role}`
 
 /**
- * One area for each role. Schedule, knowledge, and notifications follow with the phases that
+ * One area for each role. Schedule and notifications follow with the phases that
  * build them (ADR 0007, decision 6).
  */
 export const NAVIGATION: Record<Role, NavigationItem[]> = {
@@ -62,6 +63,7 @@ export const NAVIGATION: Record<Role, NavigationItem[]> = {
     { label: 'Complaints', to: '/admin/complaints', icon: ClipboardList },
     chats('admin'),
     { label: 'Setup', to: '/admin/setup', icon: Settings2 },
+    { label: 'Knowledge', to: '/admin/knowledge', icon: BookOpen, onTop: true },
     { label: 'Profile', to: '/admin/profile', icon: UserRound, onTop: true },
   ],
   technician: [

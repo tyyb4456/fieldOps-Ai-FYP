@@ -148,7 +148,11 @@ The workflow has its own queue, `workflow`, from Phase 7. A worker without `-Q` 
 uv run celery -A app.workers.celery_app worker -Q workflow   # add --pool=threads on Windows
 ```
 
-Until Phase 7, Part B, nothing is sent to this queue.
+The files of the knowledge base have the queue `ingestion`, from Phase 10. Their worker opens one file at a time:
+
+```bash
+uv run celery -A app.workers.celery_app worker -Q ingestion --concurrency 1   # add --pool=threads on Windows
+```
 
 **On Windows,** start the worker with threads, because Celery's default does not work there:
 
@@ -161,8 +165,10 @@ Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits 
 | Program | What it does | Without it |
 |---|---|---|
 | Dispatcher | Gives saved events to the code that reacts to them | Complaints stop at `approved`, and no invitation is sent |
+| Worker on `workflow` | Takes the steps of the lifecycle | Complaints stop at `approved` |
+| Worker on `ingestion` | Checks new documents of the knowledge base | Documents wait for their check |
 | Worker | Sends and cancels invitations through Clerk, checks and applies CSV imports, and does the regular jobs | Invitations stay "not sent yet", and imports wait |
-| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, and deletes the saved stream of old chat answers, and every 10 minutes it looks for forgotten invitations and imports | These jobs do not run |
+| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, deletes the saved stream of old chat answers, and deletes the files of refused documents, and every 10 minutes it looks for forgotten invitations, imports, and checks of documents | These jobs do not run |
 
 Several dispatchers and workers can run at the same time, but only one beat. The worker sends **real emails** if `.env` has a Clerk key. Clerk sends at most 100 invitations per hour for the whole application. The others wait and go out later.
 
@@ -177,6 +183,12 @@ Uploaded files are in the folder `backend/storage/`, which Git ignores. The API 
 Customers and technicians can add photos and PDF files: up to 10 MB each and 20 per complaint. Each person can send 60 files an hour (`FILES_PER_HOUR`). A photo is saved upright and without its location. A file that was chosen for a form but never sent with it is deleted after a day (`UNUSED_FILE_HOURS`). Files are only downloaded through the API, by people who may see them. They are not scanned for viruses yet (Doc 11 §9.4).
 
 How admins import their data is in [Set up your organization](guides/set-up-your-organization.md).
+
+### The knowledge base
+
+Admins add manuals and parts lists as PDF files under “Knowledge”: up to 50 MB and 500 pages, and 20 files an hour (`DOCUMENTS_PER_HOUR`). Each file stays in quarantine until a virus scan and a look into the PDF have passed. Nothing can be searched yet.
+
+`MALWARE_SCANNER` in `backend/.env` says who looks for viruses. With `off` (the default) **no document passes**. On Windows use `defender`, the scanner of Windows with English messages. `fake` is only for made-up files, and staging and production refuse it. A scanner for servers (ClamAV) follows, so a server cannot accept documents yet. `devtools.try_it` uses the fake one.
 
 ### The chat
 

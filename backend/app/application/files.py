@@ -1,5 +1,6 @@
 """Where uploaded files are kept (Doc 11 §9). Never in the database, and never public."""
 
+from pathlib import Path
 from typing import Protocol
 
 
@@ -18,6 +19,10 @@ class FileStorage(Protocol):
 
     def read(self, key: str) -> bytes:
         """Raises ``FileMissingError``."""
+        ...
+
+    def copy_to(self, key: str, path: Path) -> None:
+        """For programs that need a file on this computer. Raises ``FileMissingError``."""
         ...
 
     def delete(self, key: str) -> None:

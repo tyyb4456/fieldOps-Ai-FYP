@@ -43,7 +43,6 @@ from app.application.knowledge.retrieval import (
     MAX_RESULTS,
     QUERY_LENGTH,
     ContentType,
-    DocType,
     SearchRequest,
     SearchScope,
 )
@@ -60,6 +59,7 @@ from app.application.work_orders.schedule import GetMySchedule
 from app.common.exceptions import InvalidInputError, NotFoundError
 from app.domain.conversations.actions import ActionState, EndReason
 from app.domain.information_requests.enums import InformationRequestStatus
+from app.domain.knowledge.documents import DocType
 from app.domain.organizations.enums import Role
 from app.domain.technicians.availability import WorkShift
 from app.domain.work_orders.enums import WorkOrderStatus

@@ -217,7 +217,17 @@ flowchart TD
     I --> K[Superseded / Archived]
 ```
 
-The exact statuses will be defined in the implementation model.
+**As built (Phase 10, Part B).** Two states are kept apart: what a version is, and how its check goes on
+(Doc 03 §4.14, ADR 0014, decision 27).
+
+| Version | Meaning |
+|---|---|
+| `quarantined` | Uploaded. Only the checks open the file |
+| `checked` | The file is good. It cannot be searched yet |
+| `rejected` | Something is wrong with the file, for good. The file is deleted, the reason stays |
+| `published`, `superseded`, `revoked` | Part C |
+
+The check itself is `queued`, `processing`, `succeeded` or `failed`. `failed` means that nobody knows whether the file is good, for example because there is no virus scanner. The version stays `quarantined`, and an admin can check it again.
 
 ### Lifecycle rules
 
@@ -260,6 +270,12 @@ and unsafe content. - Duplicate content hash. - Access permissions and
 source metadata.
 
 Do not trust file extensions alone.
+
+**As built (Phase 10, Part B):**
+
+- **During the upload:** at most 50 MB, a real PDF by its first bytes, not cut off, and not yet in this organization. At most 20 uploads per hour and organization (`DOCUMENTS_PER_HOUR`).
+- **In a worker:** the virus scan first (`virus`). Then a process of its own opens the PDF (Doc 11 §7.1): readable (`unreadable`), no password (`password`), at most 500 pages (`too_many_pages`), and text on at least half of the pages (`no_text`). A file that disappeared is `file_missing`.
+- **Postponed to Part D:** attachments and scripts inside a PDF. Nobody can open the original before.
 
 Decide here whether a PDF is digital or scanned, because extraction needs an
 explicit OCR setting for each file (§6.3).
@@ -352,7 +368,8 @@ Language. - Access scope. - Source locator. - Chunk sequence. -
 Embedding model/version. - Content hash.
 
 Exact columns and relationships belong in Document 03's schema
-revisions.
+revisions. There is no catalog of manufacturers and models, so both are text
+and not IDs (Doc 03 §4.14).
 
 ## 8. Chunking strategy
 

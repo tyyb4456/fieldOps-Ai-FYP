@@ -349,12 +349,17 @@ Built in Phase 4.5 (ADR 0008): `general` and `notifications`. `general` also
 does what the table calls maintenance, so that queue does not exist.
 `validate_import` and `commit_import` run on `general`; `send_invitation` and
 `revoke_clerk_invitation` run on `notifications`. A worker without `-Q` listens
-to both.
+only to these two.
 
 Phase 7, Part A adds `workflow` (ADR 0011). It has only `workflow.run_event`.
 Run its workers on their own: `celery -A app.workers.celery_app worker -Q
 workflow`. Each event type has exactly one consumer: the dispatcher refuses to
 start when a type is both a workflow event and a job.
+
+Phase 10, Part B adds `ingestion` (ADR 0014). It has only `check_document`. Run
+its worker on its own too, with one task at a time: `-Q ingestion
+--concurrency 1`. Until then, a worker without `-Q` also took the events of the
+workflow by mistake.
 
 Queue names and count are provisional. Avoid creating a queue for every
 task type before workload measurements justify it.
@@ -568,6 +573,13 @@ checks. 7. Publish atomically. 8. Record completion.
 
 Each stage should be safe to retry or produce immutable stage artifacts
 keyed by content/version.
+
+**As built (Phase 10, Part B).** `check_document` (event `KnowledgeCheckRequested`, queue `ingestion`) scans a new file for viruses and then looks into it (Doc 07 §6.2). The message has only IDs.
+
+- A worker claims the job for 11 minutes, longer than a task may run. After its death, the next one starts the check again. After five attempts the job is `failed` with `gave_up`.
+- Nothing about the version changes before the end. Then the result, the job, the audit entry and the receipt of the event are saved in one transaction.
+- When the database or the storage cannot be reached, the task is tried again. Every other failure ends the job with its problem, and an admin can check the file again.
+- Every 10 minutes `resume_document_checks` asks again for checks that no event will start. Every hour `delete_rejected_documents` deletes files of rejected versions that are still there, and old work folders.
 
 ### 13.1 Setup imports
 

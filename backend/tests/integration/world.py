@@ -28,6 +28,7 @@ from app.domain.information_requests.enums import (
     InformationRequestStatus,
     SubmittedVia,
 )
+from app.domain.knowledge.documents import DocType, JobProblem, JobStage, JobStatus
 from app.domain.organizations.enums import (
     InvitationStatus,
     MembershipStatus,
@@ -69,7 +70,11 @@ from app.infrastructure.database.models import (
     ImportRowRecord,
     InformationRequest,
     InformationResponse,
+    IngestionJob,
     InvestigationReport,
+    KnowledgeDocument,
+    KnowledgeDocumentModel,
+    KnowledgeDocVersion,
     Message,
     Organization,
     OrganizationMember,
@@ -517,6 +522,30 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 warnings=[],
                 errors=[],
                 raw_values={"code": "HVAC"},
+            )
+        )
+        document = add(
+            KnowledgeDocument(title="Pump manual", doc_type=DocType.MANUAL, language="en")
+        )
+        add(KnowledgeDocumentModel(document_id=document.id, manufacturer="Acme", model="P-1"))
+        version = add(
+            KnowledgeDocVersion(
+                document_id=document.id,
+                number=1,
+                file_name="pump.pdf",
+                storage_key=f"knowledge/{world.organization_id}/{uuid4()}.pdf",
+                checksum_sha256="0" * 64,
+                size_bytes=64,
+                uploaded_by_user_id=admin.id,
+            )
+        )
+        add(
+            IngestionJob(
+                document_version_id=version.id,
+                status=JobStatus.FAILED,
+                stage=JobStage.VIRUS_SCAN,
+                problem=JobProblem.SCANNER_UNAVAILABLE,
+                ended_at=datetime.now(UTC),
             )
         )
         add(

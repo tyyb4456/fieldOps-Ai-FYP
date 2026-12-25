@@ -24,6 +24,7 @@ from app.infrastructure.repositories.identity import (
 from app.infrastructure.repositories.imports import SqlImportRepository
 from app.infrastructure.repositories.information_requests import SqlInformationRequestRepository
 from app.infrastructure.repositories.invitation_views import SqlInvitationViews
+from app.infrastructure.repositories.knowledge import SqlKnowledgeRepository
 from app.infrastructure.repositories.operational_queries import SqlOperationalQueries
 from app.infrastructure.repositories.operations import ComplaintRepository, WorkOrderRepository
 from app.infrastructure.repositories.prepared_actions import SqlPreparedActionRepository
@@ -74,6 +75,7 @@ class SqlUnitOfWork:
         self.setup = SqlSetupRepository(self._session, self._actor.organization_id)
         self.setup_views = SqlSetupViews(self._session, self._actor.organization_id)
         self.imports = SqlImportRepository(self._session, self._actor.organization_id)
+        self.knowledge = SqlKnowledgeRepository(self._session, self._actor.organization_id)
         self.people = SqlPeopleRepository(self._session, self._actor.organization_id)
         self.technicians = SqlTechnicianRepository(self._session, self._actor.organization_id)
         self.reviews = SqlReviewRepository(self._session, self._actor)
