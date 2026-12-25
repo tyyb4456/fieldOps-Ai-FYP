@@ -1,0 +1,45 @@
+"""The program that opens a new PDF, in a process of its own (Doc 11 §7.1).
+
+    python -m app.infrastructure.knowledge.inspect_pdf <file> <pages> <memory> <seconds>
+
+It prints one line of JSON: ``{"pages": 12}``, ``{"refusal": "password"}`` or
+``{"problem": "limit_reached"}``. Whatever else happens means that the check did not work.
+``inspector.py`` starts it.
+"""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+from app.application.knowledge.documents import UnreadableDocumentError
+from app.domain.knowledge.documents import JobProblem
+from app.infrastructure.knowledge.process_limits import limit_this_process
+
+
+def _look(path: Path, pages: int) -> dict[str, object]:
+    # Only here: the limits count already.
+    from app.infrastructure.knowledge.pdf import count_pages
+
+    try:
+        return {"pages": count_pages(path, limit=pages)}
+    except UnreadableDocumentError as error:
+        return {"refusal": error.refusal.value}
+
+
+def main(arguments: list[str]) -> None:
+    path, pages, memory, seconds = arguments
+    # The library also prints there. Only the answer may reach the caller.
+    answer = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
+    limit_this_process(memory_bytes=int(memory), cpu_seconds=int(seconds))
+    try:
+        found = _look(Path(path), int(pages))
+    except MemoryError:
+        found = {"problem": JobProblem.LIMIT_REACHED.value}
+    with answer:
+        answer.write(json.dumps(found))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

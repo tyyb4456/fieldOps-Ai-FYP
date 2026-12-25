@@ -192,4 +192,5 @@ def test_an_event_cannot_have_two_consumers(line: Line) -> None:
 
 def test_other_queues_do_not_take_workflow_events(line: Line) -> None:
     assert line.app.conf.task_routes[WORKFLOW_TASK] == {"queue": Queue.WORKFLOW.value}
-    assert Queue.WORKFLOW.value in line.app.conf.task_queues
+    # Without ``-Q`` a worker does not listen to it.
+    assert Queue.WORKFLOW.value not in line.app.conf.task_queues

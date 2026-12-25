@@ -10,6 +10,7 @@ from app.config import (
     InvestigationModel,
     LlmProvider,
     LlmTraceMode,
+    MalwareScanner,
     Settings,
 )
 
@@ -132,3 +133,11 @@ def test_the_stand_in_never_answers_real_customers() -> None:
     assert Settings(_env_file=None).chat_responder is ChatResponder.OFF
     with pytest.raises(ValidationError, match="CHAT_RESPONDER"):
         _deployed(chat_responder=ChatResponder.STAND_IN)
+
+
+def test_the_fake_virus_scanner_is_only_for_development() -> None:
+    assert Settings(_env_file=None).malware_scanner is MalwareScanner.OFF
+    assert Settings(malware_scanner=MalwareScanner.FAKE, _env_file=None)
+    for env in (AppEnv.STAGING, AppEnv.PRODUCTION):
+        with pytest.raises(ValidationError, match="MALWARE_SCANNER=fake"):
+            _deployed(app_env=env, malware_scanner=MalwareScanner.FAKE)

@@ -201,6 +201,13 @@ class DuplicateResourceError(ConflictError):
     default_message = "This item already exists."
 
 
+class DuplicateDocumentError(DuplicateResourceError):
+    """The same file is in the knowledge base already. ``details.document_id`` says where."""
+
+    default_code = "DUPLICATE_DOCUMENT"
+    default_message = "This file was uploaded before."
+
+
 class CodeInUseError(DuplicateResourceError):
     """A code, or an employee, account, or asset reference. ``details.field`` says which."""
 

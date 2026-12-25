@@ -147,6 +147,8 @@ ASYNC_FUNCTIONS = {
     },
     "app/api/middleware/body_limit.py": {"__call__", "receive_within_limit"},
     "app/api/middleware/request_context.py": {"__call__", "send_with_request_id"},
+    # A form of 50 MB, read only after the person was checked (ADR 0014).
+    "app/api/v1/knowledge/form.py": {"read_form"},
     # The stream of an answer (ADR 0009). It reads in the thread pool.
     "app/api/v1/conversations/stream.py": {"follow"},
 }

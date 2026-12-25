@@ -382,6 +382,20 @@ The ingestion pipeline should:
 - Apply access labels and metadata.
 - Track document deletion and re-indexing.
 
+**As built (Phase 10, Part B; ADR 0014).**
+
+| Control | As built |
+|---|---|
+| Who may upload | Admins (`knowledge:manage`), checked before the file is read. 20 files per hour and organization |
+| Type and size | PDF by its first bytes, 50 MB. Only the two upload paths take a body of this size |
+| Quarantine | A new file is only opened by the checks. There is no download yet, and nothing is searchable |
+| Virus scan | `MALWARE_SCANNER`: `off` (default), `defender`, `fake` (refused on staging and production). It runs first. Without a clear "nothing found", the file does not pass |
+| Opening a PDF | In a process of its own, never in the API: 60 seconds, 512 MB, no settings or secrets in its environment, and on Windows no other programs. PyMuPDF is imported in one file |
+| Refused files | Deleted at once. The version keeps the reason |
+| Audit | `knowledge.document_registered`, `knowledge.version_uploaded`, `knowledge.version_checked`, `knowledge.version_rejected`, `knowledge.check_failed`, `knowledge.check_requested` |
+
+**Open before a server is used:** ClamAV, and no network for the process that opens a PDF. The limits above do not block the network.
+
 ### 7.2 Retrieval
 
 Retrieval must enforce access restrictions before content reaches the model.

@@ -15,6 +15,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.domain.conversations.runs import MESSAGES_PER_HOUR
 from app.domain.evidence.rules import FILES_PER_HOUR, UNUSED_FILE_HOURS
+from app.domain.knowledge.documents import UPLOADS_PER_HOUR
 from app.domain.organizations.rules import INVITATIONS_PER_HOUR
 from app.domain.setup.imports import IMPORTS_PER_HOUR
 
@@ -52,6 +53,17 @@ class InvestigationModel(StrEnum):
     OFF = "off"
     # The investigation agent, with the model of LLM_PROVIDER and LLM_MODEL.
     AGENT = "agent"
+
+
+class MalwareScanner(StrEnum):
+    """Who looks for viruses in new documents (ADR 0014). ClamAV for servers follows."""
+
+    # No document passes the checks.
+    OFF = "off"
+    # Windows Defender, for development on Windows.
+    DEFENDER = "defender"
+    # Knows only a virus made for tests. Staging and production refuse it.
+    FAKE = "fake"
 
 
 class LlmProvider(StrEnum):
@@ -140,6 +152,10 @@ class Settings(BaseSettings):
     # Drafts that no form used are deleted after this.
     unused_file_hours: int = Field(default=UNUSED_FILE_HOURS, ge=1, le=24 * 30)
 
+    # Documents of the knowledge base, for each organization (ADR 0014).
+    documents_per_hour: int = Field(default=UPLOADS_PER_HOUR, ge=1)
+    malware_scanner: MalwareScanner = MalwareScanner.OFF
+
     chat_responder: ChatResponder = ChatResponder.OFF
     # For each person in an organization (ADR 0009).
     messages_per_hour: int = Field(default=MESSAGES_PER_HOUR, ge=1)
@@ -168,6 +184,8 @@ class Settings(BaseSettings):
         if self.app_env is AppEnv.PRODUCTION and self.chat_responder is ChatResponder.STAND_IN:
             raise ValueError("CHAT_RESPONDER=stand_in is not allowed in production (ADR 0009)")
         if self.is_deployed:
+            if self.malware_scanner is MalwareScanner.FAKE:
+                raise ValueError("MALWARE_SCANNER=fake is only for development (ADR 0014)")
             if self.database_url.get_secret_value() == _LOCAL_DATABASE_URL:
                 raise ValueError("DATABASE_URL must be set outside local development")
             if self.storage_folder == _LOCAL_STORAGE or not self.storage_folder.is_absolute():

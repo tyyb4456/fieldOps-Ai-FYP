@@ -7,12 +7,14 @@ process of the API.
 
 import re
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import pymupdf
 
 from app.application.knowledge.documents import Page, UnreadableDocumentError
+from app.domain.knowledge.documents import Refusal
 
 # Fewer characters than this on a page is a picture of a page, or an empty one.
 _LITTLE_TEXT = 40
@@ -30,18 +32,50 @@ _BLANK_LINES = re.compile(r"\n{3,}")
 
 class PyMuPDFLoader:
     def load(self, path: Path) -> tuple[Page, ...]:
-        try:
-            document: Any = pymupdf.open(path, filetype="pdf")  # type: ignore[no-untyped-call]
-        except Exception as error:
-            raise UnreadableDocumentError("The file is not a PDF that can be read.") from error
-        with document:
-            if document.needs_pass:
-                raise UnreadableDocumentError("The PDF is protected by a password.")
-            if _is_scanned(document):
-                raise UnreadableDocumentError(
-                    "The PDF is a scan without text. Upload a version whose text can be selected."
-                )
+        with _opened(path) as document:
             return tuple(_pages(document))
+
+
+def count_pages(path: Path, *, limit: int) -> int:
+    """For the check of a new file: the same as ``load`` asks for, and not too many pages."""
+    with _opened(path, limit=limit) as document:
+        return len(document)
+
+
+@contextmanager
+def _opened(path: Path, *, limit: int | None = None) -> Iterator[Any]:
+    """Raises ``UnreadableDocumentError``. With ``MemoryError``, nobody knows anything about the
+    file."""
+    try:
+        document: Any = pymupdf.open(path, filetype="pdf")  # type: ignore[no-untyped-call]
+    except Exception as error:
+        raise _unreadable(error) from error
+    with document:
+        if document.needs_pass:
+            raise UnreadableDocumentError(Refusal.PASSWORD, "The PDF is protected by a password.")
+        if limit is not None and len(document) > limit:
+            raise UnreadableDocumentError(
+                Refusal.TOO_MANY_PAGES, f"The PDF has more than {limit} pages."
+            )
+        try:
+            is_scanned = _is_scanned(document)
+        except Exception as error:
+            raise _unreadable(error) from error
+        if len(document) == 0:
+            raise UnreadableDocumentError(Refusal.UNREADABLE, "The PDF has no pages.")
+        if is_scanned:
+            raise UnreadableDocumentError(
+                Refusal.NO_TEXT,
+                "The PDF is a scan without text. Upload a version whose text can be selected.",
+            )
+        yield document
+
+
+def _unreadable(error: Exception) -> Exception:
+    # MuPDF says "malloc (… bytes) failed", as an error like any other.
+    if isinstance(error, MemoryError) or "alloc" in str(error):
+        return MemoryError()
+    return UnreadableDocumentError(Refusal.UNREADABLE, "The file is not a PDF that can be read.")
 
 
 def _is_scanned(document: Any) -> bool:

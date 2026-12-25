@@ -20,6 +20,7 @@ from app.infrastructure.execution.failures import record_task_failure
 from app.infrastructure.execution.retries import TRANSIENT_ERRORS
 from app.infrastructure.observability.logging import configure_logging
 from app.workers.jobs import (
+    DEFAULT_QUEUES,
     EVENT_JOBS,
     HARD_LIMIT_S,
     REGULAR_JOBS,
@@ -69,8 +70,9 @@ def build_celery(
     app = Celery("fieldops", broker=settings.redis_url, set_as_current=False)
     app.conf.update(
         task_default_queue=Queue.GENERAL.value,
-        # ``worker`` without ``-Q`` listens to both.
-        task_queues={queue.value: {} for queue in Queue},
+        # ``worker`` without ``-Q`` listens to these. Celery makes the others when a message is
+        # sent to them, or when ``-Q`` names them.
+        task_queues={queue.value: {} for queue in DEFAULT_QUEUES},
         task_routes={
             WORKFLOW_TASK: {"queue": Queue.WORKFLOW.value},
             **{job.name: {"queue": job.queue.value} for job in EVENT_JOBS.values()},

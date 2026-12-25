@@ -1,6 +1,6 @@
 # ADR 0014 — Knowledge ingestion and retrieval decisions
 
-- **Status:** Accepted (2026-12-25)
+- **Status:** Accepted (2026-12-25). Part B added on 2026-12-25
 - **Date:** 2026-12-25
 - **Deciders:** Project owner
 - **Related docs:** Doc 05 §5; Doc 07; Doc 08; Doc 09 §14.1, §15; Doc 11 §21; Doc 12 Phase 10; ADR 0002, ADR 0010
@@ -30,7 +30,7 @@ decision names the part that builds it.
 
 1. **PyMuPDF reads the PDFs**, called directly and not through a LangChain wrapper. (A) See "The licence".
 2. **Text recognition is off.** It crashed in Spike B. A scan without text is refused with a clear message. (A)
-3. **A file is read in a process of its own**, with limits for time and memory. (C)
+3. **A file is read in a process of its own**, with limits for time and memory. (B for the checks, C for the text)
 4. **Pieces are cut at headings first and then at a size**, with the two splitters of LangChain. The header of a
    table is repeated in each part of it, and a line with title, models and section is embedded with the text. (A)
 5. **The embedding model runs on our own machine** with ONNX Runtime and without PyTorch. No text goes to a
@@ -106,8 +106,8 @@ machine. "Top 5" means that the answer is in one of the first five results.
 | Asked in Roman Urdu, searched as it is (goal) | ≥ 60% | 26.7% | 26.7% | 46.7% | 53.3% |
 
 **One target is missed:** 9 of 15 English searches for questions in Urdu, instead of 12. They are short and seldom
-name the machine, so the right words are found in other manuals. The owner decides whether this is accepted until
-Part F, or whether a larger model is tried.
+name the machine, so the right words are found in other manuals. The owner accepted this on 2026-12-25 until
+Part F, which measures it again.
 
 What these numbers do not show:
 
@@ -140,11 +140,52 @@ the embedding of the question.
 - Doc 07 §20 puts everything into `app/knowledge/`. The code is split into the layers of Doc 02 instead.
 - Doc 07 §3.1 forbids our own code for joining results. Decision 23 is an exception, and §10.4 names the reason.
 
+### Decisions made while building Part B
+
+27. **Two states instead of one long list.** A version is `quarantined`, `checked` or `rejected`; Part C adds
+    `published`, `superseded` and `revoked`. Its check is a job of its own: `queued`, `processing`, `succeeded` or
+    `failed`. A bad file is `rejected`. If nobody knows whether it is good (no scanner, a limit, a crash), the job
+    is `failed`, the file stays in quarantine, and an admin can check it again
+    (`POST .../versions/{version_id}/check`).
+28. **No file passes without a clear yes.** `MALWARE_SCANNER` is `off` by default, and then every check fails.
+    Defender's exit code 2 means "found something" and also "did not work"
+    ([Microsoft](https://learn.microsoft.com/en-us/defender-endpoint/command-line-arguments-microsoft-defender-antivirus)),
+    so code 0 and the words "found no threats" are both needed. The words are English: on a Windows in another
+    language no file passes. `fake` is refused on staging and production.
+29. **The virus scan comes first**, before anything opens the file. The page says that `MpCmdRun` needs an
+    administrator; on the developer's machine it worked without, on 2026-12-25: a PDF passed in 0.2 seconds, and the
+    harmless EICAR test file was found.
+30. **The process that opens a PDF** gets one path and its limits, and none of our settings. It limits itself before
+    it loads PyMuPDF: `setrlimit` on Linux, a job object on Windows, where it also cannot start another program. It
+    answers with a number of pages or a reason from a fixed list; anything else counts as "did not work".
+31. **60 seconds, 512 MB and 500 pages.** The plan began with 120 seconds and 1 GB. The 13 PDFs of Part A (up to 213
+    pages and 37 MB) need at most 2.2 seconds, and passed with 64 MB too. These limits are only for the check:
+    reading the text needs far more (see "Results of Part A"), so Part C sets its own.
+32. **The person is checked before the file is read.** The framework reads a form first and asks who is calling
+    later. For 50 MB that is too late, so these two routes read their form themselves, after the permission.
+33. **The same file is only once in an organization.** The refusal names the document that has it. After a rejection
+    it may come again. The file of a rejected version is deleted at once; its row and the reason stay.
+34. **A worker without `-Q` listens only to `general` and `notifications`.** The README and Doc 08 said so, but it
+    also took `workflow`. The new queue `ingestion` needs a worker of its own.
+35. **Every document belongs to one organization.** Doc 03 allowed documents of the platform for everybody. Nobody
+    needs them yet, and an empty organization is easy to get wrong.
+36. **Manufacturer and model are text**, as on the equipment itself. Doc 07 expected IDs of a catalog that does not
+    exist. A document without any counts for all equipment.
+
+Postponed, with the reason:
+
+- **To Part C:** publishing (`POST .../versions/{version_id}/publish`), revoking, and changing the details of a
+  document, because they matter only when something can be searched.
+- **To Part D:** opening the original, and what to do with attachments and scripts inside a PDF. Until then nobody
+  can get a file out again.
+- **Before a server is used:** ClamAV. Until then a server cannot accept documents. Also no network for the process
+  that opens a PDF; the limits do not block it.
+- **Not in this phase:** scanning the photos and files of complaints and jobs (Doc 11 §9.4).
+
 ## Consequences
 
 - The backend needs PyMuPDF, ONNX Runtime, NumPy and tokenizers, which are large. They are in a dependency group of
   their own. The embedding model is a file that is not in Git and must be downloaded once.
-- **Open for the owner:** the missed target above.
 - **Open for the owner:** the repository has no licence file. Before other people use the app over a network, it
   needs one that fits the AGPL, and a link to the source in the app.
 - A new embedding model means that everything is embedded again, and that the threshold is measured again.

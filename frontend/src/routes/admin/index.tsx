@@ -7,8 +7,9 @@ import { Overview } from './overview'
 import { AdminReview } from './review'
 import { Reviews } from './reviews'
 
-// Used now and then, so the daily screens do not wait for it.
+// Used now and then, so the daily screens do not wait for them.
 const SetupRoutes = lazy(() => import('./setup'))
+const KnowledgeRoutes = lazy(() => import('./knowledge'))
 
 export default function AdminRoutes() {
   return (
@@ -19,6 +20,7 @@ export default function AdminRoutes() {
       <Route path="complaints" element={<AdminComplaints />} />
       <Route path="complaints/:complaintId" element={<AdminComplaint />} />
       <Route path="setup/*" element={<SetupRoutes />} />
+      <Route path="knowledge/*" element={<KnowledgeRoutes />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )

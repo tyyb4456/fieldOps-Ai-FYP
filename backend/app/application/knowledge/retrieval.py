@@ -12,6 +12,8 @@ from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
+from app.domain.knowledge.documents import DocType
+
 NO_KNOWLEDGE = "no relevant approved knowledge found"
 # Not the same: nobody has looked, because there is nothing to search yet.
 KNOWLEDGE_UNAVAILABLE = (
@@ -20,11 +22,6 @@ KNOWLEDGE_UNAVAILABLE = (
 )
 QUERY_LENGTH = 300
 MAX_RESULTS = 5
-
-
-class DocType(StrEnum):
-    MANUAL = "manual"
-    PARTS = "parts"
 
 
 class ContentType(StrEnum):

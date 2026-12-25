@@ -3,6 +3,7 @@
  * a slow computer does not spend the time of the first test on it.
  */
 import '@/routes/admin'
+import '@/routes/admin/knowledge'
 import '@/routes/admin/setup'
 import '@/routes/conversations'
 import '@/routes/customer'

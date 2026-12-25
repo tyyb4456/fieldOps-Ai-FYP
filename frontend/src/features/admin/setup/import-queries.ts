@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useApi } from '@/lib/api/api-context'
 import { send, type Schemas } from '@/lib/api/client'
-import { ApiError } from '@/lib/api/errors'
+import type { ApiError } from '@/lib/api/errors'
+import { readNow } from '@/lib/api/upload'
 import { BACKGROUND_INTERVAL } from '@/lib/query/intervals'
 import { useAction } from '@/lib/query/use-action'
 import { usePages } from '@/lib/query/use-pages'
@@ -55,19 +56,6 @@ export function useImportRows({ id, status }: Import, action: RowAction | undefi
       }),
     ),
   )
-}
-
-/** A file that was saved again after it was chosen cannot be read by the browser any more. */
-async function readNow(file: File) {
-  try {
-    return new File([await file.arrayBuffer()], file.name, { type: file.type })
-  } catch {
-    throw new ApiError(
-      422,
-      'FILE_NOT_READABLE',
-      'This file was changed or moved after you chose it. Choose it again.',
-    )
-  }
 }
 
 export function useUpload() {

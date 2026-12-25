@@ -99,8 +99,8 @@ Customer users belong to an organization through
 (complaints, work orders, assets, conversations, approval requests,
 outbox events, audit events, idempotency records, notifications).
 Human-readable references are unique per organization. Knowledge
-documents carry a nullable `organization_id` (NULL = platform-wide
-approved knowledge). The only tables without the column are
+documents belong to one organization too; there are none for the whole
+platform (ADR 0014, decision 35). The only tables without the column are
 `organizations` and `users`, because one person can belong to several
 organizations. Foreign keys between tenant tables include `organization_id`,
 so the database itself refuses a link between two organizations (ADR 0004).
@@ -541,13 +541,28 @@ dispatch intent; these tables record delivery.
 
 ### 4.14 Knowledge versions and ingestion jobs
 
-**knowledge_doc_versions** - ID, document ID, version/revision, lifecycle
-status (draft, approved, active, superseded, revoked), content hash,
-object-storage key, timestamps. `knowledge_chunks.document_version_id`
-references it.
+Built in Phase 10, Part B (migration 0029). All four have `organization_id`.
 
-**ingestion_jobs** - ID, document version ID, stage, status, attempt
-count, error class, timestamps (Doc 07 §15).
+**knowledge_documents** - ID, title, `doc_type` (`manual`, `parts`), `audience`
+(`technical` by default, or `customer`), publisher, language (two letters),
+timestamps.
+
+**knowledge_document_models** - ID, document ID, manufacturer, model, both as
+text like on an asset. A document without a row counts for all equipment.
+
+**knowledge_doc_versions** - ID, document ID, `number` (1, 2, …), the revision
+as the publisher calls it, `status`, `refusal`, file name, storage key,
+SHA-256, size, number of pages, who uploaded it, `checked_at`,
+`file_deleted_at`, timestamps. Status: `quarantined`, `checked`, `rejected`;
+Part C adds `published`, `superseded` and `revoked` (Doc 07 §5). The same file
+is only once in an organization, except for rejected versions.
+`knowledge_chunks.document_version_id` references it.
+
+**ingestion_jobs** - One check of one version: ID, document version ID, `status`
+(`queued`, `processing`, `succeeded`, `failed`), `stage` (`virus_scan`,
+`reading`), `problem`, attempt count, the claim of a worker, `ended_at`,
+timestamps. Only one is open for a version at a time. Its ID is the
+`operation_id` of Doc 09 §14.2.
 
 **knowledge_chunks** is the table managed through LangChain's
 `PGVectorStore` (Doc 07 §9.2): chunk text, embedding, and metadata as
@@ -981,6 +996,7 @@ immediately.
   event_receipts             Events already handled by a consumer
   audit_events               Audit trail
   knowledge_documents        RAG source metadata
+  knowledge_document_models  Equipment models of a document
   knowledge_chunks           Chunk text/metadata/vector
   upsertion_record           LangChain indexing record manager
 

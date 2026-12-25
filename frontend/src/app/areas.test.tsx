@@ -58,7 +58,12 @@ beforeEach(() => {
 describe('one role', () => {
   it.each([
     ['customer', '/customer', 'Home', ['Home', 'Complaints', 'Profile']],
-    ['admin', '/admin', 'Overview', ['Overview', 'Reviews', 'Complaints', 'Setup', 'Profile']],
+    [
+      'admin',
+      '/admin',
+      'Overview',
+      ['Overview', 'Reviews', 'Complaints', 'Setup', 'Knowledge', 'Profile'],
+    ],
     ['technician', '/technician', 'My jobs', ['My jobs', 'Profile']],
   ] as const)('%s has an area and navigation', async (role, path, title, navigation) => {
     person({ [ACME]: [role] })
@@ -75,7 +80,7 @@ describe('one role', () => {
 
   it.each([
     ['customer', ['Home', 'Conversations', 'Complaints', 'Profile']],
-    ['admin', ['Overview', 'Reviews', 'Complaints', 'Assistant', 'Setup', 'Profile']],
+    ['admin', ['Overview', 'Reviews', 'Complaints', 'Assistant', 'Setup', 'Knowledge', 'Profile']],
     ['technician', ['My jobs', 'Assistant', 'Profile']],
   ] as const)('%s also has the chat when somebody answers there', async (role, navigation) => {
     person({ [ACME]: [role] }, [role])
