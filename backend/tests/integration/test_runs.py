@@ -560,12 +560,14 @@ def test_when_the_process_ends_its_runs_are_interrupted(talk: Talk) -> None:
     at_work, go_on = threading.Event(), threading.Event()
     talk.responder.script = ("Half", at_work.set, go_on.wait, " more")
     conversations = [talk.chats.general() for _ in range(2)]
+    releaser = threading.Timer(0.1, go_on.set)
+    releaser.start()
     try:
         with talk.pool(at_once=1) as pool:
             runs = [talk.send(one, launcher=pool) for one in conversations]
             assert at_work.wait(PATIENCE_S)
     finally:
-        go_on.set()
+        releaser.join(PATIENCE_S)
 
     for run in runs:
         assert talk.row(run).status is RunStatus.INTERRUPTED
