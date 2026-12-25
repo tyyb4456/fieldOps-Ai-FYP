@@ -880,3 +880,18 @@ Part D of Phase 9 (ADR 0013, decisions 52 to 59), and the exit check of the phas
 | An entry that the technician did not ask for is a problem of safety, because it is saved at once | ADR 0013 |
 | Fixed: for a report that came back, the assistant's next step is to answer the question | ADR 0013 |
 | Part D is built, and the exit criteria of Phase 9 are met | 12 Phase 9 |
+
+## Revision 2.40 -- Phase 10, measure and decide
+
+Part A of Phase 10 (ADR 0014). New packages: PyMuPDF, ONNX Runtime, tokenizers, NumPy, langchain-text-splitters. No migration, endpoint, screen, event, setting, or permission. No real model calls and no paid embeddings.
+
+| Decision | Where |
+|---|---|
+| The plan of Phase 10 in six parts and its recommendations | 12 Phase 10, ADR 0014 |
+| PyMuPDF reads the PDFs, in one file only; the project owner accepts the AGPL-3.0 | 01 §1.16, 07 §3.1, ADR 0014 |
+| `bge-small-en-v1.5` on our own machine, with a threshold of 0.70 | 07 §9.1, ADR 0014 |
+| Chunks of 1500 characters with 200 overlap | 07 §8.3, ADR 0014 |
+| Our own order of the results instead of rank fusion; all 22 exact identifiers of Spike B are found | 07 §9.2, §10.4, ADR 0014 |
+| `devtools.knowledge`: 136 questions and the targets, committed before the first run | ADR 0014 |
+| One target is missed and open: English searches from questions in Urdu, 60% instead of 80% | 07 §22, 12 Phase 10, ADR 0014 |
+| Part A is built | 12 Phase 10 |

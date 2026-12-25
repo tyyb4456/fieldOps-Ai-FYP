@@ -1,7 +1,7 @@
 """What the search must reach. Written down on 2026-12-25, before the first run (ADR 0014).
 
-The question set is in ``questions.json``: the 49 questions of Spike B ("old"), new English ones, and
-15 questions in Urdu and the same 15 in Roman Urdu. Settings may be tuned on the old ones only.
+The question set is in ``questions.json``: the 49 questions of Spike B ("old"), new English ones,
+and 15 questions in Urdu and the same 15 in Roman Urdu. Settings may be tuned on the old ones only.
 """
 
 from dataclasses import dataclass

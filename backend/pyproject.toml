@@ -37,7 +37,7 @@ knowledge = [
     "numpy>=2.5",
     "onnxruntime>=1.32",
     "pymupdf==2.3",
-    "tokenizers>=0.23",
+    "tokenizers>=1.0",
 ]
 
 [tool.uv]
@@ -78,8 +78,8 @@ plugins = ["pydantic.mypy"]
 files = ["app", "devtools", "migrations", "tests"]
 
 [[tool.mypy.overrides]]
-# Celery and kombu have no types.
-module = ["celery.*", "kombu.*"]
+# Without types: Celery, kombu, ONNX Runtime, psutil.
+module = ["celery.*", "kombu.*", "onnxruntime.*", "psutil.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

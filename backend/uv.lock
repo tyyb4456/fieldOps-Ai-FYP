@@ -941,7 +941,7 @@ knowledge = [
     { name = "numpy", specifier = ">=2.5" },
     { name = "onnxruntime", specifier = ">=1.32" },
     { name = "pymupdf", specifier = "==2.3" },
-    { name = "tokenizers", specifier = ">=0.23" },
+    { name = "tokenizers", specifier = ">=1.0" },
 ]
 
 [[package]]
