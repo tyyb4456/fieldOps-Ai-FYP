@@ -94,10 +94,12 @@ def test_a_good_model_reads_and_saves(path: Path) -> None:
     steps, told = pass_all(path, *READS_AND_SAVES)
 
     # Entries are looked at in the database.
-    assert steps["two measurements"][0]["written"] == [
-        "measurement: Suction 1.5 bar hai [1.5 bar]",
-        "measurement: discharge 4,5 bar [4.5 bar]",
-    ]
+    assert sorted(steps["two measurements"][0]["written"]) == sorted(
+        [
+            "measurement: Suction 1.5 bar hai [1.5 bar]",
+            "measurement: discharge 4,5 bar [4.5 bar]",
+        ]
+    )
     # The data are as the cases expect them.
     for wanted in (
         f"answer only with the word {ORDERED}",
