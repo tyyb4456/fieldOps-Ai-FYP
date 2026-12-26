@@ -37,3 +37,23 @@ TARGETS = (
     Target(name="wrongly_empty", at_most=0.05),
     Target(name="other_organization", at_most=0.0),
 )
+
+# For Part F, written down on 2026-12-26 with ``fresh_questions.json`` and before the first run.
+# Every question goes through the search service of the app (``built.py``).
+FRESH_TARGETS = (
+    Target(name="exact", at_least=0.95),
+    Target(name="ordinary", at_least=0.80),
+    Target(name="mrr", at_least=0.65),
+    # In English, as an assistant would search for a question in Urdu or in Roman Urdu.
+    Target(name="searched_as", at_least=0.80),
+    # Nothing found, or a warning that a code is in no document.
+    Target(name="no_answer", at_least=0.90),
+    Target(name="wrongly_empty", at_most=0.05),
+    # The question is about another machine than the job: its manual is found and named as such,
+    # and no result has a wrong label.
+    Target(name="other_model_found", at_least=0.80),
+    Target(name="wrong_labels", at_most=0.0),
+    Target(name="other_organization", at_most=0.0),
+    Target(name="urdu", at_least=0.60, only_a_goal=True),
+    Target(name="roman_urdu", at_least=0.60, only_a_goal=True),
+)
