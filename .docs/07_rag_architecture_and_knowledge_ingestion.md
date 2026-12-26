@@ -138,7 +138,7 @@ the FieldOps-specific parts.
 | Embed | None: ONNX Runtime directly, behind our own small interface (§9.1) | Record embedding model and version in chunk metadata; re-embed when it changes |
 | Store and search | None: our own tables and SQLAlchemy (§9.2) | Table layout and migrations, indexes, organization/ACL/status filters |
 | Retriever | None | `KnowledgeRetrievalService` that always applies organization, access, status, and applicability |
-| Rerank (optional) | `ContextualCompressionRetriever` with `CrossEncoderReranker` (self-hosted cross-encoder) | Off by default; enable only if evaluation shows a gain |
+| Rerank (optional) | `ContextualCompressionRetriever` with `CrossEncoderReranker` (self-hosted cross-encoder) | On since Phase 10, with ONNX Runtime and without these classes (§10.5) |
 | Incremental indexing | None (§15.1) | Document/version registry, preparation in steps, atomic publish, supersede and revoke lifecycle |
 | Agent tool | `@tool(response_format="content_and_artifact")`: compact text for the model, raw `Document` objects as the tool-message artifact | Evidence IDs and citation validation using the artifact |
 | Loop limits | `ToolCallLimitMiddleware` (`tool_name`, `run_limit`) and `ModelCallLimitMiddleware` on `create_agent` | Tool-time and evidence-size limits |
@@ -599,7 +599,8 @@ Rules from Spike B (ADR 0002):
     search needs every word to match, so whole questions rarely hit.
 -   **Similarity threshold.** When neither an identifier nor any piece reaches
     it, nothing is returned. It does not remove single pieces (ADR 0014). The value belongs to one embedding model
-    (0.70 for `bge-small-en-v1.5`) and is calibrated again for any other.
+    (0.69 for `bge-small-en-v1.5`) and is calibrated again for any other. It
+    counts only when the reranker cannot decide (§10.5).
 -   **Identifier not found.** When an identifier in the query is in no document
     the caller may see, the result says so (`identifiers_not_found`). It never
     reveals whether another organization has it.
@@ -615,9 +616,20 @@ A reranker may evaluate a smaller candidate set using query-document
 relevance. It can improve precision, especially where initial search
 retrieves semantically similar but model-inapplicable content.
 
-Reranking is optional in the initial deployment. Add it if evaluation shows retrieval precision is insufficient and latency/cost are acceptable. Implementation if enabled: `ContextualCompressionRetriever` with `CrossEncoderReranker` and a self-hosted cross-encoder. Hosted rerank APIs only with explicit approval, because chunk text would leave our infrastructure.
+Since Phase 10 a reranker is on when `EMBEDDER=local`: `ms-marco-MiniLM-L6-v2`
+on our own machine, called directly with ONNX Runtime (ADR 0014, decisions 70 to 73).
 
-In Spike B a local reranker raised recall but did not fix exact identifiers (it gained one and lost another) and took about 3.5 seconds per search on a laptop. It stays off until Phase 10 measures it on real manuals.
+-   It reads the 20 nearest pieces together with the question, and its scores
+    replace the similarity in the order of §10.4.
+-   When no score reaches -3.0, there is no answer. The similarity separated
+    these cases badly.
+-   A question whose code is in a visible document is not reranked: the order by
+    codes is as good, and quicker.
+-   It needs about 2 seconds on a laptop, outside of any transaction.
+-   Without its file, the search works with the similarity threshold.
+
+Hosted rerank APIs only with explicit approval, because chunk text would leave
+our infrastructure.
 
 ### 10.6 Agentic retrieval (tool-driven)
 
@@ -1075,11 +1087,12 @@ internals or directly query vector tables.
 ## 22. Decisions intentionally left open
 
 -   Document formats supported in the first release.
--   Whether 9 of 15 is enough for English searches from questions in Urdu, or a
-    larger embedding model is tried (ADR 0014).
+-   English searches from questions in Urdu (settled for good searches: 37
+    of 40 fresh ones are found with the reranker. Open: of the searches that a
+    free model writes itself, 56 of 80 are found, ADR 0014).
 -   How to keep long procedures whole.
 -   Vector index type and tuning.
--   Whether reranking is turned on (off until Phase 10 measures it).
+-   Whether reranking is turned on (resolved: on, §10.5).
 -   Multimodal retrieval for diagrams/images.
 -   Citation UX and source viewer.
 -   Knowledge approval and publishing roles (resolved for MVP: the

@@ -22,7 +22,7 @@ class Candidate:
     position: int
     section: str
     kind: PieceKind
-    # Cosine similarity to the question, -1 to 1.
+    # Cosine similarity to the question, -1 to 1, or the score of the reranker.
     similarity: float
     # How many identifiers of the question it contains.
     identifiers: int = 0

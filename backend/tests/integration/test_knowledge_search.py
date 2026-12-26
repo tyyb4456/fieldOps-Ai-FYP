@@ -1,5 +1,6 @@
 """What a search finds and whom it answers, and who may open a document (ADR 0014, Part D)."""
 
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 from uuid import UUID, uuid4
@@ -7,9 +8,10 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import update
 
+from app.application.knowledge.checks import CheckFailedError
 from app.application.knowledge.retrieval import SearchRequest, SearchResult, SearchScope
 from app.application.knowledge.search import KnowledgeSearch
-from app.domain.knowledge.documents import Audience, DocType
+from app.domain.knowledge.documents import Audience, DocType, JobProblem
 from app.domain.organizations.enums import Role
 from app.infrastructure.database.models import Asset, KnowledgeChunk, WorkOrder
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
@@ -46,11 +48,15 @@ def _versions(found: Any) -> list[str]:
 
 
 def _retrieve(
-    knowledge: Knowledge, query: str, audience: Audience, embedder: Any = None
+    knowledge: Knowledge,
+    query: str,
+    audience: Audience,
+    embedder: Any = None,
+    reranker: Any = None,
 ) -> SearchResult:
     """As an agent does it."""
     return KnowledgeSearch(
-        unit_of_work_factory(knowledge.session_factory), embedder or knowledge.embedder
+        unit_of_work_factory(knowledge.session_factory), embedder or knowledge.embedder, reranker
     ).search(
         SearchScope(organization_id=knowledge.world.organization_id, audience=audience),
         SearchRequest(query=query),
@@ -279,3 +285,65 @@ def test_what_was_not_checked_or_not_cleaned_is_never_opened(knowledge: Knowledg
     ids = _published(knowledge)
     assert error_code(_open(knowledge, ids, ADMIN)) == (404, "NOT_FOUND")
     assert knowledge.http(ADMIN, f"{PATH}/{ids['document_id']}").status_code == 200
+
+
+# --- The second model ---------------------------------------------------------------------
+
+
+class ByWord:
+    """A text with this word is a good answer, and every other text is a bad one."""
+
+    def __init__(self, word: str) -> None:
+        self.word = word
+        self.asked: list[str] = []
+
+    def scores(self, question: str, texts: Sequence[str]) -> list[float]:
+        self.asked.append(question)
+        return [5.0 if self.word in text else -9.0 for text in texts]
+
+
+class NotThere:
+    def scores(self, question: str, texts: Sequence[str]) -> list[float]:
+        raise CheckFailedError(JobProblem.EMBEDDER_UNAVAILABLE)
+
+
+def test_the_second_model_decides_about_the_order_and_the_answer(knowledge: Knowledge) -> None:
+    knowledge.reader.texts[5] = "# Noise\n\nReplace the worn bearing when the motor is loud."
+    knowledge.reader.texts[6] = "# Oil\n\nThe motor needs new oil when the motor is loud, loud."
+    _published(knowledge)
+    question = "motor is loud, worn bearing"
+
+    def pages(reranker: Any) -> list[int]:
+        found = _retrieve(knowledge, question, Audience.TECHNICAL, reranker=reranker)
+        return [one.page_start for one in found.results]
+
+    assert pages(None)[0] == 5
+    assert pages(ByWord("new oil"))[0] == 6
+    # Close in its words, but no answer.
+    assert pages(ByWord("nowhere")) == []
+    # Without its file, everything is as it was before.
+    assert pages(NotThere()) == pages(None)
+
+
+def test_a_known_code_does_not_wait_for_the_second_model(knowledge: Knowledge) -> None:
+    ids = _published(knowledge)
+    reranker = ByWord("nowhere")
+    found = _retrieve(knowledge, "What does E7 mean?", Audience.TECHNICAL, reranker=reranker)
+
+    assert str(found.results[0].document_version_id) == ids["version_id"]
+    assert reranker.asked == []
+
+
+def test_a_version_revoked_while_the_second_model_reads_is_not_found(knowledge: Knowledge) -> None:
+    knowledge.reader.texts[5] = "# Noise\n\nReplace the worn bearing when the motor is loud."
+    ids = _published(knowledge)
+
+    class Slow(ByWord):
+        def scores(self, question: str, texts: Sequence[str]) -> list[float]:
+            knowledge.http(ADMIN, _path(ids, "/revoke"), {"reason": "Wrong."})
+            return super().scores(question, texts)
+
+    slow = Slow("bearing")
+    found = _retrieve(knowledge, "loud motor bearing", Audience.TECHNICAL, reranker=slow)
+    assert slow.asked
+    assert found.results == ()

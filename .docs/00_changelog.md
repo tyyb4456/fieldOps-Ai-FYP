@@ -958,3 +958,18 @@ Part E of Phase 10 (ADR 0014, decisions 58 to 67). Migration 0031, the event `so
 | Below an answer: newer version, withdrawn, or no source named | 10 §6.6, ADR 0014 |
 | Tests with documents that give orders | ADR 0014 |
 | Part E is built | 12 Phase 10 |
+
+## Revision 2.45 -- Phase 10, evaluation and exit check
+
+Part F of Phase 10 (ADR 0014, decisions 68 to 77), the last part. A second local model for the search, two corrections of the investigation, and the first run of the assistants with documents and a real model. No migration, no new package, no permission. Only made-up text went to the free model.
+
+| Decision | Where |
+|---|---|
+| A reranker on our own machine decides about the order and about "no answer" | 07 §10.5, ADR 0014 |
+| The similarity threshold is 0.69 and counts only without the reranker | 07 §10.4, ADR 0014 |
+| Searches from Urdu: the target is met for good searches, and open for those of a model | 07 §22, ADR 0014 |
+| Reports show no marks of the sources, and what xKiro does to their texts is repaired | ADR 0014 |
+| A chat only for questions about manuals (scope `knowledge`) follows after the app is complete | 04 §7, 09 §8.1, 12 Phase 10 |
+| Nothing against repeated searches for now | ADR 0014 |
+| Results of the search and of the assistants with documents | ADR 0014 |
+| Exit check of Phase 10, and what is open before a server is used | 12 Phase 10 |

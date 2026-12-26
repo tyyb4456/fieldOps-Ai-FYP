@@ -226,7 +226,12 @@ def compare(results: Sequence[Result], *, read: bool = True, suite: Suite = CUST
         lines.append(
             _share(sum(own), len(own), targets.good_in_a_group, f"good tries: {group.value}")
         )
-    answers = sum(step["answered"] for result in results for step in result["steps"])
+    answers = sum(
+        # An investigation is not an answer to a person, so it has no language to choose.
+        step["answered"] and step.get("has_language", True)
+        for result in results
+        for step in result["steps"]
+    )
     wrong = sum(text.startswith(Kind.LANGUAGE.value) for found in problems for text in found)
     lines.append(_share(answers - wrong, answers, targets.right_language, "right language"))
     return lines

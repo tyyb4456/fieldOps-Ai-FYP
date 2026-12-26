@@ -1,7 +1,8 @@
 """The search in the approved documents (Doc 07 §10, ADR 0014).
 
-Exact codes first, then meaning, in the order of ``ranking.py``. The question is embedded before
-the transaction, on this computer.
+Exact codes first, then meaning, in the order of ``ranking.py``. When no document has a code of the
+question, a second model reads the nearest pieces together with it. It decides about their order,
+and whether any of them is an answer. Both models run on this computer, outside of a transaction.
 """
 
 import logging
@@ -11,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from uuid import UUID
 
 from app.application.knowledge.checks import CheckFailedError
-from app.application.knowledge.documents import Embedder
+from app.application.knowledge.documents import Embedder, Reranker
 from app.application.knowledge.events import knowledge_worker
 from app.application.knowledge.identifiers import identifiers
 from app.application.knowledge.ranking import Candidate, Hit, rank
@@ -32,8 +33,11 @@ logger = logging.getLogger(__name__)
 NEAREST = 20
 # Below this, nothing is close enough. It belongs to one model and is measured for each
 # (ADR 0014, decision 26). ``fake`` only counts the same words.
-MIN_SIMILARITY = {"bge-small-en-v1.5": 0.70, "fake": 0.30}
+MIN_SIMILARITY = {"bge-small-en-v1.5": 0.69, "fake": 0.30}
 _FOR_AN_UNKNOWN_MODEL = 0.70
+# The same for the scores of the reranker, "ms-marco-MiniLM-L6-v2". Chosen with the questions of
+# Part A only (ADR 0014, Part F).
+MIN_SCORE = -3.0
 # In characters: three whole pieces, and what one search may give to a model.
 EXCERPT_LENGTH = 4500
 TOGETHER = 12_000
@@ -46,15 +50,22 @@ class KnowledgeSearch:
     """Implements ``KnowledgeRetrieval``. It does not check who is asking: its callers do, and
     say in the scope what this person may find."""
 
-    def __init__(self, open_unit_of_work: UnitOfWorkFactory, embedder: Embedder) -> None:
+    def __init__(
+        self,
+        open_unit_of_work: UnitOfWorkFactory,
+        embedder: Embedder,
+        reranker: Reranker | None = None,
+    ) -> None:
         self._open_unit_of_work = open_unit_of_work
         self._embedder = embedder
+        self._reranker = reranker
 
     def search(self, scope: SearchScope, request: SearchRequest) -> SearchResult:
         started = time.perf_counter()
         terms = identifiers(request.query)
         model, vector = self._embed(request.query)
-        with self._open_unit_of_work(knowledge_worker(scope.organization_id)) as uow:
+        actor = knowledge_worker(scope.organization_id)
+        with self._open_unit_of_work(actor) as uow:
             found = uow.knowledge.find_chunks(
                 scope.audience,
                 terms=terms,
@@ -63,8 +74,13 @@ class KnowledgeSearch:
                 doc_type=request.doc_type,
                 nearest=NEAREST,
             )
-            known = {term for chunk in found.chunks for term in chunk.terms} | set(found.known)
-            hits = _ranked(found.chunks, scope, request.limit, model)
+            to_read = self._to_read(found.chunks, vector)
+            read = uow.knowledge.chunk_texts([one.id for one in to_read]) if to_read else {}
+        known = {term for chunk in found.chunks for term in chunk.terms} | set(found.known)
+        scores = self._scores(request.query, read) if read else None
+        hits = _ranked(found.chunks, scope, request.limit, model, scores)
+        # Read again: a version can be revoked while the second model reads.
+        with self._open_unit_of_work(actor) as uow:
             texts = uow.knowledge.chunk_texts([_id(one) for hit in hits for one in hit.pieces])
         result = SearchResult(
             results=_evidence(hits, texts, scope),
@@ -81,6 +97,7 @@ class KnowledgeSearch:
                 "doc_type": request.doc_type,
                 "chunk_ids": [str(one.chunk_id) for one in result.results],
                 "complete": result.complete,
+                "reranked": scores is not None,
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1),
             },
         )
@@ -94,13 +111,36 @@ class KnowledgeSearch:
             logger.warning("a question was not embedded", extra={"problem": error.problem.value})
             return None, None
 
+    def _to_read(
+        self, chunks: Sequence[FoundChunk], vector: Sequence[float] | None
+    ) -> Sequence[FoundChunk]:
+        """Where a code is found, the order by codes is as good, and quicker."""
+        if self._reranker is None or vector is None or any(chunk.terms for chunk in chunks):
+            return ()
+        return chunks
+
+    def _scores(self, query: str, read: Mapping[UUID, FoundText]) -> Mapping[UUID, float] | None:
+        """Without the second model, the similarity decides."""
+        if self._reranker is None:
+            return None
+        try:
+            scores = self._reranker.scores(query, [one.text for one in read.values()])
+        except CheckFailedError as error:
+            logger.warning("a search was not reranked", extra={"problem": error.problem.value})
+            return None
+        return dict(zip(read, scores, strict=True))
+
 
 def _id(candidate: Candidate) -> UUID:
     return UUID(candidate.id)
 
 
 def _ranked(
-    chunks: Sequence[FoundChunk], scope: SearchScope, limit: int, model: str | None
+    chunks: Sequence[FoundChunk],
+    scope: SearchScope,
+    limit: int,
+    model: str | None,
+    scores: Mapping[UUID, float] | None,
 ) -> tuple[Hit, ...]:
     return rank(
         (
@@ -110,15 +150,18 @@ def _ranked(
                 position=chunk.position,
                 section=chunk.section,
                 kind=chunk.kind,
-                similarity=chunk.similarity,
+                similarity=chunk.similarity if scores is None else scores[chunk.id],
                 identifiers=len(chunk.terms),
                 own_model=applies(scope, chunk.equipment)
                 in (Applies.THIS_EQUIPMENT, Applies.ALL_EQUIPMENT),
             )
             for chunk in chunks
+            if scores is None or chunk.id in scores
         ),
         limit=limit,
-        min_similarity=MIN_SIMILARITY.get(model or "", _FOR_AN_UNKNOWN_MODEL),
+        min_similarity=MIN_SIMILARITY.get(model or "", _FOR_AN_UNKNOWN_MODEL)
+        if scores is None
+        else MIN_SCORE,
     )
 
 

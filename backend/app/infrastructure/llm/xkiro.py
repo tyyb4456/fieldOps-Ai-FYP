@@ -25,5 +25,21 @@ def unwrapped(arguments: Mapping[str, object]) -> dict[str, object]:
         found = {name: mark.fullmatch(text) for name, text in texts.items()}
         marks = {match and match[2] for match in found.values()}
         if len(marks) == 1 and None not in marks:
-            return dict(arguments) | {name: match[1] for name, match in found.items() if match}
+            (own,) = marks
+            clean = {name: match[1] for name, match in found.items() if match}
+            return {name: clean.get(name, _inside(one, own)) for name, one in arguments.items()}
     return dict(arguments)
+
+
+def _inside(value: object, own: str | None) -> object:
+    """Texts in lists and objects, for example the findings of a report. Only with the same mark."""
+    if isinstance(value, str):
+        for mark in _MARKED:
+            match = mark.fullmatch(value)
+            if match and match[2] == own:
+                return match[1]
+    if isinstance(value, list):
+        return [_inside(one, own) for one in value]
+    if isinstance(value, dict):
+        return {name: _inside(one, own) for name, one in value.items()}
+    return value

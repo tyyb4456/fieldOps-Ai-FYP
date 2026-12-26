@@ -476,7 +476,7 @@ details, the messages, and every change, on every request:
 | Technician | `work_order`, `general` |
 | Admin | `complaint`, `general` |
 
-Nobody can open `knowledge`. Questions about documents are asked in the other chats (ADR 0014).
+Nobody can open `knowledge` yet: a chat only for questions about manuals follows after the app is complete. Until then they are asked in the other chats (ADR 0014).
 
 ## 8. Authorization in Application Use Cases
 

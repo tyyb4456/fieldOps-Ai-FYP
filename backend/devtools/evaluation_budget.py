@@ -10,6 +10,7 @@ The list is in Git (``evaluation_runs.json``), with the answers. Everything in i
 
 import json
 import os
+import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -29,6 +30,8 @@ LIST = Path(__file__).with_name("evaluation_runs.json")
 ADMIN_LIST = Path(__file__).with_name("evaluation_admin_runs.json")
 # And so has the Technician Agent.
 TECHNICIAN_LIST = Path(__file__).with_name("evaluation_technician_runs.json")
+# The three agents that search in documents, together.
+DOCUMENT_LIST = Path(__file__).with_name("evaluation_document_runs.json")
 ONE_DAY = timedelta(hours=24)
 
 
@@ -71,6 +74,18 @@ PHASE_9 = Allowed(
     tokens=6_000_000,
     tokens_in_a_day=6_000_000,
     not_before=date(2026, 12, 24),
+)
+
+# For Phase 10, Part F: accepted by the owner on 2026-12-26, for a free model of xKiro. One pass has
+# 90 tries, for which about 280 calls and 2,200,000 tokens are expected, and 80 short calls that
+# only write a search. The rest is for what has to be asked again. xKiro stops earlier on its own,
+# after its free tokens of the day. The owner raised the tokens of a day from 1,000,000 on the same
+# day; the whole did not change.
+PHASE_10 = Allowed(
+    calls=500,
+    tokens=4_500_000,
+    tokens_in_a_day=3_000_000,
+    not_before=date(2026, 12, 26),
 )
 
 # No text has more tokens than bytes. xKiro adds about 1,300 tokens of its own to each call, so
@@ -175,7 +190,19 @@ class Budget:
         new = self.path.with_suffix(".new")
         runs = [*self.earlier, self.run]
         new.write_text(json.dumps(runs, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        os.replace(new, self.path)
+        _put_in_place(new, self.path)
+
+
+def _put_in_place(new: Path, path: Path, *, tries: int = 50) -> None:
+    """Windows refuses this while another program reads the old file, such as a virus scanner."""
+    for left in reversed(range(tries)):
+        try:
+            os.replace(new, path)
+            return
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.1)
 
 
 def read_runs(path: Path) -> list[dict[str, Any]]:

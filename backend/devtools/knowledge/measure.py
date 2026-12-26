@@ -197,16 +197,16 @@ def search(
     )
 
 
-def _plain(value: str) -> str:
+def plain(value: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[*_`|]|<br>", " ", value)).lower().strip()
 
 
 def first_right(question: Mapping[str, Any], hits: Sequence[Hit], texts: Mapping[Any, str]) -> int:
     """The place of the first hit that contains the answer, or 0."""
     for place, hit in enumerate(hits, 1):
-        content = _plain(" ".join(texts[(p.document, p.position)] for p in hit.pieces))
+        content = plain(" ".join(texts[(p.document, p.position)] for p in hit.pieces))
         if any(
-            hit.best.document == a["manual"] and any(_plain(k) in content for k in a["keys"])
+            hit.best.document == a["manual"] and any(plain(k) in content for k in a["keys"])
             for a in question["answers"]
         ):
             return place

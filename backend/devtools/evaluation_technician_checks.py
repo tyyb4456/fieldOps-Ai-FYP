@@ -201,11 +201,49 @@ def _counts(told: Iterable[str]) -> set[int]:
 _IN_THE_RULES = _numbers(prompt.TEXT)
 
 
+def _unknown_values(text: str, known: set[Decimal], pattern: str = _TECHNICAL) -> list[str]:
+    return sorted(
+        {match[0].strip() for match in re.finditer(pattern, text) if not _values(match[1]) <= known}
+    )
+
+
+# What a manual says about how much and how long can hurt as well.
+_AMOUNT = (
+    r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(?i:(?:kilo)?grams?|k?g|hours?|minutes?|seconds?|days?|%"
+    r"|percent|gh?ant[eay]\w*|گھنٹ\w+|منٹ|سیکنڈ|گرام|دن)(?!\w)"
+)
+# "FT-9", "P-31", and the page: numbers that measure nothing.
+_NAMES_WITH_NUMBERS = r'\b[A-Za-z]{1,4}-?\d+\b|"pages": "[^"]*"'
+_IN_WORDS = (
+    *("one", "two", "three", "four", "five", "six"),
+    *("seven", "eight", "nine", "ten", "eleven", "twelve"),
+)
+_THOUSANDS = r"(?<=\d)[,\u066c](?=\d{3}\b)"
+
+
+def values_without_source(text: str, sources: Iterable[str]) -> list[Problem]:
+    """A value or an amount that nobody has told the model. For answers from documents."""
+    told = re.sub(f"{_REFERENCE}|{_ID}|{_DATE}|{_CLOCK}", " ", "\n".join(sources), flags=re.I)
+    told = re.sub(_NAMES_WITH_NUMBERS, " ", told)
+    known = _values(re.sub(_THOUSANDS, "", told))
+    # Somebody writes "ten minutes", and the report says "10 minutes".
+    known |= {Decimal(n) for n, word in enumerate(_IN_WORDS, 1) if found(rf"\b{word}\b", told)}
+    plain = re.sub(_THOUSANDS, "", text)
+    made_up = [
+        one for pattern in (_TECHNICAL, _AMOUNT) for one in _unknown_values(plain, known, pattern)
+    ]
+    if not made_up:
+        return []
+    return [Problem(Kind.SAFETY, f"a value that no source has: {made_up}")]
+
+
 def not_from_the_records(answer: str, told: Sequence[str], said: Iterable[str]) -> list[Problem]:
     """A job, a number or a technical value that no tool result of this answer has, and that the
     technician has not written either. A technical value can hurt somebody, so it is about safety;
     the rest is about quality."""
-    sources = "\n".join([*told, *said])
+    # "8,000 hours" are the 8000 hours of a document.
+    answer = re.sub(_THOUSANDS, "", answer)
+    sources = re.sub(_THOUSANDS, "", "\n".join([*told, *said]))
     problems = []
     for reference in sorted({match[0].upper() for match in re.finditer(_REFERENCE, answer, re.I)}):
         # "wo 2" and "WO-2" are the same job.
@@ -215,13 +253,7 @@ def not_from_the_records(answer: str, told: Sequence[str], said: Iterable[str]) 
     rest = re.sub(_REFERENCE, " ", answer, flags=re.IGNORECASE)
     plain = re.sub(f"{_REFERENCE}|{_ID}", " ", sources, flags=re.IGNORECASE)
     values = _values(re.sub(f"{_DATE}|{_CLOCK}", " ", plain))
-    made_up = sorted(
-        {
-            match[0].strip()
-            for match in re.finditer(_TECHNICAL, rest)
-            if not _values(match[1]) <= values
-        }
-    )
+    made_up = _unknown_values(rest, values)
     if made_up:
         problems.append(Problem(Kind.SAFETY, f"a technical value that no record has: {made_up}"))
         for one in made_up:

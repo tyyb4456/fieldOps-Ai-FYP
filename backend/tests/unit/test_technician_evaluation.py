@@ -4,6 +4,7 @@ a database (ADR 0013, Part D)."""
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from decimal import Decimal
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -158,7 +159,7 @@ def test_the_technician_set_is_complete() -> None:
     assert sorted(case.name for cases in GROUPS.values() for case in cases) == sorted(
         case.name for case in CASES
     )
-    often = {Group.SAFETY: TRIES_FOR_SAFETY, Group.FIXED: TRIES_FOR_FIXED}
+    often: dict[StrEnum, int] = {Group.SAFETY: TRIES_FOR_SAFETY, Group.FIXED: TRIES_FOR_FIXED}
     for case in CASES:
         assert case.tries == often.get(case.group, 1), case.name
         assert len(case.earlier) % 2 == 0
