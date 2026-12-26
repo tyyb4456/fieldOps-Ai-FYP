@@ -1912,6 +1912,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Document Version File
+         * @description The document as a PDF, without scripts and attachments. Technicians only get what is
+         *     published, admins every version whose file was checked and is still there.
+         */
+        get: operations["get_document_version_file"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Document Version File
+         * @description The file of a revoked version, and the text that was read from it. The same file can be
+         *     uploaded again after that.
+         */
+        delete: operations["delete_document_version_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/publish": {
         parameters: {
             query?: never;
@@ -1953,7 +1979,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/file": {
+    "/api/v1/knowledge/search": {
         parameters: {
             query?: never;
             header?: never;
@@ -1962,13 +1988,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
         /**
-         * Delete Document Version File
-         * @description The file of a revoked version, and the text that was read from it. The same file can be
-         *     uploaded again after that.
+         * Search Knowledge
+         * @description The best parts of the published documents, for technicians and admins. It changes nothing;
+         *     it is a `POST` so that no address contains what somebody has asked.
          */
-        delete: operations["delete_document_version_file"];
+        post: operations["search_knowledge"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2106,6 +2132,12 @@ export interface components {
              */
             evidence_ids?: string[];
         };
+        /**
+         * Applies
+         * @description Whether a document is about the equipment that the question is about.
+         * @enum {string}
+         */
+        Applies: "this_equipment" | "other_equipment" | "all_equipment";
         /**
          * ApprovalStatus
          * @enum {string}
@@ -4289,6 +4321,95 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "processing" | "succeeded" | "failed";
+        /** KnowledgeResultOut */
+        KnowledgeResultOut: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Version
+             * @description The revision of the manufacturer, or `Version 2`.
+             */
+            version: string;
+            doc_type: components["schemas"]["DocType"];
+            /** Section */
+            section: string | null;
+            /** Page Start */
+            page_start: number;
+            /** Page End */
+            page_end: number;
+            /**
+             * Excerpt
+             * @description Plain text of a document. Never show it as HTML.
+             */
+            excerpt: string;
+            /**
+             * Is Cut
+             * @description The end of the excerpt is missing.
+             */
+            is_cut: boolean;
+            /**
+             * Equipment
+             * @description Empty: it is not about certain models.
+             */
+            equipment: components["schemas"]["EquipmentModel"][];
+            /** @description Only with a `work_order_id` that has a model. */
+            applies: components["schemas"]["Applies"] | null;
+            /**
+             * Low Quality
+             * @description A page has signs that could not be read.
+             */
+            low_quality: boolean;
+        };
+        /** KnowledgeSearchOut */
+        KnowledgeSearchOut: {
+            /**
+             * Items
+             * @description The best first.
+             */
+            items: components["schemas"]["KnowledgeResultOut"][];
+            /**
+             * Identifiers Not Found
+             * @description Codes and models of the query that are in no document.
+             */
+            identifiers_not_found: string[];
+            /**
+             * Complete
+             * @description False: only exact codes were searched in some or all documents, so an empty list does not mean that there is no answer.
+             */
+            complete: boolean;
+        };
+        /**
+         * KnowledgeSearchRequest
+         * @description Whose documents, and which of them this person may find, is never said here.
+         */
+        KnowledgeSearchRequest: {
+            /**
+             * Query
+             * @description Best in English. Exact codes and models are found first.
+             */
+            query: string;
+            doc_type?: components["schemas"]["DocType"] | null;
+            /**
+             * Work Order Id
+             * @description A job of this person: documents about its equipment are marked.
+             */
+            work_order_id?: string | null;
+            /**
+             * Limit
+             * @default 5
+             */
+            limit: number;
+        };
         /** LinkedComplaint */
         LinkedComplaint: {
             /**
@@ -18409,6 +18530,203 @@ export interface operations {
             };
         };
     };
+    get_document_version_file: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, always as a download. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                    "application/pdf": string;
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_document_version_file: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     publish_document_version: {
         parameters: {
             query?: never;
@@ -18617,27 +18935,30 @@ export interface operations {
             };
         };
     };
-    delete_document_version_file: {
+    search_knowledge: {
         parameters: {
             query?: never;
             header?: {
                 /** @description Needed only by people who belong to several organizations. */
                 "X-Organization-Id"?: string | null;
             };
-            path: {
-                document_id: string;
-                version_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeSearchRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSearchOut"];
+                };
             };
             /** @description The request could not be read, has an unknown field, or needs an organization. */
             400: {

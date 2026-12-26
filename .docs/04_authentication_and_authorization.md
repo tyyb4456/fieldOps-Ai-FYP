@@ -391,7 +391,7 @@ belongs to the command that closes unconfirmed complaints; it reaches complaints
 | `user:manage` | | | yes |
 | `conversation:create` | yes | yes | yes |
 | `conversation:read_own` | yes | yes | yes |
-| `knowledge:read` | yes | yes | yes |
+| `knowledge:read` (customers only through their assistant, and only documents for customers) | yes | yes | yes |
 | `knowledge:manage` | | | yes |
 | `information_request:read` | yes | yes | yes |
 | `information_request:respond` | yes | yes | |

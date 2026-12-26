@@ -16,7 +16,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.application.knowledge.retrieval import (
     MAX_RESULTS,
     QUERY_LENGTH,
-    ContentType,
     Evidence,
     KnowledgeRetrieval,
     SearchRequest,
@@ -26,8 +25,6 @@ from app.application.knowledge.retrieval import (
 from app.domain.knowledge.documents import DocType
 
 TOOL_NAME = "search_technical_knowledge"
-# The longest excerpt that reaches the model.
-EXCERPT_LENGTH = 1200
 
 
 class SearchArguments(BaseModel):
@@ -37,7 +34,6 @@ class SearchArguments(BaseModel):
 
     query: Annotated[str, Field(min_length=1, max_length=QUERY_LENGTH)]
     doc_type: DocType | None = None
-    content_type: ContentType | None = None
     limit: Annotated[int, Field(ge=1, le=MAX_RESULTS)] = MAX_RESULTS
 
 
@@ -64,10 +60,8 @@ class EvidenceRegister:
                     "document_title": item.document_title,
                     "document_version": item.document_version,
                     "section": item.section,
-                    "document_version_id": None
-                    if item.document_version_id is None
-                    else str(item.document_version_id),
-                    "chunk_id": None if item.chunk_id is None else str(item.chunk_id),
+                    "document_version_id": str(item.document_version_id),
+                    "chunk_id": str(item.chunk_id),
                 }
             )
         return tuple(found)
@@ -79,9 +73,8 @@ def _compact(evidence_id: str, item: Evidence) -> dict[str, object]:
         "title": item.document_title,
         "version": item.document_version,
         "section": item.section,
-        "excerpt": item.excerpt[:EXCERPT_LENGTH],
-        "applicability": item.applicability,
-        "superseded": item.superseded,
+        "excerpt": item.excerpt,
+        "applies": item.applies,
         "low_quality": item.low_quality,
     }
 
@@ -92,7 +85,7 @@ def search_content(
     """What a model gets of a search, and the IDs in it. Also used by the Technician Agent."""
     returned = [(register.add(item), item) for item in result.results[:limit]]
     content: dict[str, object] = {
-        "available": result.available,
+        "available": result.complete,
         "results": [_compact(evidence_id, item) for evidence_id, item in returned],
     }
     if result.note is not None:
@@ -120,7 +113,6 @@ def search_tool(
             SearchRequest(
                 query=checked.query,
                 doc_type=checked.doc_type,
-                content_type=checked.content_type,
                 limit=checked.limit,
             ),
         )

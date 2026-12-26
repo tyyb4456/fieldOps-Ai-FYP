@@ -67,6 +67,7 @@ from app.ai.services.responder import AgentResponder
 from app.application.complaints.read import ListOwnAssets
 from app.application.conversations.run_ports import Output, Question, RunDirectory
 from app.application.conversations.stand_in import StandInResponder
+from app.application.knowledge.retrieval import KnowledgeRetrieval
 from app.application.paging import Page
 from app.application.ports import UnitOfWorkFactory
 from app.application.setup.read import ListAssets, ListTechnicians
@@ -191,8 +192,14 @@ class RehearsedResponder:
     name = "rehearsal"
     roles = frozenset(Role)
 
-    def __init__(self, open_unit_of_work: UnitOfWorkFactory, directory: RunDirectory) -> None:
+    def __init__(
+        self,
+        open_unit_of_work: UnitOfWorkFactory,
+        directory: RunDirectory,
+        knowledge: KnowledgeRetrieval,
+    ) -> None:
         self._open_unit_of_work = open_unit_of_work
+        self._knowledge = knowledge
         self._directory = directory
         self._stand_in = StandInResponder(open_unit_of_work)
 
@@ -219,5 +226,6 @@ class RehearsedResponder:
             ChatModels(main=model, is_unavailable=lambda _: False),
             [CUSTOMER, ADMIN, TECHNICIAN],
             _NO_LIMITS,
+            knowledge=self._knowledge,
         )
         yield from agent.answer(question)

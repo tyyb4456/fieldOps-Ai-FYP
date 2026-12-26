@@ -1,4 +1,5 @@
 import type { Document, DocumentVersion, VersionText } from '@/features/admin/knowledge/queries'
+import type { Found, FoundPart } from '@/features/knowledge/queries'
 
 /** Made-up documents as an admin gets them. */
 
@@ -113,3 +114,46 @@ export const document = (change: Partial<Document> = {}): Document => ({
   versions: [version()],
   ...change,
 })
+
+export const part = (change: Partial<FoundPart> = {}): FoundPart => ({
+  document_id: 'd1',
+  version_id: 'v1',
+  title: 'Pump P-1, service manual',
+  version: 'Rev. B',
+  doc_type: 'manual',
+  section: 'Error codes',
+  page_start: 12,
+  page_end: 13,
+  excerpt: 'E4 means that the pump runs dry.',
+  is_cut: false,
+  equipment: [{ manufacturer: 'Acme', model: 'P-1' }],
+  applies: null,
+  low_quality: false,
+  ...change,
+})
+
+export const found = (change: Partial<Found> = {}): Found => ({
+  items: [part()],
+  identifiers_not_found: [],
+  complete: true,
+  ...change,
+})
+
+/** The server says what the type is, and the app does not believe it. */
+export const pdfFile = () =>
+  new Response('%PDF-1.7 %%EOF', { headers: { 'Content-Type': 'text/html' } })
+
+/** A wide window of a browser with a viewer. The test browser has neither. */
+export function showsPdfs(hasViewer = true) {
+  const made: Blob[] = []
+  Object.defineProperty(navigator, 'pdfViewerEnabled', { value: hasViewer, configurable: true })
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (media) => ({ matches: true, media, addEventListener() {}, removeEventListener() {} }) as never,
+  )
+  URL.createObjectURL = (content) => {
+    made.push(content as Blob)
+    return 'blob:pdf'
+  }
+  URL.revokeObjectURL = () => {}
+  return made
+}

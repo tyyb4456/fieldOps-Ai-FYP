@@ -16,6 +16,8 @@ NAMES_BUT_DOES_NOT_EXPLAIN = frozenset({PieceKind.DIAGRAM, PieceKind.CONTENTS})
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Candidate:
+    # Only for the caller, to find it again.
+    id: str = ""
     document: str
     position: int
     section: str

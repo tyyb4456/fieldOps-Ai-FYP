@@ -186,7 +186,7 @@ How admins import their data is in [Set up your organization](guides/set-up-your
 
 ### The knowledge base
 
-Admins add manuals and parts lists as PDF files under “Knowledge”: up to 50 MB and 500 pages, and 20 files an hour (`DOCUMENTS_PER_HOUR`). Each file stays in quarantine until a virus scan and a look into the PDF have passed. Then its text is read, cut and embedded in the background, which can take half an hour for a long manual. The admin looks at the text and publishes it. The assistants cannot search documents yet.
+Admins add manuals and parts lists as PDF files under “Knowledge”: up to 50 MB and 500 pages, and 20 files an hour (`DOCUMENTS_PER_HOUR`). Each file stays in quarantine until a virus scan and a look into the PDF have passed. Then its text is read, cut and embedded in the background, which can take half an hour for a long manual. The admin compares the text with the original and publishes it. From then on, technicians find it under “Knowledge” and can open it at the right page. The search is in English. Without `EMBEDDER`, it only finds exact codes.
 
 `MALWARE_SCANNER` in `backend/.env` says who looks for viruses. With `off` (the default) **no document passes**. On Windows use `defender`, the scanner of Windows with English messages. `fake` is only for made-up files, and staging and production refuse it. A scanner for servers (ClamAV) follows, so a server cannot accept documents yet. `devtools.try_it` uses the fake one.
 

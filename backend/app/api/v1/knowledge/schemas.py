@@ -8,6 +8,14 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from app.application.knowledge.manage import DocumentChange, Uploaded, VersionPage
 from app.application.knowledge.registry import DocumentRecord, JobRecord, NewDocument, VersionRecord
+from app.application.knowledge.retrieval import (
+    MAX_RESULTS,
+    QUERY_LENGTH,
+    Applies,
+    Evidence,
+    SearchRequest,
+    SearchResult,
+)
 from app.domain.knowledge.documents import (
     MAX_EQUIPMENT,
     Audience,
@@ -109,6 +117,80 @@ class DocumentUpdate(BaseModel):
             if equipment is None
             else tuple(Equipment(one.manufacturer, one.model) for one in equipment),
             fields=frozenset(self.model_fields_set - {"expected_version"}),
+        )
+
+
+class KnowledgeSearchRequest(BaseModel):
+    """Whose documents, and which of them this person may find, is never said here."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=QUERY_LENGTH)
+    ] = Field(description="Best in English. Exact codes and models are found first.")
+    doc_type: DocType | None = None
+    work_order_id: UUID | None = Field(
+        default=None, description="A job of this person: documents about its equipment are marked."
+    )
+    limit: int = Field(default=MAX_RESULTS, ge=1, le=MAX_RESULTS)
+
+    def to_request(self) -> SearchRequest:
+        return SearchRequest(query=self.query, doc_type=self.doc_type, limit=self.limit)
+
+
+class KnowledgeResultOut(BaseModel):
+    document_id: UUID
+    version_id: UUID
+    title: str
+    version: str = Field(description="The revision of the manufacturer, or `Version 2`.")
+    doc_type: DocType
+    section: str | None
+    page_start: int
+    page_end: int
+    excerpt: str = Field(description="Plain text of a document. Never show it as HTML.")
+    is_cut: bool = Field(description="The end of the excerpt is missing.")
+    equipment: list[EquipmentModel] = Field(description="Empty: it is not about certain models.")
+    applies: Applies | None = Field(description="Only with a `work_order_id` that has a model.")
+    low_quality: bool = Field(description="A page has signs that could not be read.")
+
+    @classmethod
+    def of(cls, found: Evidence) -> Self:
+        return cls(
+            document_id=found.document_id,
+            version_id=found.document_version_id,
+            title=found.document_title,
+            version=found.document_version,
+            doc_type=found.doc_type,
+            section=found.section,
+            page_start=found.page_start,
+            page_end=found.page_end,
+            excerpt=found.excerpt,
+            is_cut=found.is_cut,
+            equipment=[
+                EquipmentModel(manufacturer=one.manufacturer, model=one.model)
+                for one in found.equipment
+            ],
+            applies=found.applies,
+            low_quality=found.low_quality,
+        )
+
+
+class KnowledgeSearchOut(BaseModel):
+    items: list[KnowledgeResultOut] = Field(description="The best first.")
+    identifiers_not_found: list[str] = Field(
+        description="Codes and models of the query that are in no document."
+    )
+    complete: bool = Field(
+        description="False: only exact codes were searched in some or all documents, so an empty"
+        " list does not mean that there is no answer."
+    )
+
+    @classmethod
+    def of(cls, found: SearchResult) -> Self:
+        return cls(
+            items=[KnowledgeResultOut.of(one) for one in found.results],
+            identifiers_not_found=list(found.identifiers_not_found),
+            complete=found.complete,
         )
 
 

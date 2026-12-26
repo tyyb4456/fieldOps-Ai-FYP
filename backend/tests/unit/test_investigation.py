@@ -19,13 +19,13 @@ from app.application.investigations.investigator import (
     PlainInvestigator,
 )
 from app.application.knowledge.retrieval import (
-    KNOWLEDGE_UNAVAILABLE,
-    Evidence,
+    NOT_FULLY_SEARCHED,
     SearchRequest,
     SearchResult,
     SearchScope,
     StubKnowledgeRetrieval,
 )
+from app.domain.knowledge.documents import Audience
 from app.domain.workflows.investigation import (
     MODEL_CALLS,
     SEARCHES,
@@ -38,6 +38,7 @@ from app.domain.workflows.investigation import (
     unknown_citations,
 )
 from devtools.fake_model import Call, FakeChatModel, Piece
+from tests.evidence import evidence
 
 REPORT = "InvestigationReportOut"
 CONTEXT = InvestigationContext(
@@ -62,7 +63,7 @@ CONTEXT = InvestigationContext(
     is_reopen=False,
     earlier_visits=0,
 )
-MANUAL = Evidence(
+MANUAL = evidence(
     document_title="HP-200 manual",
     document_version="3",
     section="7.2 Error E4",
@@ -158,14 +159,18 @@ def test_citations_must_come_from_this_run() -> None:
 
 def test_the_stub_says_that_there_is_nothing_to_search_yet() -> None:
     register = EvidenceRegister()
-    tool = search_tool(StubKnowledgeRetrieval(), SearchScope(organization_id=uuid4()), register)
+    tool = search_tool(
+        StubKnowledgeRetrieval(),
+        SearchScope(organization_id=uuid4(), audience=Audience.TECHNICAL),
+        register,
+    )
     message = tool.invoke(
         {"type": "tool_call", "id": "1", "name": TOOL_NAME, "args": {"query": "E4"}}
     )
     assert json.loads(message.content) == {
         "available": False,
         "results": [],
-        "note": KNOWLEDGE_UNAVAILABLE,
+        "note": NOT_FULLY_SEARCHED,
     }
     assert message.artifact == []
     assert register.searches == 1
@@ -173,7 +178,9 @@ def test_the_stub_says_that_there_is_nothing_to_search_yet() -> None:
 
 def test_the_tool_takes_only_the_allowed_arguments() -> None:
     tool = search_tool(
-        StubKnowledgeRetrieval(), SearchScope(organization_id=uuid4()), EvidenceRegister()
+        StubKnowledgeRetrieval(),
+        SearchScope(organization_id=uuid4(), audience=Audience.TECHNICAL),
+        EvidenceRegister(),
     )
     for wrong in (
         {"query": ""},
@@ -206,8 +213,8 @@ def test_the_scope_comes_from_the_backend_and_evidence_gets_ids() -> None:
             "document_title": "HP-200 manual",
             "document_version": "3",
             "section": "7.2 Error E4",
-            "document_version_id": None,
-            "chunk_id": None,
+            "document_version_id": str(MANUAL.document_version_id),
+            "chunk_id": str(MANUAL.chunk_id),
         },
     )
     assert (outcome.usage.searches, outcome.usage.model_calls) == (2, 3)

@@ -366,12 +366,16 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 - **Add a document** and **Upload a new version** are pages and not dialogs, because a phone has little room. The form names everything that is missing before it sends, shows how much has been sent, and leads to the document that has the same file. "Technicians and admins" is chosen unless the admin says otherwise.
 - **One document**: every version with its state and the reason in plain words, and what helps. The page looks again by itself every three seconds while a file is being checked. "Check again" is there only after a check that did not work.
 - **Progress.** While a document is prepared, a bar shows the step and how many pages or pieces of text are done. The page can be left.
-- **Look at the text** (Part C). One page at a time, exactly as the assistants will read it, as plain text and never as part of our page. Links lead to the pages that could not be read, have no text, or have signs that nobody can search. The original stands beside it from Part D on; until then the admin uses their own copy.
+- **Look at the text** (Part C). One page at a time, exactly as the assistants will read it, as plain text and never as part of our page. Links lead to the pages that could not be read, have no text, or have signs that nobody can search. "Show the original" puts the PDF beside it, at the same page. It is loaded only then, because it can have 50 MB.
 - **Publish** asks once, names the version that it takes the place of, and repeats the warnings. With warnings the button says "Publish anyway".
 - **Revoke** needs a reason, which other admins see beside the version. After that, "Delete the file" appears.
 - **Edit the details** is a page with the same fields as "Add a document", without the file and the revision. It sends only what was changed. If somebody else was faster, it shows what is saved now and keeps what was typed.
 - "Ready to publish" and "Not prepared" are amber, because they wait for the admin. In the list, an earlier version that is published is named below the state of the newest one.
-- The search follows in Part D. Until then the pages say that the assistants cannot search documents yet.
+- **Search in the documents** (`/admin/knowledge/search`, Part D) shows what technicians find.
+
+**Technicians** (Part D) have "Knowledge" in their navigation (`/technician/knowledge`): one field, the results with title, version, page, equipment and text, and "Open the document". What was asked is kept for "back", but is in no address. "Nothing was found" is shown only when everything could be searched.
+
+**The PDF** is loaded with the sign-in and shown in the viewer of the browser, at the right page. The app sets the type `application/pdf` itself, so the browser never shows it as a page of the app. On a phone, or without a viewer, "Open in a new tab" opens it, and the page number stands below.
 
 ## 7. Conversation architecture and UX
 

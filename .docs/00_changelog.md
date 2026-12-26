@@ -929,3 +929,16 @@ Part C of Phase 10 (ADR 0014). Migration 0030, six endpoints, the event `Knowled
 | Limits for the process that reads text | 11 §7.1, ADR 0014 |
 | Screens for progress, the text as it was read, publishing, revoking, editing | 10 §6.6 |
 | Part C is built | 12 Phase 10 |
+
+## Revision 2.43 -- Phase 10, searching and opening documents
+
+Part D of Phase 10 (ADR 0014, decisions 49 to 57). Two endpoints, a Knowledge page for technicians, a search for admins, and the original beside its text. No migration, no new package, no permission and no real model calls. The assistants follow with Part E.
+
+| Decision | Where |
+|---|---|
+| `POST /knowledge/search` for technicians and admins; no model and no complaint from the client | 09 §14, ADR 0014 |
+| Equipment orders and labels, and never hides | 07 §10.3, ADR 0014 |
+| `complete: false` instead of "nothing found" when not everything could be searched | 09 §14, ADR 0014 |
+| Excerpts of up to 4,500 characters, 12,000 in one search; no `content_type` | 09 §14, ADR 0014 |
+| Only a copy without scripts and attachments can be opened | 09 §14, 11 §7.1, ADR 0014 |
+| Knowledge page for technicians; the PDF in the viewer of the browser | 10 §6.6, ADR 0014 |

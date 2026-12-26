@@ -221,7 +221,7 @@ def test_the_real_model_gives_a_text_always_the_same_vector() -> None:
     assert len(alone[0]) == one.dimensions
 
 
-def test_the_api_never_loads_the_model() -> None:
+def test_the_model_is_loaded_at_the_first_search_and_not_at_the_start() -> None:
     import subprocess
 
     code = "import sys, app.main, app.workers.jobs; sys.exit('onnxruntime' in sys.modules)"

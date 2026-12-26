@@ -259,7 +259,10 @@ def build_local_app(
     factory = app.state.session_factory
     if xkiro_api_key is None:
         app.state.runs = RunPool(
-            factory, RehearsedResponder(unit_of_work_factory(factory), SqlRunDirectory(factory))
+            factory,
+            RehearsedResponder(
+                unit_of_work_factory(factory), SqlRunDirectory(factory), app.state.knowledge
+            ),
         )
     clerk = LocalClerk(factory)
     app.state.auth = build_auth(build_verifier(server), clerk, factory)

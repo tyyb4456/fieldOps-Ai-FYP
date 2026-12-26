@@ -15,6 +15,9 @@ OPERATIONS = [
     if path.startswith("/api/v1")
 ]
 
+# A `POST` only so that no address contains what somebody has asked.
+ONLY_READS = {"POST /api/v1/knowledge/search"}
+
 
 def test_every_operation_has_a_short_name_of_its_own() -> None:
     names = [operation["operationId"] for _, operation in OPERATIONS]
@@ -34,7 +37,7 @@ def test_every_operation_shows_the_real_errors(name: str, operation: dict[str, A
 def test_every_post_needs_a_key(name: str, operation: dict[str, Any]) -> None:
     keys = [p for p in operation.get("parameters", []) if p["name"] == "Idempotency-Key"]
 
-    assert bool(keys) is name.startswith("POST")
+    assert bool(keys) is (name.startswith("POST") and name not in ONLY_READS)
     assert all(parameter["required"] for parameter in keys)
 
 

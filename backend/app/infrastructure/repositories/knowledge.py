@@ -6,7 +6,20 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, delete, exists, func, not_, or_, select, update
+from sqlalchemy import (
+    Select,
+    and_,
+    case,
+    delete,
+    exists,
+    func,
+    literal,
+    not_,
+    or_,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.knowledge.documents import Page as TextPage
@@ -17,6 +30,9 @@ from app.application.knowledge.registry import (
     ChunkText,
     DocumentFilter,
     DocumentRecord,
+    FoundChunk,
+    FoundChunks,
+    FoundText,
     JobRecord,
     KnowledgeRef,
     NewChunk,
@@ -32,6 +48,8 @@ from app.common.types import OutboxStatus
 from app.domain.knowledge.documents import (
     FIRST_STAGES,
     OPEN_JOBS,
+    Audience,
+    DocType,
     Equipment,
     JobKind,
     JobProblem,
@@ -425,6 +443,156 @@ class SqlKnowledgeRepository:
 
     # --- Helpers --------------------------------------------------------------------------
 
+    # --- Search ---------------------------------------------------------------------------
+
+    def _searchable(self, *columns: Any) -> Any:
+        """Every search starts here."""
+        return (
+            select(*columns)
+            .select_from(KnowledgeChunk)
+            .join(KnowledgeDocVersion, KnowledgeDocVersion.id == KnowledgeChunk.document_version_id)
+            .join(
+                KnowledgeDocument,
+                and_(
+                    KnowledgeDocument.organization_id == KnowledgeDocVersion.organization_id,
+                    KnowledgeDocument.id == KnowledgeDocVersion.document_id,
+                ),
+            )
+            .where(*findable(self._organization_id))
+        )
+
+    def find_chunks(
+        self,
+        audience: Audience,
+        *,
+        terms: Sequence[str],
+        model: str | None,
+        vector: Sequence[float] | None,
+        doc_type: DocType | None,
+        nearest: int,
+    ) -> FoundChunks:
+        chunk, visible = KnowledgeChunk, _for(audience)
+        comparable = and_(chunk.embedding_model == model, chunk.embedding.is_not(None))
+        similarity: Any = literal(-1.0)
+        if vector is not None:
+            similarity = case(
+                (comparable, 1 - chunk.embedding.cosine_distance(list(vector))), else_=-1.0
+            )
+        # A slash separates here as it does in the column.
+        having = [
+            chunk.content_tsv.op("@@")(
+                func.phraseto_tsquery(
+                    text("'simple'::regconfig"), func.translate(term, "/\\|", "   ")
+                )
+            )
+            for term in terms
+        ]
+        columns = (
+            chunk.id,
+            chunk.document_version_id,
+            KnowledgeDocument.id.label("document_id"),
+            KnowledgeDocument.doc_type,
+            chunk.position,
+            chunk.section,
+            chunk.kind,
+            similarity.label("similarity"),
+            *(one.label(f"term_{place}") for place, one in enumerate(having)),
+        )
+        rows: dict[UUID, Any] = {}
+        known: set[str] = set()
+
+        def terms_of(row: Any) -> tuple[str, ...]:
+            return tuple(t for place, t in enumerate(terms) if getattr(row, f"term_{place}"))
+
+        if having:
+            for row in self._session.execute(
+                self._searchable(*columns).where(*visible, or_(*having))
+            ):
+                known.update(terms_of(row))
+                if doc_type in (None, row.doc_type):
+                    rows[row.id] = row
+        if vector is not None:
+            of_type = () if doc_type is None else (KnowledgeDocument.doc_type == doc_type,)
+            for row in self._session.execute(
+                self._searchable(*columns)
+                .where(*visible, *of_type, comparable)
+                # The ID, so that equal ones always come in the same order.
+                .order_by(chunk.embedding.cosine_distance(list(vector)), chunk.id)
+                .limit(nearest)
+            ):
+                rows.setdefault(row.id, row)
+        equipment = self._equipment_of({row.document_id for row in rows.values()})
+        return FoundChunks(
+            chunks=[
+                FoundChunk(
+                    id=row.id,
+                    document_version_id=row.document_version_id,
+                    position=row.position,
+                    section=row.section,
+                    kind=row.kind,
+                    similarity=float(row.similarity),
+                    terms=terms_of(row),
+                    equipment=equipment.get(row.document_id, ()),
+                )
+                for row in rows.values()
+            ],
+            known=tuple(term for term in terms if term in known),
+            has_other_models=model is not None
+            and bool(
+                self._session.scalar(
+                    select(self._searchable(chunk.id).where(*visible, not_(comparable)).exists())
+                )
+            ),
+        )
+
+    def chunk_texts(self, chunk_ids: Sequence[UUID]) -> Mapping[UUID, FoundText]:
+        if not chunk_ids:
+            return {}
+        page = KnowledgePage
+        unreadable = exists().where(
+            page.organization_id == self._organization_id,
+            page.document_version_id == KnowledgeChunk.document_version_id,
+            page.number.between(KnowledgeChunk.page_start, KnowledgeChunk.page_end),
+            page.problem == PageProblem.UNREADABLE_SIGNS,
+        )
+        rows = self._session.execute(
+            self._searchable(
+                KnowledgeChunk, KnowledgeDocument, KnowledgeDocVersion, unreadable.label("bad")
+            ).where(KnowledgeChunk.id.in_(chunk_ids))
+        ).all()
+        equipment = self._equipment_of({document.id for _, document, *_ in rows})
+        return {
+            chunk.id: FoundText(
+                id=chunk.id,
+                document_id=document.id,
+                document_version_id=version.id,
+                title=document.title,
+                doc_type=document.doc_type,
+                number=version.number,
+                revision=version.revision,
+                section=chunk.section,
+                page_start=chunk.page_start,
+                page_end=chunk.page_end,
+                text=chunk.text,
+                equipment=equipment.get(document.id, ()),
+                low_quality=bad,
+            )
+            for chunk, document, version, bad in rows
+        }
+
+    def _equipment_of(self, document_ids: Iterable[UUID]) -> dict[UUID, tuple[Equipment, ...]]:
+        row, found = KnowledgeDocumentModel, dict[UUID, tuple[Equipment, ...]]()
+        for one in self._session.scalars(
+            select(row)
+            .where(self._own(row), row.document_id.in_(list(document_ids)))
+            .order_by(row.manufacturer, row.model)
+        ):
+            found[one.document_id] = (
+                *found.get(one.document_id, ()),
+                Equipment(one.manufacturer, one.model),
+            )
+        return found
+
     def _own(self, model: Any) -> Any:
         return model.organization_id == self._organization_id
 
@@ -576,6 +744,14 @@ def findable(organization_id: UUID) -> tuple[Any, ...]:
         KnowledgeDocVersion.index_job_id == KnowledgeChunk.ingestion_job_id,
         KnowledgeDocVersion.status == VersionStatus.PUBLISHED,
     )
+
+
+def _for(audience: Audience) -> tuple[Any, ...]:
+    """Needs a join with ``KnowledgeDocument``. It is looked up and not copied to the chunks, so a
+    change of a document counts at once."""
+    if audience is Audience.CUSTOMER:
+        return (KnowledgeDocument.audience == Audience.CUSTOMER,)
+    return ()
 
 
 def _version_record(

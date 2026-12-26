@@ -18969,6 +18969,310 @@
         }
       }
     },
+    "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/file": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Get Document Version File",
+        "description": "The document as a PDF, without scripts and attachments. Technicians only get what is\npublished, admins every version whose file was checked and is still there.",
+        "operationId": "get_document_version_file",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Version Id"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, always as a download.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "knowledge"
+        ],
+        "summary": "Delete Document Version File",
+        "description": "The file of a revoked version, and the text that was read from it. The same file can be\nuploaded again after that.",
+        "operationId": "delete_document_version_file",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Version Id"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/publish": {
       "post": {
         "tags": [
@@ -19309,40 +19613,20 @@
         }
       }
     },
-    "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/file": {
-      "delete": {
+    "/api/v1/knowledge/search": {
+      "post": {
         "tags": [
           "knowledge"
         ],
-        "summary": "Delete Document Version File",
-        "description": "The file of a revoked version, and the text that was read from it. The same file can be\nuploaded again after that.",
-        "operationId": "delete_document_version_file",
+        "summary": "Search Knowledge",
+        "description": "The best parts of the published documents, for technicians and admins. It changes nothing;\nit is a `POST` so that no address contains what somebody has asked.",
+        "operationId": "search_knowledge",
         "security": [
           {
             "Clerk session": []
           }
         ],
         "parameters": [
-          {
-            "name": "document_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Document Id"
-            }
-          },
-          {
-            "name": "version_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Version Id"
-            }
-          },
           {
             "name": "X-Organization-Id",
             "in": "header",
@@ -19362,9 +19646,26 @@
             "description": "Needed only by people who belong to several organizations."
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeSearchRequest"
+              }
+            }
+          }
+        },
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSearchOut"
+                }
+              }
+            }
           },
           "400": {
             "description": "The request could not be read, has an unknown field, or needs an organization.",
@@ -19858,6 +20159,16 @@
           "answers"
         ],
         "title": "AnswerSubmission"
+      },
+      "Applies": {
+        "type": "string",
+        "enum": [
+          "this_equipment",
+          "other_equipment",
+          "all_equipment"
+        ],
+        "title": "Applies",
+        "description": "Whether a document is about the equipment that the question is about."
       },
       "ApprovalStatus": {
         "type": "string",
@@ -25755,6 +26066,182 @@
           "failed"
         ],
         "title": "JobStatus"
+      },
+      "KnowledgeResultOut": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Version Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "The revision of the manufacturer, or `Version 2`."
+          },
+          "doc_type": {
+            "$ref": "#/components/schemas/DocType"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "page_start": {
+            "type": "integer",
+            "title": "Page Start"
+          },
+          "page_end": {
+            "type": "integer",
+            "title": "Page End"
+          },
+          "excerpt": {
+            "type": "string",
+            "title": "Excerpt",
+            "description": "Plain text of a document. Never show it as HTML."
+          },
+          "is_cut": {
+            "type": "boolean",
+            "title": "Is Cut",
+            "description": "The end of the excerpt is missing."
+          },
+          "equipment": {
+            "items": {
+              "$ref": "#/components/schemas/EquipmentModel"
+            },
+            "type": "array",
+            "title": "Equipment",
+            "description": "Empty: it is not about certain models."
+          },
+          "applies": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Applies"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with a `work_order_id` that has a model."
+          },
+          "low_quality": {
+            "type": "boolean",
+            "title": "Low Quality",
+            "description": "A page has signs that could not be read."
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "version_id",
+          "title",
+          "version",
+          "doc_type",
+          "section",
+          "page_start",
+          "page_end",
+          "excerpt",
+          "is_cut",
+          "equipment",
+          "applies",
+          "low_quality"
+        ],
+        "title": "KnowledgeResultOut"
+      },
+      "KnowledgeSearchOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeResultOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "The best first."
+          },
+          "identifiers_not_found": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Identifiers Not Found",
+            "description": "Codes and models of the query that are in no document."
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete",
+            "description": "False: only exact codes were searched in some or all documents, so an empty list does not mean that there is no answer."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "identifiers_not_found",
+          "complete"
+        ],
+        "title": "KnowledgeSearchOut"
+      },
+      "KnowledgeSearchRequest": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Query",
+            "description": "Best in English. Exact codes and models are found first."
+          },
+          "doc_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "work_order_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Order Id",
+            "description": "A job of this person: documents about its equipment are marked."
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 5
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "title": "KnowledgeSearchRequest",
+        "description": "Whose documents, and which of them this person may find, is never said here."
       },
       "LinkedComplaint": {
         "properties": {

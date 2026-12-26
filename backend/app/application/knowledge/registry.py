@@ -18,6 +18,7 @@ from app.domain.knowledge.documents import (
     JobStage,
     JobStatus,
     PageProblem,
+    PieceKind,
     Refusal,
     TextQuality,
     VersionAction,
@@ -173,6 +174,48 @@ class SameFile:
     title: str
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FoundChunk:
+    """What decides about its place in a result."""
+
+    id: UUID
+    document_version_id: UUID
+    position: int
+    section: str
+    kind: PieceKind
+    # Cosine similarity to the question. -1: it cannot be compared.
+    similarity: float
+    # The codes of the question that it contains.
+    terms: tuple[str, ...]
+    equipment: tuple[Equipment, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FoundChunks:
+    chunks: Sequence[FoundChunk]
+    # Codes that are in some visible document, also of another kind than asked for.
+    known: tuple[str, ...]
+    # Some visible chunks have vectors of another model, so nobody compared them.
+    has_other_models: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FoundText:
+    id: UUID
+    document_id: UUID
+    document_version_id: UUID
+    title: str
+    doc_type: DocType
+    number: int
+    revision: str | None
+    section: str
+    page_start: int
+    page_end: int
+    text: str
+    equipment: tuple[Equipment, ...]
+    low_quality: bool
+
+
 class KnowledgeRepository(Protocol):
     def uploaded_since(self, since: datetime) -> int:
         """Locks the organization, so nobody else counts or uploads at the same moment."""
@@ -265,6 +308,26 @@ class KnowledgeRepository(Protocol):
 
     def delete_chunks(self, version_id: UUID, *, except_of: Sequence[UUID] = ()) -> None:
         """``except_of``: jobs whose chunks stay."""
+        ...
+
+    # --- Search ---
+
+    def find_chunks(
+        self,
+        audience: Audience,
+        *,
+        terms: Sequence[str],
+        model: str | None,
+        vector: Sequence[float] | None,
+        doc_type: DocType | None,
+        nearest: int,
+    ) -> FoundChunks:
+        """All with one of the ``terms``, and the ``nearest`` ones among those of the ``model``.
+        Only of published versions, and for ``customer`` only what is marked for customers."""
+        ...
+
+    def chunk_texts(self, chunk_ids: Sequence[UUID]) -> Mapping[UUID, FoundText]:
+        """Only those that can still be found."""
         ...
 
     def rejected_file(self, version_id: UUID) -> str | None:

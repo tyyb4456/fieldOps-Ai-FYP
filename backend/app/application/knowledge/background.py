@@ -12,8 +12,14 @@ from uuid import UUID
 
 from app.application.context import ActorContext
 from app.application.files import FileStorage
-from app.application.knowledge.checks import FileRefusedError, PdfInspector, VirusScanner
+from app.application.knowledge.checks import (
+    CLEANED_NAME,
+    FileRefusedError,
+    PdfInspector,
+    VirusScanner,
+)
 from app.application.knowledge.events import VERSION, add_job, ask_for, knowledge_worker
+from app.application.knowledge.originals import delete_files, save_original
 from app.application.knowledge.registry import JobRecord, KnowledgeDirectory, KnowledgeRef
 from app.application.knowledge.working import JobWorker, local_copy
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
@@ -46,7 +52,7 @@ def delete_rejected_file(
         if storage_key is None:
             return False
         # Before the commit: if this fails, the regular job finds the version again.
-        storage.delete(storage_key)
+        delete_files(storage, storage_key)
         uow.knowledge.change_version(version_id, file_deleted_at=datetime.now(UTC))
         uow.commit()
         return True
@@ -99,7 +105,10 @@ class CheckDocument(JobWorker):
                 # A virus protection that runs all the time was faster than the scan.
                 raise FileRefusedError(Refusal.FILE_MISSING)
             self._change(worker, job.id, claim, stage=JobStage.READING)
-            return self._inspector.inspect(path)
+            pages = self._inspector.inspect(path)
+            if not save_original(self._storage, job.storage_key, path.with_name(CLEANED_NAME)):
+                logger.warning("a document cannot be opened", extra={"job_id": str(job.id)})
+            return pages
 
     def _accept(
         self, worker: ActorContext, event_id: UUID, job: JobRecord, claim: str, pages: int

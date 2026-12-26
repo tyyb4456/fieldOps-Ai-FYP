@@ -42,7 +42,6 @@ from app.application.investigations.ports import InvestigationRecord
 from app.application.knowledge.retrieval import (
     MAX_RESULTS,
     QUERY_LENGTH,
-    ContentType,
     SearchRequest,
     SearchScope,
 )
@@ -59,7 +58,7 @@ from app.application.work_orders.schedule import GetMySchedule
 from app.common.exceptions import InvalidInputError, NotFoundError
 from app.domain.conversations.actions import ActionState, EndReason
 from app.domain.information_requests.enums import InformationRequestStatus
-from app.domain.knowledge.documents import DocType
+from app.domain.knowledge.documents import Audience, DocType
 from app.domain.organizations.enums import Role
 from app.domain.technicians.availability import WorkShift
 from app.domain.work_orders.enums import WorkOrderStatus
@@ -131,9 +130,6 @@ class Search(Arguments):
     )
     doc_type: Annotated[DocType | None, BeforeValidator(_code)] = Field(
         default=None, description="Only this kind of document."
-    )
-    content_type: Annotated[ContentType | None, BeforeValidator(_code)] = Field(
-        default=None, description="Only this kind of content."
     )
     limit: Annotated[int, Field(ge=1, le=MAX_RESULTS)] = MAX_RESULTS
     job: Annotated[str, Field(min_length=1, max_length=50)] | None = Field(
@@ -525,13 +521,14 @@ def _search(context: AnswerContext, wanted: Search) -> dict[str, object]:
             organization_id=context.question.actor.organization_id,
             complaint_id=None if job is None else job.work_order.complaint_id,
             work_order_id=None if job is None else job.work_order.id,
+            audience=Audience.TECHNICAL,
+            asset_manufacturer=None if asset is None else asset.manufacturer,
             asset_model=None if asset is None else asset.model,
             stage="technician_work",
         ),
         SearchRequest(
             query=wanted.query,
             doc_type=wanted.doc_type,
-            content_type=wanted.content_type,
             limit=wanted.limit,
         ),
     )

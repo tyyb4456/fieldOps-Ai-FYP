@@ -1311,9 +1311,7 @@ after 3 rejections are checked again. `release_technician` does the same for the
 
 ## 14. Knowledge retrieval API
 
-Knowledge search may be exposed to authorized UI clients. Agents do not call this HTTP endpoint: they call the same retrieval service through the knowledge tools in §15 (same pipeline, same filters).
-
-Potential endpoint:
+Built in Phase 10, Part D, for technicians and admins. Agents do not call this HTTP endpoint: they call the same retrieval service through the knowledge tools in §15 (same pipeline, same filters).
 
 ``` http
 POST /api/v1/knowledge/search
@@ -1323,20 +1321,37 @@ Request:
 
 ``` json
 {
-  "query": "What causes this inverter error code?",
-  "equipment_model": "model-abc",
-  "complaint_id": "cmp_01",
+  "query": "What causes the error code E4?",
+  "doc_type": "manual",
+  "work_order_id": "wo_01",
   "limit": 5
 }
 ```
 
-The server derives actor scope and validates linked complaint/equipment
-access. Client-provided model identifiers are filters, not proof of
-access.
+Only `query` (1 to 300 characters) is required. `limit` is at most 5. With `work_order_id`, a job that
+the caller may see (otherwise `404`), the equipment of that job comes first. Nobody can send an
+organization, an audience or a model: any other field is refused. It saves nothing, so it needs no
+`Idempotency-Key`. It is a `POST` so that no address and no log contains what somebody asked.
 
-Response contains source-grounded results: - document title and
-version - section/page when available - applicability metadata -
-citation/source reference - relevant excerpt
+Customers get `403`, although they have `knowledge:read`: only their assistant searches for them, and
+only in documents for customers.
+
+The answer has `items`, the best first: `document_id`, `version_id`, `title`, `version` (the revision
+of the manufacturer, or "Version 2"), `doc_type`, `section`, `page_start`, `page_end`, `excerpt` (plain
+text, at most 4,500 characters, and 12,000 in one answer), `is_cut`, `equipment` (empty: for all),
+`applies` (`this_equipment`, `other_equipment`, `all_equipment`; only with a job whose equipment has a
+model) and `low_quality`. `identifiers_not_found` has codes that no document for this person contains;
+it never says whether another organization has them. `complete` is `false` while the search by meaning
+does not work, or not for all documents: exact codes are still found, and "nothing found" is then not
+the same as "no document has it".
+
+``` http
+GET /api/v1/knowledge/documents/{document_id}/versions/{version_id}/file
+```
+
+The PDF as a download, without scripts and attachments (Doc 11 §7.1). Technicians get the published
+version, and admins every version that passed the check and still has its file. Everything else is
+`404`, also a file that could not be cleaned.
 
 Do not expose raw embedding vectors, internal retrieval traces,
 unrestricted document contents, or hidden metadata.

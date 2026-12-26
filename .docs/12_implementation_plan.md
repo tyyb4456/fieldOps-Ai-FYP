@@ -1057,9 +1057,9 @@ Provide grounded technical assistance using approved knowledge sources.
 ### Parts (ADR 0014)
 
 - **A. Measure and decide** (tasks 2 and 15, and the loader and chunk comparison of 13): built. No endpoint, screen or migration. One target is missed: 9 of 15 English searches from questions in Urdu find the answer, instead of 12. The project owner accepts this until Part F. The reranker of task 15 stays off.
-- **B. Registry, upload and checks** (tasks 1, 3, 4, and the first half of 11): built, with migration 0029. Of task 4, ClamAV and a process without network follow before a server is used, and attachments and scripts inside a PDF in Part D. Of task 11, editing and publishing followed in Part C.
+- **B. Registry, upload and checks** (tasks 1, 3, 4, and the first half of 11): built, with migration 0029. Of task 4, ClamAV and a process without network follow before a server is used, and attachments and scripts inside a PDF were removed in Part D. Of task 11, editing and publishing followed in Part C.
 - **C. Ingestion, publishing, revoking, indexing again** (tasks 4, 5, 6, 12, and the second half of 11): built, with migration 0030. Tasks 5 and 6 without `PGVectorStore`, `index()` and `SQLRecordManager` (ADR 0014, decision 37).
-- **D. Search service, `POST /knowledge/search`, Knowledge screen** (task 7 and the first half of 8).
+- **D. Search service, `POST /knowledge/search`, Knowledge screens, and opening the original** (task 7 and the first half of 8): built, without a migration.
 - **E. Agents and citations** (the second half of 8, tasks 9, 10, 14).
 - **F. Evaluation with fresh questions and a real LLM, and the exit check** (task 13).
 

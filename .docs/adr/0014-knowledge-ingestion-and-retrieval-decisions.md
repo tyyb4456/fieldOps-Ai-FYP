@@ -231,10 +231,29 @@ The project owner accepted the plan of Part C on 2026-12-25 with all recommendat
 
 Postponed, with the reason:
 
-- **To Part D:** the original beside its text, because nobody can open the original before Part D; and the search,
-  which has to use `findable()`, the audience, and only vectors of the model that is set.
 - **Before a server is used:** still ClamAV, and no network for the processes that open a PDF. Also a measurement of
   real manuals on Linux.
+
+### Part D: searching and opening
+
+49. **Equipment never hides a document.** It orders the results, and each one says whether it is for this equipment,
+    another, or all. Doc 07 §10.3 wanted a filter. Models are typed by hand, and "37 MAHA" and "37MAHA" are one model.
+50. **The question is embedded where it is needed**, in the API or in the worker, at the first search. That costs about
+    80 MB in each process and one second once, then 8 ms for a short question (measured on the developer's machine).
+51. **When the model is off or missing, or vectors belong to another model**, exact codes are still found and the
+    answer has `complete: false`. Nobody then says that no document has it.
+52. **A result is one to three neighbouring pieces**, at most 4,500 characters, and 12,000 in one search. If there is no
+    room for the neighbours, the piece that answers the question stays. Before, 1,200 characters cut steps in half.
+53. **`content_type` is removed from the search.** Error codes have no kind of their own in our chunks, so the filter
+    would have hidden them.
+54. **Nobody sends an equipment model or a complaint**, against Doc 09 §14. A job can be named, and it is checked.
+55. **Only a cleaned copy is opened.** PyMuPDF removes scripts, attachments and actions in the limited process of the
+    check, and the copy is searched for what must not be there. If anything is left, there is no copy. The uploaded file
+    is not changed and never given out. 12 real manuals were cleaned without a change of their text.
+56. **Customers have no search and no download.** Technicians open published versions, and admins every version that
+    passed the check.
+57. **The browser shows the PDF.** A viewer of our own (PDF.js) would be one more large package. In exchange, a phone
+    opens the document in a tab.
 
 ## Consequences
 

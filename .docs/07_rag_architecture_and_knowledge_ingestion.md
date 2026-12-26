@@ -569,6 +569,11 @@ Manufacturer. - Document type. - Revision/effective date. - Language. -
 User/role access scope. - Tenant or organization. - Knowledge visibility
 policy.
 
+As built (ADR 0014, decisions 49 to 51): organization, status, audience, document type and
+embedding model are filters. **Equipment is not**: names are typed by hand, and a wrong hyphen would
+hide the right manual. It decides the order, and every result says whether it is for this equipment,
+for another, or for all.
+
 Filtering is a security boundary. Do not rely on the LLM to ignore
 results it should not have received. Organization, status, and access filters
 apply to both the vector path and the keyword path.
