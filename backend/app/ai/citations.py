@@ -47,6 +47,18 @@ def without_ids(text: str) -> str:
     return _FORGED.sub(lambda found: found[0].replace(found[0][2], " "), text)
 
 
+_ID_BEFORE_WORDS = re.compile(rf"(?<=[(\[])(?:[ \t]*{_ID}[ \t]*[,;:])+[ \t]*")
+
+
+def without_marks(text: str) -> str:
+    """For a report, which names its sources beside the text: people see neither the IDs nor the
+    words of our tools. "(ev-3f9a1c07, other_equipment)" becomes "(other equipment)"."""
+    clean = _MARKERS.sub(lambda found: found["after"], _ID_BEFORE_WORDS.sub("", text))
+    clean = re.sub(r"\b(this|other|all)_equipment\b", r"\1 equipment", clean).strip()
+    # Nothing but marks: better than an empty finding.
+    return clean or text
+
+
 @dataclass(slots=True)
 class EvidenceRegister:
     """What the searches of one answer or investigation have returned, by ID."""

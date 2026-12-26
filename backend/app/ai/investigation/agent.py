@@ -27,7 +27,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.ai.citations import EvidenceRegister
+from app.ai.citations import EvidenceRegister, without_marks
 from app.ai.investigation.search import TOOL_NAME, search_tool
 from app.ai.ports import ChatModels
 from app.ai.prompts import investigation as prompt
@@ -180,7 +180,9 @@ def _message(context: InvestigationContext) -> str:
 
 def _findings(answer: InvestigationReportOut) -> Findings:
     def items(found: list[FindingOut]) -> tuple[Finding, ...]:
-        return tuple(Finding(f.text, tuple(dict.fromkeys(f.evidence_ids))) for f in found)
+        return tuple(
+            Finding(without_marks(f.text), tuple(dict.fromkeys(f.evidence_ids))) for f in found
+        )
 
     return Findings(
         hypotheses=items(answer.hypotheses),
@@ -271,7 +273,7 @@ class AgentInvestigator:
             return unavailable(UnavailableReason.INVALID_OUTPUT, usage())
         return InvestigationOutcome(
             status=InvestigationStatus.COMPLETED,
-            summary=answer.summary,
+            summary=without_marks(answer.summary),
             findings=findings,
             evidence=register.references(findings.cited()),
             usage=usage(),

@@ -318,3 +318,16 @@ def test_searches_and_model_calls_are_capped() -> None:
     assert outcome.usage.searches == SEARCHES
     assert outcome.usage.model_calls == MODEL_CALLS
     assert len(model.heard) == MODEL_CALLS
+
+
+def test_people_do_not_see_the_marks_of_the_sources() -> None:
+    summary = "E4 is for the HP-300 (ev-00000001, other_equipment). Check the fan [ev-00000001]."
+    check = [{"text": "Clean the fan (ev-00000001).", "evidence_ids": ["ev-00000001"]}]
+    report = _report(summary=summary, recommended_checks=check)
+    investigator, _ = _investigator([_search()], [Call(REPORT, report)])
+
+    outcome = investigator.investigate(CONTEXT)
+
+    assert outcome.summary == "E4 is for the HP-300 (other equipment). Check the fan."
+    (finding,) = outcome.findings.recommended_checks
+    assert (finding.text, finding.evidence_ids) == ("Clean the fan.", ("ev-00000001",))
