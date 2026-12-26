@@ -249,7 +249,7 @@ organization ID, technician ID, or tool allowlist. Unknown fields are refused.
 `area` says in which of their own roles the person is working (`customer`,
 `technician`, `admin`). It can be left out by a person with one role. With
 several roles it is required (`422`), and a role that the person does not have
-gets a `403`. `knowledge` is refused with `422` until Phase 10. A scope that the
+gets a `403`. `knowledge` is refused with `422` until it is built, after the app is complete (Doc 12, Phase 10). A scope that the
 role cannot open gets a `403` (Doc 04 §7), and a purpose that does not fit a
 `422`. `asset_id` is only for a customer's new problem, and it must be equipment
 in use of one of their accounts.

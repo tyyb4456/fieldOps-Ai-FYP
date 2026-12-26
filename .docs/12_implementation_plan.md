@@ -1125,6 +1125,10 @@ Technician assistance can retrieve relevant approved documents, cite or identify
 - **The time of a search on the server.** The reranker needs about 2 seconds on a laptop.
 - **The evaluation of all agents with a paid model**, when the app is complete, with the searches that it writes for questions in Urdu.
 
+### After the app is complete
+
+- **A chat only for questions about manuals** (scope `knowledge`), optionally for one equipment or work order. The owner decided on 2026-12-26 to build it then. The search, the sources and the access rules exist already; missing are the scope in the API with its rules, and the screen. Who may open it is decided in its plan.
+
 ---
 
 ## Phase 11 — Evidence, reports, notifications, and operational polish

@@ -276,7 +276,7 @@ Postponed, with the reason:
 67. **For the evaluation there are made-up documents**, one of them with orders. The search itself is not part of it.
 
 Postponed: searches that repeat themselves are only stopped by the limit, and the scope `knowledge` for conversations
-is not built. Both wait for what a real model does in Part F (decision 76).
+is not built. Both wait for what a real model does in Part F (decisions 76 and 77).
 
 ### Part F: the evaluation
 
@@ -302,9 +302,10 @@ is not built. Both wait for what a real model does in Part F (decision 76).
     such as `(ev-8eb5193b, other_equipment)`. And marks that xKiro puts on values were not repaired in the
     investigation, so good reports were refused. The 18 investigations before that stay in the list and were asked
     again.
-76. **Proposed to the owner: nothing is built against repeated searches, and there is no scope
-    `knowledge`.** Only 7 of 136 searches (5%) said the same as an earlier one, all of them by the technicians'
-    assistant (7 of 64, 11%). The limit agreed before the run was 10%. A general conversation can already search.
+76. **The scope `knowledge`, a chat only for questions about manuals, is built after the app is complete.** The owner
+    decided this on 2026-12-26. Until then these questions are asked in the other chats, which can search already.
+77. **Nothing is built against repeated searches for now.** Only 7 of 136 searches (5%) said the same as an earlier one, all of them by the technicians'
+    assistant (7 of 64, 11%). The limit agreed before the run was 10%.
 
 #### The search, measured through the app
 
