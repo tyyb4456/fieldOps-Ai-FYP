@@ -3,13 +3,16 @@
 import json
 from collections import Counter
 from typing import Any
+from uuid import uuid4
 
 from app.application.knowledge.identifiers import identifiers
 from app.application.knowledge.ranking import Candidate, Hit
-from app.domain.knowledge.documents import PieceKind
+from app.application.knowledge.retrieval import Applies, Evidence, SearchResult
+from app.domain.knowledge.documents import DocType, PieceKind
+from devtools.knowledge.built import FRESH, fresh_numbers, look, part_a_numbers
 from devtools.knowledge.load import MANUALS
 from devtools.knowledge.measure import QUESTIONS, Row, first_right, numbers
-from devtools.knowledge.targets import TARGETS
+from devtools.knowledge.targets import FRESH_TARGETS, TARGETS
 
 
 def _questions() -> list[dict[str, Any]]:
@@ -68,3 +71,72 @@ def test_every_target_is_measured() -> None:
 
     assert {t.name for t in TARGETS} <= measured.keys()
     assert (measured["recall_new"], measured["mrr_new"]) == (1.0, 0.5)
+
+
+# --- Part F: through the search of the app ------------------------------------------------------
+
+_MANUALS = [
+    {"id": "pump", "title": "Pump", "org": "A", "public": False, "models": ["P1"]},
+    {"id": "fan", "title": "Fan", "org": "B", "public": False, "models": ["F1"]},
+    {"id": "army", "title": "Army", "org": "A", "public": True, "models": []},
+]
+
+
+def _evidence(title: str, excerpt: str, applies: Applies | None = None) -> Evidence:
+    return Evidence(
+        document_id=uuid4(),
+        document_version_id=uuid4(),
+        chunk_id=uuid4(),
+        document_title=title,
+        document_version="Version 1",
+        doc_type=DocType.MANUAL,
+        section=None,
+        page_start=1,
+        page_end=1,
+        excerpt=excerpt,
+        applies=applies,
+    )
+
+
+def test_the_fresh_questions_are_complete_and_new() -> None:
+    fresh = json.loads(FRESH.read_text(encoding="utf-8"))
+    manuals = {m["id"] for m in json.loads(MANUALS.read_text(encoding="utf-8"))}
+
+    assert len({q["id"] for q in fresh}) == len(fresh)
+    assert Counter(q["set"] for q in fresh) == {
+        "fresh": 94,
+        "urdu": 40,
+        "roman_urdu": 40,
+        "other_model": 12,
+    }
+    assert not {q["text"] for q in fresh} & {q["text"] for q in _questions()}
+    for q in fresh:
+        assert {a["manual"] for a in q.get("answers", [])} <= manuals, q["id"]
+        assert ("answers" in q) == (q["kind"] != "no_answer"), q["id"]
+        assert "exact" not in q or q["exact"] in identifiers(q["text"]), q["id"]
+
+
+def test_an_answer_of_the_app_is_looked_at() -> None:
+    question = {"org": "A", "set": "fresh", "answers": [{"manual": "pump", "keys": ["dry run"]}]}
+    result = SearchResult(
+        results=(
+            _evidence("Fan", "dry run", Applies.OTHER_EQUIPMENT),
+            _evidence("Army", "nothing", Applies.THIS_EQUIPMENT),
+            _evidence("Pump", "**Dry**  run", Applies.THIS_EQUIPMENT),
+        ),
+        identifiers_not_found=("E9",),
+    )
+
+    found = look(question, result, _MANUALS, "pump")
+
+    # The fan is of the other organization, and the manual without models is for all equipment.
+    assert (found.place, found.foreign, found.wrong_labels) == (3, 1, 1)
+    assert (found.empty, found.warned) == (False, True)
+
+
+def test_every_fresh_target_is_measured() -> None:
+    question = {"org": "A", "set": "fresh", "kind": "x", "answers": []}
+    rows = [look(question, SearchResult(results=()), _MANUALS, None)]
+
+    assert {t.name for t in FRESH_TARGETS} == fresh_numbers(rows, rows).keys()
+    assert {t.name for t in TARGETS} == part_a_numbers(rows, rows).keys()
