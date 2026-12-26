@@ -180,6 +180,8 @@ export const savedFile = (change: Partial<SavedFile> = {}): SavedFile => ({
   used_for: 'complaint',
   used_by_id: null,
   work_order_id: null,
+  state: 'available',
+  refusal: null,
   has_preview: true,
   created_at: AT,
   ...change,

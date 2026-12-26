@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.domain.evidence.enums import EvidenceStatus, EvidenceType, FileUse
+from app.domain.evidence.enums import EvidenceStatus, EvidenceType, FileRefusal, FileUse
 from app.domain.organizations.enums import Role
 
 
@@ -25,6 +25,8 @@ class EvidenceRecord:
     description: str | None
     storage_key: str
     status: EvidenceStatus
+    # With ``refused``: why.
+    refusal: FileRefusal | None
     used_for: FileUse | None
     used_by_id: UUID | None
     created_at: datetime
@@ -70,7 +72,7 @@ class EvidenceRepository(Protocol):
         ...
 
     def for_complaint(self, complaint_id: UUID) -> Sequence[EvidenceRecord]:
-        """Used and available, the oldest first."""
+        """Used and stored, the oldest first. Also what is being checked or was refused."""
         ...
 
     def count_for_complaint(self, complaint_id: UUID) -> int:
@@ -82,9 +84,19 @@ class EvidenceRepository(Protocol):
         younger than an hour, so it does not lower this number."""
         ...
 
-    def finish(self, evidence_id: UUID) -> EvidenceRecord:
-        """The file is stored: it becomes available."""
+    def finish(self, evidence_id: UUID, status: EvidenceStatus) -> EvidenceRecord:
+        """The file is stored: it becomes available, or waits for its virus scan."""
         ...
+
+    def count_check(self, evidence_id: UUID, *, at: datetime) -> None:
+        """A virus scan starts."""
+        ...
+
+    def accept(self, evidence_id: UUID) -> None:
+        """The scan found nothing."""
+        ...
+
+    def refuse(self, evidence_id: UUID, refusal: FileRefusal) -> None: ...
 
     def use(self, evidence_ids: Collection[UUID], used_for: FileUse, used_by_id: UUID) -> None: ...
 
@@ -109,4 +121,9 @@ class EvidenceDirectory(Protocol):
     ) -> Sequence[EvidenceRef]:
         """Drafts older than the first time, uploads that did not finish before the second,
         and files whose deletion started."""
+        ...
+
+    def forgotten_checks(self, *, now: datetime, limit: int) -> Sequence[EvidenceRef]:
+        """Files that wait for their virus scan without an event that will start one, and whose
+        last scan is long enough ago."""
         ...

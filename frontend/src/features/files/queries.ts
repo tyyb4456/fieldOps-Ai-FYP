@@ -10,10 +10,23 @@ export type SavedFile = Schemas['FileOut']
 /** Where a new file goes: a complaint of the customer, or the job of the technician. */
 export type Target = { complaintId: string } | { workOrderId: string }
 
+const SOON = 5_000
+const LATER = 60_000
+
+/** How long to wait before looking again whether a check is finished. Mostly it takes seconds,
+ * but without a scanner a file can wait for days. */
+export function nextLook(files: SavedFile[] | undefined, now = Date.now()) {
+  const waiting = (files ?? []).filter(({ state }) => state === 'checking')
+  if (waiting.length === 0) return false
+  const newest = Math.max(...waiting.map(({ created_at }) => Date.parse(created_at)))
+  return now - newest < 2 * 60_000 ? SOON : LATER
+}
+
 export function useComplaintFiles(complaintId: string) {
   const api = useApi()
   return useQuery<SavedFile[], ApiError>({
     queryKey: ['files', complaintId],
+    refetchInterval: ({ state }) => nextLook(state.data),
     queryFn: async ({ signal }) => {
       const { items } = await send(
         api.GET('/api/v1/complaints/{complaint_id}/files', {

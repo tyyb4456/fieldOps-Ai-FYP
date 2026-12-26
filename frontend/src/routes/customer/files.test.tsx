@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { asset, complaint, emptyLists, heading, ID, openAs, savedFile } from '@/test/customer'
 import { dialog, press, send } from '@/test/dialog'
+import { nextLook } from '@/features/files/queries'
 import { answerGet, answerPost, answerUpload, refusal } from '@/test/server'
 
 vi.mock('@clerk/react', () => import('@/test/clerk'))
@@ -170,6 +171,49 @@ describe('the photos and files of a complaint', () => {
     expect(region.queryByText(/From the customer/)).not.toBeInTheDocument()
     expect(previews).toHaveLength(1)
     expect(new URL(previews[0]!.url).searchParams.get('preview')).toBe('true')
+  })
+
+  it('says why a file cannot be opened, and offers nothing to press', async () => {
+    const document = { type: 'document', has_preview: false } as const
+    answerGet('/complaints/:id/files', () =>
+      Response.json({
+        items: [
+          savedFile({ ...document, id: 'f1', file_name: 'new.pdf', state: 'checking' }),
+          savedFile({
+            ...document,
+            id: 'f2',
+            file_name: 'bad.pdf',
+            state: 'refused',
+            refusal: 'virus',
+          }),
+          savedFile({
+            ...document,
+            id: 'f3',
+            file_name: 'gone.pdf',
+            state: 'refused',
+            refusal: 'file_missing',
+          }),
+          savedFile({ ...document, id: 'f4', file_name: 'good.pdf' }),
+        ],
+      }),
+    )
+    openAs(PAGE)
+
+    const region = within(await screen.findByRole('region', { name: 'Photos and files' }))
+    expect(await region.findByText(/Being checked for viruses/)).toBeInTheDocument()
+    expect(region.getByText(/the virus check found something/)).toBeInTheDocument()
+    expect(region.getByText(/Send it again if it is needed/)).toBeInTheDocument()
+    expect(region.getAllByRole('button', { name: /^Save/ })).toHaveLength(1)
+    expect(region.getByRole('button', { name: 'Save good.pdf' })).toBeInTheDocument()
+  })
+
+  it('looks again only while a file is being checked', () => {
+    const now = Date.parse('2026-12-26T12:00:00Z')
+    const sent = (created_at: string) => savedFile({ state: 'checking', created_at })
+    expect(nextLook(undefined, now)).toBe(false)
+    expect(nextLook([savedFile(), savedFile({ state: 'refused' })], now)).toBe(false)
+    expect(nextLook([sent('2026-12-26T11:59:30Z')], now)).toBe(5_000)
+    expect(nextLook([sent('2026-12-20T12:00:00Z')], now)).toBe(60_000)
   })
 
   it('says when there are none', async () => {

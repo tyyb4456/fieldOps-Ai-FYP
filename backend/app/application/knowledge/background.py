@@ -11,22 +11,24 @@ from pathlib import Path
 from uuid import UUID
 
 from app.application.context import ActorContext
-from app.application.files import FileStorage
+from app.application.files import FileStorage, local_copy
 from app.application.knowledge.checks import (
     CLEANED_NAME,
+    CheckFailedError,
     FileRefusedError,
     PdfInspector,
-    VirusScanner,
 )
 from app.application.knowledge.events import VERSION, add_job, ask_for, knowledge_worker
 from app.application.knowledge.originals import delete_files, save_original
 from app.application.knowledge.registry import JobRecord, KnowledgeDirectory, KnowledgeRef
-from app.application.knowledge.working import JobWorker, local_copy
+from app.application.knowledge.working import JobWorker
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
+from app.application.scanning import ScanFailedError, VirusFoundError, VirusScanner
 from app.common.exceptions import AppError
 from app.domain.knowledge.documents import (
     OPEN_JOBS,
     JobKind,
+    JobProblem,
     JobStage,
     Refusal,
     VersionAction,
@@ -100,7 +102,12 @@ class CheckDocument(JobWorker):
             if path is None:
                 raise FileRefusedError(Refusal.FILE_MISSING)
             # Before anything else opens it.
-            self._scanner.scan(path)
+            try:
+                self._scanner.scan(path)
+            except VirusFoundError:
+                raise FileRefusedError(Refusal.VIRUS) from None
+            except ScanFailedError as error:
+                raise CheckFailedError(JobProblem(error.problem.value)) from None
             if not path.exists():
                 # A virus protection that runs all the time was faster than the scan.
                 raise FileRefusedError(Refusal.FILE_MISSING)

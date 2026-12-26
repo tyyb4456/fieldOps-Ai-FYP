@@ -15,11 +15,27 @@ class EvidenceStatus(StrEnum):
 
     ``pending``: the row is saved, the file perhaps not yet. ``rejected``: it is being deleted,
     because it was never finished or never used. Nobody can use it any more.
+
+    ``checking``: a PDF that waits for its virus scan. ``refused``: the scan was against it, for
+    good. Its content is deleted, and the row says why. People see that both exist, and nobody
+    can open them (ADR 0015).
     """
 
     PENDING = "pending"
+    CHECKING = "checking"
     AVAILABLE = "available"
+    REFUSED = "refused"
     REJECTED = "rejected"
+
+
+class FileRefusal(StrEnum):
+    VIRUS = "virus"
+    # A virus protection on the server can take a file away before it is checked.
+    FILE_MISSING = "file_missing"
+
+
+# What people see in a list, once the file is used.
+SHOWN = (EvidenceStatus.CHECKING, EvidenceStatus.AVAILABLE, EvidenceStatus.REFUSED)
 
 
 class FileUse(StrEnum):

@@ -750,3 +750,49 @@ def test_going_back_leaves_no_answer_with_a_gap(database_url: str, engine: Engin
     assert left == [(ids[1], "text_delta")]
     assert expired == [ids[0]]
     command.upgrade(config, "head")
+
+
+def test_the_scan_of_files_can_be_taken_back(database_url: str, engine: Engine) -> None:
+    config = alembic_config(database_url)
+    command.upgrade(config, "0031")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                -- Without the complaints and people of these files.
+                SET LOCAL session_replication_role = replica;
+                INSERT INTO evidence_items (id, organization_id, complaint_id,
+                    submitted_by_user_id, evidence_type, storage_key, content_type, size_bytes,
+                    checksum_sha256, status, original_file_name, submitted_role)
+                SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+                       gen_random_uuid(), kind, name, 'x', 1, repeat('0', 64), status, name,
+                       'customer'
+                FROM (VALUES ('photo', 'photo', 'available'), ('old', 'document', 'available'),
+                             ('unfinished', 'document', 'pending')) AS files (name, kind, status);
+                """
+            )
+        )
+
+    def states() -> dict[str, str]:
+        with engine.connect() as connection:
+            rows = connection.execute(text("SELECT storage_key, status FROM evidence_items"))
+            return {row.storage_key: row.status for row in rows}
+
+    before = states()
+    command.upgrade(config, "0032")
+    # Nobody has ever scanned the old one.
+    assert states() == {"photo": "available", "old": "checking", "unfinished": "pending"}
+    command.downgrade(config, "0031")
+    assert states() == before
+
+    command.upgrade(config, "0032")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE evidence_items SET status = 'refused', refusal = 'virus'"
+                " WHERE storage_key = 'old'"
+            )
+        )
+    command.downgrade(config, "0031")
+    # The cleanup of the older app deletes it.
+    assert states()["old"] == "rejected"

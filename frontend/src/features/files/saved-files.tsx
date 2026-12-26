@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Download, FileText, ImageOff } from 'lucide-react'
+import { Download, FileClock, FileText, FileX, ImageOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { DateTime } from '@/components/date-time'
 import { Section } from '@/components/section'
@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { messageOf } from '@/lib/api/errors'
 import { BlobImage } from './blob-image'
 import { useComplaintFiles, useDownloadFile, useFileContent, type SavedFile } from './queries'
-import { altText, BY, size, USED_FOR } from './words'
+import { altText, BY, size, USED_FOR, whyClosed } from './words'
 
 interface FilesSectionProps {
   complaintId: string
@@ -44,15 +44,17 @@ export function FilesSection({ complaintId, action, showBy = true }: FilesSectio
 
 function FileCard({ file, showBy }: { file: SavedFile; showBy: boolean }) {
   const download = useDownloadFile(file)
+  const closed = whyClosed(file)
+  const Icon = { checking: FileClock, available: FileText, refused: FileX }[file.state]
   const save = () =>
     download.mutate(undefined, { onError: (error) => void toast.error(messageOf(error)) })
   return (
     <li className="flex min-w-0 flex-col overflow-hidden rounded-lg border">
-      {file.has_preview ? (
+      {file.has_preview && !closed ? (
         <Preview file={file} />
       ) : (
         <div className="flex h-40 items-center justify-center bg-muted">
-          <FileText aria-hidden className="size-10 text-muted-foreground" />
+          <Icon aria-hidden className="size-10 text-muted-foreground" />
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
@@ -70,17 +72,21 @@ function FileCard({ file, showBy }: { file: SavedFile; showBy: boolean }) {
             <DateTime at={file.created_at} />
           </span>
         </p>
-        <Button
-          type="button"
-          variant="outline"
-          className="mt-2 self-start"
-          disabled={download.isPending}
-          aria-label={`Save ${file.file_name}`}
-          onClick={save}
-        >
-          <Download aria-hidden />
-          {download.isPending ? 'Saving…' : 'Save'}
-        </Button>
+        {closed ? (
+          <p className="mt-2 text-sm font-medium">{closed}</p>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-2 self-start"
+            disabled={download.isPending}
+            aria-label={`Save ${file.file_name}`}
+            onClick={save}
+          >
+            <Download aria-hidden />
+            {download.isPending ? 'Saving…' : 'Save'}
+          </Button>
+        )}
       </div>
     </li>
   )

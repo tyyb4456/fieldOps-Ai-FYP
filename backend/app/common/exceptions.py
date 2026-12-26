@@ -275,6 +275,13 @@ class FileLimitReachedError(ConflictError):
     default_message = "There are already as many photos and files as possible."
 
 
+class FileNotReadyError(ConflictError):
+    """A file that people see in a list, but that did not pass the virus scan, or not yet."""
+
+    default_code = "FILE_NOT_READY"
+    default_message = "This file is still being checked. Try again in a moment."
+
+
 class UploadExpiredError(ConflictError):
     """An upload broke off and was deleted since. The file has to be sent again, with a new key."""
 

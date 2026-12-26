@@ -6,7 +6,7 @@ from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.application.evidence.ports import EvidenceRecord
-from app.domain.evidence.enums import EvidenceType, FileUse
+from app.domain.evidence.enums import EvidenceStatus, EvidenceType, FileRefusal, FileUse
 from app.domain.evidence.rules import FILES_PER_COMPLAINT, MAX_DESCRIPTION
 from app.domain.organizations.enums import Role
 
@@ -56,12 +56,25 @@ class FileOut(BaseModel):
         )
     )
     work_order_id: UUID | None
+    state: Literal["checking", "available", "refused"] = Field(
+        description=(
+            "`checking`: a PDF that waits for its virus check. `refused`: it did not pass, and its"
+            " content was deleted. Only an `available` file can be opened. A form may already use"
+            " one that is being checked."
+        )
+    )
+    refusal: FileRefusal | None = Field(description="With `refused`: why.")
     has_preview: bool = Field(description="Photos have a small preview for lists.")
     created_at: datetime
 
     @classmethod
     def of(cls, record: EvidenceRecord) -> Self:
         photo = record.evidence_type is EvidenceType.PHOTO
+        state: Literal["checking", "available", "refused"] = "available"
+        if record.status is EvidenceStatus.CHECKING:
+            state = "checking"
+        elif record.status is EvidenceStatus.REFUSED:
+            state = "refused"
         return cls(
             id=record.id,
             type="photo" if photo else "document",
@@ -73,6 +86,8 @@ class FileOut(BaseModel):
             used_for=record.used_for,
             used_by_id=record.used_by_id,
             work_order_id=record.work_order_id,
+            state=state,
+            refusal=record.refusal,
             has_preview=photo,
             created_at=record.created_at,
         )

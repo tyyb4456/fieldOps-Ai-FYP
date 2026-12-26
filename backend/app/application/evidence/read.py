@@ -15,8 +15,8 @@ from app.application.evidence.upload import preview_key
 from app.application.files import FileMissingError, FileStorage
 from app.application.permissions import READ_COMPLAINTS, Permission
 from app.application.ports import UnitOfWorkFactory
-from app.common.exceptions import NotFoundError
-from app.domain.evidence.enums import EvidenceType
+from app.common.exceptions import FileNotReadyError, NotFoundError
+from app.domain.evidence.enums import EvidenceStatus, EvidenceType
 from app.domain.evidence.rules import JPEG, PDF, PNG, WEBP, download_name
 
 
@@ -59,6 +59,10 @@ class GetFileContent:
         actor.require_any(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
             record = uow.evidence.visible(evidence_id)
+        if record.status is EvidenceStatus.REFUSED:
+            raise FileNotReadyError("This file did not pass the virus check, and was deleted.")
+        if record.status is not EvidenceStatus.AVAILABLE:
+            raise FileNotReadyError()
         kind = _KINDS[record.content_type]
         if preview and record.evidence_type is not EvidenceType.PHOTO:
             raise NotFoundError("Only photos have a preview.")

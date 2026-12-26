@@ -5,16 +5,13 @@ a time, and saves nothing any more once another one has it.
 """
 
 import logging
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import ClassVar
 from uuid import UUID, uuid4
 
 from app.application.context import ActorContext
-from app.application.files import FileMissingError, FileStorage
 from app.application.knowledge.checks import CheckFailedError
 from app.application.knowledge.events import VERSION, ask_for, knowledge_worker
 from app.application.knowledge.registry import JobRecord
@@ -29,20 +26,6 @@ MAX_ATTEMPTS = 5
 
 class ClaimLostError(Exception):
     """Another worker has the job now, or it was finished or cancelled."""
-
-
-@contextmanager
-def local_copy(storage: FileStorage, storage_key: str, work_folder: Path) -> Iterator[Path | None]:
-    """The file for programs of this computer, in a folder of its own. None: it is gone."""
-    work_folder.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=work_folder, ignore_cleanup_errors=True) as folder:
-        path = Path(folder) / "document.pdf"
-        try:
-            storage.copy_to(storage_key, path)
-        except FileMissingError:
-            yield None
-        else:
-            yield path
 
 
 class JobWorker:

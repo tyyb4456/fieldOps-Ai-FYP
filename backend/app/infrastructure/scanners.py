@@ -12,9 +12,8 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from app.application.knowledge.checks import CheckFailedError, FileRefusedError, VirusScanner
+from app.application.scanning import ScanFailedError, ScanProblem, VirusFoundError, VirusScanner
 from app.config import MalwareScanner
-from app.domain.knowledge.documents import JobProblem, Refusal
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +30,7 @@ class NoScanner:
     """For a server where nobody has set one up."""
 
     def scan(self, path: Path) -> None:
-        raise CheckFailedError(JobProblem.SCANNER_UNAVAILABLE)
+        raise ScanFailedError(ScanProblem.SCANNER_UNAVAILABLE)
 
 
 class FakeScanner:
@@ -39,7 +38,7 @@ class FakeScanner:
 
     def scan(self, path: Path) -> None:
         if FAKE_VIRUS in path.read_bytes():
-            raise FileRefusedError(Refusal.VIRUS)
+            raise VirusFoundError
 
 
 def _find_defender() -> Path | None:
@@ -90,7 +89,7 @@ class DefenderScanner:
     def scan(self, path: Path) -> None:
         program = self._find()
         if program is None:
-            raise CheckFailedError(JobProblem.SCANNER_UNAVAILABLE)
+            raise ScanFailedError(ScanProblem.SCANNER_UNAVAILABLE)
         # Without remediation it only reports, also about folders that are left out otherwise.
         command = [
             str(program), "-Scan", "-ScanType", "3", "-File", str(path), "-DisableRemediation"
@@ -98,15 +97,15 @@ class DefenderScanner:
         try:
             code, text = self._run(command)
         except subprocess.TimeoutExpired:
-            raise CheckFailedError(JobProblem.SCAN_FAILED) from None
+            raise ScanFailedError(ScanProblem.SCAN_FAILED) from None
         except OSError as error:
             logger.warning("the virus scanner did not start", extra={"error": type(error).__name__})
-            raise CheckFailedError(JobProblem.SCANNER_UNAVAILABLE) from None
+            raise ScanFailedError(ScanProblem.SCANNER_UNAVAILABLE) from None
         if _FOUND.search(text):
-            raise FileRefusedError(Refusal.VIRUS)
+            raise VirusFoundError
         if code != 0 or not _NOTHING_FOUND.search(text):
             logger.warning("the virus scan did not work", extra={"exit_code": code})
-            raise CheckFailedError(JobProblem.SCAN_FAILED)
+            raise ScanFailedError(ScanProblem.SCAN_FAILED)
 
 
 def build_scanner(choice: MalwareScanner) -> VirusScanner:
