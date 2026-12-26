@@ -39,6 +39,7 @@ from app.domain.workflows.investigation import (
     UnavailableReason,
     unknown_citations,
 )
+from app.infrastructure.llm.xkiro import unwrapped
 from devtools.fake_model import Call, FakeChatModel, Piece
 from tests.evidence import EV_1, evidence, numbered
 
@@ -331,3 +332,27 @@ def test_people_do_not_see_the_marks_of_the_sources() -> None:
     assert outcome.summary == "E4 is for the HP-300 (other equipment). Check the fan."
     (finding,) = outcome.findings.recommended_checks
     assert (finding.text, finding.evidence_ids) == ("Clean the fan.", ("ev-00000001",))
+
+
+def test_what_the_provider_does_to_the_texts_is_repaired() -> None:
+    """Seen with a real model on 2026-12-26: the report was thrown away."""
+    mark = "<value#86ddfede>"
+    report = _report(
+        summary=f"The fan is blocked.{mark}",
+        hypotheses=[{"text": f"It is blocked.{mark}", "evidence_ids": [f"{EV_1}{mark}"]}],
+        confidence=f"high{mark}",
+    )
+    manual = OneManual()
+    investigator, _ = _investigator(
+        [_search(f"HP-200 E4{mark}")], [Call(REPORT, report)], retrieval=manual
+    )
+    assert investigator.models is not None
+    investigator = replace(investigator, models=replace(investigator.models, repair=unwrapped))
+
+    outcome = investigator.investigate(CONTEXT)
+
+    assert [request.query for _, request in manual.asked] == ["HP-200 E4"]
+    assert outcome.status is InvestigationStatus.COMPLETED
+    assert outcome.summary == "The fan is blocked."
+    assert outcome.findings.confidence is Confidence.HIGH
+    assert outcome.findings.hypotheses == (Finding("It is blocked.", (EV_1,)),)

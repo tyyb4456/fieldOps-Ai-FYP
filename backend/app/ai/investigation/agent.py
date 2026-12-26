@@ -9,7 +9,7 @@ all give an ``unavailable`` report, and the lifecycle goes on.
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, override
 
@@ -25,7 +25,7 @@ from langchain.agents.middleware import (
 from langchain.agents.structured_output import StructuredOutputError, ToolStrategy
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.types import Command
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model, model_validator
 
 from app.ai.citations import EvidenceRegister, without_marks
 from app.ai.investigation.search import TOOL_NAME, search_tool
@@ -75,6 +75,22 @@ class InvestigationReportOut(BaseModel):
     recommended_checks: Findings5 = []
     safety_cautions: Findings5 = []
     confidence: Literal["low", "medium", "high"]
+
+
+def _repaired(repair: Callable[[Mapping[str, object]], dict[str, object]]) -> type[BaseModel]:
+    """LangChain checks the report as soon as the model has answered, so what the provider has done
+    to its texts is repaired in the check itself."""
+
+    def before(value: Any) -> Any:
+        return repair(value) if isinstance(value, Mapping) else value
+
+    validators: dict[str, Any] = {"repaired": model_validator(mode="before")(before)}
+    return create_model(
+        InvestigationReportOut.__name__,
+        __base__=InvestigationReportOut,
+        __doc__=InvestigationReportOut.__doc__,
+        __validators__=validators,
+    )
 
 
 class _TimeUp(Exception):
@@ -137,6 +153,9 @@ class _Watch(AgentMiddleware[Any, Any, Any]):
                     continue
                 raise _ModelFailed from error
             for message in response.result:
+                if isinstance(message, AIMessage):
+                    for call in message.tool_calls:
+                        call["args"] = self._models.repair(call["args"])
                 if isinstance(message, AIMessage) and message.usage_metadata:
                     self._meter.input_tokens += message.usage_metadata.get("input_tokens", 0)
                     self._meter.output_tokens += message.usage_metadata.get("output_tokens", 0)
@@ -230,7 +249,7 @@ class AgentInvestigator:
                 ToolCallLimitMiddleware(tool_name=TOOL_NAME, run_limit=SEARCHES),
                 ModelCallLimitMiddleware(run_limit=MODEL_CALLS, exit_behavior="end"),
             ],
-            response_format=ToolStrategy(InvestigationReportOut, handle_errors=False),
+            response_format=ToolStrategy(_repaired(self.models.repair), handle_errors=False),
             name="investigation",
         )
 
