@@ -18,6 +18,7 @@ export type AnswerEvent = {
 const KNOWN: Record<keyof Payloads, true> = {
   message_started: true,
   text_delta: true,
+  sources: true,
   tool_call_started: true,
   tool_result: true,
   card_posted: true,

@@ -8502,6 +8502,58 @@
                       "title": "TextDelta",
                       "type": "object"
                     },
+                    "sources": {
+                      "additionalProperties": false,
+                      "description": "What the text so far is based on, besides what was named before. The saved message says\nwhether a source still counts and can be opened.",
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "sources": {
+                          "description": "Empty: documents were found, and the answer names none of them.",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "title": {
+                                "title": "Title",
+                                "type": "string"
+                              },
+                              "version": {
+                                "description": "The revision of the manufacturer, or `Version 2`.",
+                                "title": "Version",
+                                "type": "string"
+                              },
+                              "page_start": {
+                                "title": "Page Start",
+                                "type": "integer"
+                              },
+                              "page_end": {
+                                "title": "Page End",
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "version",
+                              "page_start",
+                              "page_end"
+                            ],
+                            "title": "NamedSource",
+                            "type": "object"
+                          },
+                          "title": "Sources",
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "sources"
+                      ],
+                      "title": "SourcesNamed",
+                      "type": "object"
+                    },
                     "tool_call_started": {
                       "additionalProperties": false,
                       "properties": {
@@ -8637,6 +8689,7 @@
                   "required": [
                     "message_started",
                     "text_delta",
+                    "sources",
                     "tool_call_started",
                     "tool_result",
                     "card_posted",
@@ -8861,6 +8914,58 @@
                       "title": "TextDelta",
                       "type": "object"
                     },
+                    "sources": {
+                      "additionalProperties": false,
+                      "description": "What the text so far is based on, besides what was named before. The saved message says\nwhether a source still counts and can be opened.",
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "sources": {
+                          "description": "Empty: documents were found, and the answer names none of them.",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "title": {
+                                "title": "Title",
+                                "type": "string"
+                              },
+                              "version": {
+                                "description": "The revision of the manufacturer, or `Version 2`.",
+                                "title": "Version",
+                                "type": "string"
+                              },
+                              "page_start": {
+                                "title": "Page Start",
+                                "type": "integer"
+                              },
+                              "page_end": {
+                                "title": "Page End",
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "version",
+                              "page_start",
+                              "page_end"
+                            ],
+                            "title": "NamedSource",
+                            "type": "object"
+                          },
+                          "title": "Sources",
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "sources"
+                      ],
+                      "title": "SourcesNamed",
+                      "type": "object"
+                    },
                     "tool_call_started": {
                       "additionalProperties": false,
                       "properties": {
@@ -8996,6 +9101,7 @@
                   "required": [
                     "message_started",
                     "text_delta",
+                    "sources",
                     "tool_call_started",
                     "tool_result",
                     "card_posted",
@@ -9379,6 +9485,58 @@
                       "title": "TextDelta",
                       "type": "object"
                     },
+                    "sources": {
+                      "additionalProperties": false,
+                      "description": "What the text so far is based on, besides what was named before. The saved message says\nwhether a source still counts and can be opened.",
+                      "properties": {
+                        "message_id": {
+                          "format": "uuid",
+                          "title": "Message Id",
+                          "type": "string"
+                        },
+                        "sources": {
+                          "description": "Empty: documents were found, and the answer names none of them.",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "title": {
+                                "title": "Title",
+                                "type": "string"
+                              },
+                              "version": {
+                                "description": "The revision of the manufacturer, or `Version 2`.",
+                                "title": "Version",
+                                "type": "string"
+                              },
+                              "page_start": {
+                                "title": "Page Start",
+                                "type": "integer"
+                              },
+                              "page_end": {
+                                "title": "Page End",
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "version",
+                              "page_start",
+                              "page_end"
+                            ],
+                            "title": "NamedSource",
+                            "type": "object"
+                          },
+                          "title": "Sources",
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "message_id",
+                        "sources"
+                      ],
+                      "title": "SourcesNamed",
+                      "type": "object"
+                    },
                     "tool_call_started": {
                       "additionalProperties": false,
                       "properties": {
@@ -9514,6 +9672,7 @@
                   "required": [
                     "message_started",
                     "text_delta",
+                    "sources",
                     "tool_call_started",
                     "tool_result",
                     "card_posted",
@@ -25005,18 +25164,19 @@
             "type": "string",
             "title": "Text"
           },
-          "evidence_ids": {
+          "sources": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/SourceOut"
             },
             "type": "array",
-            "title": "Evidence Ids"
+            "title": "Sources",
+            "description": "Empty: a guess without a source."
           }
         },
         "type": "object",
         "required": [
           "text",
-          "evidence_ids"
+          "sources"
         ],
         "title": "FindingOut"
       },
@@ -26717,6 +26877,21 @@
             ],
             "title": "Card",
             "description": "Only for a card: what it shows, as it is now. A later request can show something else."
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SourceOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources",
+            "description": "What an answer is based on. `null`: no document was found for it. Empty: documents were found, and the answer names none of them."
           }
         },
         "type": "object",
@@ -26728,7 +26903,8 @@
           "run_id",
           "outcome",
           "tool_calls",
-          "card"
+          "card",
+          "sources"
         ],
         "title": "MessageOut"
       },
@@ -29645,6 +29821,78 @@
           "expected_version"
         ],
         "title": "SkillUpdate"
+      },
+      "SourceOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "The revision of the manufacturer, or `Version 2`."
+          },
+          "page_start": {
+            "type": "integer",
+            "title": "Page Start"
+          },
+          "page_end": {
+            "type": "integer",
+            "title": "Page End"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SourceState",
+            "description": "`replaced`: a newer version counts now. `withdrawn`: nobody should use it."
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id",
+            "description": "Only together with `version_id`."
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Id",
+            "description": "What this person can open: of a replaced version, the newer one."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "version",
+          "page_start",
+          "page_end",
+          "state",
+          "document_id",
+          "version_id"
+        ],
+        "title": "SourceOut"
+      },
+      "SourceState": {
+        "type": "string",
+        "enum": [
+          "current",
+          "replaced",
+          "withdrawn"
+        ],
+        "title": "SourceState"
       },
       "StaffRole": {
         "type": "string",

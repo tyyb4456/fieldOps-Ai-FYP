@@ -48,6 +48,7 @@ def test_how_a_person_tries_an_action_without_a_model() -> None:
         ('/submit_requested_information {"fixed": true}', {"fixed": True}),
         ("/add_complaint_note It is\nlouder.", {"text": "It is\nlouder."}),
         ("/create_complaint It is loud.", {"description": "It is loud."}),
+        ("/search_customer_knowledge red light", {"query": "red light"}),
     ):
         order = read_order(text)
         assert order is not None

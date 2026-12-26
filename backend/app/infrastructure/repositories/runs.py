@@ -21,6 +21,7 @@ from app.application.conversations.run_ports import (
     RunRef,
     TokensToday,
 )
+from app.application.knowledge.sources import Source
 from app.common.exceptions import NotFoundError
 from app.domain.conversations.enums import (
     RunError,
@@ -187,6 +188,17 @@ class SqlRunRepository:
             .order_by(AgentRunEvent.sequence)
         )
         return "".join(pieces)
+
+    def named_sources(self, run_id: UUID) -> tuple[Source, ...] | None:
+        saved = self._session.scalars(
+            self._events.query()
+            .with_only_columns(AgentRunEvent.payload)
+            .where(AgentRunEvent.run_id == run_id, AgentRunEvent.event_type == RunEventType.SOURCES)
+            .order_by(AgentRunEvent.sequence)
+        ).all()
+        if not saved:
+            return None
+        return tuple(dict.fromkeys(Source.of(one) for event in saved for one in event["sources"]))
 
     def finish(self, run_id: UUID, outcome: RunOutcome, error: RunError | None) -> None:
         self._change(

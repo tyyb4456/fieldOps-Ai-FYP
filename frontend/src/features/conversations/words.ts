@@ -25,6 +25,11 @@ const TOOLS: Record<string, readonly [string, string, string]> = {
   get_work_order_details: forms('the job'),
   get_my_work_orders: forms('your jobs'),
   get_my_schedule: forms('your schedule'),
+  search_customer_knowledge: [
+    'Looking in the manuals…',
+    'Looked in the manuals',
+    'Could not look in the manuals',
+  ],
   search_technical_knowledge: [
     'Looking for technical knowledge…',
     'Looked for technical knowledge',

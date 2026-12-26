@@ -27,7 +27,8 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.ai.investigation.search import TOOL_NAME, EvidenceRegister, search_tool
+from app.ai.citations import EvidenceRegister
+from app.ai.investigation.search import TOOL_NAME, search_tool
 from app.ai.ports import ChatModels
 from app.ai.prompts import investigation as prompt
 from app.application.investigations.investigator import InvestigationContext

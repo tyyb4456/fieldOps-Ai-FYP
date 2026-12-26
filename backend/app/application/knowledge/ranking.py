@@ -37,12 +37,14 @@ class Hit:
     pieces: tuple[Candidate, ...]
 
 
-def _order(candidate: Candidate) -> tuple[int, bool, bool, float]:
+def _order(candidate: Candidate) -> tuple[int, bool, bool, float, bool]:
     return (
         -candidate.identifiers,
         candidate.identifiers > 0 and not candidate.own_model,
         candidate.kind in NAMES_BUT_DOES_NOT_EXPLAIN,
         -candidate.similarity,
+        # The same page is often in the manuals of several models.
+        not candidate.own_model,
     )
 
 

@@ -11,6 +11,7 @@ from app.ai.tools.customer import (
     GET_CUSTOMER_ASSETS,
     GET_MY_COMPLAINTS,
     GET_OPEN_INFORMATION_REQUESTS,
+    SEARCH_CUSTOMER_KNOWLEDGE,
     written_references,
 )
 from app.ai.tools.customer_actions import (
@@ -52,6 +53,7 @@ CUSTOMER = AgentProfile(
         GET_OPEN_INFORMATION_REQUESTS,
         GET_CUSTOMER_ASSETS,
         CHECK_SIMILAR_COMPLAINTS,
+        SEARCH_CUSTOMER_KNOWLEDGE,
         CREATE_COMPLAINT,
         CANCEL_COMPLAINT,
         REOPEN_COMPLAINT,

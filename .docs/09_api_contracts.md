@@ -684,7 +684,7 @@ id: 7
 ```
 
 Canonical event types (this document owns the list; Docs 05, 10, and 12
-reference it): - `message_started` - `text_delta` - `tool_call_started` -
+reference it): - `message_started` - `text_delta` - `sources` - `tool_call_started` -
 `tool_result` - `confirmation_required` (a mutation awaits the user's
 confirm/cancel) - `operation_confirmed` - `operation_failed` -
 `approval_pending` (an action awaits a human decision) -
@@ -692,8 +692,8 @@ confirm/cancel) - `operation_confirmed` - `operation_failed` -
 (optional, constrained status values) - `message_completed` - `card_posted` (a backend card was added to this conversation during the stream) - `stream_error`
 
 Built in Phase 5 are `message_started`, `text_delta`, `tool_call_started`,
-`tool_result`, `card_posted`, `message_completed`, and `stream_error`, with
-these fields. The OpenAPI document shows them. The other names are reserved.
+`tool_result`, `card_posted`, `message_completed`, and `stream_error`, and in
+Phase 10 `sources`, with these fields. The OpenAPI document shows them. The other names are reserved.
 The Customer Agent does not need `confirmation_required`, `operation_confirmed`,
 and `operation_failed`: what it prepares is a card (`card_posted` with the
 `card_type` `confirmation`), and the answer to the click says what happened (§8.5).
@@ -702,6 +702,7 @@ and `operation_failed`: what it prepares is a card (`card_posted` with the
 |---|---|
 | `message_started` | `message_id` (the ID that the answer will have), `conversation_id`, `run_id`, `user_message_id` |
 | `text_delta` | `message_id`, `delta` (plain text to add) |
+| `sources` | `message_id`, `sources`: what the text so far is based on, besides what was named before. Each has `title`, `version`, `page_start`, `page_end`. Empty: documents were found, and the answer names none. The saved message says whether a source still counts |
 | `tool_call_started` | `tool_call_id`, `tool_name` (§15) |
 | `tool_result` | `tool_call_id`, `status` (`succeeded`, `failed`) |
 | `card_posted` | `message_id` (the new card), `card_type`. The app then loads the newer messages |
@@ -1423,6 +1424,7 @@ The tools that read are built (ADR 0010):
 | `get_complaint_status` | `reference` | Only the status and its dates |
 | `get_complaint_details` | `reference` | What the customer sees on the page: the problem, equipment, the last 5 notes and changes, open questions (and whether their card is in another chat), and the buttons |
 | `get_open_information_requests` | none | At most 10, for all complaints of the customer |
+| `search_customer_knowledge` | `query`, `limit` | Only documents for customers; below |
 | `get_customer_assets` | `search` | At most 10, each with its `asset_id` |
 | `check_similar_complaints` | `asset_id` | As in §27.2 |
 
@@ -1588,42 +1590,38 @@ Agent-supplied arguments:
 
 -   `query` (string, length-bounded)
 -   `doc_type` (optional; the kind of document; allowlist: `manual`,
-    `parts`)
--   `content_type` (optional; the kind of content; allowlist: `procedure`,
-    `safety`, `error_code`)
+    `parts`). Not in the customer tool
 -   `limit` (optional, max 5)
 
-The customer tool allows customer-safe values only. Any other argument,
-including an organization or a filter, is refused.
+The customer tool searches only documents whose audience is `customer`. Any
+other argument, including an organization, an audience or a filter, is refused.
 
 Injected by the backend, never agent-controlled: organization, access
 scope, actor, linked complaint/work order, equipment model/family,
 workflow stage, and language.
 
-Result: up to `limit` evidence items, each with an `evidence_id` (valid
-for this run), document title and version, section/page, bounded excerpt,
-applicability, and flags (superseded, low quality). No whole documents,
+Result: up to `limit` evidence items, each with an `evidence_id` (random, and
+valid only in this answer), `title`, `version`, `pages`, `section`,
+`equipment`, `applies` (`this_equipment`, `other_equipment`,
+`all_equipment`; missing without a known model), `excerpt`, and the flags
+`excerpt_is_cut` and `some_signs_could_not_be_read`. No whole documents,
 embeddings, or internal traces. An empty result is explicit:
 
 ``` json
-{ "available": true, "results": [], "note": "no relevant approved knowledge found" }
+{ "complete": true, "results": [], "note": "no relevant approved knowledge found" }
 ```
 
-Until Phase 10 there is nothing to search, which is not the same. Every search
-then succeeds with:
-
-``` json
-{ "available": false, "results": [], "note": "knowledge unavailable: …" }
-```
+`complete` is false when not everything could be searched (§14). Then nobody
+may say that no document has an answer.
 
 The result may also carry `identifiers_not_found`: error codes, part numbers,
 or model names from the query that are in no document the caller may see. It
 does not reveal whether another organization has them.
 
 Implementation: a LangChain `@tool(response_format="content_and_artifact")`
-wrapper over the retrieval service. Until Phase 10 the service is a stub that
-always returns the "unavailable" result above; the investigation agent (ADR 0011) and
-the Technician Agent (ADR 0013) already call it through the port `KnowledgeRetrieval`. Search caps are configuration of the
+wrapper over the retrieval service for the investigation agent, and an
+`AgentTool` like all others for the agents of the chat. All call the port
+`KnowledgeRetrieval`. Search caps are configuration of the
 prebuilt `ToolCallLimitMiddleware` (`tool_name`, `run_limit`) plus an
 overall `ModelCallLimitMiddleware`, not custom code.
 
@@ -1631,6 +1629,22 @@ Default caps per run: investigation 5 searches, technician turn 5,
 customer turn 2, plus tool-time and evidence-size caps. When a cap is hit
 the tool returns a limit message, and the agent must answer with what it
 has or state that the evidence is insufficient.
+
+**Sources of an answer.** The model writes the `evidence_id` in square brackets
+behind what it has taken from an excerpt. The backend takes every such mark out
+before anything is saved or sent, and ignores one that no search of this answer
+has returned. What was named becomes the event `sources` (§9) and the field
+`sources` of the message (`GET /conversations/{id}/messages`):
+
+| Field | Meaning |
+|---|---|
+| `title`, `version`, `page_start`, `page_end` | As they were when the answer was written |
+| `state` | As it is now: `current`, `replaced` (a newer version was published), `withdrawn` |
+| `document_id`, `version_id` | What can be opened (§14): of a replaced version the newer one. `null` when it was withdrawn, and always for customers |
+
+`sources` is `null` when no document was found, and empty when some were found
+and the answer names none. The findings of an investigation (§12, §13) have the
+same `sources` in place of `evidence_ids`.
 
 ### Information request tool contracts
 

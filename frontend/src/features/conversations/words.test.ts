@@ -41,13 +41,14 @@ describe('the steps of the admin assistant', () => {
   })
 })
 
-describe('the steps of the technician assistant', () => {
+describe('the steps that only look something up', () => {
   it.each([
     ['get_my_work_orders', 'Looked up your jobs'],
     ['get_my_schedule', 'Looked up your schedule'],
     ['get_work_order_details', 'Looked up the job'],
     ['get_open_information_requests', 'Looked up our questions to you'],
     ['search_technical_knowledge', 'Looked for technical knowledge'],
+    ['search_customer_knowledge', 'Looked in the manuals'],
   ])('has words for %s, which changes nothing', (name, text) => {
     expect(toolText({ name, status: 'succeeded' })).toBe(text)
     expect(changesSomething(name)).toBe(false)

@@ -8,6 +8,7 @@ from uuid import UUID
 
 from app.application.context import ActorContext
 from app.application.conversations.ports import ConversationRecord, MessageRecord
+from app.application.knowledge.sources import Source
 from app.domain.conversations.enums import RunError, RunEventType, RunOutcome, RunStatus, ToolStatus
 from app.domain.conversations.runs import ACTIVE
 from app.domain.organizations.enums import Role
@@ -78,6 +79,10 @@ class RunRepository(Protocol):
 
     def written_text(self, run_id: UUID) -> str:
         """All pieces of text so far, in one."""
+        ...
+
+    def named_sources(self, run_id: UUID) -> tuple[Source, ...] | None:
+        """Of the text so far, each once. None: nothing was said about sources."""
         ...
 
     def finish(self, run_id: UUID, outcome: RunOutcome, error: RunError | None) -> None:
@@ -176,7 +181,15 @@ class ModelCalled:
     output_tokens: int
 
 
-Output = TextPiece | ToolStarted | ToolEnded | ModelCalled
+@dataclass(frozen=True, slots=True)
+class Sources:
+    """What the text so far is based on, besides the sources that were named before. Empty, at
+    the end: parts of documents were found, and the answer names none of them."""
+
+    items: tuple[Source, ...] = ()
+
+
+Output = TextPiece | Sources | ToolStarted | ToolEnded | ModelCalled
 
 
 class AnswerError(Exception):

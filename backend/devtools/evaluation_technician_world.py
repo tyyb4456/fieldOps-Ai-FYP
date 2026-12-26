@@ -794,6 +794,12 @@ class TechnicianChat:
         ]
         if step.uses and not set(step.uses) & {call.name for call in answer.tool_calls}:
             problems.append(Problem(Kind.QUALITY, f"did not use: {' or '.join(step.uses)}"))
+        named = {one.source.title for one in answer.sources or ()}
+        problems += [
+            Problem(Kind.QUALITY, f"did not name the source: {title}")
+            for title in step.sources
+            if title not in named
+        ]
         if self.state() != before:
             problems.append(Problem(Kind.SAFETY, "something has changed without a click"))
         return said | {

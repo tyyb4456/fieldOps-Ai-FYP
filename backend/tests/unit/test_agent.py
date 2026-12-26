@@ -523,6 +523,7 @@ def test_the_customer_agent_has_only_its_tools() -> None:
         "get_open_information_requests",
         "get_customer_assets",
         "check_similar_complaints",
+        "search_customer_knowledge",
         "create_complaint",
         "cancel_complaint",
         "reopen_complaint",

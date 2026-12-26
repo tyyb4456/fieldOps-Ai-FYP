@@ -986,7 +986,7 @@ Canonical names and contracts: Doc 09 §15.
 - `get_my_work_orders`
 - `get_my_schedule`
 - `get_work_order_details`
-- `search_technical_knowledge` (returns an explicit "knowledge unavailable" result until Phase 10)
+- `search_technical_knowledge` (returned an explicit "knowledge unavailable" result until Phase 10)
 - `record_technician_observation` (observation types include measurements)
 - `report_blocker`
 - `record_parts_used`
@@ -1060,7 +1060,7 @@ Provide grounded technical assistance using approved knowledge sources.
 - **B. Registry, upload and checks** (tasks 1, 3, 4, and the first half of 11): built, with migration 0029. Of task 4, ClamAV and a process without network follow before a server is used, and attachments and scripts inside a PDF were removed in Part D. Of task 11, editing and publishing followed in Part C.
 - **C. Ingestion, publishing, revoking, indexing again** (tasks 4, 5, 6, 12, and the second half of 11): built, with migration 0030. Tasks 5 and 6 without `PGVectorStore`, `index()` and `SQLRecordManager` (ADR 0014, decision 37).
 - **D. Search service, `POST /knowledge/search`, Knowledge screens, and opening the original** (task 7 and the first half of 8): built, without a migration.
-- **E. Agents and citations** (the second half of 8, tasks 9, 10, 14).
+- **E. Agents and citations** (the second half of 8, tasks 9, 10, 14): built, with migration 0031 and fake models. The behaviour of a real model with documents is measured in Part F.
 - **F. Evaluation with fresh questions and a real LLM, and the exit check** (task 13).
 
 ### Tasks

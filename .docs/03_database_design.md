@@ -219,7 +219,9 @@ PostgreSQL.
 
 One try to answer one message. It is not a workflow run (§4.6). A partial unique index allows one active run per conversation. The process that answers renews `heartbeat_at` every 5 seconds. After 30 seconds without it any other process marks the run `interrupted`. Whoever changes a run locks the conversation first and then the run. The tokens are those that the provider has counted, only of calls that have ended. The limits for one day (Doc 11 §14.3) are sums of them.
 
-**agent_run_events** (migration 0016) - ID, organization ID, run ID, `sequence` (unique in the run; the ID of the event in the stream), `event_type` (Doc 09 §9), payload
+**agent_run_events** (migration 0016; `sources` since 0031) - ID, organization ID, run ID, `sequence` (unique in the run; the ID of the event in the stream), `event_type` (Doc 09 §9), payload
+
+The sources of an answer are kept with the message, in `structured_content`: title, version, pages, and the IDs of the document and its version, as they were. Whether a source still counts is read from the documents each time and is not saved.
 
 The stream reads this table. A partial unique index allows only one last event. The answer in `messages` is put together from these events when the run ends, in the same transaction, so the history is what the stream has shown. The events are deleted 24 hours after the end of the run, and the messages stay.
 
@@ -501,7 +503,7 @@ ID, version, status (`plain`, `completed`, `unavailable`) and, only when
 unavailable, its reason (`model_error`, `budget`, `time_limit`,
 `call_limit`, `invalid_output`), summary, structured findings (hypotheses,
 recommended checks, safety cautions, confidence), source references of the
-cited evidence (document version and chunk IDs), counts of searches and
+cited evidence (title, version, pages, document version and chunk IDs), counts of searches and
 model calls, input and output tokens, model name, producing workflow run
 ID, created at. Unique on (complaint ID, version). Never edited; one per
 work order. The agent's messages are not saved.

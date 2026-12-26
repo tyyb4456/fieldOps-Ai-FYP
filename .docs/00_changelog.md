@@ -942,3 +942,19 @@ Part D of Phase 10 (ADR 0014, decisions 49 to 57). Two endpoints, a Knowledge pa
 | Excerpts of up to 4,500 characters, 12,000 in one search; no `content_type` | 09 §14, ADR 0014 |
 | Only a copy without scripts and attachments can be opened | 09 §14, 11 §7.1, ADR 0014 |
 | Knowledge page for technicians; the PDF in the viewer of the browser | 10 §6.6, ADR 0014 |
+| Part D is built | 12 Phase 10 |
+
+## Revision 2.44 -- Phase 10, assistants with sources
+
+Part E of Phase 10 (ADR 0014, decisions 58 to 67). Migration 0031, the event `sources`, the tool `search_customer_knowledge`, and the rules `technician-4`, `customer-9` and `investigation-2`. No new package, no permission and no real model calls.
+
+| Decision | Where |
+|---|---|
+| The assistants and the investigation search the approved documents; the Admin Agent does not | 07 §10.6, §12, 09 §15 |
+| `complete` in place of `available` in the result of the tools; pages, equipment and `applies` | 09 §15 |
+| Sources are marks in the text, which the app takes out and shows as titles and pages | 09 §9, §15, ADR 0014 |
+| `sources` of a message and of a finding (in place of `evidence_ids`), with their state today | 09 §15, 03 §4.4, ADR 0014 |
+| Customers get simple steps from documents for customers, without a link to them | 05 §6.2, ADR 0014 |
+| Below an answer: newer version, withdrawn, or no source named | 10 §6.6, ADR 0014 |
+| Tests with documents that give orders | ADR 0014 |
+| Part E is built | 12 Phase 10 |

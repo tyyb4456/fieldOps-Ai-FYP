@@ -3897,8 +3897,11 @@ export interface components {
         FindingOut: {
             /** Text */
             text: string;
-            /** Evidence Ids */
-            evidence_ids: string[];
+            /**
+             * Sources
+             * @description Empty: a guess without a source.
+             */
+            sources: components["schemas"]["SourceOut"][];
         };
         /** HeldSkillOut */
         HeldSkillOut: {
@@ -4590,6 +4593,11 @@ export interface components {
              * @description Only for a card: what it shows, as it is now. A later request can show something else.
              */
             card: (components["schemas"]["InformationRequestCard"] | components["schemas"]["StatusUpdateCard"] | components["schemas"]["ConfirmationCard"]) | null;
+            /**
+             * Sources
+             * @description What an answer is based on. `null`: no document was found for it. Empty: documents were found, and the answer names none of them.
+             */
+            sources: components["schemas"]["SourceOut"][] | null;
         };
         /** MessagePage */
         MessagePage: {
@@ -5745,6 +5753,37 @@ export interface components {
             /** Description */
             description?: string | null;
         };
+        /** SourceOut */
+        SourceOut: {
+            /** Title */
+            title: string;
+            /**
+             * Version
+             * @description The revision of the manufacturer, or `Version 2`.
+             */
+            version: string;
+            /** Page Start */
+            page_start: number;
+            /** Page End */
+            page_end: number;
+            /** @description `replaced`: a newer version counts now. `withdrawn`: nobody should use it. */
+            state: components["schemas"]["SourceState"];
+            /**
+             * Document Id
+             * @description Only together with `version_id`.
+             */
+            document_id: string | null;
+            /**
+             * Version Id
+             * @description What this person can open: of a replaced version, the newer one.
+             */
+            version_id: string | null;
+        };
+        /**
+         * SourceState
+         * @enum {string}
+         */
+        SourceState: "current" | "replaced" | "withdrawn";
         /**
          * StaffRole
          * @description Roles stored on ``organization_members``. The customer role comes from
@@ -11916,6 +11955,35 @@ export interface operations {
                              */
                             delta: string;
                         };
+                        /**
+                         * SourcesNamed
+                         * @description What the text so far is based on, besides what was named before. The saved message says
+                         *     whether a source still counts and can be opened.
+                         */
+                        sources: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * Sources
+                             * @description Empty: documents were found, and the answer names none of them.
+                             */
+                            sources: {
+                                /** Title */
+                                title: string;
+                                /**
+                                 * Version
+                                 * @description The revision of the manufacturer, or `Version 2`.
+                                 */
+                                version: string;
+                                /** Page Start */
+                                page_start: number;
+                                /** Page End */
+                                page_end: number;
+                            }[];
+                        };
                         /** ToolCallStarted */
                         tool_call_started: {
                             /**
@@ -12135,6 +12203,35 @@ export interface operations {
                              * @description Plain text. Add it to what came before.
                              */
                             delta: string;
+                        };
+                        /**
+                         * SourcesNamed
+                         * @description What the text so far is based on, besides what was named before. The saved message says
+                         *     whether a source still counts and can be opened.
+                         */
+                        sources: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * Sources
+                             * @description Empty: documents were found, and the answer names none of them.
+                             */
+                            sources: {
+                                /** Title */
+                                title: string;
+                                /**
+                                 * Version
+                                 * @description The revision of the manufacturer, or `Version 2`.
+                                 */
+                                version: string;
+                                /** Page Start */
+                                page_start: number;
+                                /** Page End */
+                                page_end: number;
+                            }[];
                         };
                         /** ToolCallStarted */
                         tool_call_started: {
@@ -12455,6 +12552,35 @@ export interface operations {
                              * @description Plain text. Add it to what came before.
                              */
                             delta: string;
+                        };
+                        /**
+                         * SourcesNamed
+                         * @description What the text so far is based on, besides what was named before. The saved message says
+                         *     whether a source still counts and can be opened.
+                         */
+                        sources: {
+                            /**
+                             * Message Id
+                             * Format: uuid
+                             */
+                            message_id: string;
+                            /**
+                             * Sources
+                             * @description Empty: documents were found, and the answer names none of them.
+                             */
+                            sources: {
+                                /** Title */
+                                title: string;
+                                /**
+                                 * Version
+                                 * @description The revision of the manufacturer, or `Version 2`.
+                                 */
+                                version: string;
+                                /** Page Start */
+                                page_start: number;
+                                /** Page End */
+                                page_end: number;
+                            }[];
                         };
                         /** ToolCallStarted */
                         tool_call_started: {

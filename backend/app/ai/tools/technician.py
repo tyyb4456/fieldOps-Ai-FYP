@@ -574,9 +574,9 @@ GET_OPEN_INFORMATION_REQUESTS = AgentTool(
 SEARCH_TECHNICAL_KNOWLEDGE = AgentTool(
     name="search_technical_knowledge",
     description="Searches the approved technical knowledge of the company: manuals, procedures,"
-    " safety instructions, error codes, and parts. Returns short excerpts. If available is false,"
-    " there is nothing to search yet. If it is true and results is empty, no approved document has"
-    " an answer.",
+    " safety instructions, error codes, and parts. Returns excerpts, each with an evidence_id to"
+    " cite. The documents are in English, so write the query in English. If results is empty and"
+    " complete is true, no approved document has an answer.",
     arguments=Search,
     run=_search,
     permissions=frozenset({Permission.KNOWLEDGE_READ, Permission.WORK_ORDER_READ_ASSIGNED}),

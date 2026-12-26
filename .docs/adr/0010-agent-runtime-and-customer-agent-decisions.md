@@ -45,7 +45,7 @@ Each decision names the part that builds it.
 8. **The app counts tokens itself and has its own limits:** 400,000 a day for the server, and 150,000 for each person. (A)
 9. **The form always stays.** It is the way out when the assistant does not work. The chat becomes the first choice only
    after the evaluation of Part E. (A, E)
-10. **`search_customer_knowledge` waits for the knowledge base** (Phase 10). Until then the agent says that it has no
+10. **`search_customer_knowledge` waits for the knowledge base** (built in Phase 10, ADR 0014). Until then the agent says that it has no
     manuals. (B)
 11. **The agent answers in the language and the letters of the customer.** They write English, Urdu, and most of all Urdu in
     Latin letters (Roman Urdu), as the owner said on 2026-12-16. The evaluation has all three. Buttons and cards stay in English. (B)

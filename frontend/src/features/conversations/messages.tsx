@@ -1,7 +1,8 @@
-import type { ReactNode, Ref } from 'react'
+import type { ComponentProps, ReactNode, Ref } from 'react'
 import { CircleAlert, Pencil, Search } from 'lucide-react'
 import { DateTime } from '@/components/date-time'
 import { LoadMore } from '@/components/load-more'
+import { Sources } from '@/features/knowledge/sources'
 import { ChatCard } from './cards'
 import type { Answer, ToolCall } from './chats'
 import type { Card, Message, Run } from './queries'
@@ -89,19 +90,20 @@ function entriesOf(messages: Message[], answer: Answer | null, newestRun: Run | 
       name: tool_name,
       status,
     }))
-    return { key, text, at, tools, note: outcomeText(message.outcome, error) }
+    const { sources } = message
+    return { key, text, at, tools, sources, note: outcomeText(message.outcome, error) }
   })
   // Until the server has the message, it is only in the field.
   if (!answer || answer.phase === 'sending') return entries
   const isNew = (id: string | null) => !messages.some(({ message_id }) => message_id === id)
-  const { question, messageId, text, tools, outcome, error, phase } = answer
+  const { question, messageId, text, tools, sources, outcome, error, phase } = answer
   if (question && isNew(question.id)) {
     entries.push({ key: question.id ?? 'question', text: question.text })
   }
   if (isNew(messageId)) {
     const isGrowing = phase !== 'ended'
     const note = outcomeText(outcome, error)
-    entries.push({ key: messageId ?? 'answer', text, tools, note, isGrowing })
+    entries.push({ key: messageId ?? 'answer', text, tools, sources, note, isGrowing })
   }
   return entries
 }
@@ -130,12 +132,13 @@ function Own({ text, at }: OwnProps) {
 interface ReplyProps {
   text: string
   tools: ToolCall[]
+  sources: ComponentProps<typeof Sources>['sources'] | null
   note: string | null
   at?: string
   isGrowing?: boolean
 }
 
-function Reply({ text, tools, note, at, isGrowing = false }: ReplyProps) {
+function Reply({ text, tools, sources, note, at, isGrowing = false }: ReplyProps) {
   return (
     <div className="mr-auto flex max-w-[85%] min-w-0 flex-col gap-1.5 rounded-2xl rounded-bl-sm border bg-card px-4 py-2.5">
       <span className="sr-only">The assistant wrote:</span>
@@ -144,6 +147,10 @@ function Reply({ text, tools, note, at, isGrowing = false }: ReplyProps) {
         <p aria-hidden className="animate-pulse text-muted-foreground motion-reduce:animate-none">
           …
         </p>
+      )}
+      {sources && sources.length > 0 && <Sources sources={sources} />}
+      {sources?.length === 0 && (
+        <p className="text-sm text-muted-foreground">This answer names no source.</p>
       )}
       {tools.length > 0 && (
         <ul aria-label="What was done for this answer" className="text-sm text-muted-foreground">

@@ -162,7 +162,8 @@ def test_the_job_decides_the_order_and_hides_nothing(knowledge: Knowledge) -> No
         general["version_id"]: "all_equipment",
         other["version_id"]: "other_equipment",
     }
-    assert _versions(found)[-1] == other["version_id"]
+    # Each document has one piece with the code. What fits less follows.
+    assert _versions(found)[2] == other["version_id"]
     assert {item["applies"] for item in _ask(knowledge, "E7")["items"]} == {None}
     # A job that this person cannot see is no job.
     for job in (uuid4(), knowledge.world.ids[WorkOrder]):

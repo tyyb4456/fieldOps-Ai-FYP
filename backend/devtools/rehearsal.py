@@ -9,6 +9,7 @@ A customer writes the name of a tool and the text for it:
     /add_complaint_note It is louder now.
     /create_complaint The pump is very loud.
     /create_complaint {"equipment": "DEMO-PUMP-1", "description": "The pump is very loud."}
+    /search_customer_knowledge red light
 
 Each text of a new problem must be in the message, word for word, as with the real agent. A number
 in "equipment" is looked up for you. Without it, the equipment counts as not on the list.
@@ -82,6 +83,7 @@ _TEXT_FOR = {
     "submit_requested_information": "answer",
     "add_complaint_note": "text",
     "create_complaint": "description",
+    "search_customer_knowledge": "query",
 }
 _ADMIN_TEXT_FOR: Mapping[str, str | None] = {
     tool.name: "reason" if tool.name == "release_technician" else None for tool in ADMIN.tools
@@ -214,7 +216,7 @@ class RehearsedResponder:
             order = with_names(self._open_unit_of_work, question, order)
             if order.name not in _CARD_TOOLS:
                 said = [_SAY_WHAT_WAS_FOUND]
-        elif role is Role.TECHNICIAN:
+        elif role is Role.TECHNICIAN or order.name == "search_customer_knowledge":
             said = [_SAY_WHAT_WAS_FOUND]
         else:
             order = with_equipment(self._open_unit_of_work, question, order)

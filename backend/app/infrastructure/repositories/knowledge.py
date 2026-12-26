@@ -441,8 +441,6 @@ class SqlKnowledgeRepository:
             .execution_options(synchronize_session=False)
         )
 
-    # --- Helpers --------------------------------------------------------------------------
-
     # --- Search ---------------------------------------------------------------------------
 
     def _searchable(self, *columns: Any) -> Any:
@@ -579,6 +577,8 @@ class SqlKnowledgeRepository:
             )
             for chunk, document, version, bad in rows
         }
+
+    # --- Helpers --------------------------------------------------------------------------
 
     def _equipment_of(self, document_ids: Iterable[UUID]) -> dict[UUID, tuple[Equipment, ...]]:
         row, found = KnowledgeDocumentModel, dict[UUID, tuple[Equipment, ...]]()

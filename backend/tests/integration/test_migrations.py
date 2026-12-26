@@ -711,3 +711,42 @@ def test_going_back_leaves_documents_that_can_be_checked(database_url: str, engi
     assert versions == [("checked", None)] * 3 + [("rejected", "file_missing")]
     assert jobs == 1
     command.upgrade(config, "head")
+
+
+def test_going_back_leaves_no_answer_with_a_gap(database_url: str, engine: Engine) -> None:
+    """0031: the older app does not know the event `sources`, and a stream counts its events."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0031")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                -- Without the conversations and messages of these runs.
+                SET LOCAL session_replication_role = replica;
+                INSERT INTO agent_runs (id, organization_id, conversation_id, user_message_id,
+                    answer_message_id, created_by_user_id, responder, status, finished_at,
+                    event_count, model_calls, input_tokens, output_tokens)
+                SELECT md5(name)::uuid, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+                       gen_random_uuid(), gen_random_uuid(), 'agent', 'completed', now(), 2, 0, 0, 0
+                FROM unnest(ARRAY['with', 'without']) AS name;
+                INSERT INTO agent_run_events (id, organization_id, run_id, sequence, event_type,
+                    payload)
+                VALUES (gen_random_uuid(), gen_random_uuid(), md5('with')::uuid, 1, 'text_delta',
+                        '{}'),
+                       (gen_random_uuid(), gen_random_uuid(), md5('with')::uuid, 2, 'sources',
+                        '{}'),
+                       (gen_random_uuid(), gen_random_uuid(), md5('without')::uuid, 1,
+                        'text_delta', '{}');
+                """
+            )
+        )
+    command.downgrade(config, "0030")
+    with engine.connect() as connection:
+        left = connection.execute(text("SELECT run_id, event_type FROM agent_run_events")).all()
+        expired = connection.scalars(
+            text("SELECT id FROM agent_runs WHERE events_deleted_at IS NOT NULL")
+        ).all()
+        ids = connection.execute(text("SELECT md5('with')::uuid, md5('without')::uuid")).one()
+    assert left == [(ids[1], "text_delta")]
+    assert expired == [ids[0]]
+    command.upgrade(config, "head")

@@ -1,10 +1,21 @@
 """A part of a document, as a search gives it."""
 
+from collections.abc import Callable
+from itertools import count
 from typing import Any
 from uuid import uuid4
 
 from app.application.knowledge.retrieval import Evidence
 from app.domain.knowledge.documents import DocType
+
+# The IDs that a test expects, in the order of the searches.
+EV_1, EV_2, EV_3 = "ev-00000001", "ev-00000002", "ev-00000003"
+
+
+def numbered() -> Callable[[int], str]:
+    """In place of ``secrets.token_hex``, so that a model of a test can cite something."""
+    numbers = count(1)
+    return lambda size: f"{next(numbers):0{size * 2}x}"
 
 
 def evidence(**values: Any) -> Evidence:

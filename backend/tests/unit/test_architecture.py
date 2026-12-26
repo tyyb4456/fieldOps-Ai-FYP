@@ -172,7 +172,7 @@ def test_event_names_match_doc_09() -> None:
     text = (DOCS / "09_api_contracts.md").read_text(encoding="utf-8")
     section = text[text.index("Canonical event types") : text.index("Built in Phase 5 are")]
 
-    documented = set(re.findall(r"`([a-z]+_[a-z_]+)`", section))
+    documented = set(re.findall(r"`([a-z_]+)`", section))
 
     assert documented == {type_.value for type_ in RunEventType}
 

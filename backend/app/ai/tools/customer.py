@@ -13,6 +13,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.ai.context import AnswerContext
+from app.ai.investigation.search import search_content
 from app.ai.text import shorten
 from app.ai.tools.base import AgentTool, Arguments
 from app.ai.tools.customer_words import (
@@ -37,12 +38,20 @@ from app.application.complaints.read import (
 from app.application.conversations.actions import ActionView, ListPreparedActions
 from app.application.information_requests.answer import ListInformationRequests
 from app.application.information_requests.ports import InformationRequestRecord
+from app.application.knowledge.retrieval import (
+    MAX_RESULTS,
+    QUERY_LENGTH,
+    SearchRequest,
+    SearchScope,
+)
+from app.application.permissions import Permission
 from app.common.exceptions import InvalidInputError, NotFoundError
 from app.common.types import ActorType
 from app.domain.complaints.rules import ComplaintAction
 from app.domain.conversations.actions import ActionEffect, ActionState
 from app.domain.conversations.cards import QUESTION_TITLES
 from app.domain.information_requests.enums import InformationRequestStatus
+from app.domain.knowledge.documents import Audience
 from app.domain.organizations.enums import Role
 
 _AT_MOST = 10
@@ -95,6 +104,14 @@ class AboutAsset(Arguments):
 
 
 # --- In the form that the model gets --------------------------------------------------------
+
+
+class SearchForCustomer(Arguments):
+    query: Annotated[str, Field(min_length=1, max_length=QUERY_LENGTH, pattern=r"\S")] = Field(
+        description="Short, specific and in English: the equipment, the symptom, an error code."
+        " No names and no addresses."
+    )
+    limit: Annotated[int, Field(ge=1, le=MAX_RESULTS)] = MAX_RESULTS
 
 
 def _day(at: datetime) -> str:
@@ -436,4 +453,42 @@ CHECK_SIMILAR_COMPLAINTS = AgentTool(
     " ago. create_complaint looks for them too, so use this only if the customer asks about them.",
     arguments=AboutAsset,
     run=_similar,
+)
+
+
+def _search(context: AnswerContext, wanted: SearchForCustomer) -> dict[str, object]:
+    """Only in documents for customers. The model cannot change that."""
+    actor, complaint_id = context.question.actor, context.question.conversation.complaint_id
+    asset = (
+        None
+        if complaint_id is None
+        else GetComplaint(context.open_unit_of_work).execute(actor, complaint_id).view.asset
+    )
+    result = context.knowledge.search(
+        SearchScope(
+            organization_id=actor.organization_id,
+            complaint_id=complaint_id,
+            audience=Audience.CUSTOMER,
+            asset_manufacturer=None if asset is None else asset.manufacturer,
+            asset_model=None if asset is None else asset.model,
+            stage="customer_chat",
+        ),
+        SearchRequest(query=wanted.query, limit=wanted.limit),
+    )
+    context.evidence.searches += 1
+    content, _ = search_content(result, context.evidence, wanted.limit)
+    return content
+
+
+SEARCH_CUSTOMER_KNOWLEDGE = AgentTool(
+    name="search_customer_knowledge",
+    description="Searches the documents that the company gives to its customers, such as operating"
+    " manuals. Use it for a question about how to use the equipment, or what a sign on it means."
+    " Returns excerpts, each with an evidence_id to cite. If results is empty and complete is"
+    " true, no document for customers has an answer.",
+    arguments=SearchForCustomer,
+    run=_search,
+    private=frozenset({"query"}),
+    permissions=frozenset({Permission.KNOWLEDGE_READ}),
+    at_most=2,
 )

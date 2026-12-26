@@ -7,6 +7,7 @@ from app.application.conversations.run_ports import (
     ModelCalled,
     Output,
     Question,
+    Sources,
     TextPiece,
     ToolEnded,
     ToolStarted,
@@ -45,7 +46,7 @@ class ScriptedResponder:
                     yield TextPiece(step)
                 elif isinstance(step, Exception):
                     raise step
-                elif isinstance(step, TextPiece | ToolStarted | ToolEnded | ModelCalled):
+                elif isinstance(step, TextPiece | Sources | ToolStarted | ToolEnded | ModelCalled):
                     yield step
                 else:
                     step()

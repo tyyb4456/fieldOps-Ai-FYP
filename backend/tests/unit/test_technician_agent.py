@@ -102,7 +102,10 @@ def test_the_rules() -> None:
         "You never see or get a file",
         "You do not write, improve, shorten or translate",
         "Say that\n  something is saved only if",
-        '"available": false',
+        '"complete" is false',
+        "in square brackets",
+        "other_equipment",
+        "identifiers_not_found",
         "from your own memory",
     ):
         assert part in prompt.TEXT
@@ -295,7 +298,7 @@ E4 = Call("search_technical_knowledge", '{"query": "E4"}')
 def test_without_a_search_nobody_says_that_nothing_was_found() -> None:
     model = search([E4], ["The manuals are not in the app yet."])
 
-    assert results(model) == [{"available": False, "results": [], "note": NOT_FULLY_SEARCHED}]
+    assert results(model) == [{"complete": False, "results": [], "note": NOT_FULLY_SEARCHED}]
     # It worked: the model may still use its other tools.
     (message,) = [one for one in model.heard[-1] if isinstance(one, ToolMessage)]
     assert message.status == "success"
@@ -305,20 +308,30 @@ def test_nothing_found_is_another_answer() -> None:
     library = Library()
     model = search([E4], ["Nothing is written about it."], knowledge=library)
 
-    assert results(model) == [{"available": True, "results": [], "note": NO_KNOWLEDGE}]
+    assert results(model) == [{"complete": True, "results": [], "note": NO_KNOWLEDGE}]
     ((scope, request),) = library.asked
     # Whose knowledge it is comes from the person, not from the model.
     assert scope.organization_id == ACTOR.organization_id
     assert request.query == "E4"
 
 
-def test_each_excerpt_of_an_answer_has_its_own_id() -> None:
+def test_the_same_excerpt_keeps_its_id_in_one_answer() -> None:
     page = evidence(
         document_title="P-20 manual", document_version="2", section="4", excerpt="E4: dry run."
     )
     model = search([E4], [E4], ["It says dry run."], knowledge=Library(page))
 
-    assert [one["results"][0]["evidence_id"] for one in results(model)] == ["ev-1", "ev-2"]
+    (first, again) = [one["results"][0] for one in results(model)]
+    assert first == again
+    assert re.fullmatch(r"ev-[0-9a-f]{8}", first.pop("evidence_id"))
+    assert first == {
+        "title": "P-20 manual",
+        "version": "2",
+        "pages": "12",
+        "section": "4",
+        "equipment": "all equipment",
+        "excerpt": "E4: dry run.",
+    }
 
 
 def test_five_searches_are_enough() -> None:

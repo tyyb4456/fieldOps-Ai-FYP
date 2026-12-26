@@ -81,3 +81,9 @@ def test_a_code_is_found_beside_the_name_of_the_model() -> None:
 
 def test_the_threshold_does_not_remove_single_pieces() -> None:
     assert _found(_candidate(1, 0.6), _candidate(2, 0.4)) == [1, 2]
+
+
+def test_the_own_model_wins_when_two_fit_equally_well() -> None:
+    assert _found(_candidate(1, 0.9), _candidate(2, 0.9, own_model=True)) == [2, 1]
+    # A better answer still comes first.
+    assert _found(_candidate(1, 0.95), _candidate(2, 0.9, own_model=True)) == [1, 2]

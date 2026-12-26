@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from app.application.knowledge.sources import ShownSource, Source
 from app.domain.conversations.enums import (
     CardType,
     ConversationPurpose,
@@ -124,6 +125,8 @@ class MessageRecord:
     outcome: RunOutcome | None = None
     tool_calls: Sequence[ToolCall] = ()
     card: CardLink | None = None
+    # None: no document was found for it. Empty: some were, and it names none of them.
+    sources: tuple[ShownSource, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -136,6 +139,7 @@ class NewMessage:
     run_id: UUID | None = None
     outcome: RunOutcome | None = None
     card: CardLink | None = None
+    sources: tuple[Source, ...] | None = None
 
 
 class ConversationRepository(Protocol):

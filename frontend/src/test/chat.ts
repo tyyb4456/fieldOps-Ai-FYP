@@ -49,6 +49,7 @@ export const message = (change: Partial<Message> = {}): Message => ({
   outcome: null,
   tool_calls: [],
   card: null,
+  sources: null,
   ...change,
 })
 
@@ -61,6 +62,18 @@ export const reply = (change: Partial<Message> = {}): Message =>
     outcome: 'completed',
     ...change,
   })
+
+/** What an answer is based on. */
+export const source = (change: Partial<Schemas['SourceOut']> = {}): Schemas['SourceOut'] => ({
+  title: 'Pump P-1',
+  version: 'Rev. A',
+  page_start: 7,
+  page_end: 8,
+  state: 'current',
+  document_id: 'd1',
+  version_id: 'v1',
+  ...change,
+})
 
 export type FakeCard = QuestionCard | StatusCard | ConfirmationCard
 type Lines = NonNullable<QuestionCard['answer']>['lines']
@@ -352,10 +365,11 @@ export class FakeChat {
   end(
     status: 'completed' | 'cancelled' | 'failed' = 'completed',
     code: Schemas['RunError'] = 'ANSWER_FAILED',
+    sources: Message['sources'] = null,
   ) {
     const { last } = this
     const { message_id, run_id } = last.run
-    this.messages.push(reply({ message_id, run_id, content: last.text, outcome: status }))
+    this.messages.push(reply({ message_id, run_id, content: last.text, outcome: status, sources }))
     this.touch({
       allowed_actions: ['rename', 'send_message'],
       newest_run: {

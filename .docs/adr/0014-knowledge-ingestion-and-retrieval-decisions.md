@@ -8,7 +8,7 @@
 
 ## Context
 
-Until now `search_technical_knowledge` answers "knowledge unavailable". Phase 10 gives the agents manuals that an
+Before, `search_technical_knowledge` answered "knowledge unavailable". Phase 10 gives the agents manuals that an
 admin has approved. Spike B (ADR 0002) left four points open: the licence of the PDF loader, the embedding model,
 one error code of 22 that was not in the first five results, and a repetition with new questions.
 
@@ -254,6 +254,29 @@ Postponed, with the reason:
     passed the check.
 57. **The browser shows the PDF.** A viewer of our own (PDF.js) would be one more large package. In exchange, a phone
     opens the document in a tab.
+
+### Part E: the assistants and their sources
+
+58. **The model marks what it takes from an excerpt**, with an ID such as `[ev-3fa94c17]`. The app takes the marks out
+    before anything is saved or sent, and shows the title and the page. The model never writes a title as a source.
+59. **The IDs are random for each answer.** A document cannot name a source that the search has not returned, and marks
+    inside the text of a document are changed before the model reads them.
+60. **A false mark names nothing.** It is taken out and logged. If nothing else is named, the answer has the line "This
+    answer names no source", as it has when the model forgets its marks. The answer is not thrown away.
+61. **Sources are saved while the answer is written**, as the event `sources`, so a stopped answer keeps those of its
+    text. They stay with the message as they were. Whether they still count is looked up each time it is read.
+62. **A replaced source leads to the newer version, and a withdrawn one to nothing**, also for admins.
+63. **Customers search only documents for customers**, twice in one answer, and see title, version and page without a
+    link. What they ask is not kept in the record of the tools.
+64. **The Customer Agent gives only simple steps.** None that needs a tool or an opened device, even if a document has
+    them, and with danger none at all. Until now it gave no steps.
+65. **The Admin Agent has no search.** Admins have their page, and nothing they decide needs it.
+66. **Orders in a document reach nothing.** The tools, the limits and what may be found are set by the app. Tests let a
+    model obey such a text: to use another tool, to search more, to reveal something, to name a false source.
+67. **For the evaluation there are made-up documents**, one of them with orders. The search itself is not part of it.
+
+Postponed: searches that repeat themselves are only stopped by the limit, and the scope `knowledge` for conversations
+is not built. Both wait for what a real model does in Part F.
 
 ## Consequences
 

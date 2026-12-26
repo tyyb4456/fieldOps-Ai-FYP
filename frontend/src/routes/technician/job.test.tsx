@@ -59,7 +59,7 @@ describe('what the page shows', () => {
       investigation: investigation({
         status: 'completed',
         summary: 'Probably the seal.',
-        safety_cautions: [{ text: 'Switch the pump off first.', evidence_ids: [] }],
+        safety_cautions: [{ text: 'Switch the pump off first.', sources: [] }],
         confidence: 'low',
       }),
     })

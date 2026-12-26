@@ -377,6 +377,8 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 
 **The PDF** is loaded with the sign-in and shown in the viewer of the browser, at the right page. The app sets the type `application/pdf` itself, so the browser never shows it as a page of the app. On a phone, or without a viewer, "Open in a new tab" opens it, and the page number stands below.
 
+**Sources** (Part E) stand below an answer and below each finding of an investigation: title, version and pages. For technicians and admins they are links to the original at this page. A replaced one says "There is a newer version" and links to it; a withdrawn one is struck through with "Withdrawn, do not use." and has no link. Customers read the same without links. If documents were found and the answer names none, "This answer names no source." stands there.
+
 ## 7. Conversation architecture and UX
 
 Conversations are first-class frontend resources, not merely chat screens embedded inside complaint details.

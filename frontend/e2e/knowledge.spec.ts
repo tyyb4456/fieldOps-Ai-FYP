@@ -116,6 +116,21 @@ async function technicianFinds(browser: Browser, name: string, words: string) {
   expect((await file).status()).toBe(200)
   await expect(page.getByRole('button', { name: 'Open in a new tab' })).toBeVisible()
   await expectNoSidewaysScroll(page)
+
+  // The assistant names it as its source.
+  await page.getByRole('link', { name: 'Assistant' }).filter({ visible: true }).click()
+  await page.getByRole('button', { name: 'New chat' }).click()
+  // Beside the list, on a wide screen, it is not the main heading.
+  await expect(page.getByRole('heading', { name: 'New chat', exact: true })).toBeVisible()
+  await page
+    .getByRole('textbox', { name: 'Your message' })
+    .fill(`/search_technical_knowledge E41 ${words}`)
+  await page.getByRole('button', { name: 'Send' }).click()
+  const source = page.getByRole('list', { name: 'Sources' }).getByRole('link', { name })
+  await expect(source).toBeVisible()
+  await expectGood(page)
+  await source.click()
+  await expect(title(page, name)).toBeVisible()
   await context.close()
 }
 

@@ -19,7 +19,7 @@ PREVIEW_LENGTH = 120
 TITLE_FROM_MESSAGE = 60
 NEW_CHAT = "New chat"
 
-# ``knowledge`` follows with the knowledge base (Phase 10), so nobody has it yet.
+# ``knowledge`` is not built (ADR 0014): questions about documents are asked in the other chats.
 SCOPES: Mapping[Role, frozenset[ConversationScope]] = MappingProxyType(
     {
         Role.CUSTOMER: frozenset({ConversationScope.COMPLAINT}),

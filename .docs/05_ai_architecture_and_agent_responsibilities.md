@@ -471,7 +471,10 @@ Knowledge tools (`search_customer_knowledge`,
 `search_technical_knowledge`) are agentic-RAG tools: the agent calls them
 on demand, and may call them more than once within caps, instead of
 receiving pre-retrieved chunks. Contract and caps: Doc 09 §15 and Doc 07
-§10.6.
+§10.6. The agents name their sources with marks that the app takes out and shows
+as titles and pages below the answer. The Customer Agent gives only simple steps
+from a document for customers: none that needs a tool or an opened device, and
+none before the safety when there is danger (rules `customer-9`, `technician-4`).
 
 Decision tools such as `record_review_decision` and
 `record_assignment_decision` (Doc 09 §15) are exposed only to the admin

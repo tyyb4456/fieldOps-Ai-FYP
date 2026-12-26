@@ -391,7 +391,7 @@ belongs to the command that closes unconfirmed complaints; it reaches complaints
 | `user:manage` | | | yes |
 | `conversation:create` | yes | yes | yes |
 | `conversation:read_own` | yes | yes | yes |
-| `knowledge:read` (customers only through their assistant, and only documents for customers) | yes | yes | yes |
+| `knowledge:read` | yes | yes | yes |
 | `knowledge:manage` | | | yes |
 | `information_request:read` | yes | yes | yes |
 | `information_request:respond` | yes | yes | |
@@ -401,6 +401,8 @@ belongs to the command that closes unconfirmed complaints; it reaches complaints
 | `availability:update_own` | | yes | |
 | `lifecycle:advance` | | | |
 | `complaint:auto_close` | | | |
+
+Customers use `knowledge:read` only through their assistant, and it finds only documents for customers.
 
 ## 7. Resource-Level Authorization
 
@@ -474,7 +476,7 @@ details, the messages, and every change, on every request:
 | Technician | `work_order`, `general` |
 | Admin | `complaint`, `general` |
 
-Nobody can open `knowledge` before Phase 10.
+Nobody can open `knowledge`. Questions about documents are asked in the other chats (ADR 0014).
 
 ## 8. Authorization in Application Use Cases
 

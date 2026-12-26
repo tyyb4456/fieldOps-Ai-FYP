@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Conversation, Message } from '@/features/conversations/queries'
-import { CHAT_ID, chatPath, conversation, FakeChat, message, reply } from '@/test/chat'
+import { CHAT_ID, chatPath, conversation, FakeChat, message, reply, source } from '@/test/chat'
 import { heading, openAs } from '@/test/customer'
 import { dialog, field, fill, isClosed, press, send } from '@/test/dialog'
 import { setWide } from '@/test/screen'
@@ -401,6 +401,68 @@ describe('the history', () => {
     expect(log().getByText('Looked up your equipment')).toBeInTheDocument()
     expect(log().getByText('Looked up similar complaints')).toBeInTheDocument()
     expect(news()).toBeEmptyDOMElement()
+  })
+})
+
+describe('the sources of an answer', () => {
+  const amir = { roles: ['technician'], accounts: [] } satisfies Parameters<typeof show>[2]
+
+  it('names them while it is written, and links them when it is saved', async () => {
+    await show({ area: 'technician' }, [], amir)
+    await write('What is E7?')
+    await onServer(() => {
+      chat.say('Check the valve.')
+      const { title, version, page_start, page_end } = source()
+      chat.last.event('sources', {
+        message_id: chat.last.run.message_id,
+        sources: [{ title, version, page_start, page_end }],
+      })
+    })
+    const sources = () => within(log().getByRole('list', { name: 'Sources' }))
+    await waitFor(() => expect(sources().getByText('Pump P-1, Rev. A, pages 7 to 8')).toBeVisible())
+    expect(sources().queryByRole('link')).toBeNull()
+
+    await onServer(() => chat.end('completed', undefined, [source()]))
+
+    expect(
+      await log().findByRole('link', { name: 'Pump P-1, Rev. A, pages 7 to 8' }),
+    ).toHaveAttribute('href', '/technician/knowledge/d1/versions/v1/original?page=7')
+  })
+
+  it('says of an old answer what was replaced or withdrawn since then', async () => {
+    const gone = { document_id: null, version_id: null }
+    await show(
+      { area: 'technician' },
+      [
+        reply({
+          sources: [
+            source({ title: 'Old', state: 'replaced', version_id: 'v2' }),
+            source({ title: 'Older', state: 'replaced', ...gone }),
+            source({ title: 'Wrong', state: 'withdrawn', ...gone }),
+          ],
+        }),
+      ],
+      amir,
+    )
+
+    const [old, older, wrong] = within(log().getByRole('list', { name: 'Sources' })).getAllByRole(
+      'listitem',
+    )
+    expect(within(old!).getByRole('link', { name: 'There is a newer version' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/technician\/knowledge\/d1\/versions\/v2\/original/),
+    )
+    expect(older).toHaveTextContent('Older, Rev. A, pages 7 to 8. It was replaced.')
+    expect(wrong).toHaveTextContent('Wrong, Rev. A, pages 7 to 8 Withdrawn, do not use.')
+    expect(within(wrong!).queryByRole('link')).toBeNull()
+  })
+
+  it('says when an answer names none, but only if there were documents', async () => {
+    await show({}, [
+      reply({ message_id: 'm1', content: 'Hello.' }),
+      reply({ message_id: 'm2', content: 'It is the valve.', sources: [] }),
+    ])
+    expect(log().getAllByText('This answer names no source.')).toHaveLength(1)
   })
 })
 

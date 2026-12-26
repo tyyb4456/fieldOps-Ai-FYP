@@ -83,6 +83,8 @@ class RunEventType(StrEnum):
 
     MESSAGE_STARTED = "message_started"
     TEXT_DELTA = "text_delta"
+    # What the text so far is based on.
+    SOURCES = "sources"
     TOOL_CALL_STARTED = "tool_call_started"
     TOOL_RESULT = "tool_result"
     CONFIRMATION_REQUIRED = "confirmation_required"

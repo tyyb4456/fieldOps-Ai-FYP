@@ -638,25 +638,24 @@ agent) and `search_customer_knowledge` (customer agent, customer-safe
 corpus only).
 
 **Agent-supplied arguments:** `query` (bounded length); optional
-`doc_type` (`manual`, `parts`) and `content_type` (`procedure`, `safety`,
-`error_code`), both from allowlists; optional `limit` (max 5). Any other
-argument is refused.
+`doc_type` (`manual`, `parts`; not for customers); optional `limit` (max 5).
+Any other argument is refused. `content_type` was removed (ADR 0014, decision 53).
 
 **Injected by the backend, never agent-controlled:** organization,
 access scope, actor, linked complaint/work order, equipment
 model/family, workflow stage, and language.
 
-**Result:** up to `limit` compact evidence items (`evidence_id` valid for
-this run, title and version, section/page, bounded excerpt,
-applicability, flags such as superseded or low quality). Never whole
+**Result:** up to `limit` compact evidence items (random `evidence_id` valid
+for this run, title and version, section/page, bounded excerpt,
+applicability, flags such as low quality; a superseded version is never found). Never whole
 documents, embeddings, or internal traces. An empty result is explicit:
 no relevant approved knowledge found. `identifiers_not_found` lists
 identifiers from the query that no visible document contains (§10.4).
 
 **Loop controls (defaults):** investigation 5 searches per run;
 technician turn 5; customer turn 2. Also caps on total tool time and
-evidence size, near-duplicate query detection, and stopping once the
-evidence suffices. When a cap is hit, the tool returns a limit message
+evidence size, and stopping once the evidence suffices. Near-duplicate query
+detection is postponed until a real model shows that it is needed (Part F). When a cap is hit, the tool returns a limit message
 and the agent answers with what it has or says the evidence is
 insufficient.
 
@@ -672,7 +671,9 @@ limit message and answers with what it has) plus a
 evidence-size limits are custom.
 
 **Grounding.** Findings must cite `evidence_id` values. Output
-validation rejects any citation not returned in the same run. When
+validation rejects any citation not returned in the same run: an
+investigation is then `unavailable`, and in an answer the false mark is taken
+out and names nothing (ADR 0014, decisions 58 to 60). When
 retrieval finds nothing relevant, the agent says the knowledge base has
 no answer and must not present memory as source-backed fact.
 
@@ -761,7 +762,7 @@ caps; only the validated report is persisted.
 
 As built in Phase 7 (ADR 0011): the agent runs only with
 `INVESTIGATION_MODEL=agent`; by default the node saves a report of the facts
-from the database. Retrieval is a stub until Phase 10. A failing model, a
+from the database. A failing model, a
 reached limit, the day's token budget of the server, or a citation that the
 run never returned saves the report as `unavailable` with a reason, and the
 lifecycle goes on. Its tokens count against the server's daily limit.
@@ -795,7 +796,7 @@ The same retrieval services serve every caller, but the context and access filte
 -   **Investigation node:** complaint, asset, and model context, and workflow policy.
 -   **Technician Agent:** the assigned work order, equipment applicability, safety constraints, and the current question.
 -   **Customer Agent:** approved customer-safe material only.
--   **Admin Agent:** authorized internal technical and review material, as permitted.
+-   **Admin Agent:** has no search. Admins search on their Knowledge page (Doc 10 §6.6).
 
 The retrieval service applies authorization and applicability filters before it returns any context (§13). Retrieved content is evidence, not authority. It cannot grant tool access, approve a lifecycle transition, or override backend policy or safety rules (§14).
 
