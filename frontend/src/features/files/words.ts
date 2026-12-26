@@ -24,6 +24,15 @@ export const BY: Record<Schemas['FileOut']['by'], string> = {
   technician: 'From the technician',
 }
 
+/** Why a file cannot be opened. Null: it can. */
+export function whyClosed({ state, refusal }: Pick<Schemas['FileOut'], 'state' | 'refusal'>) {
+  if (state === 'checking') return 'Being checked for viruses. It can be opened after that.'
+  if (state !== 'refused') return null
+  return refusal === 'virus'
+    ? 'Refused: the virus check found something. The file was deleted.'
+    : 'Refused: the file could not be checked and is gone. Send it again if it is needed.'
+}
+
 export function size(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`

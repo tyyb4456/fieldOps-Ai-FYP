@@ -7070,7 +7070,7 @@
           "files"
         ],
         "summary": "List Complaint Files",
-        "description": "What the reader may see: admins all, technicians the customer's and their own job's,\ncustomers those from their own side. The oldest first, at most 20.",
+        "description": "What the reader may see: admins all, technicians the customer's and their own job's,\ncustomers those from their own side. The oldest first, at most 20. `state` says whether a\nfile can be opened.",
         "operationId": "list_complaint_files",
         "security": [
           {
@@ -7387,7 +7387,7 @@
           "files"
         ],
         "summary": "Get File Content",
-        "description": "Only through this route, after the same check as the list. There is no public link.",
+        "description": "Only through this route, after the same check as the list. There is no public link.\nA file that has not passed the virus check gives `409 FILE_NOT_READY`.",
         "operationId": "get_file_content",
         "security": [
           {
@@ -25116,6 +25116,27 @@
             ],
             "title": "Work Order Id"
           },
+          "state": {
+            "type": "string",
+            "enum": [
+              "checking",
+              "available",
+              "refused"
+            ],
+            "title": "State",
+            "description": "`checking`: a PDF that waits for its virus check. `refused`: it did not pass, and its content was deleted. Only an `available` file can be opened. A form may already use one that is being checked."
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileRefusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `refused`: why."
+          },
           "has_preview": {
             "type": "boolean",
             "title": "Has Preview",
@@ -25139,10 +25160,20 @@
           "used_for",
           "used_by_id",
           "work_order_id",
+          "state",
+          "refusal",
           "has_preview",
           "created_at"
         ],
         "title": "FileOut"
+      },
+      "FileRefusal": {
+        "type": "string",
+        "enum": [
+          "virus",
+          "file_missing"
+        ],
+        "title": "FileRefusal"
       },
       "FileUse": {
         "type": "string",

@@ -57,6 +57,7 @@ from app.application.work_orders.readiness import CompletionReadiness
 from app.application.work_orders.schedule import GetMySchedule
 from app.common.exceptions import InvalidInputError, NotFoundError
 from app.domain.conversations.actions import ActionState, EndReason
+from app.domain.evidence.enums import EvidenceStatus
 from app.domain.information_requests.enums import InformationRequestStatus
 from app.domain.knowledge.documents import Audience, DocType
 from app.domain.organizations.enums import Role
@@ -78,6 +79,11 @@ _IN_A_LIST = 200
 _TEXT = 500
 _DESCRIPTION = 1500
 _SYMPTOM = 100
+
+_CANNOT_BE_OPENED = {
+    EvidenceStatus.CHECKING: "still being checked for viruses",
+    EvidenceStatus.REFUSED: "did not pass the virus check, and was deleted",
+}
 
 _READ_JOBS = frozenset({Permission.WORK_ORDER_READ_ASSIGNED})
 
@@ -457,6 +463,7 @@ def _details(context: AnswerContext, wanted: AboutJob) -> dict[str, object]:
                             "from": "the customer"
                             if file.submitted_role is Role.CUSTOMER
                             else "our side",
+                            "cannot_be_opened": _CANNOT_BE_OPENED.get(file.status),
                             "description": None
                             if file.description is None
                             else shorten(file.description, _IN_A_LIST),

@@ -38,8 +38,8 @@ from app.infrastructure.database.models import (
 )
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.knowledge.embedders import FakeEmbedder
-from app.infrastructure.knowledge.scanners import FAKE_VIRUS, FakeScanner, NoScanner
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
+from app.infrastructure.scanners import FAKE_VIRUS, FakeScanner, NoScanner
 from app.workers.jobs import (
     Envelope,
     Services,

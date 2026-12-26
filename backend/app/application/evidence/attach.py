@@ -10,7 +10,7 @@ from uuid import UUID
 from app.application.context import ActorContext
 from app.application.ports import UnitOfWork
 from app.common.exceptions import InvalidInputError
-from app.domain.evidence.enums import EvidenceStatus, FileUse
+from app.domain.evidence.enums import SHOWN, EvidenceStatus, FileUse
 from app.domain.evidence.rules import FILES_PER_COMPLAINT
 from app.domain.organizations.enums import Role
 
@@ -60,7 +60,13 @@ def use_files(
             raise InvalidInputError(
                 "A file is still being uploaded. Wait a moment.", details=_FIELD
             )
-        if record.status is not EvidenceStatus.AVAILABLE or record.used_for is not None:
+        if record.status is EvidenceStatus.REFUSED:
+            raise InvalidInputError(
+                "A file did not pass the virus check. Remove it, and send the form without it.",
+                details=_FIELD,
+            )
+        # One that is still being checked is fine: the words of a person do not wait for it.
+        if record.status not in SHOWN or record.used_for is not None:
             raise InvalidInputError(
                 "A file was already sent, or is no longer there. Remove it and add it again.",
                 details=_FIELD,

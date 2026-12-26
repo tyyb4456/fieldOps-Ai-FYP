@@ -215,6 +215,9 @@ def test_a_pdf_is_only_ever_a_download(files: Files) -> None:
 
     assert sent.status_code == 201, sent.json()
     assert (sent.json()["type"], sent.json()["has_preview"]) == ("document", False)
+    # Nobody opens it before the virus scan (test_file_checks.py).
+    with files.session_factory.begin() as session:
+        session.get_one(EvidenceItem, UUID(sent.json()["id"])).status = EvidenceStatus.AVAILABLE
     download = files.content(Role.ADMIN, sent.json()["id"])
     assert download.headers["content-type"] == "application/pdf"
     assert download.headers["content-disposition"].startswith('attachment; filename="invoice.pdf"')

@@ -471,11 +471,15 @@ they sent it as (`submitted_role`: `customer`, `technician`, `admin`) -
 evidence type (`photo`, `document`; `video` is in the type list but never
 accepted) - storage key made by the server - file size, content type,
 SHA-256 checksum of the original, description, original file name (1 to 200
-characters, cleaned) - status (`pending`, `available`, `rejected`) - what
+characters, cleaned) - status (`pending`, `checking`, `available`,
+`refused`, `rejected`), why it was refused (`refusal`: `virus`,
+`file_missing`), number and time of its virus scans - what
 uses it (`used_for`: `complaint`, `job`, `note`, `answer`, `not_fixed`,
 `reopen`, `report`, and `used_by_id`; both empty for a draft) - timestamps.
 
-A file is shown only when it is `available` and used (Doc 11 §9.2). A draft
+A file is opened only when it is `available` and used (Doc 11 §9.2). Lists
+also show a used PDF that waits for its virus scan (`checking`) or did not
+pass (`refused`, its content is deleted; migration 0032, ADR 0015). A draft
 is a file for a form that is sent later; the form uses it in its own
 transaction. Two indexes serve the limit per hour and person and the cleanup
 of unused files (migration 0014, Doc 09 §12.4).
@@ -1029,7 +1033,7 @@ immediately.
 **Still open** (business or domain decisions, not details to guess in migrations)
 
 1.  Audit data requirements and retention periods.
-2.  A cloud storage provider, how long files are kept, and a virus scanner (Doc 11 §9.4). Today files stay in a local folder until the complaint data is deleted.
+2.  A cloud storage provider, how long files are kept, and a virus scanner for servers (Doc 11 §9.4). Today files stay in a local folder until the complaint data is deleted.
 
 ## 16. Summary
 

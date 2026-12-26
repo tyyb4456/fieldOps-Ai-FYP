@@ -859,7 +859,8 @@ export interface paths {
         /**
          * List Complaint Files
          * @description What the reader may see: admins all, technicians the customer's and their own job's,
-         *     customers those from their own side. The oldest first, at most 20.
+         *     customers those from their own side. The oldest first, at most 20. `state` says whether a
+         *     file can be opened.
          */
         get: operations["list_complaint_files"];
         put?: never;
@@ -905,6 +906,7 @@ export interface paths {
         /**
          * Get File Content
          * @description Only through this route, after the same check as the list. There is no public link.
+         *     A file that has not passed the virus check gives `409 FILE_NOT_READY`.
          */
         get: operations["get_file_content"];
         put?: never;
@@ -3876,6 +3878,14 @@ export interface components {
             /** Work Order Id */
             work_order_id: string | null;
             /**
+             * State
+             * @description `checking`: a PDF that waits for its virus check. `refused`: it did not pass, and its content was deleted. Only an `available` file can be opened. A form may already use one that is being checked.
+             * @enum {string}
+             */
+            state: "checking" | "available" | "refused";
+            /** @description With `refused`: why. */
+            refusal: components["schemas"]["FileRefusal"] | null;
+            /**
              * Has Preview
              * @description Photos have a small preview for lists.
              */
@@ -3886,6 +3896,11 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * FileRefusal
+         * @enum {string}
+         */
+        FileRefusal: "virus" | "file_missing";
         /**
          * FileUse
          * @description What a file belongs to. A file without one is a draft: uploaded while somebody fills

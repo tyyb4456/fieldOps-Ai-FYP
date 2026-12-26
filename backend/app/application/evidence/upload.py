@@ -1,8 +1,9 @@
 """Uploading one photo or file in one request (ADR 0008, decisions 15 and 16).
 
-The row is saved before the file, as ``pending``, and becomes ``available`` once the file is
-stored. So there is never a stored file without a row, and the cleanup finds whatever did not
-finish (``cleanup.py``). Sending the same request again finishes an upload that broke off.
+The row is saved before the file, as ``pending``. Once the file is stored it becomes
+``available``, or ``checking`` when it needs a virus scan first (``checking.py``). So there is
+never a stored file without a row, and the cleanup finds whatever did not finish
+(``cleanup.py``). Sending the same request again finishes an upload that broke off.
 """
 
 from collections.abc import Callable
@@ -14,6 +15,7 @@ from uuid import UUID, uuid4
 
 from app.application.complaints.closing import lock_own_complaint
 from app.application.context import ActorContext
+from app.application.evidence.checking import EVIDENCE, ask_for_check
 from app.application.evidence.content import CleanFile, clean_file
 from app.application.evidence.ports import EvidenceRecord, NewEvidence
 from app.application.files import FileStorage
@@ -28,7 +30,7 @@ from app.common.exceptions import (
     WorkOrderStateError,
 )
 from app.domain.complaints.rules import reopen_deadline
-from app.domain.evidence.enums import EvidenceStatus, FileUse
+from app.domain.evidence.enums import EvidenceStatus, EvidenceType, FileUse
 from app.domain.evidence.rules import (
     FILES_PER_COMPLAINT,
     FILES_PER_HOUR,
@@ -39,7 +41,6 @@ from app.domain.evidence.rules import (
 from app.domain.organizations.enums import Role
 from app.domain.work_orders.rules import WORK_UNDER_WAY
 
-EVIDENCE = "evidence"
 _HOUR = timedelta(hours=1)
 
 
@@ -197,7 +198,13 @@ class _Upload:
                 if current.status is EvidenceStatus.REJECTED:
                     raise UploadExpiredError()
                 return current
-            finished = uow.evidence.finish(record.id)
+            # A photo was written anew by the server. Anything else is what a stranger sent.
+            is_photo = record.evidence_type is EvidenceType.PHOTO
+            finished = uow.evidence.finish(
+                record.id, EvidenceStatus.AVAILABLE if is_photo else EvidenceStatus.CHECKING
+            )
+            if not is_photo:
+                ask_for_check(uow, record.id)
             uow.commit()
             return finished
 

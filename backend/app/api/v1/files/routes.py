@@ -107,7 +107,8 @@ def list_complaint_files(
     complaint_id: UUID, actor: CurrentActor, uow: UnitOfWorkFactoryDep
 ) -> FileList:
     """What the reader may see: admins all, technicians the customer's and their own job's,
-    customers those from their own side. The oldest first, at most 20."""
+    customers those from their own side. The oldest first, at most 20. `state` says whether a
+    file can be opened."""
     records = ListComplaintFiles(uow).execute(actor, complaint_id)
     return FileList(items=[FileOut.of(record) for record in records])
 
@@ -124,7 +125,8 @@ def get_file_content(
     storage: Storage,
     preview: bool = False,
 ) -> FileResponse:
-    """Only through this route, after the same check as the list. There is no public link."""
+    """Only through this route, after the same check as the list. There is no public link.
+    A file that has not passed the virus check gives `409 FILE_NOT_READY`."""
     found = GetFileContent(uow, storage).execute(actor, file_id, preview=preview)
     return download(found)
 

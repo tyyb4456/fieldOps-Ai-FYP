@@ -38,6 +38,8 @@ WITHOUT_PERMISSION = {
     "ResumeImports": "only the scheduler calls it",
     "PurgeImports": "only the scheduler calls it",
     "DiscardUnusedFiles": "only the scheduler calls it",
+    "CheckFile": "only a worker calls it",
+    "ResumeFileChecks": "only the scheduler calls it",
     "CheckDocument": "only a worker calls it",
     "PrepareDocument": "only a worker calls it",
     "PrepareForNewModel": "only the operator command calls it",

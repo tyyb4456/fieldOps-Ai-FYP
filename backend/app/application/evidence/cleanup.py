@@ -8,24 +8,16 @@ the ``rejected`` row and continues.
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from app.application.context import ActorContext
+from app.application.evidence.checking import EVIDENCE, file_worker
 from app.application.evidence.ports import EvidenceDirectory, EvidenceRecord
-from app.application.evidence.upload import EVIDENCE, preview_key
+from app.application.evidence.upload import preview_key
 from app.application.files import FileStorage
 from app.application.ports import UnitOfWorkFactory
 from app.common.exceptions import NotFoundError
-from app.common.types import ActionSource, ActorType
 from app.domain.evidence.enums import EvidenceStatus
 from app.domain.evidence.rules import UNFINISHED_UPLOAD_HOURS, UNUSED_FILE_HOURS
 
 FOUND_AT_ONCE = 200
-
-
-def _cleaner(organization_id: UUID) -> ActorContext:
-    """Without any permission: it only removes files that nobody uses."""
-    return ActorContext(
-        actor_type=ActorType.SYSTEM, organization_id=organization_id, source=ActionSource.WORKER
-    )
 
 
 def _is_unused(
@@ -82,7 +74,7 @@ class DiscardUnusedFiles:
         drafts_before: datetime,
         unfinished_before: datetime,
     ) -> int:
-        actor = _cleaner(organization_id)
+        actor = file_worker(organization_id)
         with self._open_unit_of_work(actor) as uow:
             try:
                 record = uow.evidence.get(evidence_id, lock=True)

@@ -2,7 +2,8 @@
 
 Admins see every used file. A customer sees the files of their own account's side. A
 technician sees the customer's files of a complaint they work on, and the files of their own
-jobs. Nobody sees a draft or an unfinished upload: only its uploader uses it, by its ID.
+jobs. Nobody sees a draft or an unfinished upload: only its uploader uses it, by its ID. A file
+that is being checked or was refused is in the lists, and ``read.py`` does not open it.
 """
 
 from collections.abc import Collection, Iterator, Sequence
@@ -11,17 +12,31 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, delete, false, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Interval,
+    Select,
+    and_,
+    delete,
+    exists,
+    false,
+    func,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.context import ActorContext
+from app.application.evidence.checking import EVIDENCE, FIRST_WAIT, LONGEST_WAIT
 from app.application.evidence.ports import EvidenceRecord, EvidenceRef, NewEvidence
 from app.application.permissions import ALL_COMPLAINTS, Permission
 from app.common.exceptions import NotFoundError
-from app.domain.evidence.enums import EvidenceStatus, FileUse
+from app.common.types import OutboxStatus
+from app.domain.evidence.enums import SHOWN, EvidenceStatus, FileRefusal, FileUse
 from app.domain.organizations.enums import Role
 from app.infrastructure.database.errors import translate_database_error
-from app.infrastructure.database.models import Complaint, EvidenceItem, WorkOrder
+from app.infrastructure.database.models import Complaint, EvidenceItem, OutboxEvent, WorkOrder
 from app.infrastructure.repositories.base import TenantRepository
 from app.infrastructure.repositories.operations import assigned_to
 
@@ -41,6 +56,7 @@ def _record(row: EvidenceItem) -> EvidenceRecord:
         description=row.description,
         storage_key=row.storage_key,
         status=row.status,
+        refusal=row.refusal,
         used_for=row.used_for,
         used_by_id=row.used_by_id,
         created_at=row.created_at,
@@ -58,7 +74,7 @@ class SqlEvidenceRepository:
     def _visible(self) -> Select[EvidenceItem]:
         actor = self._actor
         shown = self._rows.query().where(
-            EvidenceItem.status == EvidenceStatus.AVAILABLE, EvidenceItem.used_for.is_not(None)
+            EvidenceItem.status.in_(SHOWN), EvidenceItem.used_for.is_not(None)
         )
         if ALL_COMPLAINTS & actor.permissions:
             return shown
@@ -165,9 +181,20 @@ class SqlEvidenceRepository:
             .execution_options(synchronize_session=False)
         )
 
-    def finish(self, evidence_id: UUID) -> EvidenceRecord:
-        self._change([evidence_id], status=EvidenceStatus.AVAILABLE)
+    def finish(self, evidence_id: UUID, status: EvidenceStatus) -> EvidenceRecord:
+        self._change([evidence_id], status=status)
         return self.get(evidence_id)
+
+    def count_check(self, evidence_id: UUID, *, at: datetime) -> None:
+        self._change(
+            [evidence_id], check_attempts=EvidenceItem.check_attempts + 1, last_check_at=at
+        )
+
+    def accept(self, evidence_id: UUID) -> None:
+        self._change([evidence_id], status=EvidenceStatus.AVAILABLE)
+
+    def refuse(self, evidence_id: UUID, refusal: FileRefusal) -> None:
+        self._change([evidence_id], status=EvidenceStatus.REFUSED, refusal=refusal)
 
     def use(self, evidence_ids: Collection[UUID], used_for: FileUse, used_by_id: UUID) -> None:
         self._change(evidence_ids, used_for=used_for, used_by_id=used_by_id)
@@ -220,10 +247,44 @@ class SqlEvidenceDirectory:
                             EvidenceItem.created_at < unfinished_before,
                         ),
                         and_(
-                            status == EvidenceStatus.AVAILABLE,
+                            EvidenceItem.used_for.is_(None),
+                            status != EvidenceStatus.PENDING,
                             EvidenceItem.created_at < drafts_before,
                         ),
                     ),
+                )
+                .order_by(EvidenceItem.created_at, EvidenceItem.id)
+                .limit(limit)
+            )
+            return [EvidenceRef(id=row.id, organization_id=row.organization_id) for row in rows]
+
+    def forgotten_checks(self, *, now: datetime, limit: int) -> Sequence[EvidenceRef]:
+        has_event = exists().where(
+            OutboxEvent.organization_id == EvidenceItem.organization_id,
+            OutboxEvent.aggregate_type == EVIDENCE,
+            OutboxEvent.aggregate_id == EvidenceItem.id,
+            # Its task can still be waiting for a free worker.
+            or_(
+                OutboxEvent.status == OutboxStatus.PENDING,
+                OutboxEvent.dispatched_at > now - FIRST_WAIT,
+            ),
+        )
+        # Twice as long after each scan. Limited first, because the power would grow too large.
+        seconds = func.least(
+            FIRST_WAIT.total_seconds() * func.power(2, func.least(EvidenceItem.check_attempts, 10)),
+            LONGEST_WAIT.total_seconds(),
+        )
+        wait = func.make_interval(0, 0, 0, 0, 0, 0, seconds, type_=Interval)
+        with self._read() as session:
+            rows = session.execute(
+                select(EvidenceItem.id, EvidenceItem.organization_id)
+                .where(
+                    EvidenceItem.status == EvidenceStatus.CHECKING,
+                    or_(
+                        EvidenceItem.last_check_at.is_(None),
+                        EvidenceItem.last_check_at + wait < now,
+                    ),
+                    ~has_event,
                 )
                 .order_by(EvidenceItem.created_at, EvidenceItem.id)
                 .limit(limit)

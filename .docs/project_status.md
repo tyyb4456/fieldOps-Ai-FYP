@@ -7,8 +7,9 @@ Last update: 2026-12-26
 ## Now
 
 - Phases 0 to 10 are complete and merged to `main` (6a718fe).
-- **Next: Phase 11** (evidence, reports, notifications, operational polish; Doc 12). Plan first, with its parts, then wait for the owner's OK.
-- Next free numbers: migration `0032`, ADR `0015`, changelog revision `2.46`.
+- **Phase 11** (evidence, reports, notifications) is under way. The plan with parts A to E is accepted (ADR 0015, Doc 12). Part A, the virus scan for files, is built on `feat/p11a-file-scan`.
+- **Next: Part B**, the completion report, from the newest `main` after Part A is merged.
+- Next free numbers: migration `0033`, ADR `0016`, changelog revision `2.47`.
 
 ## Phases
 
@@ -26,12 +27,12 @@ Last update: 2026-12-26
 | 8 | Admin Agent | ADR 0012 |
 | 9 | Technician Agent | ADR 0013 |
 | 10 | Knowledge: documents, search, sources | ADR 0014 |
+| 11 | Evidence, reports, notifications (under way) | ADR 0015 |
 
 ## Left for Phase 11 by earlier phases
 
 - Generated `completion_reports`. Until now the admin reviews the technician's own report (ADR 0011, decision 6).
 - Notifications. There are none yet, also not after an import. They need the lifecycle events that the workflow uses too (ADR 0011, decisions 5 and 30).
-- A virus scan for photos and files of complaints and jobs (Doc 11 §9.4). Documents of the knowledge base have one already.
 
 ## Decisions of the owner that still count
 
@@ -47,6 +48,7 @@ Last update: 2026-12-26
 
 - **No licence file.** One that fits the AGPL-3.0 of PyMuPDF is needed before others use the app over a network.
 - **Before a server is used:** the list in Doc 12, Phase 10, "Open before a server is used".
+- **A server needs a virus scanner (ClamAV).** Without one, every PDF of customers and technicians stays closed there, and no document can be published (ADR 0015).
 - **Searches from Urdu questions** are weak when the model writes the search itself: 56 of 80 find the right page (ADR 0014).
 
 ## Known traps in tests

@@ -23,9 +23,9 @@ from app.infrastructure.database.models import (
 )
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.knowledge.embedders import FakeEmbedder, NoEmbedder
-from app.infrastructure.knowledge.scanners import FakeScanner
 from app.infrastructure.knowledge.splitting import split_document
 from app.infrastructure.repositories.knowledge import SqlKnowledgeDirectory, findable
+from app.infrastructure.scanners import FakeScanner
 from app.workers.jobs import Envelope, Services, check_document, prepare_document
 from tests.integration.signin import FakeClerk, error_code
 from tests.integration.test_intake import Http, http, key

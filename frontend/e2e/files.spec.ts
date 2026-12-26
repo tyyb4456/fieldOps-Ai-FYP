@@ -112,3 +112,40 @@ test('details with a photo are sent once the photo is there', async ({ page }, i
   await expect(files.getByText(/With added details/)).toBeVisible()
   await expectGood(page)
 })
+
+test('a PDF is opened only after its virus check, and a bad one is refused', async ({
+  page,
+}, info) => {
+  const tag = unique(info)
+  await signInAs(page, 'Farah Malik')
+  await page.getByRole('link', { name: 'Report a problem' }).click()
+  await page.getByRole('radio', { name: /^My equipment is not on the list/ }).check()
+  await page.getByRole('textbox', { name: 'What is wrong?' }).fill(`The boiler is cold ${tag}.`)
+  // The fake scanner of the demo calls these words a virus.
+  await page.getByTestId('choose-files').evaluate((input: HTMLInputElement) => {
+    const chosen = new DataTransfer()
+    for (const [name, text] of [
+      ['invoice.pdf', 'made up'],
+      ['bad.pdf', 'FIELDOPS-TEST-VIRUS'],
+    ]) {
+      const content = `%PDF-1.4\n% ${text}\n%%EOF\n`
+      chosen.items.add(new File([content], name!, { type: 'application/pdf' }))
+    }
+    input.files = chosen.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await page.getByRole('button', { name: 'Send report' }).click()
+
+  // The complaint is there, whatever the check says.
+  await expect(title(page, /^FO-/)).toBeVisible(UPLOAD)
+  const files = page.getByRole('region', { name: 'Photos and files' })
+  await expect(files.getByText('invoice.pdf')).toBeVisible()
+  await expect(files.getByRole('button', { name: 'Save invoice.pdf' })).toBeVisible(UPLOAD)
+  await expect(files.getByText(/the virus check found something/)).toBeVisible(UPLOAD)
+  await expect(files.getByRole('button', { name: 'Save bad.pdf' })).toHaveCount(0)
+  await expectGood(page)
+
+  const download = page.waitForEvent('download')
+  await files.getByRole('button', { name: 'Save invoice.pdf' }).click()
+  expect((await download).suggestedFilename()).toBe('invoice.pdf')
+})

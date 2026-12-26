@@ -15,7 +15,7 @@ from time import monotonic
 from uuid import UUID
 
 from app.application.context import ActorContext
-from app.application.files import FileStorage
+from app.application.files import FileStorage, local_copy
 from app.application.knowledge.checks import CheckFailedError
 from app.application.knowledge.documents import (
     Embedder,
@@ -31,7 +31,7 @@ from app.application.knowledge.registry import (
     NewChunk,
     ReadPage,
 )
-from app.application.knowledge.working import JobWorker, local_copy
+from app.application.knowledge.working import JobWorker
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
 from app.domain.knowledge.documents import (
     MAX_CHUNKS,

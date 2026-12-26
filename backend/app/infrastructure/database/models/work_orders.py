@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.common.types import ActorType
 from app.domain.assets.enums import SkillRequirement
-from app.domain.evidence.enums import EvidenceStatus, EvidenceType, FileUse
+from app.domain.evidence.enums import EvidenceStatus, EvidenceType, FileRefusal, FileUse
 from app.domain.organizations.enums import Role
 from app.domain.work_orders.enums import (
     AssignmentStatus,
@@ -230,6 +230,7 @@ class EvidenceItem(TimestampMixin, TenantBase):
         tenant_fk("evidence_items", "work_order_id", "work_orders"),
         CheckConstraint("size_bytes > 0", name="size_positive"),
         CheckConstraint("checksum_sha256 ~ '^[0-9a-f]{64}$'", name="checksum_format"),
+        CheckConstraint("status <> 'refused' OR refusal IS NOT NULL", name="refused_has_refusal"),
         CheckConstraint(
             "char_length(original_file_name) BETWEEN 1 AND 200", name="file_name_length"
         ),
@@ -265,6 +266,10 @@ class EvidenceItem(TimestampMixin, TenantBase):
     status: Mapped[EvidenceStatus] = mapped_column(
         enum_type(EvidenceStatus, "status"), default=EvidenceStatus.PENDING
     )
+    refusal: Mapped[FileRefusal | None] = mapped_column(enum_type(FileRefusal, "refusal"))
+    # Virus scans that were started. After each one, the next waits longer.
+    check_attempts: Mapped[int] = mapped_column(server_default=text("0"), default=0)
+    last_check_at: Mapped[datetime | None]
     # As the person named it, for the screens. Never part of a storage key.
     original_file_name: Mapped[str]
     # Whether it came from the customer's side or from the technician's job.

@@ -148,7 +148,7 @@ The workflow has its own queue, `workflow`, from Phase 7. A worker without `-Q` 
 uv run celery -A app.workers.celery_app worker -Q workflow   # add --pool=threads on Windows
 ```
 
-The files of the knowledge base have the queue `ingestion`, from Phase 10. Their worker does one job at a time:
+The files of the knowledge base, and the PDFs of complaints and jobs, have the queue `ingestion`. Its worker does one job at a time:
 
 ```bash
 uv run celery -A app.workers.celery_app worker -Q ingestion --concurrency 1   # add --pool=threads on Windows
@@ -166,9 +166,9 @@ Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits 
 |---|---|---|
 | Dispatcher | Gives saved events to the code that reacts to them | Complaints stop at `approved`, and no invitation is sent |
 | Worker on `workflow` | Takes the steps of the lifecycle | Complaints stop at `approved` |
-| Worker on `ingestion` | Checks new documents of the knowledge base, and prepares their text | Documents wait, and cannot be published |
+| Worker on `ingestion` | Checks new documents of the knowledge base, and prepares their text. Scans the PDFs of complaints and jobs | Documents cannot be published, and these PDFs cannot be opened |
 | Worker | Sends and cancels invitations through Clerk, checks and applies CSV imports, and does the regular jobs | Invitations stay "not sent yet", and imports wait |
-| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, deletes the saved stream of old chat answers, and deletes the files of refused documents, and every 10 minutes it looks for forgotten invitations, imports, and jobs of documents | These jobs do not run |
+| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, deletes the saved stream of old chat answers, and deletes the files of refused documents, and every 10 minutes it looks for forgotten invitations, imports, jobs of documents, and files that wait for their virus scan | These jobs do not run |
 
 Several dispatchers and workers can run at the same time, but only one beat. The worker sends **real emails** if `.env` has a Clerk key. Clerk sends at most 100 invitations per hour for the whole application. The others wait and go out later.
 
@@ -180,7 +180,7 @@ Every business change saves an event with it. This command gives the events to t
 
 Uploaded files are in the folder `backend/storage/`, which Git ignores. The API and every worker need the same folder. Set `STORAGE_FOLDER` to move it. Outside local development it must be an absolute path outside the code. `devtools.try_it` uses `backend/storage-local/` instead.
 
-Customers and technicians can add photos and PDF files: up to 10 MB each and 20 per complaint. Each person can send 60 files an hour (`FILES_PER_HOUR`). A photo is saved upright and without its location. A file that was chosen for a form but never sent with it is deleted after a day (`UNUSED_FILE_HOURS`). Files are only downloaded through the API, by people who may see them. They are not scanned for viruses yet (Doc 11 §9.4).
+Customers and technicians can add photos and PDF files: up to 10 MB each and 20 per complaint. Each person can send 60 files an hour (`FILES_PER_HOUR`). A photo is saved upright and without its location. A file that was chosen for a form but never sent with it is deleted after a day (`UNUSED_FILE_HOURS`). Files are only downloaded through the API, by people who may see them. A PDF can be opened only after a virus scan (`MALWARE_SCANNER`, see “The knowledge base”): with `off` it stays “being checked”. The scan is done by the worker on `ingestion`. Photos need none, because the server writes them anew.
 
 How admins import their data is in [Set up your organization](guides/set-up-your-organization.md).
 
@@ -188,7 +188,7 @@ How admins import their data is in [Set up your organization](guides/set-up-your
 
 Admins add manuals and parts lists as PDF files under “Knowledge”: up to 50 MB and 500 pages, and 20 files an hour (`DOCUMENTS_PER_HOUR`). Each file stays in quarantine until a virus scan and a look into the PDF have passed. Then its text is read, cut and embedded in the background, which can take half an hour for a long manual. The admin compares the text with the original and publishes it. From then on, technicians find it under “Knowledge” and can open it at the right page. The search is in English. Without `EMBEDDER`, it only finds exact codes.
 
-`MALWARE_SCANNER` in `backend/.env` says who looks for viruses. With `off` (the default) **no document passes**. On Windows use `defender`, the scanner of Windows with English messages. `fake` is only for made-up files, and staging and production refuse it. A scanner for servers (ClamAV) follows, so a server cannot accept documents yet. `devtools.try_it` uses the fake one.
+`MALWARE_SCANNER` in `backend/.env` says who looks for viruses. With `off` (the default) **no document passes**, and no PDF of a complaint or job can be opened. On Windows use `defender`, the scanner of Windows with English messages. `fake` is only for made-up files, and staging and production refuse it. A scanner for servers (ClamAV) follows, so a server cannot accept documents or show these PDFs yet. `devtools.try_it` uses the fake one.
 
 `EMBEDDER` says who prepares the text for the search. With `off` (the default) **no document can be published**. Use `local`, two small models on this computer: no text leaves it. One finds the nearest pieces, and the other reads them with the question and puts them in order, which takes about 2 seconds more for a question without a known code. Get both once, 60 MB, into `backend/knowledge-local/models` (or `EMBEDDING_MODELS_FOLDER`):
 

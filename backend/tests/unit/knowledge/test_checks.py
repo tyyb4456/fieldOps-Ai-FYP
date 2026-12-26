@@ -2,13 +2,12 @@
 
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from app.application.knowledge.checks import CheckFailedError, FileRefusedError
-from app.config import MalwareScanner
 from app.domain.knowledge.documents import (
     Equipment,
     JobProblem,
@@ -20,11 +19,6 @@ from app.domain.knowledge.documents import (
     version_actions,
 )
 from app.infrastructure.knowledge.inspector import SubprocessPdfInspector
-from app.infrastructure.knowledge.scanners import (
-    FAKE_VIRUS,
-    DefenderScanner,
-    build_scanner,
-)
 from tests.pdfs import pdf
 
 HOSTILE = "tests.unit.knowledge.hostile_pdf_program"
@@ -61,85 +55,6 @@ def test_the_same_equipment_counts_once() -> None:
         Equipment("Acme", "P-2"),
     )
     assert each_once([first, same, other]) == (first, other)
-
-
-# --- Virus scanner ------------------------------------------------------------------------
-
-
-def test_without_a_scanner_no_file_passes(save: Callable[[bytes], Path]) -> None:
-    with pytest.raises(CheckFailedError) as failed:
-        build_scanner(MalwareScanner.OFF).scan(save(pdf()))
-    assert failed.value.problem is JobProblem.SCANNER_UNAVAILABLE
-
-
-def test_the_fake_scanner_knows_one_virus(save: Callable[[bytes], Path]) -> None:
-    scanner = build_scanner(MalwareScanner.FAKE)
-    scanner.scan(save(pdf()))
-    with pytest.raises(FileRefusedError) as refused:
-        scanner.scan(save(pdf() + FAKE_VIRUS))
-    assert refused.value.refusal is Refusal.VIRUS
-
-
-def _defender(code: int, text: str, calls: list[Sequence[str]] | None = None) -> DefenderScanner:
-    def run(command: Sequence[str]) -> tuple[int, str]:
-        if calls is not None:
-            calls.append(command)
-        return code, text
-
-    return DefenderScanner(find=lambda: Path("MpCmdRun.exe"), run=run)
-
-
-def test_defender_passes_a_file_only_with_a_clear_answer(tmp_path: Path) -> None:
-    calls: list[Sequence[str]] = []
-    path = tmp_path / "document.pdf"
-    _defender(0, f"Scan finished.\nScanning {path} found no threats.", calls).scan(path)
-    ((_, *arguments),) = calls
-    assert arguments == ["-Scan", "-ScanType", "3", "-File", str(path), "-DisableRemediation"]
-
-
-@pytest.mark.parametrize("code", [0, 2])
-def test_defender_finds_something(code: int, tmp_path: Path) -> None:
-    text = "Scanning C:\\x found 1 threats.\nThreat : Virus:DOS/EICAR_Test_File"
-    with pytest.raises(FileRefusedError) as refused:
-        _defender(code, text).scan(tmp_path)
-    assert refused.value.refusal is Refusal.VIRUS
-
-
-@pytest.mark.parametrize(
-    ("code", "text"),
-    [
-        (2, "CmdTool: Failed with hr = 0x80070002."),
-        (2, "Scanning C:\\x found no threats."),
-        (0, ""),
-        (0, "Scan finished."),
-    ],
-)
-def test_any_other_answer_of_defender_is_no_yes(code: int, text: str, tmp_path: Path) -> None:
-    with pytest.raises(CheckFailedError) as failed:
-        _defender(code, text).scan(tmp_path)
-    assert failed.value.problem is JobProblem.SCAN_FAILED
-
-
-@pytest.mark.parametrize(
-    ("error", "problem"),
-    [
-        (subprocess.TimeoutExpired("x", 1), JobProblem.SCAN_FAILED),
-        (PermissionError(), JobProblem.SCANNER_UNAVAILABLE),
-    ],
-)
-def test_a_defender_that_does_not_run_is_no_yes(
-    error: Exception, problem: JobProblem, tmp_path: Path
-) -> None:
-    def run(command: Sequence[str]) -> tuple[int, str]:
-        raise error
-
-    with pytest.raises(CheckFailedError) as failed:
-        DefenderScanner(find=lambda: Path("MpCmdRun.exe"), run=run).scan(tmp_path)
-    assert failed.value.problem is problem
-
-    with pytest.raises(CheckFailedError) as missing:
-        DefenderScanner(find=lambda: None, run=run).scan(tmp_path)
-    assert missing.value.problem is JobProblem.SCANNER_UNAVAILABLE
 
 
 # --- The process that opens a PDF ---------------------------------------------------------

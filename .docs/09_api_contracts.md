@@ -1166,6 +1166,8 @@ Response `201`, `FileOut`:
   "used_for": "complaint",
   "used_by_id": null,
   "work_order_id": null,
+  "state": "available",
+  "refusal": null,
   "has_preview": true,
   "created_at": "2026-12-15T09:00:00Z"
 }
@@ -1174,12 +1176,17 @@ Response `201`, `FileOut`:
 `used_for` is `complaint`, `job`, `note`, `answer`, `not_fixed`, `reopen`, `report`, or
 `null` for a draft. `used_by_id` is the note, answer, review, or report that names it.
 
+`state` is `available`, `checking` (a PDF that waits for its virus scan), or `refused` (it did
+not pass; `refusal` is `virus` or `file_missing`). A photo is `available` at once. Lists show all
+three. The content of the other two is `409 FILE_NOT_READY` (ADR 0015).
+
 **Forms that take files.** `evidence_ids` (at most 20) is part of a note (§27.4), an answer
 (§10.5), "not fixed" and the reopening (§27.6), and the report (§12.5). Each id must be a
 draft of the same person, the same complaint, and the same side, and of the same job for a
 technician. It is used in the transaction of the form: after a refusal or a conflict it is
 still a draft, and the form can be sent again with it. A wrong id is `422` with
-`details.field = "evidence_ids"`.
+`details.field = "evidence_ids"`, and so is a draft that was refused. One that is still being
+checked can be used.
 
 **Lists and downloads.**
 

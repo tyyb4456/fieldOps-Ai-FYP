@@ -25,16 +25,6 @@ class CheckFailedError(Exception):
         self.problem = problem
 
 
-class VirusScanner(Protocol):
-    def scan(self, path: Path) -> None:
-        """Returns only when the scanner has said that nothing was found.
-
-        Raises ``FileRefusedError``, or ``CheckFailedError`` for anything that is not a clear
-        answer. So a file never passes because there is no scanner.
-        """
-        ...
-
-
 class PdfInspector(Protocol):
     def inspect(self, path: Path) -> int:
         """Its number of pages. Raises ``FileRefusedError`` or ``CheckFailedError``.

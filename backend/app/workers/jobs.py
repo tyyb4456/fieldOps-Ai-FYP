@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.auth import build_identity_provider
 from app.application.conversations.ending import DeleteOldRunEvents
+from app.application.evidence.checking import CHECK_FILE_EVENT, CheckFile, ResumeFileChecks
 from app.application.evidence.cleanup import DiscardUnusedFiles
 from app.application.files import FileStorage
 from app.application.identity.ports import IdentityProvider
@@ -40,10 +41,11 @@ from app.application.knowledge.background import (
     DeleteRejectedDocuments,
     ResumeDocumentChecks,
 )
-from app.application.knowledge.checks import PdfInspector, VirusScanner
+from app.application.knowledge.checks import PdfInspector
 from app.application.knowledge.documents import Embedder, TextReader
 from app.application.knowledge.events import CHECK_DOCUMENT_EVENT, PREPARE_DOCUMENT_EVENT
 from app.application.knowledge.prepare import PrepareDocument
+from app.application.scanning import VirusScanner
 from app.commands.closing import close_unconfirmed
 from app.common.types import ActionSource
 from app.config import Settings
@@ -53,13 +55,13 @@ from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.execution.recovery import Housekeeping
 from app.infrastructure.knowledge.embedders import build_embedder
 from app.infrastructure.knowledge.inspector import SubprocessPdfInspector, SubprocessTextReader
-from app.infrastructure.knowledge.scanners import build_scanner
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
 from app.infrastructure.repositories.evidence import SqlEvidenceDirectory
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
 from app.infrastructure.repositories.imports import SqlImportDirectory
 from app.infrastructure.repositories.knowledge import SqlKnowledgeDirectory
 from app.infrastructure.repositories.runs import SqlRunDirectory
+from app.infrastructure.scanners import build_scanner
 from app.infrastructure.storage.local import LocalFileStorage, delete_old_folders
 
 # 2: ``record_id`` instead of ``invitation_id``, because imports have events too.
@@ -102,7 +104,7 @@ class Services:
     inspector: PdfInspector
     reader: TextReader
     embedder: Embedder
-    # For the copy of a document that is being checked. On the disk of the storage, because the
+    # For the copy of a file that is being checked. On the disk of the storage, because the
     # one of the system can be small.
     work_folder: Path
     # The workflow's own housekeeping. Its checkpoint pool opens only when a checkpoint is
@@ -160,7 +162,7 @@ class Envelope:
 
     event_id: UUID
     organization_id: UUID
-    # An invitation, an import, or a job for a document. The job knows which.
+    # An invitation, an import, a file, or a job for a document. The job knows which.
     record_id: UUID
     attempt: int
 
@@ -248,6 +250,15 @@ def check_document(services: Services, envelope: Envelope) -> None:
     ).execute(envelope.event_id, envelope.organization_id, envelope.record_id)
 
 
+def check_file(services: Services, envelope: Envelope) -> None:
+    CheckFile(
+        unit_of_work_factory(services.session_factory),
+        services.storage,
+        services.scanner,
+        work_folder=services.work_folder,
+    ).execute(envelope.event_id, envelope.organization_id, envelope.record_id)
+
+
 def prepare_document(services: Services, envelope: Envelope) -> None:
     # Large, and only the worker of this queue needs it.
     from app.infrastructure.knowledge.splitting import split_document
@@ -279,6 +290,7 @@ EVENT_JOBS: Mapping[str, EventJob] = {
     CHECK_EVENT: EventJob(validate_import, Queue.GENERAL),
     APPLY_EVENT: EventJob(commit_import, Queue.GENERAL),
     CHECK_DOCUMENT_EVENT: EventJob(check_document, Queue.INGESTION),
+    CHECK_FILE_EVENT: EventJob(check_file, Queue.INGESTION),
     PREPARE_DOCUMENT_EVENT: EventJob(prepare_document, Queue.INGESTION),
 }
 
@@ -333,6 +345,13 @@ def discard_unused_files(services: Services) -> None:
         unit_of_work_factory(services.session_factory),
         services.storage,
         unused_hours=services.unused_file_hours,
+    ).execute()
+
+
+def resume_file_checks(services: Services) -> None:
+    ResumeFileChecks(
+        SqlEvidenceDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
     ).execute()
 
 
@@ -394,6 +413,7 @@ REGULAR_JOBS = (
     RegularJob(resume_imports, "*/10", 500),
     RegularJob(purge_import_data, "50", 3000),
     RegularJob(discard_unused_files, "40", 3000),
+    RegularJob(resume_file_checks, "*/10", 500),
     RegularJob(resume_document_checks, "*/10", 500),
     RegularJob(delete_rejected_documents, "55", 3000),
     RegularJob(delete_old_run_events, "25", 3000),
