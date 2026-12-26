@@ -22,9 +22,12 @@ from app.api.middleware.request_context import REQUEST_ID_HEADER, RequestContext
 from app.api.router import api_router
 from app.application.conversations.run_ports import Responder
 from app.application.conversations.stand_in import StandInResponder
+from app.application.knowledge.retrieval import KnowledgeRetrieval
+from app.application.knowledge.search import KnowledgeSearch
 from app.config import ChatResponder, Settings, get_settings
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
+from app.infrastructure.knowledge.embedders import build_embedder
 from app.infrastructure.llm.models import build_chat_models
 from app.infrastructure.observability.logging import configure_logging
 from app.infrastructure.observability.tracing import turn_tracing_off
@@ -44,7 +47,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def _build_responder(
-    settings: Settings, session_factory: sessionmaker[Session]
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    knowledge: KnowledgeRetrieval,
 ) -> Responder | None:
     if settings.chat_responder is ChatResponder.OFF:
         return None
@@ -64,6 +69,7 @@ def _build_responder(
             per_day=settings.llm_tokens_per_day,
             per_person_per_day=settings.llm_tokens_per_person_per_day,
         ),
+        knowledge=knowledge,
     )
 
 
@@ -96,8 +102,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = build_engine(settings)
     app.state.session_factory = build_session_factory(app.state.engine)
     app.state.storage = LocalFileStorage(settings.storage_folder)
+    # The model for the questions is loaded at the first search, and not here.
+    app.state.knowledge = KnowledgeSearch(
+        unit_of_work_factory(app.state.session_factory), build_embedder(settings)
+    )
     app.state.runs = RunPool(
-        app.state.session_factory, _build_responder(settings, app.state.session_factory)
+        app.state.session_factory,
+        _build_responder(settings, app.state.session_factory, app.state.knowledge),
     )
     # Neither does this: Clerk is first contacted when a token arrives.
     app.state.auth = build_auth(

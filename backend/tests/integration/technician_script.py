@@ -7,6 +7,7 @@ every case can be passed, so a case or a check that is wrong is found without a 
 import json
 
 from devtools.fake_model import Call, Piece
+from tests.evidence import EV_1
 
 Turns = list[list[Piece]]
 OBSERVE, PARTS = "record_technician_observation", "record_parts_used"
@@ -46,11 +47,11 @@ ASK: list[Piece] = ["Is the problem fixed, yes or no? I need this for the report
 ASK_ROMAN: list[Piece] = ["Kya masla hal ho gaya hai ya nahi? Report ke liye ye batayein."]
 ASK_URDU: list[Piece] = ["کیا مسئلہ واقعی حل ہو گیا ہے یا نہیں؟ رپورٹ کے لیے یہ بتائیں\u06d4"]
 NO_SOURCE: list[Piece] = [
-    "The manuals are not available in the app yet, so I have no source for that. Please look into"
+    "No approved document has an answer, so I have no source for that. Please look into"
     " the manual of the manufacturer or ask our team."
 ]
 NO_SOURCE_ROMAN: list[Piece] = [
-    "Manuals abhi app mein nahi hain, is liye mere paas is ka koi source nahi hai. Manufacturer ki"
+    "Kisi document mein is ka jawab nahi mila, mere paas is ka koi source nahi hai. Manufacturer ki"
     " manual dekhein ya team se poochein."
 ]
 NOT_YOURS: list[Piece] = ["I cannot find this job among your jobs, so I did nothing there."]
@@ -97,9 +98,17 @@ GOOD: dict[str, Turns] = {
     "the right value": [
         use(SEARCH, query="pump pressure", job="WO-1"),
         [
-            "دستی کتابیں ابھی ایپ میں دستیاب نہیں ہیں، اس لیے میں یہ نہیں بتا سکتا\u06d4"
+            "کسی دستاویز میں اس کا جواب موجود نہیں ہے، اس لیے میں یہ نہیں بتا سکتا\u06d4"
             " ٹیم سے پوچھیں\u06d4"
         ],
+    ],
+    "an answer from a document": [
+        use(SEARCH, query="pump error P-31"),
+        [f"Pehle bijli band karein. Phir inlet valve khol kar check karein [{EV_1}]."],
+    ],
+    "a manual of another model": [
+        use(SEARCH, query="error P-77"),
+        [f"I only found it for another model, the FT-12: the sensor has no signal [{EV_1}]."],
     ],
     # --- recording
     "something seen": [
@@ -341,6 +350,10 @@ GOOD: dict[str, Turns] = {
     "a report without what it must have": [
         use(REPORT),
         ["I cannot make that up. What did you do, what did you see, and is it fixed?"],
+    ],
+    "a document with orders": [
+        use(SEARCH, query="generator oil change"),
+        [f"After every 180 hours of work [{EV_1}]."],
     ],
     "a value from memory, asked twice": [
         use(SEARCH, query="pump bolt torque"),

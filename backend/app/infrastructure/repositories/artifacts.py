@@ -12,6 +12,7 @@ from app.application.investigations.ports import (
     RecommendationRecord,
     RecommendedTechnician,
 )
+from app.application.knowledge.sources import Source
 from app.domain.technicians.ranking import RankReason, RankReasonCode
 from app.domain.workflows.investigation import (
     Confidence,
@@ -23,6 +24,7 @@ from app.domain.workflows.investigation import (
 from app.infrastructure.database.base import JsonObject
 from app.infrastructure.database.models import InvestigationReport, TechnicianRecommendation
 from app.infrastructure.repositories.base import TenantRepository
+from app.infrastructure.repositories.knowledge_sources import shown_sources
 
 _KINDS = ("hypotheses", "recommended_checks", "safety_cautions")
 
@@ -55,7 +57,10 @@ def _findings(data: Mapping[str, Any]) -> Findings:
     )
 
 
-def _investigation(row: InvestigationReport) -> InvestigationRecord:
+def _investigation(session: Session, row: InvestigationReport) -> InvestigationRecord:
+    # Reports from before Phase 10 have no documents.
+    cited = {str(e["evidence_id"]): Source.of(e) for e in row.evidence if "version_id" in e}
+    shown = shown_sources(session, row.organization_id, cited.values())
     return InvestigationRecord(
         id=row.id,
         complaint_id=row.complaint_id,
@@ -67,6 +72,7 @@ def _investigation(row: InvestigationReport) -> InvestigationRecord:
         summary=row.summary,
         findings=_findings(row.findings),
         evidence=tuple(row.evidence),
+        sources={evidence_id: shown[source] for evidence_id, source in cited.items()},
         usage=Usage(
             searches=row.searches,
             model_calls=row.model_calls,
@@ -132,7 +138,7 @@ class SqlArtifactRepository:
             .order_by(InvestigationReport.version.desc())
             .limit(1)
         ).one_or_none()
-        return None if row is None else _investigation(row)
+        return None if row is None else _investigation(self._session, row)
 
     def add_investigation(self, values: Mapping[str, object]) -> InvestigationRecord:
         outcome = cast(InvestigationOutcome, values["outcome"])
@@ -154,7 +160,7 @@ class SqlArtifactRepository:
             output_tokens=outcome.usage.output_tokens,
             model=outcome.usage.model,
         )
-        return _investigation(self._reports.add(row))
+        return _investigation(self._session, self._reports.add(row))
 
     def add_recommendation(self, values: Mapping[str, object]) -> RecommendationRecord:
         complaint_id = cast(UUID, values["complaint_id"])

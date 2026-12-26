@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.ai.investigation.agent import AgentInvestigator
 from app.application.investigations.investigator import Investigator, PlainInvestigator
-from app.application.knowledge.retrieval import StubKnowledgeRetrieval
+from app.application.knowledge.search import KnowledgeSearch
 from app.application.workflow_runs.actor import workflow_actor
 from app.application.workflow_runs.ports import RECOVER_EVENT
 from app.application.workflow_runs.runs import (
@@ -32,6 +32,7 @@ from app.infrastructure.checkpointing.factory import Checkpoints
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.execution.retries import is_transient
 from app.infrastructure.execution.store import SqlWorkflowStore
+from app.infrastructure.knowledge.embedders import build_embedder
 from app.infrastructure.llm.models import build_chat_models
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
 from app.infrastructure.repositories.runs import SqlRunDirectory
@@ -255,12 +256,12 @@ def _saved(envelope: WorkflowEnvelope) -> SavedEvent:
 
 
 def investigator(settings: Settings, session_factory: sessionmaker[Session]) -> Investigator:
-    """``INVESTIGATION_MODEL`` chooses (ADR 0011 decision 7). Retrieval is a stub until Phase 10."""
+    """``INVESTIGATION_MODEL`` chooses (ADR 0011 decision 7)."""
     if settings.investigation_model is InvestigationModel.OFF:
         return PlainInvestigator()
     return AgentInvestigator(
         models=build_chat_models(settings),
-        retrieval=StubKnowledgeRetrieval(),
+        retrieval=KnowledgeSearch(unit_of_work_factory(session_factory), build_embedder(settings)),
         tokens_used_today=SqlRunDirectory(session_factory).server_tokens_today,
         tokens_per_day=settings.llm_tokens_per_day,
     )

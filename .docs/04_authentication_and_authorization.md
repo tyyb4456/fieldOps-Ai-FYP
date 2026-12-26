@@ -402,6 +402,8 @@ belongs to the command that closes unconfirmed complaints; it reaches complaints
 | `lifecycle:advance` | | | |
 | `complaint:auto_close` | | | |
 
+Customers use `knowledge:read` only through their assistant, and it finds only documents for customers.
+
 ## 7. Resource-Level Authorization
 
 Every resource access must be checked against the authenticated user's
@@ -474,7 +476,7 @@ details, the messages, and every change, on every request:
 | Technician | `work_order`, `general` |
 | Admin | `complaint`, `general` |
 
-Nobody can open `knowledge` before Phase 10.
+Nobody can open `knowledge`. Questions about documents are asked in the other chats (ADR 0014).
 
 ## 8. Authorization in Application Use Cases
 

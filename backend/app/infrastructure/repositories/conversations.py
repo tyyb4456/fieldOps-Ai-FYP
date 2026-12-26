@@ -8,7 +8,19 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, Select, and_, case, false, func, or_, select, tuple_, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    case,
+    false,
+    func,
+    null,
+    or_,
+    select,
+    tuple_,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -22,6 +34,7 @@ from app.application.conversations.ports import (
     NewMessage,
     ToolCall,
 )
+from app.application.knowledge.sources import Source
 from app.common.exceptions import ConflictError, NotFoundError, StaleVersionError
 from app.domain.conversations.enums import ConversationScope, ConversationStatus, MessageType
 from app.domain.conversations.rules import PREVIEW_LENGTH
@@ -34,6 +47,7 @@ from app.infrastructure.database.models import (
     WorkOrder,
 )
 from app.infrastructure.repositories.base import TenantRepository
+from app.infrastructure.repositories.knowledge_sources import shown_sources
 from app.infrastructure.repositories.operations import assigned_to
 
 
@@ -325,6 +339,9 @@ class SqlConversationRepository:
                 content=new.content,
                 run_id=new.run_id,
                 outcome=new.outcome,
+                structured_content=null()
+                if new.sources is None
+                else {"sources": [one.as_json() for one in new.sources]},
                 card_type=card and card.type,
                 information_request_id=card and card.information_request_id,
                 status_history_id=card and card.status_history_id,
@@ -370,6 +387,12 @@ class SqlConversationRepository:
                 tools.setdefault(tool.run_id, []).append(
                     ToolCall(id=tool.id, name=tool.tool_name, status=tool.status)
                 )
+        sources = {row.id: _saved_sources(row) for row in rows}
+        shown = shown_sources(
+            self._session,
+            self._actor.organization_id,
+            [one for saved in sources.values() for one in saved or ()],
+        )
         return [
             MessageRecord(
                 id=row.id,
@@ -388,6 +411,9 @@ class SqlConversationRepository:
                     approval_request_id=row.approval_request_id,
                     prepared_action_id=row.prepared_action_id,
                 ),
+                sources=None
+                if (saved := sources[row.id]) is None
+                else tuple(shown[one] for one in saved),
             )
             for row in rows
         ]
@@ -426,3 +452,8 @@ class SqlConversationRepository:
             .limit(limit)
         )
         return self._with_tools(rows)
+
+
+def _saved_sources(row: Message) -> list[Source] | None:
+    content = row.structured_content
+    return None if content is None else [Source.of(one) for one in content["sources"]]

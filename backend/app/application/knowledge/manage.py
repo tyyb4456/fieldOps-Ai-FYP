@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 from app.application.context import ActorContext
 from app.application.files import FileStorage
 from app.application.knowledge.events import DOCUMENT, VERSION, add_job
+from app.application.knowledge.originals import delete_files
 from app.application.knowledge.registry import (
     DocumentFilter,
     DocumentRecord,
@@ -500,7 +501,7 @@ class DeleteVersionFile(_KnowledgeUseCase):
                 action="knowledge.file_deleted", resource_type=VERSION, resource_id=version_id
             )
             # Before the commit: if this fails, the admin can try it again.
-            self._storage.delete(version.storage_key)
+            delete_files(self._storage, version.storage_key)
             uow.commit()
 
 

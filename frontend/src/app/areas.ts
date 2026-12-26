@@ -75,6 +75,7 @@ export const NAVIGATION: Record<Role, NavigationItem[]> = {
       below: '/technician/jobs',
     },
     chats('technician'),
+    { label: 'Knowledge', to: '/technician/knowledge', icon: BookOpen },
     { label: 'Profile', to: '/technician/profile', icon: UserRound },
   ],
 }

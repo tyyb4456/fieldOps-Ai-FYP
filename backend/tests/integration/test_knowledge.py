@@ -16,9 +16,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.middleware.body_limit import DOCUMENT_PATHS, MAX_DOCUMENT_BODY_BYTES
 from app.application.knowledge.background import CLAIM_TIME
-from app.application.knowledge.checks import CheckFailedError, FileRefusedError
+from app.application.knowledge.checks import CLEANED_NAME, CheckFailedError, FileRefusedError
 from app.application.knowledge.documents import Page
 from app.application.knowledge.events import CHECK_DOCUMENT_EVENT
+from app.application.knowledge.search import KnowledgeSearch
 from app.application.knowledge.working import MAX_ATTEMPTS
 from app.config import Settings
 from app.domain.knowledge.documents import (
@@ -35,6 +36,7 @@ from app.infrastructure.database.models import (
     KnowledgeDocVersion,
     OutboxEvent,
 )
+from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.knowledge.embedders import FakeEmbedder
 from app.infrastructure.knowledge.scanners import FAKE_VIRUS, FakeScanner, NoScanner
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
@@ -73,12 +75,15 @@ class Inspector:
     def __init__(self) -> None:
         self.answer: int | Exception = 12
         self.calls = 0
+        self.cleans = False
 
     def inspect(self, path: Path) -> int:
         self.calls += 1
         assert path.read_bytes().startswith(b"%PDF-")
         if isinstance(self.answer, Exception):
             raise self.answer
+        if self.cleans:
+            path.with_name(CLEANED_NAME).write_bytes(path.read_bytes())
         return self.answer
 
 
@@ -265,6 +270,9 @@ def knowledge(
     services = Services.build(db_settings, session_factory=session_factory, provider=clerk)
     inspector = Inspector()
     found = Knowledge(http, session_factory, services, inspector)
+    http.app.state.knowledge = KnowledgeSearch(
+        unit_of_work_factory(session_factory), found.embedder
+    )
     found.services = replace(
         services,
         scanner=FakeScanner(),
@@ -303,7 +311,7 @@ def test_from_the_upload_to_a_checked_file(knowledge: Knowledge, db_settings: Se
     assert version["file_name"] == "pump.pdf"
     assert (version["number"], version["revision"], version["page_count"]) == (1, "Rev. A", 3)
     assert version["allowed_actions"] == ["publish", "prepare", "revoke"]
-    assert knowledge.files() == {uploaded["version_id"]}
+    assert knowledge.files() == {uploaded["version_id"], f"{uploaded['version_id']}-open"}
     # No copy is left.
     assert not list(real.work_folder.iterdir())
     assert [action for action, _ in knowledge.audit()] == [

@@ -7,8 +7,8 @@ occupy a thread while it waits (ADR 0003, ADR 0009).
 
 import asyncio
 import json
-from collections.abc import AsyncGenerator, Callable
-from typing import Any, Literal
+from collections.abc import AsyncGenerator, Callable, Mapping
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from fastapi import Response
@@ -16,9 +16,11 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.sse import EventSourceResponse, format_sse_event
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.v1.knowledge.sources import NamedSource
 from app.application.context import ActorContext
-from app.application.conversations.run_ports import StartedRun
+from app.application.conversations.run_ports import RunEvent, StartedRun
 from app.application.conversations.runs import ReadRunEvents, RunEvents
+from app.application.knowledge.sources import Source
 from app.application.ports import UnitOfWorkFactory
 from app.domain.conversations.enums import (
     CardType,
@@ -33,6 +35,14 @@ LOOK_EVERY_S = 0.2
 PING_AFTER_S = 15.0
 
 
+def _for_people(event: RunEvent) -> Mapping[str, object]:
+    """Customers read this stream too, and the IDs of documents are not for them."""
+    if event.type is not RunEventType.SOURCES:
+        return event.payload
+    saved = cast("list[dict[str, Any]]", event.payload["sources"])
+    return {**event.payload, "sources": [Source.of(one).for_people() for one in saved]}
+
+
 async def follow(
     read: Callable[[int], RunEvents], page: RunEvents, after: int
 ) -> AsyncGenerator[bytes]:
@@ -43,7 +53,7 @@ async def follow(
             after = event.sequence
             silent_s = 0.0
             yield format_sse_event(
-                event=event.type.value, data_str=json.dumps(event.payload), id=str(after)
+                event=event.type.value, data_str=json.dumps(_for_people(event)), id=str(after)
             )
         if page.ended:
             return
@@ -91,6 +101,16 @@ class TextDelta(_Payload):
     delta: str = Field(description="Plain text. Add it to what came before.")
 
 
+class SourcesNamed(_Payload):
+    """What the text so far is based on, besides what was named before. The saved message says
+    whether a source still counts and can be opened."""
+
+    message_id: UUID
+    sources: list[NamedSource] = Field(
+        description="Empty: documents were found, and the answer names none of them."
+    )
+
+
 class ToolCallStarted(_Payload):
     tool_call_id: UUID
     tool_name: str
@@ -127,6 +147,7 @@ class StreamError(_Payload):
 PAYLOADS: dict[RunEventType, type[_Payload]] = {
     RunEventType.MESSAGE_STARTED: MessageStarted,
     RunEventType.TEXT_DELTA: TextDelta,
+    RunEventType.SOURCES: SourcesNamed,
     RunEventType.TOOL_CALL_STARTED: ToolCallStarted,
     RunEventType.TOOL_RESULT: ToolResult,
     RunEventType.CARD_POSTED: CardPosted,
@@ -147,6 +168,8 @@ def _schema(payload: type[_Payload]) -> dict[str, Any]:
     for name, field in schema["properties"].items():
         if "$ref" in field:
             schema["properties"][name] = definitions[field["$ref"].rsplit("/", 1)[-1]]
+        elif "$ref" in field.get("items", {}):
+            field["items"] = definitions[field["items"]["$ref"].rsplit("/", 1)[-1]]
     return schema
 
 

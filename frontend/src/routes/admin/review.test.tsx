@@ -4,6 +4,7 @@ import type { Review } from '@/features/admin/queries'
 import type { Complaint } from '@/features/complaints/queries'
 import type { WorkOrder } from '@/features/work-orders/queries'
 import type { Schemas } from '@/lib/api/client'
+import { source } from '@/test/chat'
 import {
   assigned,
   emptyAdmin,
@@ -416,8 +417,8 @@ describe('choosing a technician', () => {
         status: 'completed',
         summary: 'The seal is probably worn.',
         confidence: 'medium',
-        safety_cautions: [{ text: 'Close the water first.', evidence_ids: ['ev-1'] }],
-        hypotheses: [{ text: 'A worn seal.', evidence_ids: [] }],
+        safety_cautions: [{ text: 'Close the water first.', sources: [source()] }],
+        hypotheses: [{ text: 'A worn seal.', sources: [] }],
         searches: 2,
       }),
       attempt: { number: 2, of: 3 },
@@ -435,6 +436,9 @@ describe('choosing a technician', () => {
     expect(found).toHaveTextContent('The seal is probably worn.')
     expect(found).toHaveTextContent('SafetyClose the water first.')
     expect(found).toHaveTextContent('A worn seal. (no source)')
+    expect(
+      within(found).getByRole('link', { name: 'Pump P-1, Rev. A, pages 7 to 8' }),
+    ).toHaveAttribute('href', '/admin/knowledge/d1/versions/v1/original?page=7')
     expect(region('Your decision')).toHaveTextContent('Attempt 2 of 3')
   })
 

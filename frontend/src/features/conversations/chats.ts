@@ -5,6 +5,7 @@
  * server, also the finished answer (Doc 10 §8.3).
  */
 
+import type { NamedSource } from '@/features/knowledge/sources'
 import type { QueryClient } from '@tanstack/react-query'
 import { send, type Api, type Schemas } from '@/lib/api/client'
 import { ApiError, messageOf } from '@/lib/api/errors'
@@ -36,6 +37,8 @@ export interface Answer {
   question: { id: string | null; text: string } | null
   text: string
   tools: ToolCall[]
+  /** Null: nothing was said about them. */
+  sources: NamedSource[] | null
   outcome: Schemas['RunOutcome'] | null
   error: Schemas['RunError'] | null
 }
@@ -56,6 +59,7 @@ const NEW: Answer = {
   question: null,
   text: '',
   tools: [],
+  sources: null,
   outcome: null,
   error: null,
 }
@@ -76,6 +80,8 @@ export function after(answer: Answer, event: AnswerEvent): Answer {
     }
     case 'text_delta':
       return { ...answer, text: answer.text + event.data.delta }
+    case 'sources':
+      return { ...answer, sources: [...(answer.sources ?? []), ...event.data.sources] }
     case 'tool_call_started': {
       const { tool_call_id: id, tool_name: name } = event.data
       return { ...answer, tools: [...answer.tools, { id, name, status: 'running' }] }

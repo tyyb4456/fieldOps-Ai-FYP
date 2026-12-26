@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.api.v1.knowledge.sources import SourceOut
 from app.application.investigations.ports import InvestigationRecord
 from app.domain.workflows.investigation import (
     Confidence,
@@ -17,7 +18,7 @@ from app.domain.workflows.investigation import (
 
 class FindingOut(BaseModel):
     text: str
-    evidence_ids: list[str]
+    sources: list[SourceOut] = Field(description="Empty: a guess without a source.")
 
 
 class InvestigationOut(BaseModel):
@@ -40,7 +41,19 @@ def investigation_out(report: InvestigationRecord | None) -> InvestigationOut | 
         return None
 
     def items(found: Sequence[Finding]) -> list[FindingOut]:
-        return [FindingOut(text=f.text, evidence_ids=list(f.evidence_ids)) for f in found]
+        return [
+            FindingOut(
+                text=f.text,
+                # Two parts of one page are one source.
+                sources=[
+                    SourceOut.of(shown)
+                    for shown in dict.fromkeys(
+                        report.sources[one] for one in f.evidence_ids if one in report.sources
+                    )
+                ],
+            )
+            for f in found
+        ]
 
     return InvestigationOut(
         investigation_id=report.id,

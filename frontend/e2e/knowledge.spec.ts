@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test'
 import { expectAccessible, expectNoSidewaysScroll, signInAs } from './people'
 
 /** Documents of the knowledge base: uploaded, checked by a worker in its own process, or refused. */
@@ -95,7 +95,49 @@ test('a manual is uploaded, checked, and found in the list', async ({ page }, in
   await expectGood(page)
 })
 
-test('an admin looks at the text, publishes, replaces and revokes', async ({ page }, info) => {
+/** In a window of their own, while the admin goes on. */
+async function technicianFinds(browser: Browser, name: string, words: string) {
+  const context = await browser.newContext(test.info().project.use)
+  const page = await context.newPage()
+  await signInAs(page, 'Amir Raza')
+  await expect(title(page, 'My jobs')).toBeVisible()
+  await page.getByRole('link', { name: 'Knowledge' }).filter({ visible: true }).click()
+  await expect(title(page, 'Knowledge')).toBeVisible()
+  await expectGood(page)
+  await page.getByRole('searchbox').fill(`E41 ${words}`)
+  await page.getByRole('button', { name: 'Search' }).click()
+  const result = page.getByRole('listitem').filter({ hasText: name })
+  await expect(result).toContainText('Check the belt of the motor.')
+  await expectGood(page)
+
+  const file = page.waitForResponse(/\/file$/)
+  await result.getByRole('link').click()
+  await expect(title(page, name)).toBeVisible()
+  expect((await file).status()).toBe(200)
+  await expect(page.getByRole('button', { name: 'Open in a new tab' })).toBeVisible()
+  await expectNoSidewaysScroll(page)
+
+  // The assistant names it as its source.
+  await page.getByRole('link', { name: 'Assistant' }).filter({ visible: true }).click()
+  await page.getByRole('button', { name: 'New chat' }).click()
+  // Beside the list, on a wide screen, it is not the main heading.
+  await expect(page.getByRole('heading', { name: 'New chat', exact: true })).toBeVisible()
+  await page
+    .getByRole('textbox', { name: 'Your message' })
+    .fill(`/search_technical_knowledge E41 ${words}`)
+  await page.getByRole('button', { name: 'Send' }).click()
+  const source = page.getByRole('list', { name: 'Sources' }).getByRole('link', { name })
+  await expect(source).toBeVisible()
+  await expectGood(page)
+  await source.click()
+  await expect(title(page, name)).toBeVisible()
+  await context.close()
+}
+
+test('an admin looks at the text, publishes, replaces and revokes', async ({
+  page,
+  browser,
+}, info) => {
   const tag = unique(info)
   const name = `Fan manual ${tag}`
   const add = async (code: string) => {
@@ -112,6 +154,8 @@ test('an admin looks at the text, publishes, replaces and revokes', async ({ pag
   await page.getByRole('link', { name: 'Look at the text of Version 1' }).click()
   await expect(title(page, 'The text as it was read')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Page 1' })).toContainText('shows E41')
+  await page.getByRole('button', { name: 'Show the original' }).click()
+  await expect(page.getByRole('button', { name: 'Open in a new tab' })).toBeVisible()
   await expectGood(page)
   await page.goBack()
 
@@ -120,6 +164,7 @@ test('an admin looks at the text, publishes, replaces and revokes', async ({ pag
   await page.getByRole('dialog').getByRole('button', { name: 'Publish' }).click()
   await expect(versions).toContainText('This version counts.')
   await expectGood(page)
+  await technicianFinds(browser, `${name}`, `fan ${tag}`)
 
   await page.getByRole('link', { name: 'Edit the details' }).click()
   await expect(title(page, 'Edit the details')).toBeVisible()

@@ -4,13 +4,15 @@ the fake one says what each test wrote down."""
 import json
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
+from app.ai.citations import EvidenceRegister
 from app.ai.investigation.agent import AgentInvestigator
-from app.ai.investigation.search import TOOL_NAME, EvidenceRegister, search_tool
+from app.ai.investigation.search import TOOL_NAME, search_tool
 from app.ai.ports import ChatModels
 from app.application.complaints.ports import AssetSummary
 from app.application.investigations.investigator import (
@@ -19,13 +21,13 @@ from app.application.investigations.investigator import (
     PlainInvestigator,
 )
 from app.application.knowledge.retrieval import (
-    KNOWLEDGE_UNAVAILABLE,
-    Evidence,
+    NOT_FULLY_SEARCHED,
     SearchRequest,
     SearchResult,
     SearchScope,
     StubKnowledgeRetrieval,
 )
+from app.domain.knowledge.documents import Audience
 from app.domain.workflows.investigation import (
     MODEL_CALLS,
     SEARCHES,
@@ -38,6 +40,7 @@ from app.domain.workflows.investigation import (
     unknown_citations,
 )
 from devtools.fake_model import Call, FakeChatModel, Piece
+from tests.evidence import EV_1, evidence, numbered
 
 REPORT = "InvestigationReportOut"
 CONTEXT = InvestigationContext(
@@ -62,12 +65,17 @@ CONTEXT = InvestigationContext(
     is_reopen=False,
     earlier_visits=0,
 )
-MANUAL = Evidence(
+MANUAL = evidence(
     document_title="HP-200 manual",
     document_version="3",
     section="7.2 Error E4",
     excerpt="E4 means the fan is blocked. Switch the power off before you open the cover.",
 )
+
+
+@pytest.fixture(autouse=True)
+def ids(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.ai.citations.secrets", SimpleNamespace(token_hex=numbered()))
 
 
 class OneManual:
@@ -84,9 +92,9 @@ class OneManual:
 def _report(**changes: object) -> str:
     report: dict[str, object] = {
         "summary": "The fan is probably blocked.",
-        "hypotheses": [{"text": "The fan is blocked (E4).", "evidence_ids": ["ev-1"]}],
+        "hypotheses": [{"text": "The fan is blocked (E4).", "evidence_ids": [EV_1]}],
         "recommended_checks": [{"text": "Look at the fan."}],
-        "safety_cautions": [{"text": "Switch the power off first.", "evidence_ids": ["ev-1"]}],
+        "safety_cautions": [{"text": "Switch the power off first.", "evidence_ids": [EV_1]}],
         "confidence": "medium",
     }
     return json.dumps(report | changes)
@@ -158,14 +166,18 @@ def test_citations_must_come_from_this_run() -> None:
 
 def test_the_stub_says_that_there_is_nothing_to_search_yet() -> None:
     register = EvidenceRegister()
-    tool = search_tool(StubKnowledgeRetrieval(), SearchScope(organization_id=uuid4()), register)
+    tool = search_tool(
+        StubKnowledgeRetrieval(),
+        SearchScope(organization_id=uuid4(), audience=Audience.TECHNICAL),
+        register,
+    )
     message = tool.invoke(
         {"type": "tool_call", "id": "1", "name": TOOL_NAME, "args": {"query": "E4"}}
     )
     assert json.loads(message.content) == {
-        "available": False,
+        "complete": False,
         "results": [],
-        "note": KNOWLEDGE_UNAVAILABLE,
+        "note": NOT_FULLY_SEARCHED,
     }
     assert message.artifact == []
     assert register.searches == 1
@@ -173,7 +185,9 @@ def test_the_stub_says_that_there_is_nothing_to_search_yet() -> None:
 
 def test_the_tool_takes_only_the_allowed_arguments() -> None:
     tool = search_tool(
-        StubKnowledgeRetrieval(), SearchScope(organization_id=uuid4()), EvidenceRegister()
+        StubKnowledgeRetrieval(),
+        SearchScope(organization_id=uuid4(), audience=Audience.TECHNICAL),
+        EvidenceRegister(),
     )
     for wrong in (
         {"query": ""},
@@ -197,17 +211,20 @@ def test_the_scope_comes_from_the_backend_and_evidence_gets_ids() -> None:
     outcome = investigator.investigate(CONTEXT)
 
     assert outcome.status is InvestigationStatus.COMPLETED
-    assert outcome.findings.hypotheses == (Finding("The fan is blocked (E4).", ("ev-1",)),)
+    assert outcome.findings.hypotheses == (Finding("The fan is blocked (E4).", (EV_1,)),)
     assert outcome.findings.confidence is Confidence.MEDIUM
     # Only the cited one, as a source reference without its text.
     assert outcome.evidence == (
         {
-            "evidence_id": "ev-1",
-            "document_title": "HP-200 manual",
-            "document_version": "3",
+            "evidence_id": EV_1,
+            "document_id": str(MANUAL.document_id),
+            "version_id": str(MANUAL.document_version_id),
+            "title": "HP-200 manual",
+            "version": "3",
+            "page_start": 12,
+            "page_end": 12,
             "section": "7.2 Error E4",
-            "document_version_id": None,
-            "chunk_id": None,
+            "chunk_id": str(MANUAL.chunk_id),
         },
     )
     assert (outcome.usage.searches, outcome.usage.model_calls) == (2, 3)

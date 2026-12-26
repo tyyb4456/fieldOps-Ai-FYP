@@ -17,6 +17,7 @@ import {
   stateOf,
   STATUSES,
 } from '@/features/admin/knowledge/words'
+import { searchPath } from '@/features/knowledge/paths'
 import { oneOf, useFilters } from '@/lib/use-filters'
 
 const optionsOf = (words: Record<string, string>) =>
@@ -43,14 +44,19 @@ export function KnowledgeDocuments() {
     <Page
       title="Knowledge"
       action={
-        <Button asChild>
-          <Link to={knowledgePath.add}>Add document</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to={searchPath('admin')}>Search in the documents</Link>
+          </Button>
+          <Button asChild>
+            <Link to={knowledgePath.add}>Add document</Link>
+          </Button>
+        </div>
       }
     >
       <p className="mb-6 max-w-2xl text-muted-foreground">
         Manuals and parts lists as PDF files. Every file is checked and prepared first, and only
-        what you publish counts. The assistants cannot search documents yet.
+        what you publish can be found.
       </p>
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-[2fr_1fr_1fr_1fr]">
         <div className="col-span-2 lg:col-span-1">

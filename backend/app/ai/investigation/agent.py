@@ -27,11 +27,13 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.ai.investigation.search import TOOL_NAME, EvidenceRegister, search_tool
+from app.ai.citations import EvidenceRegister
+from app.ai.investigation.search import TOOL_NAME, search_tool
 from app.ai.ports import ChatModels
 from app.ai.prompts import investigation as prompt
 from app.application.investigations.investigator import InvestigationContext
 from app.application.knowledge.retrieval import KnowledgeRetrieval, SearchScope
+from app.domain.knowledge.documents import Audience
 from app.domain.workflows.investigation import (
     FINDING_LENGTH,
     FINDINGS_PER_KIND,
@@ -212,6 +214,8 @@ class AgentInvestigator:
             organization_id=context.organization_id,
             complaint_id=context.complaint_id,
             work_order_id=context.work_order_id,
+            audience=Audience.TECHNICAL,
+            asset_manufacturer=None if context.asset is None else context.asset.manufacturer,
             asset_model=None if context.asset is None else context.asset.model,
             stage="investigation",
         )

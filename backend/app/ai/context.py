@@ -8,7 +8,7 @@ from typing import Any, override
 
 from langchain_core.callbacks import BaseCallbackHandler
 
-from app.ai.investigation.search import EvidenceRegister
+from app.ai.citations import EvidenceRegister
 from app.application.conversations.run_ports import AnswerError, Question
 from app.application.knowledge.retrieval import KnowledgeRetrieval, StubKnowledgeRetrieval
 from app.application.ports import UnitOfWorkFactory

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { Page } from '@/components/layout/page'
 import { QueryState } from '@/components/states'
@@ -5,14 +6,18 @@ import { Button } from '@/components/ui/button'
 import { knowledgePath } from '@/features/admin/knowledge/paths'
 import { useDocument, useVersionText, type VersionText } from '@/features/admin/knowledge/queries'
 import { PAGE_PROBLEMS, versionName } from '@/features/admin/knowledge/words'
+import { Original } from '@/features/knowledge/original'
+import { cn } from '@/lib/utils'
 
-/** The text as it was read, so an admin can compare it with the document before publishing. */
+/** The text as it was read, and the original beside it if the admin wants, to compare them
+ * before publishing. */
 export function DocumentText() {
   const { documentId = '', versionId = '' } = useParams()
   const [parameters] = useSearchParams()
   const page = Math.max(1, Math.trunc(Number(parameters.get('page'))) || 1)
   const document = useDocument(documentId).data
   const version = document?.versions.find(({ id }) => id === versionId)
+  const [showsOriginal, setShowsOriginal] = useState(false)
   const query = useVersionText({ documentId, versionId }, page)
   const pathOf = (number: number) => knowledgePath.text(documentId, versionId, number)
   return (
@@ -22,31 +27,46 @@ export function DocumentText() {
     >
       <p className="mb-6 max-w-2xl text-muted-foreground">
         {version && `${versionName(version)}. `}
-        Only this text can be searched. Compare a few pages with your document: tables, error codes
+        Only this text can be searched. Compare a few pages with the original: tables, error codes
         and warnings matter most.
       </p>
+      <Button
+        variant="outline"
+        className="mb-6"
+        aria-pressed={showsOriginal}
+        onClick={() => setShowsOriginal(!showsOriginal)}
+      >
+        Show the original
+      </Button>
       <QueryState query={query}>
         {(text) => (
           <div className="flex flex-col gap-6">
             <Problems text={text} pathOf={pathOf} />
             <Turn text={text} pathOf={pathOf} />
-            <section aria-label={`Page ${text.page}`} className="flex flex-col gap-3">
-              {text.problem && (
-                <p className="rounded-lg bg-attention px-4 py-3 text-attention-foreground">
-                  {PAGE_PROBLEMS[text.problem]}
-                </p>
+            <div className={cn('grid gap-6', showsOriginal && 'xl:grid-cols-2')}>
+              <section aria-label={`Page ${text.page}`} className="flex min-w-0 flex-col gap-3">
+                {text.problem && (
+                  <p className="rounded-lg bg-attention px-4 py-3 text-attention-foreground">
+                    {PAGE_PROBLEMS[text.problem]}
+                  </p>
+                )}
+                {text.text ? (
+                  <div
+                    dir="auto"
+                    className="rounded-lg border bg-card p-4 font-mono text-sm wrap-anywhere whitespace-pre-wrap"
+                  >
+                    {text.text}
+                  </div>
+                ) : (
+                  !text.problem && <p>This page was not read yet. Come back in a few minutes.</p>
+                )}
+              </section>
+              {showsOriginal && (
+                <section aria-label="The original" className="min-w-0">
+                  <Original documentId={documentId} versionId={versionId} page={text.page} />
+                </section>
               )}
-              {text.text ? (
-                <div
-                  dir="auto"
-                  className="rounded-lg border bg-card p-4 font-mono text-sm wrap-anywhere whitespace-pre-wrap"
-                >
-                  {text.text}
-                </div>
-              ) : (
-                !text.problem && <p>This page was not read yet. Come back in a few minutes.</p>
-              )}
-            </section>
+            </div>
           </div>
         )}
       </QueryState>

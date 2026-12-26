@@ -15,6 +15,7 @@ from app.ai.agents.factory import (
     build_agent,
     may_use_tools,
 )
+from app.ai.citations import Citations, EvidenceRegister
 from app.ai.context import AnswerContext, Watch, WatchModel
 from app.ai.ports import ChatModels, TokenLimits
 from app.ai.services.messages import build_messages
@@ -25,11 +26,13 @@ from app.application.conversations.run_ports import (
     Output,
     Question,
     RunDirectory,
+    Sources,
     TextPiece,
     ToolEnded,
     ToolStarted,
 )
 from app.application.knowledge.retrieval import KnowledgeRetrieval, StubKnowledgeRetrieval
+from app.application.knowledge.sources import Source
 from app.application.ports import UnitOfWorkFactory
 from app.domain.conversations.enums import RunError, ToolStatus
 from app.domain.conversations.runs import TIME_LIMIT
@@ -62,7 +65,6 @@ class AgentResponder:
         self._error_as_answer = models.error_as_answer
         self._agents = {profile.role: build_agent(profile, models) for profile in profiles}
         self._limits = limits
-        # Phase 10 gives the real one.
         self._knowledge = knowledge or StubKnowledgeRetrieval()
         self._clock = clock
 
@@ -89,7 +91,11 @@ class AgentResponder:
         with closing(cast("Generator[tuple[str, Any]]", steps)):
             try:
                 yield from _outputs(
-                    agent, steps, self._error_as_answer, allowed_tools(agent.tools, context)
+                    agent,
+                    steps,
+                    self._error_as_answer,
+                    allowed_tools(agent.tools, context),
+                    context.evidence,
                 )
             finally:
                 # A model that is still at work stops at its next piece.
@@ -105,11 +111,16 @@ class AgentResponder:
 
 
 def _outputs(
-    agent: Agent, steps: Any, error_as_answer: str | None, allowed: frozenset[str]
+    agent: Agent,
+    steps: Any,
+    error_as_answer: str | None,
+    allowed: frozenset[str],
+    evidence: EvidenceRegister,
 ) -> Generator[Output]:
     speaking: str | None = None
     ends_line = False
-    spoken = SpokenText(error_as_answer)
+    spoken, citations = SpokenText(error_as_answer), Citations(evidence)
+    named: dict[Source, None] = {}
     open_calls: set[str] = set()
     results: list[object] = []
 
@@ -118,6 +129,11 @@ def _outputs(
         if text:
             ends_line = text.endswith("\n")
             yield TextPiece(text)
+        # After its text, so an answer that is stopped has the sources of what it has said.
+        new = tuple(one for one in citations.sources() if one not in named)
+        if new:
+            named.update(dict.fromkeys(new))
+            yield Sources(new)
 
     for kind, data in steps:
         if kind == "messages":
@@ -128,11 +144,12 @@ def _outputs(
                         # It said something before it looked something up.
                         yield TextPiece("\n\n")
                     speaking, spoken = piece.id, SpokenText(error_as_answer)
-                yield from pieces(spoken.add(piece.text))
+                    citations = Citations(evidence)
+                yield from pieces(citations.add(spoken.add(piece.text)))
             continue
         for message in _messages(data):
             if isinstance(message, AIMessage):
-                yield from pieces(spoken.rest())
+                yield from pieces(citations.add(spoken.rest()) + citations.rest())
                 yield _called(agent, message)
                 if (
                     spoken.is_error
@@ -158,6 +175,8 @@ def _outputs(
                 if message.tool_call_id in open_calls:
                     open_calls.remove(message.tool_call_id)
                     yield _ended(message)
+    if evidence.items and not named:
+        yield Sources()
 
 
 def _messages(update: Mapping[str, Any]) -> list[object]:

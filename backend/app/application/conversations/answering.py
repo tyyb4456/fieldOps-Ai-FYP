@@ -15,6 +15,7 @@ from app.application.conversations.run_ports import (
     ModelCalled,
     Question,
     Responder,
+    Sources,
     StartedRun,
     TextPiece,
     ToolEnded,
@@ -87,6 +88,20 @@ class _Writer:
         self.has_text = self.has_text or not self._waiting.isspace()
         self._waiting = ""
         self._next_save = self._clock() + SAVE_EVERY_S
+
+    def sources(self, named: Sources) -> None:
+        # After the text that they belong to.
+        self.flush()
+        with self._open_unit_of_work(self._actor) as uow:
+            self._save(
+                uow,
+                RunEventType.SOURCES,
+                {
+                    "message_id": str(self._answer_id),
+                    "sources": [one.as_json() for one in named.items],
+                },
+            )
+            uow.commit()
 
     def tool_started(self, tool: ToolStarted) -> None:
         self.flush()
@@ -188,6 +203,8 @@ class AnswerMessage:
             for output in outputs:
                 if isinstance(output, TextPiece):
                     writer.text(output.text)
+                elif isinstance(output, Sources):
+                    writer.sources(output)
                 elif isinstance(output, ToolStarted):
                     writer.tool_started(output)
                 elif isinstance(output, ToolEnded):

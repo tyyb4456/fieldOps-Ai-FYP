@@ -9,6 +9,7 @@ from app.api.dependencies.context import CurrentActor, IdempotencyKey, UnitOfWor
 from app.api.pagination import decode_cursor, next_cursor
 from app.api.v1.complaints.routes import Limit
 from app.api.v1.errors import ErrorResponse
+from app.api.v1.files.routes import FILE_RESPONSES, FileResponse, download
 from app.api.v1.knowledge.form import NewDocumentForm, NewVersionForm, form_body
 from app.api.v1.knowledge.schemas import (
     DocumentDetails,
@@ -16,6 +17,8 @@ from app.api.v1.knowledge.schemas import (
     DocumentPage,
     DocumentUpdate,
     DocumentUploaded,
+    KnowledgeSearchOut,
+    KnowledgeSearchRequest,
     OperationOut,
     PublishRequest,
     RevokeRequest,
@@ -23,6 +26,7 @@ from app.api.v1.knowledge.schemas import (
     VersionTextOut,
 )
 from app.application.files import FileStorage
+from app.application.knowledge.consult import OpenDocument, SearchKnowledge
 from app.application.knowledge.manage import (
     AddDocumentVersion,
     ChangeDocument,
@@ -39,6 +43,7 @@ from app.application.knowledge.manage import (
     RevokeVersion,
 )
 from app.application.knowledge.registry import DocumentFilter
+from app.application.knowledge.retrieval import KnowledgeRetrieval
 from app.application.paging import Page
 from app.domain.knowledge.documents import (
     MAX_FILE_BYTES,
@@ -50,6 +55,7 @@ from app.domain.knowledge.documents import (
 
 # The body limit lets only the two upload routes have a file of 50 MB.
 router = APIRouter(prefix="/knowledge/documents", tags=["knowledge"])
+search_router = APIRouter(prefix="/knowledge", tags=["knowledge"])
 operations_router = APIRouter(prefix="/operations", tags=["knowledge"])
 
 
@@ -63,6 +69,12 @@ def _per_hour(request: Request) -> int:
     return limit
 
 
+def _retrieval(request: Request) -> KnowledgeRetrieval:
+    retrieval: KnowledgeRetrieval = request.app.state.knowledge
+    return retrieval
+
+
+Retrieval = Annotated[KnowledgeRetrieval, Depends(_retrieval)]
 Storage = Annotated[FileStorage, Depends(_storage)]
 PerHour = Annotated[int, Depends(_per_hour)]
 
@@ -218,6 +230,23 @@ def get_document_version_text(
     )
 
 
+@router.get(
+    "/{document_id}/versions/{version_id}/file",
+    response_class=FileResponse,
+    responses=FILE_RESPONSES,
+)
+def get_document_version_file(
+    document_id: UUID,
+    version_id: UUID,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    storage: Storage,
+) -> FileResponse:
+    """The document as a PDF, without scripts and attachments. Technicians only get what is
+    published, admins every version whose file was checked and is still there."""
+    return download(OpenDocument(uow, storage).execute(actor, document_id, version_id))
+
+
 @router.post("/{document_id}/versions/{version_id}/publish")
 def publish_document_version(
     document_id: UUID,
@@ -268,6 +297,22 @@ def delete_document_version_file(
     """The file of a revoked version, and the text that was read from it. The same file can be
     uploaded again after that."""
     DeleteVersionFile(uow, storage).execute(actor, document_id, version_id)
+
+
+@search_router.post("/search")
+def search_knowledge(
+    body: KnowledgeSearchRequest,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    retrieval: Retrieval,
+) -> KnowledgeSearchOut:
+    """The best parts of the published documents, for technicians and admins. It changes nothing;
+    it is a `POST` so that no address contains what somebody has asked."""
+    return KnowledgeSearchOut.of(
+        SearchKnowledge(uow, retrieval).execute(
+            actor, body.to_request(), work_order_id=body.work_order_id
+        )
+    )
 
 
 @operations_router.get("/{operation_id}")

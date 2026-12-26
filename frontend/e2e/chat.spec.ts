@@ -204,7 +204,7 @@ test('a technician asks the assistant for their jobs, one job, the manuals, and 
   await expect(messages(page).getByText('Looked up your schedule')).toBeVisible()
   await ask(page, '/search_technical_knowledge E4 on a pump')
   await expect(messages(page).getByText('Looked for technical knowledge')).toBeVisible()
-  await expect(messages(page).getByText(/knowledge unavailable/)).toBeVisible()
+  await expect(messages(page).getByText(/no relevant approved knowledge found/)).toBeVisible()
   await ask(page, '/record_technician_observation The belt is worn.')
   await expect(messages(page).getByText('Wrote it down')).toBeVisible()
   await ask(page, '/record_parts_used Belt 8 mm')

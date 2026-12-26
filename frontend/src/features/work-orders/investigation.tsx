@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import { Section } from '@/components/section'
+import { Sources } from '@/features/knowledge/sources'
 import type { Schemas } from '@/lib/api/client'
 import { CONFIDENCE, INVESTIGATION } from './words'
 
@@ -49,8 +50,10 @@ function Findings({ title, items }: { title: string; items: Finding[] }) {
         {items.map((item) => (
           <li key={item.text} className="wrap-anywhere">
             {item.text}
-            {item.evidence_ids.length === 0 && (
+            {item.sources.length === 0 ? (
               <span className="text-sm text-muted-foreground"> (no source)</span>
+            ) : (
+              <Sources sources={item.sources} />
             )}
           </li>
         ))}

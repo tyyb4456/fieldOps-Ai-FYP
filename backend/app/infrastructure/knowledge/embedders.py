@@ -2,6 +2,7 @@
 
 import math
 import re
+import threading
 import urllib.request
 from collections.abc import Callable, Sequence
 from functools import cached_property
@@ -80,12 +81,19 @@ class LocalEmbedder:
 
     def __init__(self, folder: Path) -> None:
         self._folder = folder / MODEL_NAME
+        self._loading = threading.Lock()
+
+    @property
+    def _model(self) -> Embedder:
+        # Several answers can search at the same moment, and two copies need twice the memory.
+        with self._loading:
+            return self._loaded
 
     @cached_property
-    def _model(self) -> Embedder:
+    def _loaded(self) -> Embedder:
         if not is_complete(self._folder):
             raise CheckFailedError(JobProblem.EMBEDDER_UNAVAILABLE)
-        # Large, and only a worker needs it.
+        # Large. The API and the workers get it at their first search or document.
         from app.infrastructure.knowledge.embedding import BGE_SMALL_EN, OnnxEmbedder
 
         return OnnxEmbedder(BGE_SMALL_EN, self._folder)

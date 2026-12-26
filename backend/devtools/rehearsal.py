@@ -9,6 +9,7 @@ A customer writes the name of a tool and the text for it:
     /add_complaint_note It is louder now.
     /create_complaint The pump is very loud.
     /create_complaint {"equipment": "DEMO-PUMP-1", "description": "The pump is very loud."}
+    /search_customer_knowledge red light
 
 Each text of a new problem must be in the message, word for word, as with the real agent. A number
 in "equipment" is looked up for you. Without it, the equipment counts as not on the list.
@@ -67,6 +68,7 @@ from app.ai.services.responder import AgentResponder
 from app.application.complaints.read import ListOwnAssets
 from app.application.conversations.run_ports import Output, Question, RunDirectory
 from app.application.conversations.stand_in import StandInResponder
+from app.application.knowledge.retrieval import KnowledgeRetrieval
 from app.application.paging import Page
 from app.application.ports import UnitOfWorkFactory
 from app.application.setup.read import ListAssets, ListTechnicians
@@ -81,6 +83,7 @@ _TEXT_FOR = {
     "submit_requested_information": "answer",
     "add_complaint_note": "text",
     "create_complaint": "description",
+    "search_customer_knowledge": "query",
 }
 _ADMIN_TEXT_FOR: Mapping[str, str | None] = {
     tool.name: "reason" if tool.name == "release_technician" else None for tool in ADMIN.tools
@@ -191,8 +194,14 @@ class RehearsedResponder:
     name = "rehearsal"
     roles = frozenset(Role)
 
-    def __init__(self, open_unit_of_work: UnitOfWorkFactory, directory: RunDirectory) -> None:
+    def __init__(
+        self,
+        open_unit_of_work: UnitOfWorkFactory,
+        directory: RunDirectory,
+        knowledge: KnowledgeRetrieval,
+    ) -> None:
         self._open_unit_of_work = open_unit_of_work
+        self._knowledge = knowledge
         self._directory = directory
         self._stand_in = StandInResponder(open_unit_of_work)
 
@@ -207,7 +216,7 @@ class RehearsedResponder:
             order = with_names(self._open_unit_of_work, question, order)
             if order.name not in _CARD_TOOLS:
                 said = [_SAY_WHAT_WAS_FOUND]
-        elif role is Role.TECHNICIAN:
+        elif role is Role.TECHNICIAN or order.name == "search_customer_knowledge":
             said = [_SAY_WHAT_WAS_FOUND]
         else:
             order = with_equipment(self._open_unit_of_work, question, order)
@@ -219,5 +228,6 @@ class RehearsedResponder:
             ChatModels(main=model, is_unavailable=lambda _: False),
             [CUSTOMER, ADMIN, TECHNICIAN],
             _NO_LIMITS,
+            knowledge=self._knowledge,
         )
         yield from agent.answer(question)

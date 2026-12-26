@@ -36,7 +36,7 @@ _REFUSED_FILES: dict[int | str, dict[str, Any]] = {
     413: {"model": ErrorResponse, "description": "The file is larger than 10 MB."},
     415: {"model": ErrorResponse, "description": "Not a JPEG, PNG, WebP, or PDF file."},
 }
-_FILE: dict[int | str, dict[str, Any]] = {
+FILE_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {
         "content": {
             "image/jpeg": {"schema": {"type": "string", "format": "binary"}},
@@ -116,7 +116,7 @@ class FileResponse(Response):
     """It has no media type here. Otherwise the errors of this route would be shown as files."""
 
 
-@router.get("/files/{file_id}/content", response_class=FileResponse, responses=_FILE)
+@router.get("/files/{file_id}/content", response_class=FileResponse, responses=FILE_RESPONSES)
 def get_file_content(
     file_id: UUID,
     actor: CurrentActor,
@@ -126,10 +126,10 @@ def get_file_content(
 ) -> FileResponse:
     """Only through this route, after the same check as the list. There is no public link."""
     found = GetFileContent(uow, storage).execute(actor, file_id, preview=preview)
-    return _download(found)
+    return download(found)
 
 
-def _download(found: FileContent) -> FileResponse:
+def download(found: FileContent) -> FileResponse:
     return FileResponse(
         found.content,
         media_type=found.content_type,

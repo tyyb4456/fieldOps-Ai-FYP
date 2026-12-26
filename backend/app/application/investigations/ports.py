@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from app.application.knowledge.sources import ShownSource
 from app.domain.technicians.ranking import RankReason
 from app.domain.workflows.investigation import (
     Findings,
@@ -27,6 +28,8 @@ class InvestigationRecord:
     summary: str
     findings: Findings
     evidence: tuple[Mapping[str, object], ...]
+    # By the ID that the findings cite, as the documents are now.
+    sources: Mapping[str, ShownSource]
     usage: Usage
     created_at: datetime
 

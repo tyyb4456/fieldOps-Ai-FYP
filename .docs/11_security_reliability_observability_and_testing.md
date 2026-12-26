@@ -388,7 +388,8 @@ The ingestion pipeline should:
 |---|---|
 | Who may upload | Admins (`knowledge:manage`), checked before the file is read. 20 files per hour and organization |
 | Type and size | PDF by its first bytes, 50 MB. Only the two upload paths take a body of this size |
-| Quarantine | A new file is only opened by the checks. There is no download yet, and only what an admin publishes counts |
+| Quarantine | A new file is only opened by the checks, and only what an admin publishes can be found |
+| Opening the original | The check also saves a copy without scripts, attachments, forms that send, and links that start programs. Only this copy is ever given out. If something active is still in it, there is no copy, and nobody can open the document in the app. It is sent as a download with `nosniff`, a sandbox policy and `no-store` |
 | Virus scan | `MALWARE_SCANNER`: `off` (default), `defender`, `fake` (refused on staging and production). It runs first. Without a clear "nothing found", the file does not pass |
 | Opening a PDF | In a process of its own, never in the API: 60 seconds, 512 MB, no settings or secrets in its environment, and on Windows no other programs. PyMuPDF is imported in one file |
 | Reading the text | Ten pages at a time, in the same kind of process: 30 seconds and 9 for each page, 1 GB on Windows, and 4 GB of addresses on Linux. Its answer is not trusted: page numbers, types and lengths are checked, and at most 30,000 characters of a page and 5,000 chunks of a document are taken |

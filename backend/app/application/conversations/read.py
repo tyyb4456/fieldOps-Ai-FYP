@@ -109,6 +109,13 @@ class MessageHistory:
     cards: Mapping[UUID, CardView] = field(default_factory=dict)
 
 
+def _without_links(message: MessageRecord) -> MessageRecord:
+    """Customers read what the source is. They cannot open it."""
+    if not message.sources:
+        return message
+    return replace(message, sources=tuple(replace(one, opens=None) for one in message.sources))
+
+
 class ListMessages:
     """From the end backwards, or only what came after a message that the app knows."""
 
@@ -145,6 +152,8 @@ class ListMessages:
                 history = MessageHistory(
                     messages=page[::-1], earlier_from=page[-1].id if len(found) > limit else None
                 )
+        if conversation.role is Role.CUSTOMER:
+            history = replace(history, messages=[_without_links(one) for one in history.messages])
         if all(message.card is None for message in history.messages):
             return history
         # With the role of the conversation only. Otherwise an admin who is also a customer would

@@ -74,6 +74,7 @@ from devtools.evaluation_budget import (
     read_runs,
 )
 from devtools.evaluation_cases import GROUPS, Case
+from devtools.evaluation_documents import MadeUpDocuments
 from devtools.evaluation_report import finished, missing, show_report
 from devtools.evaluation_world import Chat, prepare
 from tests.integration.databases import alembic_config, temporary_database
@@ -255,6 +256,7 @@ def _one_try(
                 models,
                 [_watch(agent.profile, used)],
                 _NO_LIMITS,
+                knowledge=MadeUpDocuments(),
             )
             chat = agent.chat(factory, world, _Meter(responder, used), used, told, case)
             for step in case.steps:

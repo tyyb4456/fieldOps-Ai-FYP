@@ -8,8 +8,10 @@ import {
   document,
   inPreparation,
   pageText,
+  pdfFile,
   published,
   ready,
+  showsPdfs,
   version,
   waiting,
   withoutScanner,
@@ -324,6 +326,24 @@ describe('the text of a version', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Next page' }))
     expect(await screen.findByText('Page 10 of 44')).toBeInTheDocument()
     expect(asked).toHaveLength(3)
+  })
+})
+
+describe('the original beside the text', () => {
+  it('is loaded only when the admin wants it, and follows the page', async () => {
+    showsPdfs()
+    answerGet('/knowledge/documents/d1/versions/v1/text', (request) =>
+      Response.json(pageText({ page: Number(new URL(request.url).searchParams.get('page')) })),
+    )
+    const asked = answerGet('/knowledge/documents/d1/versions/v1/file', pdfFile)
+    openAsAdmin('/admin/knowledge/d1/versions/v1/text?page=3')
+    await userEvent.click(await screen.findByRole('button', { name: 'Show the original' }))
+    expect(await screen.findByTitle('The document')).toHaveAttribute('src', 'blob:pdf#page=3')
+    await userEvent.click(screen.getByRole('link', { name: 'Next page' }))
+    await waitFor(() =>
+      expect(screen.getByTitle('The document')).toHaveAttribute('src', 'blob:pdf#page=4'),
+    )
+    expect(asked).toHaveLength(1)
   })
 })
 

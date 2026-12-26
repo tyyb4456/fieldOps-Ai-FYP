@@ -47,6 +47,7 @@ def end_run(
             id=message_id,
             type=MessageType.ASSISTANT,
             content=uow.runs.written_text(run_id),
+            sources=uow.runs.named_sources(run_id),
             run_id=run_id,
             outcome=outcome,
         ),

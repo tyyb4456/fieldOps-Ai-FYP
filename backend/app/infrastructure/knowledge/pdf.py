@@ -49,6 +49,70 @@ def count_pages(path: Path, *, limit: int) -> int:
         return len(document)
 
 
+# What a viewer could run, start, send or save. Links to other pages and to web addresses stay.
+# What is removed may leave its name behind, with nothing: ``/EmbeddedFiles null``.
+_ACTIVE = re.compile(
+    r"/(?:JavaScript|JS|Launch|SubmitForm|ImportData|EmbeddedFiles?|RichMedia|XFA|GoToE)\b"
+    r"(?!\s+null\b)"
+)
+_HARMLESS = ("/GoTo", "/GoToR", "/URI", "/Named")
+
+
+def save_cleaned(path: Path, target: Path) -> bool:
+    """A copy for people, without scripts, attachments and programs. False, and no copy, when
+    something of that is still in it."""
+    document: Any = pymupdf.open(path, filetype="pdf")  # type: ignore[no-untyped-call]
+    with document:
+        document.scrub(
+            attached_files=True,
+            embedded_files=True,
+            javascript=True,
+            # A person should see what the manufacturer has written.
+            clean_pages=False,
+            hidden_text=False,
+            metadata=False,
+            redactions=False,
+            remove_links=False,
+            reset_fields=False,
+            reset_responses=False,
+            thumbnails=False,
+            xml_metadata=False,
+        )
+        for number in range(1, document.xref_length()):
+            _disarm(document, number)
+        # Without what nothing points to any more.
+        document.save(target, garbage=3)
+    if _is_harmless(target):
+        return True
+    target.unlink()
+    return False
+
+
+def _disarm(document: Any, number: int) -> None:
+    def drop(key: str) -> None:
+        if document.xref_get_key(number, key)[0] != "null":
+            document.xref_set_key(number, key, "null")
+
+    # Started by opening, closing, printing, typing.
+    drop("AA")
+    for key in ("A", "OpenAction", "PA", "Next"):
+        kind, value = document.xref_get_key(number, f"{key}/S")
+        if kind == "name" and value not in _HARMLESS:
+            drop(key)
+    if document.xref_get_key(number, "Type")[1] == "/Catalog":
+        for key in ("Names/JavaScript", "Names/EmbeddedFiles", "AcroForm/XFA", "AF"):
+            drop(key)
+
+
+def _is_harmless(path: Path) -> bool:
+    document: Any = pymupdf.open(path, filetype="pdf")  # type: ignore[no-untyped-call]
+    with document:
+        return len(document) > 0 and not any(
+            _ACTIVE.search(document.xref_object(number, compressed=True))
+            for number in range(1, document.xref_length())
+        )
+
+
 @contextmanager
 def _opened(path: Path, *, limit: int | None = None, is_checked: bool = False) -> Iterator[Any]:
     """Raises ``UnreadableDocumentError``. With ``MemoryError``, nobody knows anything about the

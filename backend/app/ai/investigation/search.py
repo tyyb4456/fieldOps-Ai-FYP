@@ -7,16 +7,15 @@ was returned, so that the citations of the answer can be checked against it.
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from typing import Annotated, Any
 
 from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.ai.citations import EvidenceRegister, without_ids
 from app.application.knowledge.retrieval import (
     MAX_RESULTS,
     QUERY_LENGTH,
-    ContentType,
     Evidence,
     KnowledgeRetrieval,
     SearchRequest,
@@ -26,8 +25,6 @@ from app.application.knowledge.retrieval import (
 from app.domain.knowledge.documents import DocType
 
 TOOL_NAME = "search_technical_knowledge"
-# The longest excerpt that reaches the model.
-EXCERPT_LENGTH = 1200
 
 
 class SearchArguments(BaseModel):
@@ -37,62 +34,37 @@ class SearchArguments(BaseModel):
 
     query: Annotated[str, Field(min_length=1, max_length=QUERY_LENGTH)]
     doc_type: DocType | None = None
-    content_type: ContentType | None = None
     limit: Annotated[int, Field(ge=1, le=MAX_RESULTS)] = MAX_RESULTS
 
 
-@dataclass(slots=True)
-class EvidenceRegister:
-    """What the searches of one investigation returned, by evidence ID."""
-
-    searches: int = 0
-    items: dict[str, Evidence] = field(default_factory=dict)
-
-    def add(self, evidence: Evidence) -> str:
-        evidence_id = f"ev-{len(self.items) + 1}"
-        self.items[evidence_id] = evidence
-        return evidence_id
-
-    def references(self, evidence_ids: frozenset[str]) -> tuple[dict[str, object], ...]:
-        """Source references of the cited items, without their text (Doc 03 §4.12)."""
-        found: list[dict[str, object]] = []
-        for evidence_id in sorted(evidence_ids):
-            item = self.items[evidence_id]
-            found.append(
-                {
-                    "evidence_id": evidence_id,
-                    "document_title": item.document_title,
-                    "document_version": item.document_version,
-                    "section": item.section,
-                    "document_version_id": None
-                    if item.document_version_id is None
-                    else str(item.document_version_id),
-                    "chunk_id": None if item.chunk_id is None else str(item.chunk_id),
-                }
-            )
-        return tuple(found)
-
-
 def _compact(evidence_id: str, item: Evidence) -> dict[str, object]:
-    return {
+    """Text of a document is data. What looks like one of our IDs in it is changed."""
+    found: dict[str, object] = {
         "evidence_id": evidence_id,
-        "title": item.document_title,
-        "version": item.document_version,
-        "section": item.section,
-        "excerpt": item.excerpt[:EXCERPT_LENGTH],
-        "applicability": item.applicability,
-        "superseded": item.superseded,
-        "low_quality": item.low_quality,
+        "title": without_ids(item.document_title),
+        "version": without_ids(item.document_version),
+        "pages": str(item.page_start)
+        if item.page_start == item.page_end
+        else f"{item.page_start}-{item.page_end}",
+        "section": None if item.section is None else without_ids(item.section),
+        "equipment": [without_ids(f"{one.manufacturer} {one.model}") for one in item.equipment]
+        or "all equipment",
+        "applies": item.applies,
+        "excerpt": without_ids(item.excerpt),
+        "excerpt_is_cut": item.is_cut or None,
+        "some_signs_could_not_be_read": item.low_quality or None,
     }
+    return {name: value for name, value in found.items() if value is not None}
 
 
 def search_content(
     result: SearchResult, register: EvidenceRegister, limit: int
 ) -> tuple[dict[str, object], list[str]]:
-    """What a model gets of a search, and the IDs in it. Also used by the Technician Agent."""
+    """What a model gets of a search, and the IDs in it. Also used by the agents of the
+    chat."""
     returned = [(register.add(item), item) for item in result.results[:limit]]
     content: dict[str, object] = {
-        "available": result.available,
+        "complete": result.complete,
         "results": [_compact(evidence_id, item) for evidence_id, item in returned],
     }
     if result.note is not None:
@@ -120,7 +92,6 @@ def search_tool(
             SearchRequest(
                 query=checked.query,
                 doc_type=checked.doc_type,
-                content_type=checked.content_type,
                 limit=checked.limit,
             ),
         )
@@ -133,7 +104,8 @@ def search_tool(
         description=(
             "Searches the approved technical knowledge of the company: manuals, procedures, "
             "safety instructions, error codes, and parts. Returns short excerpts, each with an "
-            "evidence_id to cite. An empty result means that the knowledge base has no answer."
+            "evidence_id to cite. An empty result means that no document has an answer, but only "
+            "if complete is true."
         ),
         args_schema=SearchArguments,
         response_format="content_and_artifact",

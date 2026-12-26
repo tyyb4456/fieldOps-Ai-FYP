@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.v1.conversations.cards import Card, PinnedCardOut, card_out
+from app.api.v1.knowledge.sources import SourceOut
 from app.application.conversations.card_views import CardView
 from app.application.conversations.ports import ConversationRecord, MessageRecord, ToolCall
 from app.application.conversations.read import OpenedConversation
@@ -220,6 +221,10 @@ class MessageOut(BaseModel):
         description="Only for a card: what it shows, as it is now. A later request can show"
         " something else."
     )
+    sources: list[SourceOut] | None = Field(
+        description="What an answer is based on. `null`: no document was found for it. Empty:"
+        " documents were found, and the answer names none of them."
+    )
 
     @classmethod
     def of(cls, record: MessageRecord, card: CardView | None = None) -> Self:
@@ -232,6 +237,9 @@ class MessageOut(BaseModel):
             outcome=record.outcome,
             tool_calls=[ToolCallOut.of(tool) for tool in record.tool_calls],
             card=None if card is None else card_out(card),
+            sources=None
+            if record.sources is None
+            else [SourceOut.of(one) for one in record.sources],
         )
 
 

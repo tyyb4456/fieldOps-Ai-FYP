@@ -4,12 +4,9 @@ import type { StatusWords } from '@/components/status-badge'
 import type { Schemas } from '@/lib/api/client'
 import type { Document, DocumentVersion } from './queries'
 
-export const MAX_FILE_BYTES = 50 * 1024 * 1024
+export { DOC_TYPES } from '@/features/knowledge/words'
 
-export const DOC_TYPES: Record<Schemas['DocType'], string> = {
-  manual: 'Manual',
-  parts: 'Parts list',
-}
+export const MAX_FILE_BYTES = 50 * 1024 * 1024
 
 export const AUDIENCES: Record<Schemas['Audience'], string> = {
   technical: 'Technicians and admins',
