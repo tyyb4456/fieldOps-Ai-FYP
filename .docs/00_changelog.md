@@ -973,3 +973,16 @@ Part F of Phase 10 (ADR 0014, decisions 68 to 77), the last part. A second local
 | Nothing against repeated searches for now | ADR 0014 |
 | Results of the search and of the assistants with documents | ADR 0014 |
 | Exit check of Phase 10, and what is open before a server is used | 12 Phase 10 |
+
+## Revision 2.46 -- Phase 11, virus scan for files
+
+Part A of Phase 11 (ADR 0015, decisions 1 to 3 and 20 to 28), and the accepted plan of the phase. Migration 0032, the event `EvidenceCheckRequested`, and the jobs `check_file` and `resume_file_checks`. No new package, setting or permission.
+
+| Decision | Where |
+|---|---|
+| A PDF of a complaint or job is opened only after a virus scan; photos need none | 11 §9.4, ADR 0015 |
+| States `checking` and `refused`, shown in lists; `state` and `refusal` in `FileOut`; `409 FILE_NOT_READY` | 03 §4.10, 09 §12.4, 10 §12 |
+| A form does not wait for the scan of its files | 09 §12.4, ADR 0015 |
+| A scan that did not work is tried again, up to every 6 hours | 08 §13.3 |
+| Older PDFs are scanned too, and are closed until then | ADR 0015 |
+| The parts of Phase 11 | 12 Phase 11 |

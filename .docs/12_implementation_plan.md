@@ -600,7 +600,7 @@ Checked on 2026-12-15 with Part F, on a phone and a desktop width. "Fresh organi
 Not met, or not part of Phase 4.5:
 
 - The email of an invited person cannot be corrected, and `POST /admin/administrators` is not built (ADR 0008). A second admin is invited from the setup screens like everybody else.
-- Files are not scanned for viruses (Doc 11 §9.4), and they stay in a local folder. A cloud store and a retention time are open (Doc 03 §15).
+- Files stay in a local folder. (PDFs are scanned for viruses since Phase 11, Part A.) A cloud store and a retention time are open (Doc 03 §15).
 - The exit check ran with the fake Clerk and the local sign-in. A real invitation email through Clerk was not part of the automatic tests.
 - The accessibility check is automatic and finds only a part of all problems. The app was not tried on real phones, with a real camera, or with a screen reader.
 
@@ -1159,6 +1159,18 @@ Complete the operational lifecycle with trustworthy evidence and customer commun
 - Completion report.
 - Notification pipeline.
 - Customer-facing completion experience.
+
+### Parts (accepted 2026-12-26, ADR 0015)
+
+| Part | Subject | Tasks | State |
+|---|---|---|---|
+| A | Virus scan for files of complaints and jobs | 1 to 4, 13 | Built |
+| B | Completion report | 5, 6, 10, 11, 12, 13 | |
+| C | Notifications in the app | 7 | |
+| D | Email, retries and reminders | 8, 9, 13 | |
+| E | Proof and exit check | 13 | |
+
+Tasks 1 and 2 stay as they were built in Phase 4.5: a private local folder, and every upload and download through the API. A cloud store is chosen before a server is used.
 
 ### Exit criteria
 

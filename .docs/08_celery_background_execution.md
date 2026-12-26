@@ -359,7 +359,7 @@ start when a type is both a workflow event and a job.
 Phase 10 adds `ingestion` (ADR 0014). It has `check_document` (Part B) and `prepare_document` (Part C). Run
 its worker on its own too, with one task at a time: `-Q ingestion
 --concurrency 1`. Until then, a worker without `-Q` also took the events of the
-workflow by mistake.
+workflow by mistake. Phase 11 adds `check_file` (§13.3).
 
 Queue names and count are provisional. Avoid creating a queue for every
 task type before workload measurements justify it.
@@ -625,7 +625,7 @@ CSV imports of setup data (Doc 03 §4.17) run as two background tasks on the `ge
 
 ### 13.2 Unused photos and files
 
-Uploads run in the request, not in Celery (Doc 09 §12.4). Only the cleanup is a task.
+Uploads run in the request, not in Celery (Doc 09 §12.4). The virus scan (§13.3) and the cleanup are tasks.
 
 `discard_unused_files` (hourly, at minute 40) finds, 200 at a time until none are left:
 
@@ -633,7 +633,15 @@ Uploads run in the request, not in Celery (Doc 09 §12.4). Only the cleanup is a
 - uploads that stayed `pending` for more than an hour, because the request broke off and was not repeated,
 - rows that an earlier run marked `rejected` but could not finish.
 
-For each one it locks the row and checks again, because a form may have used the draft a moment before. It marks the row `rejected`, deletes the file and its preview, and then deletes the row, with the audit event `evidence.discarded`. A run that dies in between leaves a `rejected` row, which the next run finishes. Deleting a file that is gone already is no error, so two runs at once do no harm. A repeat of the upload with the same key after that is `409 UPLOAD_EXPIRED`.
+For each one it locks the row and checks again, because a form may have used the draft a moment before. It marks the row `rejected`, deletes the file and its preview, and then deletes the row, with the audit event `evidence.discarded`. A run that dies in between leaves a `rejected` row, which the next run finishes. Deleting a file that is gone already is no error, so two runs at once do no harm. A repeat of the upload with the same key after that is `409 UPLOAD_EXPIRED`. Drafts that are being checked or were refused count as drafts too.
+
+### 13.3 The virus scan of photos and files
+
+**As built (Phase 11, Part A).** An upload of a PDF ends in the state `checking` and saves the event `EvidenceCheckRequested`. `check_file` (queue `ingestion`) scans the file. Then it is `available`, or `refused` with its content deleted, and the audit log has `evidence.checked` or `evidence.refused`. Photos need no scan (Doc 11 §9.4).
+
+- There is no claim. A scan changes nothing before its end, so it may run twice. The end locks the row and saves only if the file is still `checking`.
+- If the scanner does not give a clear answer, the file stays `checking`, and the task counts as done.
+- `resume_file_checks` (every 10 minutes) asks again for files that no event will start: 15 minutes after the upload, 30 minutes after the first scan, and then each time after twice as long, up to 6 hours.
 
 ## 14. Notifications
 

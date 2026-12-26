@@ -683,7 +683,9 @@ file is part of the complaint as soon as it is sent.
 the backend allows this person to see. A photo is shown from its server-made preview, loaded with
 the sign-in, because an `<img>` cannot carry it; its address is freed when the picture goes. The alt
 text is "Photo" with the name and the description. A PDF is never shown in our pages: "Save"
-downloads it with a name that has the ending of its real type. Staff see who sent each file; a
+downloads it with a name that has the ending of its real type. A PDF that waits for its virus scan
+or was refused has a sentence instead of the button, and the list looks again by itself: every 5
+seconds in the first two minutes, then every minute (Phase 11, Part A). Staff see who sent each file; a
 customer sees only their own side, so it says nothing about who. A saved file's content is never
 loaded again after a change, because it does not change.
 

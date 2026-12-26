@@ -526,13 +526,15 @@ How §9.1 and §9.2 are met today. The contract is Doc 09 §12.4, the decisions 
 | Other organizations and roles | A file of another organization, another account, or the other side is `404`. Customers never see the technician's files |
 | Repeats and crashes | The row is written as `pending` with the idempotency record, then the file is stored, then the row becomes `available`. A repeat with the same key finishes it |
 | Orphans | Drafts unused for 24 hours, uploads unfinished after an hour, and refused rows are deleted with their files by the hourly job (Doc 08 §13.2) |
-| Audit | `evidence.uploaded` and `evidence.discarded`, without the file name |
+| Audit | `evidence.uploaded`, `evidence.checked`, `evidence.refused` and `evidence.discarded`, without the file name |
 
-**Open point: no virus scanner.** Files are not scanned for malware (§9.1 "where feasible"). Photos
-are decoded and written again, so what is stored is a new image. A PDF is kept as sent and only
-downloaded, never shown inline in our pages, but it can still harm the device that opens it. A
-scanner such as ClamAV needs a service that runs beside the API and its own updates; it is not
-part of the MVP and is decided before the first real customer.
+**Virus scan (Phase 11, Part A, ADR 0015).** A PDF is kept as sent, so a worker scans it before anybody
+can open it, with the scanner of the knowledge base (`MALWARE_SCANNER`, §7.1). Without a clear "nothing
+found" it stays closed; one with a virus is deleted, and its row says so. Photos are not scanned: they are
+decoded and written again, so what is stored is a new image.
+
+**Open point: a scanner for servers.** `defender` works only on Windows. Until ClamAV or a similar service
+runs beside the API, every PDF on a server stays closed. It is decided before a server is used.
 
 ### 9.3 Setup data, CSV imports, and invitations
 
