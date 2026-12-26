@@ -135,21 +135,19 @@ the FieldOps-specific parts.
 |-------|-------------------|--------------------------|
 | Load and parse | `BaseLoader` implementations (`lazy_load()` for large files): None: PyMuPDF is called directly, behind our own small interface (result below) | File-type allowlist, size limits, malware scan, sandboxed parsing, extraction-quality checks, review queue |
 | Split | `MarkdownHeaderTextSplitter` when the loader outputs Markdown (records headings in metadata), then `RecursiveCharacterTextSplitter` through `split_documents` (preserves heading metadata; `add_start_index=True`); `from_tiktoken_encoder` if token-sized chunks are needed | Post-processing only where evaluation shows a split breaks a table, procedure, or warning |
-| Embed | LangChain `Embeddings` through a provider package | Record embedding model and version in chunk metadata; re-embed when it changes |
-| Store and search | `PGVectorStore` (`langchain-postgres`; `PGVector` is deprecated) with `PGEngine`, metadata columns, metadata filtering, and native hybrid search (`HybridSearchConfig`: vector + Postgres full-text with rank fusion) | Table layout and migrations, indexes, organization/ACL/status filters |
-| Retriever | `vector_store.as_retriever(search_type=..., search_kwargs=...)` or `similarity_search` with filters | Thin `KnowledgeRetrievalService` that always injects organization, access, status, and applicability filters |
+| Embed | None: ONNX Runtime directly, behind our own small interface (§9.1) | Record embedding model and version in chunk metadata; re-embed when it changes |
+| Store and search | None: our own tables and SQLAlchemy (§9.2) | Table layout and migrations, indexes, organization/ACL/status filters |
+| Retriever | None | `KnowledgeRetrievalService` that always applies organization, access, status, and applicability |
 | Rerank (optional) | `ContextualCompressionRetriever` with `CrossEncoderReranker` (self-hosted cross-encoder) | Off by default; enable only if evaluation shows a gain |
-| Incremental indexing | LangChain indexing API `index()` with a `RecordManager` (hash-based skip of unchanged chunks, cleanup of stale ones); confirmed with `PGVectorStore` (§15.1) | Document/version registry, atomic publish, supersede and revoke lifecycle |
+| Incremental indexing | None (§15.1) | Document/version registry, preparation in steps, atomic publish, supersede and revoke lifecycle |
 | Agent tool | `@tool(response_format="content_and_artifact")`: compact text for the model, raw `Document` objects as the tool-message artifact | Evidence IDs and citation validation using the artifact |
 | Loop limits | `ToolCallLimitMiddleware` (`tool_name`, `run_limit`) and `ModelCallLimitMiddleware` on `create_agent` | Tool-time and evidence-size limits |
 | Orchestration and tracing | `create_agent`; LangSmith tracing and evals (privacy rules: Doc 11 §16.6) | Our evaluation datasets (made-up or hand-cleaned cases only) |
 
-**Do not write:** splitter algorithms, vector-similarity SQL, lexical/vector
-result-fusion code, our own document model (use `Document`), or custom
-agent retry/limit loops.
+**Do not write:** splitter algorithms or custom agent retry/limit loops.
 
 **Rules.** Pin versions of `langchain`, `langchain-core`,
-`langchain-text-splitters`, `langchain-postgres`, and the loader packages.
+`langchain-text-splitters`, `pgvector`, and the loader packages.
 Prefer widely used, maintained loader packages: community loaders are
 not reviewed by LangChain and need vetting before use. The retriever and
 reranker helpers (`ContextualCompressionRetriever`, `CrossEncoderReranker`,
@@ -157,7 +155,8 @@ reranker helpers (`ContextualCompressionRetriever`, `CrossEncoderReranker`,
 
 **Pinned in Spike B (ADR 0002):** langchain 1.6.0, langchain-core 1.9.4,
 langchain-classic 1.1.0, langchain-text-splitters 1.2.0, langchain-postgres
-0.0.19. PyMuPDF is pinned to 2.3 (ADR 0014).
+0.0.19. In use since Phase 10: langchain-text-splitters, PyMuPDF 2.3, and
+`pgvector` 0.5.1 (ADR 0014).
 
 **Loader result: PyMuPDF (ADR 0014).** It
 kept all the answer text in the comparison and was about 14 times faster.
@@ -217,17 +216,19 @@ flowchart TD
     I --> K[Superseded / Archived]
 ```
 
-**As built (Phase 10, Part B).** Two states are kept apart: what a version is, and how its check goes on
+**As built (Phase 10, Parts B and C).** Two states are kept apart: what a version is, and how its check goes on
 (Doc 03 §4.14, ADR 0014, decision 27).
 
 | Version | Meaning |
 |---|---|
 | `quarantined` | Uploaded. Only the checks open the file |
-| `checked` | The file is good. It cannot be searched yet |
+| `checked` | The file is good. Its text is prepared, and it waits for an admin. It cannot be found yet |
 | `rejected` | Something is wrong with the file, for good. The file is deleted, the reason stays |
-| `published`, `superseded`, `revoked` | Part C |
+| `published` | It can be found. At most one version of a document |
+| `superseded` | Another version was published. Its chunks are deleted. It can be prepared and published again |
+| `revoked` | For good. It cannot be found from this moment. The file stays until an admin deletes it |
 
-The check itself is `queued`, `processing`, `succeeded` or `failed`. `failed` means that nobody knows whether the file is good, for example because there is no virus scanner. The version stays `quarantined`, and an admin can check it again.
+A check or a preparation is a job of its own. A job is `queued`, `processing`, `succeeded` or `failed`. After a check, `failed` means that nobody knows whether the file is good, for example because there is no virus scanner. The version stays `quarantined`, and an admin can check it again. After a good check the preparation starts by itself (§15).
 
 ### Lifecycle rules
 
@@ -315,6 +316,8 @@ Extraction should preserve source locations such as page number, heading
 path, table ID, or image reference. Those locations are essential for
 evidence citations and for a technician to open the original source.
 
+**As built (Phase 10, Part C).** A process of its own reads ten pages at a time, always the same ten, and they are saved before the next ten begin (Doc 11 §7.1). If ten pages do not work, each of them is tried alone, so one bad page does not lose the others. More than 20 bad pages end the preparation.
+
 ### 6.4 Extraction quality
 
 Track extraction quality indicators: - Pages processed versus
@@ -325,6 +328,12 @@ Extraction warnings.
 Documents with poor extraction quality may require manual review rather
 than publication. Reject a file with a clear error when most of its pages come
 back empty.
+
+**As built (Phase 10, Part C).** Each page can have one problem: `not_read`, `no_text` (fewer than 40 characters), or `unreadable_signs` (more than 10% are signs without a meaning, from a font that hides its letters). Two of the twelve manuals of the evaluation have such pages, four each.
+
+- **More than half** of the pages not read or without text: the preparation fails with `no_text`.
+- **Warnings** that the admin has to confirm: any page not read, more than one page in ten without text, or any page with unreadable signs.
+- Before publishing, the admin can read every page as the assistants will read it, with links to the pages that have a problem.
 
 ## 7. Normalization and metadata enrichment
 
@@ -445,7 +454,8 @@ Useful fields:
 -   Document title.
 -   Equipment/model applicability.
 -   Section path.
--   Revision.
+
+At most five models are named, because a model reads only 512 tokens. The revision is not in this line: it was not part of the measurement (ADR 0014).
 
 Avoid duplicating large amounts of context in chunk text.
 
@@ -453,7 +463,7 @@ Avoid duplicating large amounts of context in chunk text.
 
 ### 9.1 Embedding generation
 
-Generate embeddings for each published chunk through a LangChain `Embeddings` integration (a provider package) with a selected embedding model. The vector store calls it when chunks are added.
+The embedding model runs behind our own small interface (`Embedder`), chosen with `EMBEDDER` (`off`, `local`, `fake`). Texts are embedded one at a time: the vectors of the int8 model depend a little on what else is in a batch, and one at a time needs the least memory (ADR 0014, decision 41).
 
 Track: - Model name/version. - Embedding dimensions. - Processing
 version. - Chunk content hash. - Creation time.
@@ -464,47 +474,41 @@ provider. Agents search in English, whatever language the user writes.
 `multilingual-e5-small` was compared with the same questions: it is better for
 short searches, and worse for new questions and for questions without an answer.
 Customer text never goes to a provider's free tier (§13).
+`python -m app.commands fetch-embedding-model` downloads one fixed file and
+checks its SHA-256. The file is not in Git.
 
 Changing embedding model or dimensions may require a new embedding
 generation and index. Avoid silently mixing incompatible vector
 dimensions/models within a search space.
 
-### 9.2 PostgreSQL + pgvector through `PGVectorStore`
+**As built:** each chunk has the name of its model, and a search compares only
+vectors of the model that is set. After a change, `python -m app.commands
+prepare-knowledge` prepares every published version again. Until its turn, a
+document is found only by exact codes. Another number of dimensions needs a
+migration, and every model needs its own threshold.
 
-Vector storage uses LangChain's `PGVectorStore` (`langchain-postgres`) on
-our PostgreSQL + pgvector database; the older `PGVector` class is
-deprecated. We do not write vector SQL.
+### 9.2 PostgreSQL + pgvector
 
-**Table layout.** One chunks table, with metadata as real columns (not
-only JSON) so filters are indexed:
+Pages and chunks are ordinary tables of ours (Doc 03 §4.14), written with
+SQLAlchemy and the type of the `pgvector` package. Alembic owns the schema.
 
-- `organization_id` (nullable; NULL = platform-wide approved knowledge)
-- `document_id`, `document_version_id` (references
-  `knowledge_doc_versions`, Doc 03 §4.14)
-- `doc_type` (the kind of document) and `chunk_type` (the kind of content),
-  lifecycle status or effective dates, access scope, language
-- equipment manufacturer, model, and family
-- revision, section path (from header metadata), page, start index,
-  `chunk_index`
-- `content_tsv`, the full-text column for keyword search
-- embedding model and version, content hash
-- plus the content and embedding columns the integration requires
+`PGVectorStore` (`langchain-postgres` 0.0.19) was tested in Spike B and is **not
+used** (ADR 0014, decision 37). It saves on a connection of its own, so chunks,
+status and audit entry could not change in one transaction. It also cannot join
+other tables, so status, audience and equipment would have to be copied into every
+chunk, and its hybrid search is not the order that we use (§10.4).
 
-**Schema ownership.** Alembic owns the table and indexes; `PGVectorStore`
-connects to the existing table with a column mapping and creates nothing
-itself. Spike B confirmed this with plain SQL; the real Alembic migration
-comes in Phase 10.
+**Every chunk belongs to an organization** (ADR 0014, decision 35). There is no
+knowledge of the platform for everybody.
 
-**Filters.** Tested operators: `$eq`, `$in`, `$nin`, `$exists`, `$between`,
-`$ilike`, `$and`, `$or`. `{"$exists": false}` finds platform-wide rows
-(NULL organization). There is no array operator, so a document that covers
-several models needs a link table or one value per row. A misspelled field
-name returns nothing.
+**What can be found.** A search may only see a chunk when all of this is true.
+`findable()` in the repository is the one place that says it:
 
-**Hybrid search.** Exact identifiers through PostgreSQL full-text search and
-vector similarity, ordered as in §10.4. If `HybridSearchConfig` is used for the
-keyword side, **build a new one for every search:** langchain-postgres 0.0.19 keeps the first search's text in a
-shared config and reuses it for later keyword searches.
+- its organization is the one of the caller,
+- its version is `published`,
+- the version points to the job that made the chunk (`index_job_id`).
+
+Part D adds the audience, the equipment, and the embedding model.
 
 ### 9.3 Indexing
 
@@ -515,9 +519,11 @@ indexes for vector similarity at scale, chosen after measuring
 workload. - Appropriate composite or partial indexes for common
 retrieval filters.
 
-`content_tsv` is filled by a trigger that first splits on `/`, `\`, and `|`.
-Without it PostgreSQL reads `F1/LED1` as one word, and a search for `F1` never
-finds it.
+`content_tsv` is a generated column. It first replaces `/`, `\`, and `|` with
+spaces, and uses the word list `simple`, which changes no word. Otherwise
+PostgreSQL reads `F1/LED1` as one word, and a search for `F1` never finds it.
+
+There is no approximate vector index yet (ADR 0014, decision 8).
 
 Start with measured workload. Do not assume a particular ANN index is
 automatically superior for the product's corpus and filter patterns.
@@ -534,7 +540,7 @@ flowchart TD
     A[Agent calls the retrieval tool with a query] --> B[Query normalization]
     B --> C[Identify known equipment and context]
     C --> D[Authorization and metadata filters]
-    D --> E[PGVectorStore hybrid search: vector + full-text + rank fusion]
+    D --> E[PostgreSQL search: vector + full-text + rank fusion]
     E --> H[Deduplicate]
     H --> I[Optional reranking]
     I --> J[Relevance and quality checks]
@@ -833,9 +839,9 @@ injection.
 Ingestion can be resource-intensive and should run asynchronously.
 
 Recommended lifecycle: 1. API accepts document and metadata. 2. File is
-stored and validated. 3. Ingestion job is persisted. 4. The transactional outbox enqueues work (Doc 08). 5. Celery worker runs the LangChain pipeline (loader, splitters, `Embeddings`, `PGVectorStore`) plus our validation and enrichment steps. 6. Each stage
-records progress and outputs. 7. Quality checks run. 8. Document version
-is published atomically. 9. Failures are retried or sent for review.
+stored and validated. 3. Ingestion job is persisted. 4. The transactional outbox enqueues work (Doc 08). 5. A Celery worker reads, cuts and embeds the text (Doc 08 §13). 6. Each stage
+records progress and outputs. 7. Quality checks run. 8. An admin publishes the
+version, in one transaction. 9. Failures are retried or sent for review.
 
 The API should return a document/job reference, not wait for all pages
 to be OCRed and embedded.
@@ -846,12 +852,13 @@ to be OCRed and embedded.
 -   Deduplicate repeated imports.
 -   Track stage execution and output artifacts.
 -   Retry safe stages.
--   Avoid duplicate chunks on reprocessing with LangChain's `index()` API and
-    `SQLRecordManager`, using `cleanup="scoped_full"` keyed by
-    `document_version_id`. In Spike B an unchanged document embedded nothing,
-    and one edit embedded only the changed chunk.
--   Pass a key function that formats a SHA-256 hash as a UUID. The default is
-    SHA-1, and plain `"sha256"` does not fit a UUID column.
+-   No duplicates on reprocessing: each preparation makes its own chunks beside
+    the earlier ones, and a chunk is unique for its job and position. The last
+    transaction points the version to the new job and deletes the others.
+-   Do not embed twice: a chunk with the same SHA-256 (of its context line and
+    text) and the same model keeps its vector.
+-   Do not read twice: pages stay with the version. Only pages that could not be
+    read are tried again.
 -   Publish only one valid active version for a given policy.
 -   Record failed processing attempts and error classification.
 
@@ -867,9 +874,18 @@ it. 5. Update active applicability. 6. Mark the prior version superseded
 if policy allows. 7. Preserve historical references required by audit or
 past work.
 
-**Superseding a version must delete its chunks.** Each version is its own
-scope for `index()`, so indexing a new revision leaves the old version's
-chunks in place until we delete them.
+**Superseding a version deletes its chunks**, in the transaction that publishes
+the other one. Its pages and its file stay, so it can come back.
+
+**Changing the details** of a document (Part C): audience, equipment as a filter,
+publisher and language count at once. Title and models are also part of the
+embedded text, and the kind decides how a table of contents is recognized. After
+such a change the versions that have chunks are prepared again, and what is
+published can be found meanwhile, with its earlier context line.
+
+**Revoking** changes the status and deletes the chunks in one transaction, and
+stops a preparation that is under way. The file and the pages stay until an admin
+deletes them (ADR 0014, decisions 16 and 44).
 
 For revocation/deletion: - Remove from retrieval eligibility promptly. -
 Remove or invalidate embeddings and lexical indexes as appropriate (delete chunks by `document_version_id` through the vector store, or mark them inactive through a status column that every retrieval filter excludes). -
@@ -967,7 +983,7 @@ app/
       loaders.py            # picks the LangChain loader per file type
       splitting.py          # MarkdownHeaderTextSplitter + RecursiveCharacterTextSplitter config
       enrichment.py         # domain metadata: equipment model, doc type, revision
-      indexing.py           # Embeddings + PGVectorStore (+ indexing API if confirmed)
+      indexing.py           # embedding and saving
       publishing.py         # atomic publish, supersede, revoke (ours)
     retrieval/
       service.py            # KnowledgeRetrievalService: injects scope filters, calls the store
@@ -1000,12 +1016,12 @@ internals or directly query vector tables.
                                      complexity
 
   Use LangChain's prebuilt RAG       Build only what is specific to
-  components (loaders, splitters,    FieldOps: tenancy, access control,
-  `PGVectorStore`, retrievers,       lifecycle, evidence validation,
-  middleware)                        evaluation
+  components (splitters,             FieldOps: tenancy, access control,
+  middleware)                        lifecycle, evidence validation,
+                                     evaluation
 
-  `PGVectorStore` with native hybrid Avoids custom vector SQL and
-  search                             result-fusion code
+  Our own tables instead of          Chunks, status and audit change in
+  `PGVectorStore`                    one transaction (ADR 0014)
 
   Separate document registry from    Track version, source, approval,
   chunks                             and lifecycle
@@ -1062,13 +1078,13 @@ internals or directly query vector tables.
 -   Citation UX and source viewer.
 -   Knowledge approval and publishing roles (resolved for MVP: the
     `knowledge:manage` permission, held by organization admins;
-    platform-wide knowledge is managed out of band and is outside the MVP).
--   Tenant and document access-scope model (resolved: nullable
-    `organization_id` plus access scope metadata; the organization filter is
-    mandatory on every retrieval query).
+    there is no platform-wide knowledge).
+-   Tenant and document access-scope model (resolved: every row has an
+    `organization_id`, plus the audience of the document; the organization filter
+    is mandatory on every retrieval query).
 -   Historical service record inclusion, anonymization, and retention.
 -   Cache implementation and invalidation.
--   Quality thresholds for publishing.
+-   Quality thresholds for publishing (resolved: §6.4).
 -   Ingestion retry and resource limits, finalized in Document 08.
 
 ### 22.1 Verification gates for prebuilt components
@@ -1082,9 +1098,9 @@ Phase 10 repeats them on real manuals with new questions and a real LLM.
 | Gate | Result |
 |---|---|
 | Loader | Compared; PyMuPDF chosen in Phase 10 (ADR 0014) |
-| `PGVectorStore` on our own table, filters, hybrid search | Works; exact identifiers 21 of 22, and 22 of 22 in Phase 10 (ADR 0014) |
+| `PGVectorStore` on our own table, filters, hybrid search | Works; exact identifiers 21 of 22, and 22 of 22 in Phase 10. Not used (§9.2) |
 | Access filters on both paths | Passed, no leaks |
-| Indexing API | Works (§15.1) |
+| Indexing API | Works. Not used (§15.1) |
 | Agent tool, caps, citations, abstention | Passed with a fake model |
 | Import paths | Confirmed (§3.1) |
 | Embedding provider | None: a local model since Phase 10 (ADR 0014) |

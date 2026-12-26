@@ -1,6 +1,6 @@
 # ADR 0014 — Knowledge ingestion and retrieval decisions
 
-- **Status:** Accepted (2026-12-25). Part B added on 2026-12-25
+- **Status:** Accepted (2026-12-25). Parts B and C added on 2026-12-25 and 2026-12-26
 - **Date:** 2026-12-25
 - **Deciders:** Project owner
 - **Related docs:** Doc 05 §5; Doc 07; Doc 08; Doc 09 §14.1, §15; Doc 11 §21; Doc 12 Phase 10; ADR 0002, ADR 0010
@@ -182,10 +182,66 @@ Postponed, with the reason:
   that opens a PDF; the limits do not block it.
 - **Not in this phase:** scanning the photos and files of complaints and jobs (Doc 11 §9.4).
 
+### Decisions made while building Part C
+
+The project owner accepted the plan of Part C on 2026-12-25 with all recommendations.
+
+37. **No `langchain-postgres`.** ADR 0002 and Doc 07 planned `PGVectorStore`, `index()` and `SQLRecordManager`.
+    `PGVectorStore` [saves on a connection of its
+    own](https://github.com/langchain-ai/langchain-postgres/blob/main/langchain_postgres/v2/async_vectorstore.py), so
+    chunks, status and audit entry could not change in one transaction. It cannot join other tables, and decision 23
+    had already replaced its order of the results. The record manager would also need `langchain-classic`. Instead:
+    our own tables with SQLAlchemy, and [`pgvector`](https://pypi.org/project/pgvector/) 0.5.1 (MIT) for the type of
+    the column.
+38. **Prepared first, published later.** A good check starts the preparation by itself: read, cut, embed. Then the
+    admin looks at the text and publishes. So publishing is one short transaction and counts at once. Doc 07 §15 let
+    the pipeline publish by itself; decision 9 does not.
+39. **Small steps that are saved.** Ten pages, or 32 chunks. A task stops after four minutes and leaves the rest to a
+    new event, and every task does at least one step. After a crash the next worker goes on after the last saved step.
+    Attempts count only without progress, so a long document is not given up.
+40. **Limits for reading:** 30 seconds and 9 for each page, and 1 GB. Measured with all 12 manuals
+    on the developer's machine: 1,196 pages in 25 minutes, the slowest ten pages in 40 seconds, at most 502 MB, and
+    not one page different from Part A. On Linux the limit counts addresses and not memory, so it is 4 GB there.
+    **Linux is checked only by the tests in CI, with small files.**
+41. **One text at a time.** Our model file is `model_int8.onnx` of
+    [Xenova](https://huggingface.co/Xenova/bge-small-en-v1.5), 34 MB, and not the one of
+    [BAAI](https://huggingface.co/BAAI/bge-small-en-v1.5) with 133 MB. BAAI gives the model under the MIT licence;
+    the page of Xenova names no licence of its own. With int8, a vector depends a little on the other texts of its
+    batch (similarity 0.993 to 0.996). One at a time gives always the same vector, needs 180 MB instead of 477, and
+    was faster. The targets of Part A were measured again: the same results, except that `mrr_new` is 0.667 instead of
+    0.673 (target 0.65). All 2,718 texts took 7 minutes.
+42. **The model file is not in Git.** `python -m app.commands fetch-embedding-model` gets it from a fixed revision and
+    checks its SHA-256, and the app checks it again before it loads it. `EMBEDDER` is `off` by default. Tests and CI use
+    `fake`, which only knows which words are the same, and download nothing.
+43. **One row decides what can be found.** A version points to the job whose chunks count (`index_job_id`). New chunks
+    are made beside the old ones, and the switch is one update. Status, audience and equipment are looked up and not
+    copied, so a change of them counts at once. The condition is written once, in `findable()`, and Part D must use it.
+44. **Revoked is for good, superseded is not.** A superseded version can be prepared and published again; its pages are
+    still there. A revoked one cannot, but its file can be uploaded again after an admin has deleted it. Checked,
+    published and superseded versions can be revoked, with a reason. Only files of revoked versions can be deleted.
+45. **Pages with unreadable signs.** Four pages of the Carrier manual and four of the Lennox manual became signs
+    without a meaning, because of a font that hides its letters. Such pages have 17% to 91% of these signs, and all
+    others at most 0.4%, so the limit is 10%. Part A did not notice them. The admin sees these pages and has to
+    confirm them. What the text says there cannot be found.
+46. **A new title, kind or model prepares again**, because title and models are part of the embedded text. What is
+    published stays as it is until then. Audience, publisher and language change nothing in the chunks.
+47. **After a change of the model**, `python -m app.commands prepare-knowledge` prepares everything again. Vectors of
+    two models are never compared.
+48. **Revoking is on a version** (`POST .../versions/{version_id}/revoke`). Doc 09 had it on the document.
+
+Postponed, with the reason:
+
+- **To Part D:** the original beside its text, because nobody can open the original before Part D; and the search,
+  which has to use `findable()`, the audience, and only vectors of the model that is set.
+- **Before a server is used:** still ClamAV, and no network for the processes that open a PDF. Also a measurement of
+  real manuals on Linux.
+
 ## Consequences
 
 - The backend needs PyMuPDF, ONNX Runtime, NumPy and tokenizers, which are large. They are in a dependency group of
   their own. The embedding model is a file that is not in Git and must be downloaded once.
 - **Open for the owner:** the repository has no licence file. Before other people use the app over a network, it
   needs one that fits the AGPL, and a link to the source in the app.
+- The database needs the extension `vector`. The migration creates it, for which the user of the database may need the
+  right; otherwise an administrator creates it before.
 - A new embedding model means that everything is embedded again, and that the threshold is measured again.

@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.v1.complaints.schemas import SimilarComplaintOut
+from app.domain.knowledge.documents import TextWarning
 
 
 class FieldProblem(BaseModel):
@@ -41,6 +42,9 @@ class ErrorDetails(BaseModel):
     )
     document_id: UUID | None = Field(
         default=None, description="With `DUPLICATE_DOCUMENT`: the document that has this file."
+    )
+    warnings: list[TextWarning] | None = Field(
+        default=None, description="With `WARNINGS_NOT_ACCEPTED`: what to confirm."
     )
     completed_at: datetime | None = Field(default=None, description="With `REOPEN_WINDOW_CLOSED`.")
     remaining: int | None = Field(

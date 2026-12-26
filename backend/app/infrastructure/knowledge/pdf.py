@@ -6,7 +6,7 @@ process of the API.
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -33,7 +33,14 @@ _BLANK_LINES = re.compile(r"\n{3,}")
 class PyMuPDFLoader:
     def load(self, path: Path) -> tuple[Page, ...]:
         with _opened(path) as document:
-            return tuple(_pages(document))
+            return tuple(_pages(document, range(1, len(document) + 1)))
+
+
+def read_pages(path: Path, numbers: Sequence[int]) -> tuple[Page, ...]:
+    """Some pages of a file that has passed its check, so nobody looks again whether it is a scan:
+    for a long document that takes longer than reading ten pages."""
+    with _opened(path, is_checked=True) as document:
+        return tuple(_pages(document, numbers))
 
 
 def count_pages(path: Path, *, limit: int) -> int:
@@ -43,7 +50,7 @@ def count_pages(path: Path, *, limit: int) -> int:
 
 
 @contextmanager
-def _opened(path: Path, *, limit: int | None = None) -> Iterator[Any]:
+def _opened(path: Path, *, limit: int | None = None, is_checked: bool = False) -> Iterator[Any]:
     """Raises ``UnreadableDocumentError``. With ``MemoryError``, nobody knows anything about the
     file."""
     try:
@@ -58,7 +65,7 @@ def _opened(path: Path, *, limit: int | None = None) -> Iterator[Any]:
                 Refusal.TOO_MANY_PAGES, f"The PDF has more than {limit} pages."
             )
         try:
-            is_scanned = _is_scanned(document)
+            is_scanned = not is_checked and _is_scanned(document)
         except Exception as error:
             raise _unreadable(error) from error
         if len(document) == 0:
@@ -83,13 +90,13 @@ def _is_scanned(document: Any) -> bool:
     return empty * 2 > len(document)
 
 
-def _pages(document: Any) -> Iterator[Page]:
-    for start in range(0, len(document), _PAGES_AT_ONCE):
-        numbers = list(range(start, min(start + _PAGES_AT_ONCE, len(document))))
+def _pages(document: Any, numbers: Sequence[int]) -> Iterator[Page]:
+    for start in range(0, len(numbers), _PAGES_AT_ONCE):
+        wanted = [number - 1 for number in numbers[start : start + _PAGES_AT_ONCE]]
         # Text recognition off: it is slow, and it crashed in Spike B.
-        parts = document.to_markdown(pages=numbers, page_chunks=True, use_ocr=False)
-        for number, part in zip(numbers, parts, strict=True):
-            yield Page(number + 1, clean(part["text"]))
+        parts = document.to_markdown(pages=wanted, page_chunks=True, use_ocr=False)
+        for index, part in zip(wanted, parts, strict=True):
+            yield Page(index + 1, clean(part["text"]))
 
 
 def clean(markdown: str) -> str:

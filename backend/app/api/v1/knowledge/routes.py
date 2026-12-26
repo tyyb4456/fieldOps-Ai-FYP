@@ -14,23 +14,39 @@ from app.api.v1.knowledge.schemas import (
     DocumentDetails,
     DocumentOut,
     DocumentPage,
+    DocumentUpdate,
     DocumentUploaded,
     OperationOut,
+    PublishRequest,
+    RevokeRequest,
     VersionDetails,
+    VersionTextOut,
 )
 from app.application.files import FileStorage
 from app.application.knowledge.manage import (
     AddDocumentVersion,
+    ChangeDocument,
     CheckVersionAgain,
+    DeleteVersionFile,
     DocumentFile,
     GetDocument,
     GetOperation,
+    GetVersionPage,
     ListDocuments,
+    PrepareVersion,
+    PublishVersion,
     RegisterDocument,
+    RevokeVersion,
 )
 from app.application.knowledge.registry import DocumentFilter
 from app.application.paging import Page
-from app.domain.knowledge.documents import MAX_FILE_BYTES, Audience, DocType, VersionStatus
+from app.domain.knowledge.documents import (
+    MAX_FILE_BYTES,
+    MAX_PAGES,
+    Audience,
+    DocType,
+    VersionStatus,
+)
 
 # The body limit lets only the two upload routes have a file of 50 MB.
 router = APIRouter(prefix="/knowledge/documents", tags=["knowledge"])
@@ -97,7 +113,8 @@ def list_documents(
         str | None, Query(max_length=100, description="A part of the title, publisher, or model.")
     ] = None,
     version_status: Annotated[
-        VersionStatus | None, Query(alias="status", description="Of the newest version.")
+        VersionStatus | None,
+        Query(alias="status", description="Of the newest version or the published one."),
     ] = None,
     doc_type: DocType | None = None,
     audience: Audience | None = None,
@@ -162,9 +179,101 @@ def check_document_version(
     return DocumentUploaded.of(uploaded)
 
 
+@router.patch("/{document_id}")
+def change_document(
+    document_id: UUID, body: DocumentUpdate, actor: CurrentActor, uow: UnitOfWorkFactoryDep
+) -> DocumentOut:
+    """Audience, equipment, publisher and language count at once. After a new title, kind or model
+    the versions are prepared again, and what is published can be found meanwhile."""
+    return DocumentOut.of(ChangeDocument(uow).execute(actor, document_id, body.to_change()))
+
+
+@router.post("/{document_id}/versions/{version_id}/prepare", status_code=status.HTTP_202_ACCEPTED)
+def prepare_document_version(
+    document_id: UUID,
+    version_id: UUID,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> DocumentUploaded:
+    """Once more, for example after a preparation that failed, or before an earlier version is
+    published again. Only with `prepare` in `allowed_actions`."""
+    prepared = PrepareVersion(uow).execute(
+        actor, document_id, version_id, idempotency_key=idempotency_key
+    )
+    return DocumentUploaded.of(prepared)
+
+
+@router.get("/{document_id}/versions/{version_id}/text")
+def get_document_version_text(
+    document_id: UUID,
+    version_id: UUID,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    page: Annotated[int, Query(ge=1, le=MAX_PAGES)] = 1,
+) -> VersionTextOut:
+    """One page of the text, and the pages where something is wrong."""
+    return VersionTextOut.of(
+        page, GetVersionPage(uow).execute(actor, document_id, version_id, page)
+    )
+
+
+@router.post("/{document_id}/versions/{version_id}/publish")
+def publish_document_version(
+    document_id: UUID,
+    version_id: UUID,
+    body: PublishRequest,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> DocumentOut:
+    """Counts at once, and supersedes the version that was published before. Only with `publish`
+    in `allowed_actions`."""
+    return DocumentOut.of(
+        PublishVersion(uow).execute(
+            actor,
+            document_id,
+            version_id,
+            accept_warnings=body.accept_warnings,
+            idempotency_key=idempotency_key,
+        )
+    )
+
+
+@router.post("/{document_id}/versions/{version_id}/revoke")
+def revoke_document_version(
+    document_id: UUID,
+    version_id: UUID,
+    body: RevokeRequest,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    idempotency_key: IdempotencyKey,
+) -> DocumentOut:
+    """Nobody finds it any more, at once and for good. The file stays."""
+    return DocumentOut.of(
+        RevokeVersion(uow).execute(
+            actor, document_id, version_id, reason=body.reason, idempotency_key=idempotency_key
+        )
+    )
+
+
+@router.delete("/{document_id}/versions/{version_id}/file", status_code=status.HTTP_204_NO_CONTENT)
+def delete_document_version_file(
+    document_id: UUID,
+    version_id: UUID,
+    actor: CurrentActor,
+    uow: UnitOfWorkFactoryDep,
+    storage: Storage,
+) -> None:
+    """The file of a revoked version, and the text that was read from it. The same file can be
+    uploaded again after that."""
+    DeleteVersionFile(uow, storage).execute(actor, document_id, version_id)
+
+
 @operations_router.get("/{operation_id}")
 def get_operation(
     operation_id: UUID, actor: CurrentActor, uow: UnitOfWorkFactoryDep
 ) -> OperationOut:
-    """How a long operation is going on. So far these are the checks of documents."""
+    """How a long operation is going on. So far these are the checks and the preparations of
+    documents."""
     return OperationOut.of(GetOperation(uow).execute(actor, operation_id))

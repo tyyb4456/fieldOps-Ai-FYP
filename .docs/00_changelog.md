@@ -911,3 +911,21 @@ Part B of Phase 10 (ADR 0014). Migration 0029, six endpoints, the Knowledge scre
 | Knowledge screens; on a phone the entry is in the bar on top | 10 §6.2, §6.6 |
 | The missed target of Part A is accepted until Part F | 12 Phase 10, ADR 0014 |
 | Part B is built | 12 Phase 10 |
+
+## Revision 2.42 -- Phase 10, preparing, publishing and revoking documents
+
+Part C of Phase 10 (ADR 0014). Migration 0030, six endpoints, the event `KnowledgePreparationRequested`, the job `prepare_document`, the commands `fetch-embedding-model` and `prepare-knowledge`, and the settings `EMBEDDER` and `EMBEDDING_MODELS_FOLDER`. New package: `pgvector` 0.5.1 (MIT). No permission, no real model calls and no paid embeddings. The assistants cannot search yet.
+
+| Decision | Where |
+|---|---|
+| Tables `knowledge_pages` and `knowledge_chunks`; every chunk has an organization | 03 §4.14, 07 §9.2 |
+| Our own tables instead of `PGVectorStore`, `index()` and the record manager | 01 §1.16, 07 §3.1, §9.2, §15.1, ADR 0014 |
+| Statuses `published`, `superseded`, `revoked`; at most one published version of a document | 03 §4.14, 07 §5, ADR 0014 |
+| A document is prepared in saved steps, over several tasks, and goes on after a crash | 08 §13, ADR 0014 |
+| What blocks publishing, and what an admin has to confirm; `WARNINGS_NOT_ACCEPTED` | 07 §6.4, 09 §14.1, §26.1 |
+| One text at a time is embedded; the origin and the checksum of the model file | 07 §9.1, ADR 0014 |
+| Changing the details, and what it does to chunks that exist | 07 §16, ADR 0014 |
+| Revoking is on a version; the file of a revoked version can be deleted | 07 §16, 09 §14.1, ADR 0014 |
+| Limits for the process that reads text | 11 §7.1, ADR 0014 |
+| Screens for progress, the text as it was read, publishing, revoking, editing | 10 §6.6 |
+| Part C is built | 12 Phase 10 |

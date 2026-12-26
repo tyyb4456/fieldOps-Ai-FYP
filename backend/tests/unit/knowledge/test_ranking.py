@@ -1,5 +1,5 @@
-from app.application.knowledge.documents import PieceKind
 from app.application.knowledge.ranking import Candidate, rank
+from app.domain.knowledge.documents import PieceKind
 
 
 def _candidate(

@@ -1,25 +1,27 @@
 """Documents of the knowledge base over HTTP (Doc 09 §14.1, §14.2)."""
 
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from app.application.knowledge.manage import Uploaded
+from app.application.knowledge.manage import DocumentChange, Uploaded, VersionPage
 from app.application.knowledge.registry import DocumentRecord, JobRecord, NewDocument, VersionRecord
 from app.domain.knowledge.documents import (
     MAX_EQUIPMENT,
     Audience,
     DocType,
     Equipment,
+    JobKind,
     JobProblem,
     JobStage,
     JobStatus,
+    PageProblem,
     Refusal,
+    TextWarning,
     VersionAction,
     VersionStatus,
-    version_actions,
 )
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -72,10 +74,66 @@ class DocumentDetails(VersionDetails):
         )
 
 
+class DocumentUpdate(BaseModel):
+    """A field that is not sent stays as it is. Only the publisher can be cleared with null."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version: int = Field(ge=1, description="The `version` that the person saw.")
+    title: LongText | None = None
+    doc_type: DocType | None = None
+    audience: Audience | None = None
+    publisher: LongText | None = None
+    language: Annotated[str, StringConstraints(pattern="^[a-z]{2}$")] | None = None
+    equipment: list[EquipmentModel] | None = Field(
+        default=None, max_length=MAX_EQUIPMENT, description="The whole list."
+    )
+
+    @field_validator("title", "doc_type", "audience", "language", "equipment", mode="before")
+    @classmethod
+    def _cannot_be_cleared(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("leave it out to keep it, null is not possible")
+        return value
+
+    def to_change(self) -> DocumentChange:
+        equipment = self.equipment
+        return DocumentChange(
+            expected_version=self.expected_version,
+            title=self.title,
+            doc_type=self.doc_type,
+            audience=self.audience,
+            publisher=self.publisher,
+            language=self.language,
+            equipment=None
+            if equipment is None
+            else tuple(Equipment(one.manufacturer, one.model) for one in equipment),
+            fields=frozenset(self.model_fields_set - {"expected_version"}),
+        )
+
+
+class PublishRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    accept_warnings: bool = Field(
+        default=False,
+        description="The person has seen the `warnings` of the version. Without it, a version"
+        " that has some is refused with `WARNINGS_NOT_ACCEPTED`.",
+    )
+
+
+class RevokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+    ] = Field(description="Admins see it beside the version.")
+
+
 class DocumentUploaded(BaseModel):
     document_id: UUID
     version_id: UUID
-    operation_id: UUID = Field(description="The check of the file: `GET /operations/{id}`.")
+    operation_id: UUID = Field(description="The job that now follows: `GET /operations/{id}`.")
 
     @classmethod
     def of(cls, uploaded: Uploaded) -> Self:
@@ -88,13 +146,19 @@ class DocumentUploaded(BaseModel):
 
 class OperationOut(BaseModel):
     id: UUID
-    type: Literal["document_check"] = "document_check"
+    type: Literal["document_check", "document_preparation"] = Field(
+        description="A preparation reads the text, cuts it and makes it searchable. It starts by"
+        " itself after a good check."
+    )
     status: JobStatus = Field(
-        description="`succeeded`: the check came to an end. `result` says how. `failed`: nobody"
-        " knows whether the file is good, and it stays in quarantine."
+        description="`succeeded`: it came to an end. After a check, `result` says how. `failed`:"
+        " it did not work. After a check nobody knows whether the file is good, and it stays in"
+        " quarantine."
     )
     stage: JobStage | None = Field(description="Where it is, or where it ended.")
     problem: JobProblem | None = Field(description="Why it failed.")
+    done: int | None = Field(description="Pages (`extracting`) or pieces (`embedding`) so far.")
+    total: int | None
     result: VersionStatus = Field(description="The status of the version now.")
     refusal: Refusal | None = Field(description="With `rejected`: what is wrong with the file.")
     document_id: UUID
@@ -106,9 +170,12 @@ class OperationOut(BaseModel):
     def of(cls, job: JobRecord) -> Self:
         return cls(
             id=job.id,
+            type="document_check" if job.kind is JobKind.CHECK else "document_preparation",
             status=job.status,
             stage=job.stage,
             problem=job.problem,
+            done=job.done,
+            total=job.total,
             result=job.version_status,
             refusal=job.refusal,
             document_id=job.document_id,
@@ -129,7 +196,16 @@ class DocumentVersionOut(BaseModel):
     page_count: int | None = Field(description="Known after the check.")
     uploaded_by: str
     created_at: datetime
-    operation: OperationOut = Field(description="The latest check.")
+    is_ready: bool = Field(description="Its text is prepared. Now it can be published.")
+    warnings: list[TextWarning] = Field(
+        description="What was not read well. An admin has to confirm it before publishing."
+    )
+    published_at: datetime | None
+    superseded_at: datetime | None
+    revoked_at: datetime | None
+    revoke_reason: str | None
+    file_deleted: bool
+    operation: OperationOut = Field(description="The latest one.")
     allowed_actions: list[VersionAction]
 
     @classmethod
@@ -146,12 +222,46 @@ class DocumentVersionOut(BaseModel):
             uploaded_by=version.uploaded_by,
             created_at=version.created_at,
             operation=OperationOut.of(version.job),
-            allowed_actions=list(version_actions(version.status, version.job.status)),
+            is_ready=version.index_job_id is not None,
+            warnings=list(version.quality.warnings) if version.quality else [],
+            published_at=version.published_at,
+            superseded_at=version.superseded_at,
+            revoked_at=version.revoked_at,
+            revoke_reason=version.revoke_reason,
+            file_deleted=version.file_deleted_at is not None,
+            allowed_actions=list(version.actions),
+        )
+
+
+class VersionTextOut(BaseModel):
+    """One page as the assistants will read it. An admin looks at it before publishing."""
+
+    page: int
+    page_count: int
+    text: str | None = Field(description="Markdown. Null: it was not read, or not yet.")
+    problem: PageProblem | None
+    pages_not_read: list[int]
+    pages_without_text: list[int]
+    pages_with_unreadable_signs: list[int]
+
+    @classmethod
+    def of(cls, number: int, found: VersionPage) -> Self:
+        page = found.page
+        is_read = page is not None and page.problem is not PageProblem.NOT_READ
+        return cls(
+            page=number,
+            page_count=found.page_count,
+            text=page.text if page is not None and is_read else None,
+            problem=page.problem if page is not None else None,
+            pages_not_read=list(found.problems.get(PageProblem.NOT_READ, ())),
+            pages_without_text=list(found.problems.get(PageProblem.NO_TEXT, ())),
+            pages_with_unreadable_signs=list(found.problems.get(PageProblem.UNREADABLE_SIGNS, ())),
         )
 
 
 class DocumentOut(BaseModel):
     id: UUID
+    version: int = Field(description="Of the details, for `expected_version`.")
     title: str
     doc_type: DocType
     audience: Audience
@@ -160,13 +270,15 @@ class DocumentOut(BaseModel):
     equipment: list[EquipmentModel]
     created_at: datetime
     versions: list[DocumentVersionOut] = Field(
-        description="The newest first. A list of documents has only the newest one of each."
+        description="The newest first. A list of documents has only the newest one of each, and the"
+        " published one."
     )
 
     @classmethod
     def of(cls, document: DocumentRecord) -> Self:
         return cls(
             id=document.id,
+            version=document.version,
             title=document.title,
             doc_type=document.doc_type,
             audience=document.audience,

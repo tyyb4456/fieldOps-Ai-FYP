@@ -1,5 +1,7 @@
-from app.application.knowledge.documents import Page, PieceKind
-from app.infrastructure.knowledge.splitting import split, with_context
+from app.application.knowledge.documents import Page
+from app.application.knowledge.prepare import context_line, embedded_text
+from app.domain.knowledge.documents import PieceKind
+from app.infrastructure.knowledge.splitting import split
 
 
 def test_a_piece_knows_its_section_and_pages() -> None:
@@ -59,7 +61,7 @@ def test_kinds() -> None:
 def test_the_context_names_the_machine() -> None:
     (piece,) = split([Page(1, "# Codes\n\nF1 is a power fault.")], size=1500, overlap=200)
 
-    text = with_context(piece, title="Manual", models=["AW24"])
+    text = embedded_text(context_line(piece, title="Manual", models=["AW24"]), piece.text)
 
     assert text.startswith("[Manual (AW24) | Codes]\n")
 

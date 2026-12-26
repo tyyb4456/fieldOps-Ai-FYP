@@ -10,6 +10,7 @@ It prints one line of JSON: ``{"pages": 12}``, ``{"refusal": "password"}`` or
 import json
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from app.application.knowledge.documents import UnreadableDocumentError
@@ -27,18 +28,29 @@ def _look(path: Path, pages: int) -> dict[str, object]:
         return {"refusal": error.refusal.value}
 
 
-def main(arguments: list[str]) -> None:
-    path, pages, memory, seconds = arguments
+def answer_with(
+    work: Callable[[], dict[str, object]], *, memory_bytes: int, cpu_seconds: int
+) -> None:
+    """Prints what ``work`` has found, within these limits."""
     # The library also prints there. Only the answer may reach the caller.
     answer = os.fdopen(os.dup(1), "w", encoding="utf-8")
     os.dup2(2, 1)
-    limit_this_process(memory_bytes=int(memory), cpu_seconds=int(seconds))
+    limit_this_process(memory_bytes=memory_bytes, cpu_seconds=cpu_seconds)
     try:
-        found = _look(Path(path), int(pages))
+        found = work()
     except MemoryError:
         found = {"problem": JobProblem.LIMIT_REACHED.value}
     with answer:
         answer.write(json.dumps(found))
+
+
+def main(arguments: list[str]) -> None:
+    path, pages, memory, seconds = arguments
+    answer_with(
+        lambda: _look(Path(path), int(pages)),
+        memory_bytes=int(memory),
+        cpu_seconds=int(seconds),
+    )
 
 
 if __name__ == "__main__":

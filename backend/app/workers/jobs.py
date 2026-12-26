@@ -41,7 +41,9 @@ from app.application.knowledge.background import (
     ResumeDocumentChecks,
 )
 from app.application.knowledge.checks import PdfInspector, VirusScanner
-from app.application.knowledge.events import CHECK_DOCUMENT_EVENT
+from app.application.knowledge.documents import Embedder, TextReader
+from app.application.knowledge.events import CHECK_DOCUMENT_EVENT, PREPARE_DOCUMENT_EVENT
+from app.application.knowledge.prepare import PrepareDocument
 from app.commands.closing import close_unconfirmed
 from app.common.types import ActionSource
 from app.config import Settings
@@ -49,7 +51,8 @@ from app.infrastructure.checkpointing.factory import Checkpoints
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.execution.recovery import Housekeeping
-from app.infrastructure.knowledge.inspector import SubprocessPdfInspector
+from app.infrastructure.knowledge.embedders import build_embedder
+from app.infrastructure.knowledge.inspector import SubprocessPdfInspector, SubprocessTextReader
 from app.infrastructure.knowledge.scanners import build_scanner
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
 from app.infrastructure.repositories.evidence import SqlEvidenceDirectory
@@ -97,6 +100,8 @@ class Services:
     unused_file_hours: int
     scanner: VirusScanner
     inspector: PdfInspector
+    reader: TextReader
+    embedder: Embedder
     # For the copy of a document that is being checked. On the disk of the storage, because the
     # one of the system can be small.
     work_folder: Path
@@ -124,6 +129,8 @@ class Services:
             unused_file_hours=settings.unused_file_hours,
             scanner=build_scanner(settings.malware_scanner),
             inspector=SubprocessPdfInspector(),
+            reader=SubprocessTextReader(),
+            embedder=build_embedder(settings),
             work_folder=settings.storage_folder / ".work",
             housekeeping=Housekeeping(
                 session_factory=session_factory,
@@ -153,7 +160,7 @@ class Envelope:
 
     event_id: UUID
     organization_id: UUID
-    # An invitation, an import, or the check of a document. The job knows which.
+    # An invitation, an import, or a job for a document. The job knows which.
     record_id: UUID
     attempt: int
 
@@ -241,6 +248,20 @@ def check_document(services: Services, envelope: Envelope) -> None:
     ).execute(envelope.event_id, envelope.organization_id, envelope.record_id)
 
 
+def prepare_document(services: Services, envelope: Envelope) -> None:
+    # Large, and only the worker of this queue needs it.
+    from app.infrastructure.knowledge.splitting import split_document
+
+    PrepareDocument(
+        unit_of_work_factory(services.session_factory),
+        services.storage,
+        services.reader,
+        split_document,
+        services.embedder,
+        work_folder=services.work_folder,
+    ).execute(envelope.event_id, envelope.organization_id, envelope.record_id)
+
+
 @dataclass(frozen=True, slots=True)
 class EventJob:
     run: Callable[[Services, Envelope], None]
@@ -258,6 +279,7 @@ EVENT_JOBS: Mapping[str, EventJob] = {
     CHECK_EVENT: EventJob(validate_import, Queue.GENERAL),
     APPLY_EVENT: EventJob(commit_import, Queue.GENERAL),
     CHECK_DOCUMENT_EVENT: EventJob(check_document, Queue.INGESTION),
+    PREPARE_DOCUMENT_EVENT: EventJob(prepare_document, Queue.INGESTION),
 }
 
 

@@ -76,8 +76,8 @@ test('a manual is uploaded, checked, and found in the list', async ({ page }, in
   await upload(page)
   await expect(title(page, name)).toBeVisible()
   const versions = page.getByRole('list', { name: 'Versions' })
-  await expect(versions).toContainText('1 page', WORKER)
-  await expect(versions).toContainText('It cannot be searched yet.')
+  await expect(versions).toContainText('Ready to publish', WORKER)
+  await expect(versions).toContainText('1 page')
   await expectGood(page)
 
   // The same file once more leads to this document.
@@ -93,6 +93,59 @@ test('a manual is uploaded, checked, and found in the list', async ({ page }, in
   await page.getByRole('searchbox').fill(`p-${tag}`)
   await expect(page.getByRole('link', { name })).toBeVisible()
   await expectGood(page)
+})
+
+test('an admin looks at the text, publishes, replaces and revokes', async ({ page }, info) => {
+  const tag = unique(info)
+  const name = `Fan manual ${tag}`
+  const add = async (code: string) => {
+    await choose(page, 'fan.pdf', pdf(`The fan ${tag} shows ${code}. Check the belt of the motor.`))
+    await upload(page)
+  }
+  await openForm(page)
+  await page.getByLabel('Title').fill(name)
+  await add('E41')
+  await expect(title(page, name)).toBeVisible()
+  const versions = page.getByRole('list', { name: 'Versions' })
+  await expect(versions).toContainText('Ready to publish', WORKER)
+
+  await page.getByRole('link', { name: 'Look at the text of Version 1' }).click()
+  await expect(title(page, 'The text as it was read')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Page 1' })).toContainText('shows E41')
+  await expectGood(page)
+  await page.goBack()
+
+  await page.getByRole('button', { name: 'Publish Version 1' }).click()
+  await expectGood(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Publish' }).click()
+  await expect(versions).toContainText('This version counts.')
+  await expectGood(page)
+
+  await page.getByRole('link', { name: 'Edit the details' }).click()
+  await expect(title(page, 'Edit the details')).toBeVisible()
+  await expectGood(page)
+  await page.getByLabel('Title').fill(`${name}, new`)
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(title(page, `${name}, new`)).toBeVisible()
+
+  await page.getByRole('link', { name: 'Upload a new version' }).click()
+  await add('E42')
+  await expect(versions.getByRole('listitem')).toHaveCount(2)
+  await expect(versions).toContainText('Ready to publish', WORKER)
+  await page.getByRole('button', { name: 'Publish Version 2' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Version 1 will not be found any more.')
+  await page.getByRole('dialog').getByRole('button', { name: 'Publish' }).click()
+  await expect(versions).toContainText('Replaced')
+
+  await page.getByRole('button', { name: 'Revoke Version 2' }).click()
+  await page.getByLabel('Why?').fill('The belt is wrong.')
+  await expectGood(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Revoke' }).click()
+  await expect(versions).toContainText('Reason: The belt is wrong.')
+  await expectGood(page)
+  await page.getByRole('button', { name: 'Delete the file of Version 2' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete the file' }).click()
+  await expect(versions).toContainText('The file was deleted.')
 })
 
 test('a scan and a virus are refused with their reason', async ({ page }, info) => {

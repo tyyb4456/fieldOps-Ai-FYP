@@ -28,7 +28,7 @@ from app.domain.information_requests.enums import (
     InformationRequestStatus,
     SubmittedVia,
 )
-from app.domain.knowledge.documents import DocType, JobProblem, JobStage, JobStatus
+from app.domain.knowledge.documents import DocType, JobProblem, JobStage, JobStatus, PieceKind
 from app.domain.organizations.enums import (
     InvitationStatus,
     MembershipStatus,
@@ -72,9 +72,11 @@ from app.infrastructure.database.models import (
     InformationResponse,
     IngestionJob,
     InvestigationReport,
+    KnowledgeChunk,
     KnowledgeDocument,
     KnowledgeDocumentModel,
     KnowledgeDocVersion,
+    KnowledgePage,
     Message,
     Organization,
     OrganizationMember,
@@ -539,13 +541,29 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 uploaded_by_user_id=admin.id,
             )
         )
-        add(
+        check = add(
             IngestionJob(
                 document_version_id=version.id,
                 status=JobStatus.FAILED,
                 stage=JobStage.VIRUS_SCAN,
                 problem=JobProblem.SCANNER_UNAVAILABLE,
                 ended_at=datetime.now(UTC),
+            )
+        )
+        add(KnowledgePage(document_version_id=version.id, number=1, text="The pump stops."))
+        add(
+            KnowledgeChunk(
+                document_version_id=version.id,
+                ingestion_job_id=check.id,
+                position=0,
+                text="The pump stops.",
+                context="[Pump manual]",
+                section="",
+                page_start=1,
+                page_end=1,
+                kind=PieceKind.TEXT,
+                content_hash="0" * 64,
+                embedding_model="fake",
             )
         )
         add(

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useApi } from '@/lib/api/api-context'
 import { send, type Schemas } from '@/lib/api/client'
 import type { ApiError } from '@/lib/api/errors'
@@ -10,6 +10,8 @@ import type { operations } from '@/lib/api/schema'
 
 export type Document = Schemas['DocumentOut']
 export type DocumentVersion = Schemas['DocumentVersionOut']
+export type DocumentChange = Schemas['DocumentUpdate']
+export type VersionText = Schemas['VersionTextOut']
 
 type Query = NonNullable<operations['list_documents']['parameters']['query']>
 export type DocumentFilter = Pick<Query, 'q' | 'status' | 'doc_type' | 'audience'>
@@ -22,10 +24,10 @@ export type NewVersion = Form<'add_document_version'>['details']
 const header = (idempotencyKey: string) => ({ 'Idempotency-Key': idempotencyKey })
 
 /** A worker has something to do, so the screen looks again by itself. */
-export const isBeingChecked = ({ operation }: DocumentVersion) =>
+export const isInWork = ({ operation }: DocumentVersion) =>
   operation.status === 'queued' || operation.status === 'processing'
 
-const isWorking = ({ versions }: Document) => versions.some(isBeingChecked)
+const isWorking = ({ versions }: Document) => versions.some(isInWork)
 
 export function useDocuments(filter: DocumentFilter) {
   const api = useApi()
@@ -101,13 +103,97 @@ export function useAddVersion(documentId: string) {
   )
 }
 
-export function useCheckAgain(documentId: string, versionId: string) {
+interface OfVersion {
+  documentId: string
+  versionId: string
+}
+
+const pathOf = ({ documentId, versionId }: OfVersion) => ({
+  document_id: documentId,
+  version_id: versionId,
+})
+
+export function useCheckAgain(version: OfVersion) {
   const api = useApi()
   return useAction((_: void, key) =>
     send(
       api.POST('/api/v1/knowledge/documents/{document_id}/versions/{version_id}/check', {
-        params: { path: { document_id: documentId, version_id: versionId }, header: header(key) },
+        params: { path: pathOf(version), header: header(key) },
       }),
     ),
   )
+}
+
+export function usePrepare(version: OfVersion) {
+  const api = useApi()
+  return useAction((_: void, key) =>
+    send(
+      api.POST('/api/v1/knowledge/documents/{document_id}/versions/{version_id}/prepare', {
+        params: { path: pathOf(version), header: header(key) },
+      }),
+    ),
+  )
+}
+
+export function usePublish(version: OfVersion) {
+  const api = useApi()
+  return useAction((body: Schemas['PublishRequest'], key) =>
+    send(
+      api.POST('/api/v1/knowledge/documents/{document_id}/versions/{version_id}/publish', {
+        params: { path: pathOf(version), header: header(key) },
+        body,
+      }),
+    ),
+  )
+}
+
+export function useRevoke(version: OfVersion) {
+  const api = useApi()
+  return useAction((body: Schemas['RevokeRequest'], key) =>
+    send(
+      api.POST('/api/v1/knowledge/documents/{document_id}/versions/{version_id}/revoke', {
+        params: { path: pathOf(version), header: header(key) },
+        body,
+      }),
+    ),
+  )
+}
+
+export function useDeleteFile(version: OfVersion) {
+  const api = useApi()
+  return useAction<void, unknown>(() =>
+    send(
+      api.DELETE('/api/v1/knowledge/documents/{document_id}/versions/{version_id}/file', {
+        params: { path: pathOf(version) },
+      }),
+    ),
+  )
+}
+
+export function useChangeDocument(documentId: string) {
+  const api = useApi()
+  return useAction((body: DocumentChange) =>
+    send(
+      api.PATCH('/api/v1/knowledge/documents/{document_id}', {
+        params: { path: { document_id: documentId } },
+        body,
+      }),
+    ),
+  )
+}
+
+/** One page as it was read. The one before stays until the next one is there. */
+export function useVersionText(version: OfVersion, page: number) {
+  const api = useApi()
+  return useQuery<VersionText, ApiError>({
+    queryKey: ['knowledge', 'text', version, page],
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      send(
+        api.GET('/api/v1/knowledge/documents/{document_id}/versions/{version_id}/text', {
+          params: { path: pathOf(version), query: { page } },
+          signal,
+        }),
+      ),
+  })
 }

@@ -1,5 +1,6 @@
 """Stands in for the program that opens a PDF, and does what a bad file could make it do."""
 
+import json
 import os
 import sys
 import time
@@ -18,6 +19,14 @@ def _misbehave(what: str, memory: int) -> None:
     if what == "secret":
         # Any name of a setting that reached it would make this a valid answer.
         print('{"pages": 1}' if "DATABASE_URL" in os.environ else "")
+    answers = {
+        "other pages": [[2, "text"]],
+        "no text": [[1, None]],
+        "too long": [[1, "x" * 30_001]],
+        "odd signs": [[1, "a\0\ud800b"]],
+    }
+    if what in answers:
+        print(json.dumps({"pages": answers[what]}))
     if what == "memory":
         limit_this_process(memory_bytes=memory, cpu_seconds=30)
         try:

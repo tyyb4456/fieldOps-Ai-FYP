@@ -49,8 +49,8 @@ export function KnowledgeDocuments() {
       }
     >
       <p className="mb-6 max-w-2xl text-muted-foreground">
-        Manuals and parts lists as PDF files. Every file is checked first. The assistants cannot
-        search them yet.
+        Manuals and parts lists as PDF files. Every file is checked and prepared first, and only
+        what you publish counts. The assistants cannot search documents yet.
       </p>
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-[2fr_1fr_1fr_1fr]">
         <div className="col-span-2 lg:col-span-1">
@@ -134,6 +134,17 @@ export function KnowledgeDocuments() {
   )
 }
 
-/** Of the newest version, which is the only one in a list. */
-const State = ({ versions: [newest] }: Pick<Document, 'versions'>) =>
-  newest ? <StatusBadge {...stateOf(newest)} /> : null
+/** Of the newest version, and of an earlier one that is published. */
+function State({ versions: [newest, published] }: Pick<Document, 'versions'>) {
+  if (!newest) return null
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <StatusBadge {...stateOf(newest)} />
+      {published && (
+        <span className="text-xs text-muted-foreground">
+          Version {published.number} is published
+        </span>
+      )}
+    </span>
+  )
+}

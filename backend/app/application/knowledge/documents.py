@@ -2,11 +2,10 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
-from app.domain.knowledge.documents import Refusal
+from app.domain.knowledge.documents import PieceKind, Refusal
 
 
 class UnreadableDocumentError(Exception):
@@ -22,16 +21,6 @@ class Page:
     number: int
     # Markdown.
     text: str
-
-
-class PieceKind(StrEnum):
-    TEXT = "text"
-    TABLE = "table"
-    PROCEDURE = "procedure"
-    WARNING = "warning"
-    DIAGRAM = "diagram"
-    # A table of contents or an index. It names everything and explains nothing.
-    CONTENTS = "contents"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -50,7 +39,19 @@ class DocumentLoader(Protocol):
     def load(self, path: Path) -> tuple[Page, ...]: ...
 
 
+class TextReader(Protocol):
+    def read(self, path: Path, numbers: Sequence[int]) -> tuple[Page, ...]:
+        """The text of these pages. It raises ``CheckFailedError`` when even one cannot be read."""
+        ...
+
+
+class TextSplitter(Protocol):
+    def __call__(self, pages: Sequence[Page], *, parts_list: bool) -> tuple[Piece, ...]: ...
+
+
 class Embedder(Protocol):
+    """Each method raises ``CheckFailedError`` when there is no model."""
+
     @property
     def name(self) -> str: ...
 

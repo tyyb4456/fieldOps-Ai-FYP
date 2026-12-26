@@ -541,11 +541,11 @@ dispatch intent; these tables record delivery.
 
 ### 4.14 Knowledge versions and ingestion jobs
 
-Built in Phase 10, Part B (migration 0029). All four have `organization_id`.
+Built in Phase 10, Parts B and C (migrations 0029 and 0030). All six have `organization_id`, and it is never empty (ADR 0014, decision 35).
 
 **knowledge_documents** - ID, title, `doc_type` (`manual`, `parts`), `audience`
-(`technical` by default, or `customer`), publisher, language (two letters),
-timestamps.
+(`technical` by default, or `customer`), publisher, language (two letters), `version` for
+changes by two admins at once, timestamps.
 
 **knowledge_document_models** - ID, document ID, manufacturer, model, both as
 text like on an asset. A document without a row counts for all equipment.
@@ -553,29 +553,41 @@ text like on an asset. A document without a row counts for all equipment.
 **knowledge_doc_versions** - ID, document ID, `number` (1, 2, …), the revision
 as the publisher calls it, `status`, `refusal`, file name, storage key,
 SHA-256, size, number of pages, who uploaded it, `checked_at`,
-`file_deleted_at`, timestamps. Status: `quarantined`, `checked`, `rejected`;
-Part C adds `published`, `superseded` and `revoked` (Doc 07 §5). The same file
-is only once in an organization, except for rejected versions.
-`knowledge_chunks.document_version_id` references it.
+`file_deleted_at`, timestamps. Status: `quarantined`, `checked`, `rejected`,
+`published`, `superseded`, `revoked` (Doc 07 §5). The database allows only one
+published version of a document. `index_job_id` names the job whose chunks
+count; without it, a version cannot be published. Also: `chunk_count`, the
+numbers of pages that were not read, have no text, or have unreadable signs,
+who published and revoked it and when, `superseded_at`, and `revoke_reason`. The
+same file is only once in an organization, except for rejected versions, and
+revoked ones whose file was deleted.
 
-**ingestion_jobs** - One check of one version: ID, document version ID, `status`
-(`queued`, `processing`, `succeeded`, `failed`), `stage` (`virus_scan`,
-`reading`), `problem`, attempt count, the claim of a worker, `ended_at`,
-timestamps. Only one is open for a version at a time. Its ID is the
-`operation_id` of Doc 09 §14.2.
+**ingestion_jobs** - One check or one preparation of one version: ID, document
+version ID, `kind` (`check`, `prepare`), `status` (`queued`, `processing`,
+`succeeded`, `failed`), `stage` (`virus_scan`, `reading`; `extracting`,
+`embedding`), `done` and `total` (pages or chunks of the stage), `problem`,
+attempts without progress, the claim of a worker, `ended_at`, timestamps. Only
+one is open for a version at a time. Its ID is the `operation_id` of Doc 09
+§14.2.
 
-**knowledge_chunks** is the table managed through LangChain's
-`PGVectorStore` (Doc 07 §9.2): chunk text, embedding, and metadata as
-real columns (organization ID, document ID, document version ID, doc
-type, status/effective dates, equipment model/family, language, access
-scope, revision, section path, page, embedding model/version, content
-hash). Spike B added `chunk_type`, `chunk_index`, and `content_tsv`, the
-full-text column filled by a trigger (Doc 07 §9.3). Alembic owns the schema.
+**knowledge_pages** - The text of one page as it was read: version ID, `number`,
+`text` (Markdown), `problem` (`not_read`, `no_text`, `unreadable_signs`). Unique
+for version and number. A worker goes on from here after a crash, and an admin
+reads it before publishing.
 
-The store has no filter for array columns, so a document that covers several
-equipment models needs a link table (or one value per row). LangChain's
-indexing API is adopted (Doc 07 §15.1); its record manager uses one small
-table with the fixed name `upsertion_record`.
+**knowledge_chunks** - Version ID, the job that made it, `position`, `text`,
+`context` (the line that is embedded before the text), section, first and last
+page, `kind` (`text`, `table`, `procedure`, `warning`, `diagram`, `contents`),
+`content_hash` (SHA-256 of what is embedded), `embedding_model`, `embedding`
+(`vector(384)`, empty until it is made), and `content_tsv`, a generated
+full-text column (Doc 07 §9.3). Unique for job and position, so a repeated step
+makes no duplicates.
+
+Status, audience, language and equipment are **not** copied into the chunks. A
+search joins the version and the document, so a change of them counts at once.
+A chunk can be found only if its version is `published` and `index_job_id` is
+its job. This is one row, so a switch from old to new chunks is one update.
+There is no table of a record manager (ADR 0014, decision 37).
 
 ### 4.15 Task failures
 
@@ -998,7 +1010,7 @@ immediately.
   knowledge_documents        RAG source metadata
   knowledge_document_models  Equipment models of a document
   knowledge_chunks           Chunk text/metadata/vector
-  upsertion_record           LangChain indexing record manager
+  knowledge_pages            Text of each page as it was read
 
 ## 15. Domain decisions and open items
 

@@ -6,7 +6,8 @@ from itertools import pairwise
 
 from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
 
-from app.application.knowledge.documents import Page, Piece, PieceKind
+from app.application.knowledge.documents import Page, Piece
+from app.domain.knowledge.documents import PieceKind
 
 _HEADINGS = [("#", "h1"), ("##", "h2"), ("###", "h3"), ("####", "h4")]
 _PAGE = re.compile(r"<!-- page (\d+) -->")
@@ -17,6 +18,16 @@ _DIAGRAM = re.compile(r"\b(?:wiring|schematic|ladder|connection)s?\s+diagram", r
 _LEADER = re.compile(r"(?:\.\s?){5,}")
 _SHORTEST = 20
 _SECTION_LENGTH = 500
+
+
+# ADR 0014, decision 26.
+SIZE = 1500
+OVERLAP = 200
+
+
+def split_document(pages: Sequence[Page], *, parts_list: bool) -> tuple[Piece, ...]:
+    """Implements ``app.application.knowledge.documents.TextSplitter``."""
+    return split(pages, size=SIZE, overlap=OVERLAP, parts_list=parts_list)
 
 
 def split(
@@ -66,14 +77,6 @@ def split(
             )
         )
     return tuple(pieces)
-
-
-def with_context(piece: Piece, *, title: str, models: Sequence[str]) -> str:
-    """The text that is embedded: a table alone does not say which machine it is about."""
-    name = f"{title} ({', '.join(models)})" if models else title
-    return (
-        f"[{name} | {piece.section}]\n{piece.text}" if piece.section else f"[{name}]\n{piece.text}"
-    )
 
 
 def _no_marks(text: str) -> str:

@@ -8,10 +8,9 @@ from typing import Any
 import numpy as np
 import onnxruntime
 from numpy.typing import NDArray
-from tokenizers import Padding, Tokenizer, Truncation
+from tokenizers import Tokenizer, Truncation
 
 _MOST_TOKENS = 512
-_TEXTS_AT_ONCE = 8
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -24,7 +23,6 @@ class EmbeddingModel:
     passage_prefix: str
     # The average of all tokens, or the first one.
     average: bool
-    padding: str
 
 
 MULTILINGUAL_E5_SMALL = EmbeddingModel(
@@ -33,7 +31,6 @@ MULTILINGUAL_E5_SMALL = EmbeddingModel(
     query_prefix="query: ",
     passage_prefix="passage: ",
     average=True,
-    padding="<pad>",
 )
 BGE_SMALL_EN = EmbeddingModel(
     name="bge-small-en-v1.5",
@@ -41,7 +38,6 @@ BGE_SMALL_EN = EmbeddingModel(
     query_prefix="Represent this sentence for searching relevant passages: ",
     passage_prefix="",
     average=False,
-    padding="[PAD]",
 )
 
 
@@ -53,12 +49,10 @@ class OnnxEmbedder:
         tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
         tokenizer.truncation = Truncation(_MOST_TOKENS)
         self._tokenizer = tokenizer.compile()
-        pad_id = self._tokenizer.token_to_id(model.padding)
-        if pad_id is None:
-            raise ValueError(f"the tokenizer of {model.name} has no {model.padding}")
-        self._padding = Padding(pad_id=pad_id, pad_token=model.padding)
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = threads
+        # Without it, a worker keeps the memory of its longest text.
+        options.enable_cpu_mem_arena = False
         self._session: Any = onnxruntime.InferenceSession(
             str(folder / "model.onnx"), options, providers=["CPUExecutionProvider"]
         )
@@ -73,31 +67,24 @@ class OnnxEmbedder:
         return self._model.dimensions
 
     def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
-        prefixed = [self._model.passage_prefix + text for text in texts]
-        # Texts of similar length together: the short ones do not wait for a long one.
-        order = sorted(range(len(prefixed)), key=lambda i: len(prefixed[i]))
-        result: list[list[float]] = [[] for _ in prefixed]
-        for start in range(0, len(order), _TEXTS_AT_ONCE):
-            batch = order[start : start + _TEXTS_AT_ONCE]
-            vectors = self._embed([prefixed[i] for i in batch])
-            for i, vector in zip(batch, vectors.tolist(), strict=True):
-                result[i] = vector
-        return result
+        # One at a time. The numbers of an int8 model depend a little on what else is in its batch,
+        # and the same text must always get the same vector. It needs less memory, and no more time.
+        return [self._embed(self._model.passage_prefix + text) for text in texts]
 
     def embed_query(self, text: str) -> list[float]:
-        vector: list[float] = self._embed([self._model.query_prefix + text])[0].tolist()
-        return vector
+        return self._embed(self._model.query_prefix + text)
 
-    def _embed(self, texts: list[str]) -> NDArray[np.float32]:
-        encoded = self._tokenizer.encode_batch(texts, padding=self._padding)
-        mask = np.array([e.attention_mask for e in encoded], dtype=np.int64)
+    def _embed(self, text: str) -> list[float]:
+        ids = np.array([self._tokenizer.encode(text).ids], dtype=np.int64)
+        mask = np.ones_like(ids)
         given = {
-            "input_ids": np.array([e.ids for e in encoded], dtype=np.int64),
+            "input_ids": ids,
             "attention_mask": mask,
             "token_type_ids": np.zeros_like(mask),
         }
         tokens = self._session.run(None, {k: v for k, v in given.items() if k in self._inputs})[0]
-        return pool(tokens, mask, average=self._model.average)
+        vector: list[float] = pool(tokens, mask, average=self._model.average)[0].tolist()
+        return vector
 
 
 def pool(

@@ -1343,20 +1343,23 @@ unrestricted document contents, or hidden metadata.
 
 ### 14.1 Knowledge document management (admin; `knowledge:manage`)
 
-Built in Phase 10, Part B:
+Built in Phase 10, Parts B and C:
 
 - `POST /api/v1/knowledge/documents` -- a new document with its first file, as a form with two parts: `details` (JSON: `title`, `doc_type`, `audience`, `publisher`, `language`, `equipment`, `revision`) and `file`. Returns `201` with `document_id`, `version_id`, and the `operation_id` of the check.
 - `POST /api/v1/knowledge/documents/{document_id}/versions` -- a newer file. `details` has only `revision`. Same answer.
 - `POST /api/v1/knowledge/documents/{document_id}/versions/{version_id}/check` -- checks a file again after a check that failed. Returns `202` with a new `operation_id`. Only while the version has `check_again` in `allowed_actions`, otherwise `INVALID_STATE_TRANSITION`.
-- `GET /api/v1/knowledge/documents` -- the newest first, with `q` (title, publisher, model), `status`, `doc_type`, `audience`, `cursor`, and `limit`. Each document has only its newest version.
-- `GET /api/v1/knowledge/documents/{document_id}` -- with all versions, their status, the reason of a refusal, and the latest check.
+- `GET /api/v1/knowledge/documents` -- the newest first, with `q` (title, publisher, model), `status`, `doc_type`, `audience`, `cursor`, and `limit`. Each document has only its newest version, and the published one if it is another. `status` looks at these two.
+- `GET /api/v1/knowledge/documents/{document_id}` -- with all versions, their status, the reason of a refusal, the latest operation, `is_ready`, `warnings`, and `allowed_actions` (`check_again`, `prepare`, `publish`, `revoke`, `delete_file`).
+- `PATCH /api/v1/knowledge/documents/{document_id}` -- changes `title`, `doc_type`, `audience`, `publisher`, `language`, or `equipment` (the whole list). Needs `expected_version`; an old one is `STALE_VERSION`. A field that is not sent stays; only `publisher` can be null. After a new title, kind or model, the versions that have chunks are prepared again (Doc 07 §16).
+- `POST /api/v1/knowledge/documents/{document_id}/versions/{version_id}/prepare` -- reads what is missing, cuts and embeds the text again. Returns `202` with an `operation_id`.
+- `GET /api/v1/knowledge/documents/{document_id}/versions/{version_id}/text?page=3` -- one page as it was read, its `problem`, and the numbers of all pages with a problem. `text` is null while the page was not read.
+- `POST /api/v1/knowledge/documents/{document_id}/versions/{version_id}/publish` -- body `{ "accept_warnings": false }`. The version can be found at once, and the one that was published before becomes `superseded`. With warnings that were not accepted: `409 WARNINGS_NOT_ACCEPTED` with `details.warnings`.
+- `POST /api/v1/knowledge/documents/{document_id}/versions/{version_id}/revoke` -- body `{ "reason": "..." }`. Nobody finds it any more, at once and for good.
+- `DELETE /api/v1/knowledge/documents/{document_id}/versions/{version_id}/file` -- the file of a revoked version and its text. Returns `204`, also the second time.
 
 Every `POST` needs an `Idempotency-Key`. The two uploads take at most 50 MB (`413`) and only PDF files (`415`). An incomplete file is `422`, the same file in this organization `DUPLICATE_DOCUMENT`, and more than 20 uploads in an hour `RATE_LIMITED`. The permission is checked before the file is read. No answer contains the storage key or the hash.
 
-Follow in Part C:
-
-- `POST /api/v1/knowledge/documents/{document_id}/versions/{version_id}/publish` -- makes a checked version searchable.
-- `POST /api/v1/knowledge/documents/{document_id}/revoke` -- revoke a version; retrieval stops using it.
+What the status does not allow is `INVALID_STATE_TRANSITION`.
 
 Documents are scoped to the caller's organization (Doc 07 §13).
 
@@ -1366,7 +1369,7 @@ Documents are scoped to the caller's organization (Doc 07 §13).
 GET /api/v1/operations/{operation_id}
 ```
 
-For user-requested long operations. So far these are the checks of documents, for `knowledge:manage`. Returns `type` (`document_check`), `status` (`queued`, `processing`, `succeeded`, `failed`), `stage`, `problem`, `result` (the status of the version), `refusal`, and the IDs of the document and version. `succeeded` means that the check came to an end, also when the file was rejected. Technical investigation is not an operation: it is a workflow
+For user-requested long operations. So far these are the checks and the preparations of documents, for `knowledge:manage`. Returns `type` (`document_check`, `document_preparation`), `status` (`queued`, `processing`, `succeeded`, `failed`), `stage`, `problem`, `done` and `total` (pages or pieces of text of this stage), `result` (the status of the version), `refusal`, and the IDs of the document and version. `succeeded` means that it came to an end; for a check, also when the file was rejected. Technical investigation is not an operation: it is a workflow
 node whose result appears on the complaint (`/complaints/{id}/...`).
 
 ## 15. Internal agent tool contracts
@@ -1873,6 +1876,7 @@ These endpoints let admins put the data that technician ranking depends on into 
 | `TECHNICIAN_HAS_OPEN_ASSIGNMENTS` | 409 | Deactivation refused. `details.work_orders` lists their references. |
 | `IMPORT_FILE_INVALID` | 422 | The file as a whole cannot be used. `details.reason`: `encoding`, `delimiter`, `header`, `format`, `too_many_rows`, or `empty`. |
 | `DUPLICATE_DOCUMENT` | 409 | The same file is in the knowledge base of this organization already. `details.document_id` names the document (§14.1). |
+| `WARNINGS_NOT_ACCEPTED` | 409 | Not all of the text of a document was read well, and the admin has not confirmed it. `details.warnings`: `pages_not_read`, `many_pages_without_text`, `unreadable_signs` (§14.1). |
 | `IMPORT_NOT_VALIDATED` | 409 | Commit requested before validation finished, after it expired or was cancelled, or when no row would change anything. `details.current_status` says which. |
 | `IMPORT_IN_PROGRESS` | 409 | Another commit of the same type is running. |
 | `INVITATION_NOT_OPEN` | 409 | The invitation is in a state in which it cannot be resent or revoked (§26.5). `details.current_status` says which. |

@@ -4,9 +4,9 @@ import json
 from collections import Counter
 from typing import Any
 
-from app.application.knowledge.documents import PieceKind
 from app.application.knowledge.identifiers import identifiers
 from app.application.knowledge.ranking import Candidate, Hit
+from app.domain.knowledge.documents import PieceKind
 from devtools.knowledge.load import MANUALS
 from devtools.knowledge.measure import QUESTIONS, Row, first_right, numbers
 from devtools.knowledge.targets import TARGETS

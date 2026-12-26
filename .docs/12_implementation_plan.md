@@ -1057,8 +1057,8 @@ Provide grounded technical assistance using approved knowledge sources.
 ### Parts (ADR 0014)
 
 - **A. Measure and decide** (tasks 2 and 15, and the loader and chunk comparison of 13): built. No endpoint, screen or migration. One target is missed: 9 of 15 English searches from questions in Urdu find the answer, instead of 12. The project owner accepts this until Part F. The reranker of task 15 stays off.
-- **B. Registry, upload and checks** (tasks 1, 3, 4, and the first half of 11): built, with migration 0029. Of task 4, ClamAV and a process without network follow before a server is used, and attachments and scripts inside a PDF in Part D. Of task 11, editing and publishing follow in Part C.
-- **C. Ingestion, publishing, revoking, indexing again** (tasks 4, 5, 6, 12, and the second half of 11).
+- **B. Registry, upload and checks** (tasks 1, 3, 4, and the first half of 11): built, with migration 0029. Of task 4, ClamAV and a process without network follow before a server is used, and attachments and scripts inside a PDF in Part D. Of task 11, editing and publishing followed in Part C.
+- **C. Ingestion, publishing, revoking, indexing again** (tasks 4, 5, 6, 12, and the second half of 11): built, with migration 0030. Tasks 5 and 6 without `PGVectorStore`, `index()` and `SQLRecordManager` (ADR 0014, decision 37).
 - **D. Search service, `POST /knowledge/search`, Knowledge screen** (task 7 and the first half of 8).
 - **E. Agents and citations** (the second half of 8, tasks 9, 10, 14).
 - **F. Evaluation with fresh questions and a real LLM, and the exit check** (task 13).
@@ -1069,9 +1069,9 @@ Provide grounded technical assistance using approved knowledge sources.
 2. Carry over the Spike B question set and safety tests, and re-check its results (Phase 0.5; Doc 07 §22.1) on the larger curated set of real manuals: loader quality on tables and headings, a poor-quality scan, `PGVectorStore` filters and hybrid search, the similarity threshold, whether the vector index loses results under filters, and chunk size and overlap (including 1500/200). Change the settings if the results differ.
 3. Implement upload/ingestion API (`knowledge:manage`; Doc 09 §14.1) and the `/operations/{id}` status endpoint.
 4. Implement file validation, malware scan, and sandboxed parsing (ours).
-5. Wire the ingestion pipeline from LangChain components: loader, `MarkdownHeaderTextSplitter` plus `RecursiveCharacterTextSplitter`, `Embeddings`, `PGVectorStore`, with domain metadata enrichment.
-6. Persist document versions and chunk metadata columns; implement idempotent re-indexing with `index()` and `SQLRecordManager` (Doc 07 §15.1), and delete a superseded version's chunks.
-7. Implement `KnowledgeRetrievalService`: organization/role/document ACL filters injected by the backend, hybrid search through `PGVectorStore`.
+5. Wire the ingestion pipeline from LangChain components: loader, `MarkdownHeaderTextSplitter` plus `RecursiveCharacterTextSplitter`, and our own embedder and tables, with domain metadata enrichment.
+6. Persist document versions and chunk metadata columns; implement idempotent re-indexing (Doc 07 §15.1), and delete a superseded version's chunks.
+7. Implement `KnowledgeRetrievalService`: organization/role/document ACL filters injected by the backend, exact codes and vectors in PostgreSQL (Doc 07 §10.4).
 8. Return source references and per-run evidence IDs.
 9. Implement the `search_technical_knowledge` and `search_customer_knowledge` tools (`content_and_artifact`; Doc 09 §15) with `ToolCallLimitMiddleware` and `ModelCallLimitMiddleware` caps, compact evidence output, and explicit empty results.
 10. Wire the tools into the investigation agent, Technician Agent, and Customer Agent; validate citations against the evidence returned in the run.

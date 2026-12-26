@@ -32,7 +32,15 @@ from app.application.identity.sign_in import roles_in
 from app.application.organizations.create import CreateOrganization
 from app.application.workflow_runs.actor import workflow_actor
 from app.commands.demo import DEMO_EMAILS, seed_demo
-from app.config import BACKEND, AppEnv, ChatResponder, MalwareScanner, Settings, get_settings
+from app.config import (
+    BACKEND,
+    AppEnv,
+    ChatResponder,
+    EmbedderChoice,
+    MalwareScanner,
+    Settings,
+    get_settings,
+)
 from app.domain.organizations.enums import InvitationStatus, MembershipStatus, StaffRole, UserStatus
 from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.models import (
@@ -242,6 +250,7 @@ def build_local_app(
             storage_folder=storage,
             # Documents can be tried on every computer, with made-up files.
             malware_scanner=MalwareScanner.FAKE,
+            embedder=EmbedderChoice.FAKE,
             chat_responder=ChatResponder.AGENT if xkiro_api_key else ChatResponder.STAND_IN,
             xkiro_api_key=xkiro_api_key,
             _env_file=None,
