@@ -1,7 +1,9 @@
 """The rules of the preparation, the process that reads pages, and who makes vectors."""
 
+import re
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 
@@ -10,6 +12,7 @@ import pytest
 from app.application.knowledge.checks import CheckFailedError
 from app.application.knowledge.documents import Piece
 from app.application.knowledge.prepare import context_line
+from app.application.knowledge.search import MIN_SCORE
 from app.config import EmbedderChoice, Settings
 from app.domain.knowledge.documents import (
     JobProblem,
@@ -23,11 +26,12 @@ from app.domain.knowledge.documents import (
     page_problem,
     version_actions,
 )
-from app.infrastructure.knowledge import embedders
-from app.infrastructure.knowledge.embedders import FakeEmbedder, build_embedder, fetch_model
+from app.infrastructure.knowledge.embedders import FakeEmbedder, build_embedder
 from app.infrastructure.knowledge.embedding import BGE_SMALL_EN
 from app.infrastructure.knowledge.inspector import SubprocessTextReader
+from app.infrastructure.knowledge.model_files import EMBEDDING, RERANKING, ModelFiles
 from app.infrastructure.knowledge.pdf import PyMuPDFLoader
+from app.infrastructure.knowledge.rerankers import build_reranker
 from tests.pdfs import pdf
 
 HOSTILE = "tests.unit.knowledge.hostile_pdf_program"
@@ -180,38 +184,62 @@ def test_without_a_model_there_are_no_vectors(tmp_path: Path) -> None:
         assert failed.value.problem is JobProblem.EMBEDDER_UNAVAILABLE
 
 
-def test_only_the_right_file_is_saved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    content = {"onnx/model_int8.onnx": b"model", "tokenizer.json": b"words"}
+@pytest.mark.parametrize("model", [EMBEDDING, RERANKING], ids=lambda model: model.name)
+def test_only_the_right_file_is_saved(model: ModelFiles, tmp_path: Path) -> None:
+    content = {source: source.encode() for _, source, _ in model.files}
     files = tuple(
-        (name, source, sha256(content[source]).hexdigest())
-        for name, source, _ in embedders.MODEL_FILES
+        (name, source, sha256(content[source]).hexdigest()) for name, source, _ in model.files
     )
-    monkeypatch.setattr(embedders, "MODEL_FILES", files)
+    ours = replace(model, files=files)
     asked: list[str] = []
 
     def download(url: str) -> bytes:
         asked.append(url)
         return next(body for source, body in content.items() if url.endswith(source))
 
-    assert fetch_model(tmp_path, download=download)
-    assert not fetch_model(tmp_path, download=download)
+    assert ours.fetch(tmp_path, download=download)
+    assert not ours.fetch(tmp_path, download=download)
     assert len(asked) == 2
-    assert all(url.startswith("https://huggingface.co/Xenova/") for url in asked)
+    # A fixed revision, and not whatever is there today.
+    assert all(re.match(r"https://huggingface\.co/.+/resolve/[0-9a-f]{40}/", url) for url in asked)
 
-    (tmp_path / embedders.MODEL_NAME / "model.onnx").write_bytes(b"something else")
+    (ours.folder(tmp_path) / "model.onnx").write_bytes(b"something else")
     with pytest.raises(ValueError, match=r"model\.onnx"):
-        fetch_model(tmp_path, download=lambda url: b"something else")
+        ours.fetch(tmp_path, download=lambda url: b"something else")
 
 
-def test_the_names_and_sizes_fit() -> None:
-    assert (BGE_SMALL_EN.name, BGE_SMALL_EN.dimensions) == (embedders.MODEL_NAME, 384)
+def test_the_reranker_comes_with_the_local_model(tmp_path: Path) -> None:
+    assert build_reranker(Settings(_env_file=None)) is None
+    missing = Settings(
+        embedder=EmbedderChoice.LOCAL, embedding_models_folder=tmp_path, _env_file=None
+    )
+    reranker = build_reranker(missing)
+    assert reranker is not None
+    with pytest.raises(CheckFailedError):
+        reranker.scores("Why?", ["Because."])
 
 
 @pytest.mark.skipif(
-    not embedders.is_complete(Settings(_env_file=None).embedding_models_folder
-                              / embedders.MODEL_NAME),
+    not RERANKING.is_complete(Settings(_env_file=None).embedding_models_folder),
     reason="the model is not on this computer",
-)  # fmt: skip
+)
+def test_the_real_reranker_knows_what_answers_a_question() -> None:
+    reranker = build_reranker(Settings(embedder=EmbedderChoice.LOCAL, _env_file=None))
+    assert reranker is not None
+    answer = "Berlin had a population of 3,520,031 registered inhabitants."
+    other = "Berlin is well known for its museums."
+    good, bad = reranker.scores("How many people live in Berlin?", [answer, other])
+    assert good > MIN_SCORE > bad
+
+
+def test_the_names_and_sizes_fit() -> None:
+    assert (BGE_SMALL_EN.name, BGE_SMALL_EN.dimensions) == (EMBEDDING.name, 384)
+
+
+@pytest.mark.skipif(
+    not EMBEDDING.is_complete(Settings(_env_file=None).embedding_models_folder),
+    reason="the model is not on this computer",
+)
 def test_the_real_model_gives_a_text_always_the_same_vector() -> None:
     settings = Settings(embedder=EmbedderChoice.LOCAL, _env_file=None)
     one = build_embedder(settings)

@@ -28,6 +28,7 @@ from app.config import ChatResponder, Settings, get_settings
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.knowledge.embedders import build_embedder
+from app.infrastructure.knowledge.rerankers import build_reranker
 from app.infrastructure.llm.models import build_chat_models
 from app.infrastructure.observability.logging import configure_logging
 from app.infrastructure.observability.tracing import turn_tracing_off
@@ -104,7 +105,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.storage = LocalFileStorage(settings.storage_folder)
     # The model for the questions is loaded at the first search, and not here.
     app.state.knowledge = KnowledgeSearch(
-        unit_of_work_factory(app.state.session_factory), build_embedder(settings)
+        unit_of_work_factory(app.state.session_factory),
+        build_embedder(settings),
+        build_reranker(settings),
     )
     app.state.runs = RunPool(
         app.state.session_factory,

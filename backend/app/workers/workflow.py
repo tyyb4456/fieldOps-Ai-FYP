@@ -33,6 +33,7 @@ from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.execution.retries import is_transient
 from app.infrastructure.execution.store import SqlWorkflowStore
 from app.infrastructure.knowledge.embedders import build_embedder
+from app.infrastructure.knowledge.rerankers import build_reranker
 from app.infrastructure.llm.models import build_chat_models
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
 from app.infrastructure.repositories.runs import SqlRunDirectory
@@ -261,7 +262,11 @@ def investigator(settings: Settings, session_factory: sessionmaker[Session]) -> 
         return PlainInvestigator()
     return AgentInvestigator(
         models=build_chat_models(settings),
-        retrieval=KnowledgeSearch(unit_of_work_factory(session_factory), build_embedder(settings)),
+        retrieval=KnowledgeSearch(
+            unit_of_work_factory(session_factory),
+            build_embedder(settings),
+            build_reranker(settings),
+        ),
         tokens_used_today=SqlRunDirectory(session_factory).server_tokens_today,
         tokens_per_day=settings.llm_tokens_per_day,
     )

@@ -1,7 +1,7 @@
 """Asks the search of the app itself: ``KnowledgeSearch`` with PostgreSQL, neighbouring pieces, cut
 excerpts and the order for the equipment of a job. ``measure.py`` compared models without them.
 
-    uv run python -m devtools.knowledge.built [--misses] [--by-model | --second]
+    uv run python -m devtools.knowledge.built [--misses] [--by-model | --second] [--no-reranker]
 
 Runs on this machine only, in a database that it makes for this and deletes. The pieces and their
 vectors are those of ``measure.py``; only the questions are embedded. Three tables: the questions of
@@ -49,7 +49,8 @@ from app.infrastructure.database.models import (
 )
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.knowledge.embedding import BGE_SMALL_EN
-from devtools.knowledge.load import MANUALS
+from app.infrastructure.knowledge.rerankers import LocalReranker
+from devtools.knowledge.load import LOCAL, MANUALS
 from devtools.knowledge.measure import QUESTIONS, Entry, Vectors, corpus, plain
 from devtools.knowledge.targets import FRESH_TARGETS, SECOND_TARGETS, TARGETS, Target
 from tests.integration.databases import alembic_config, temporary_database
@@ -343,7 +344,11 @@ def main(arguments: Sequence[str]) -> None:
             with factory.begin() as session:
                 organizations = _load(session, manuals, vectors)
             print(f"loaded in {time.perf_counter() - started:.0f} s", flush=True)
-            service = KnowledgeSearch(unit_of_work_factory(factory), vectors.embedder)
+            service = KnowledgeSearch(
+                unit_of_work_factory(factory),
+                vectors.embedder,
+                None if "--no-reranker" in arguments else LocalReranker(LOCAL / "models"),
+            )
 
             def ask(question: Question, text: str, job: str | None) -> SearchResult:
                 maker, model = models[job] if job is not None else (None, None)

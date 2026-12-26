@@ -8,7 +8,7 @@
     uv run python -m app.commands close-unconfirmed
     uv run python -m app.commands demo-lifecycle --pause
     uv run python -m app.commands setup-checkpointer      # after every alembic upgrade
-    uv run python -m app.commands fetch-embedding-model   # 35 MB, once for each server
+    uv run python -m app.commands fetch-embedding-model   # 60 MB, once for each server
     uv run python -m app.commands prepare-knowledge       # after another EMBEDDER
     uv run python -m app.commands workflows status        # also: stalled, recover, retry-event
 """
@@ -36,7 +36,8 @@ from app.config import Settings, get_settings
 from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
-from app.infrastructure.knowledge.embedders import build_embedder, fetch_model
+from app.infrastructure.knowledge.embedders import build_embedder
+from app.infrastructure.knowledge.model_files import EMBEDDING, RERANKING
 from app.infrastructure.observability.logging import configure_logging
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
 from app.infrastructure.repositories.knowledge import SqlKnowledgeDirectory
@@ -211,11 +212,12 @@ def _seed_demo(settings: Settings) -> int:
 def _fetch_embedding_model(settings: Settings) -> int:
     folder = settings.embedding_models_folder
     try:
-        is_new = fetch_model(folder)
+        for model in (EMBEDDING, RERANKING):
+            is_new = model.fetch(folder)
+            print(f"{model.name} is {'now' if is_new else 'already'} in {folder}.")
     except (OSError, ValueError) as error:
-        print(f"The model was not saved: {error}", file=sys.stderr)
+        print(f"A model was not saved: {error}", file=sys.stderr)
         return 1
-    print(f"The model is {'now' if is_new else 'already'} in {folder}.")
     return 0
 
 

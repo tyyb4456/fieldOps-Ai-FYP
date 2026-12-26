@@ -190,7 +190,7 @@ Admins add manuals and parts lists as PDF files under “Knowledge”: up to 50 
 
 `MALWARE_SCANNER` in `backend/.env` says who looks for viruses. With `off` (the default) **no document passes**. On Windows use `defender`, the scanner of Windows with English messages. `fake` is only for made-up files, and staging and production refuse it. A scanner for servers (ClamAV) follows, so a server cannot accept documents yet. `devtools.try_it` uses the fake one.
 
-`EMBEDDER` says who prepares the text for the search. With `off` (the default) **no document can be published**. Use `local`, a model on this computer: no text leaves it. Get the model once, 35 MB, into `backend/knowledge-local/models` (or `EMBEDDING_MODELS_FOLDER`):
+`EMBEDDER` says who prepares the text for the search. With `off` (the default) **no document can be published**. Use `local`, two small models on this computer: no text leaves it. One finds the nearest pieces, and the other reads them with the question and puts them in order, which takes about 2 seconds more for a question without a known code. Get both once, 60 MB, into `backend/knowledge-local/models` (or `EMBEDDING_MODELS_FOLDER`):
 
 ```bash
 uv run python -m app.commands fetch-embedding-model

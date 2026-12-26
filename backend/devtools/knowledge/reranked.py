@@ -1,4 +1,4 @@
-"""Measures a reranker behind the search by meaning (task 15; ADR 0014). The app does not use one.
+"""Measures the reranker behind the search by meaning (task 15; ADR 0014).
 
     uv run python -m devtools.knowledge.reranked
 
@@ -16,13 +16,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import onnxruntime
 from sqlalchemy import create_engine
-from tokenizers import Tokenizer, Truncation
 
 from app.application.knowledge.ranking import Candidate, Hit, rank
 from app.config import Settings
 from app.infrastructure.knowledge.embedding import BGE_SMALL_EN
+from app.infrastructure.knowledge.reranking import OnnxReranker
 from devtools.knowledge import measure
 from devtools.knowledge.load import LOCAL, MANUALS
 
@@ -30,18 +29,12 @@ NAME = "ms-marco-MiniLM-L6-v2"
 FOLDER = LOCAL / "models" / NAME
 SCORES = LOCAL / "vectors" / f"{NAME}-scores.json"
 CANDIDATES = 20
-MOST_TOKENS = 512
 NEVER = -99.0
 
 
 class Reranker:
     def __init__(self, folder: Path = FOLDER, kept: Path = SCORES) -> None:
-        tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
-        tokenizer.truncation = Truncation(MOST_TOKENS, strategy="only_second")
-        self._tokenizer = tokenizer.compile()
-        self._session: Any = onnxruntime.InferenceSession(
-            str(folder / "model.onnx"), providers=["CPUExecutionProvider"]
-        )
+        self._model = OnnxReranker(folder)
         self._kept = kept
         self._scores: dict[str, float] = (
             json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
@@ -52,13 +45,7 @@ class Reranker:
         name = f"{question}|{key}"
         if name not in self._scores:
             started = time.perf_counter()
-            pair = self._tokenizer.encode((question, text))
-            given = {
-                "input_ids": np.array([pair.ids], dtype=np.int64),
-                "attention_mask": np.ones((1, len(pair.ids)), dtype=np.int64),
-                "token_type_ids": np.array([pair.type_ids], dtype=np.int64),
-            }
-            self._scores[name] = float(self._session.run(None, given)[0][0][0])
+            self._scores[name] = self._model.scores(question, [text])[0]
             self.seconds += time.perf_counter() - started
             self.pairs += 1
         return self._scores[name]
