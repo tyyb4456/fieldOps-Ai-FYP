@@ -1,12 +1,15 @@
 """Asks the search of the app itself: ``KnowledgeSearch`` with PostgreSQL, neighbouring pieces, cut
 excerpts and the order for the equipment of a job. ``measure.py`` compared models without them.
 
-    uv run python -m devtools.knowledge.built [--misses]
+    uv run python -m devtools.knowledge.built [--misses] [--by-model]
 
 Runs on this machine only, in a database that it makes for this and deletes. The pieces and their
 vectors are those of ``measure.py``; only the questions are embedded. Three tables: the questions of
 Part A, to compare with it; the fresh ones without a job; and those again with the equipment of the
 manual that has the answer.
+
+``--by-model``: only the Urdu questions, with the English searches that a model has written for them
+(``devtools.evaluate_documents --run --queries``).
 """
 
 import json
@@ -51,6 +54,7 @@ from devtools.knowledge.targets import FRESH_TARGETS, TARGETS, Target
 from tests.integration.databases import alembic_config, temporary_database
 
 FRESH = MANUALS.with_name("fresh_questions.json")
+BY_MODEL = MANUALS.with_name("searched_by_a_model.json")
 SIZE = 1500
 ORGANIZATIONS = ("A", "B")
 
@@ -296,6 +300,22 @@ def _show(
             print(f"    {q['id']} {q['kind']:12} {ascii(q.get('searched_as', q['text']))[:90]}")
 
 
+def _by_model(
+    ask: Ask, fresh: Sequence[Question], manuals: Sequence[Mapping[str, Any]], shown: bool
+) -> None:
+    written = json.loads(BY_MODEL.read_text(encoding="utf-8"))
+    print("\nSearches that a model has written")
+    for name in ("urdu", "roman_urdu"):
+        own = [q for q in fresh if q["set"] == name and q["id"] in written]
+        # Without a search nothing is found.
+        asked = [{**q, "written": written[q["id"]]} for q in own if written[q["id"]]]
+        rows = _ask_all(ask, asked, manuals, field="written")
+        print(f"  {name}: {sum(r.place > 0 for r in rows)} of {len(own)} found")
+        for r in rows if shown else ():
+            if not r.place:
+                print(f"    {r.question['id']} {ascii(r.question['written'])[:90]}")
+
+
 def main(arguments: Sequence[str]) -> None:
     manuals = json.loads(MANUALS.read_text(encoding="utf-8"))
     of_part_a = json.loads(QUESTIONS.read_text(encoding="utf-8"))
@@ -324,6 +344,9 @@ def main(arguments: Sequence[str]) -> None:
                 return service.search(scope, SearchRequest(query=text))
 
             shown = "--misses" in arguments
+            if "--by-model" in arguments:
+                _by_model(ask, fresh, manuals, shown)
+                return
             started = time.perf_counter()
             for title, questions, targets, count, own in (
                 ("Questions of Part A", of_part_a, TARGETS, part_a_numbers, False),

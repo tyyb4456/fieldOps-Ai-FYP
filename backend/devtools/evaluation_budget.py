@@ -29,6 +29,8 @@ LIST = Path(__file__).with_name("evaluation_runs.json")
 ADMIN_LIST = Path(__file__).with_name("evaluation_admin_runs.json")
 # And so has the Technician Agent.
 TECHNICIAN_LIST = Path(__file__).with_name("evaluation_technician_runs.json")
+# The three agents that search in documents, together.
+DOCUMENT_LIST = Path(__file__).with_name("evaluation_document_runs.json")
 ONE_DAY = timedelta(hours=24)
 
 
@@ -71,6 +73,17 @@ PHASE_9 = Allowed(
     tokens=6_000_000,
     tokens_in_a_day=6_000_000,
     not_before=date(2026, 12, 24),
+)
+
+# For Phase 10, Part F: accepted by the owner on 2026-12-26, for a free model of xKiro. One pass has
+# 90 tries, for which about 280 calls and 2,200,000 tokens are expected, and 80 short calls that
+# only write a search. The rest is for what has to be asked again. xKiro stops earlier on its own,
+# after its free tokens of the day.
+PHASE_10 = Allowed(
+    calls=500,
+    tokens=4_500_000,
+    tokens_in_a_day=1_000_000,
+    not_before=date(2026, 12, 26),
 )
 
 # No text has more tokens than bytes. xKiro adds about 1,300 tokens of its own to each call, so

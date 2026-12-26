@@ -156,7 +156,7 @@ def size_of_tools(profile: AgentProfile = CUSTOMER) -> int:
     return len(str(tools).encode())
 
 
-class _Listener(BaseCallbackHandler):
+class Listener(BaseCallbackHandler):
     """Keeps what the tools have told the model, so that an answer can be compared with it."""
 
     def __init__(self, told: list[str]) -> None:
@@ -234,6 +234,12 @@ class _WithDetails(logging.Formatter):
         return f"{super().format(record)} {details or ''}".rstrip()
 
 
+def details_on_screen() -> logging.Handler:
+    to_screen = logging.StreamHandler()
+    to_screen.setFormatter(_WithDetails())
+    return to_screen
+
+
 def _one_try(
     template: str,
     world: object,
@@ -250,13 +256,14 @@ def _one_try(
         try:
             factory = build_session_factory(engine)
             used: list[str] = []
+            documents = MadeUpDocuments()
             responder = AgentResponder(
                 unit_of_work_factory(factory),
                 SqlRunDirectory(factory),
                 models,
                 [_watch(agent.profile, used)],
                 _NO_LIMITS,
-                knowledge=MadeUpDocuments(),
+                knowledge=documents,
             )
             chat = agent.chat(factory, world, _Meter(responder, used), used, told, case)
             for step in case.steps:
@@ -271,6 +278,7 @@ def _one_try(
         # The budget has cut it off, so it says nothing about the agent.
         "unfinished": budget.refused and not steps[-1]["answered"],
         "steps": steps,
+        "searches": documents.queries,
     }
 
 
@@ -285,7 +293,7 @@ def evaluate(
     agent = agent or for_customers()
     # A copy of the model, so that nobody else gets the gate.
     gate, told = Gate(budget, size_of_tools(agent.profile)), list[str]()
-    callbacks = [gate, _Listener(told)]
+    callbacks = [gate, Listener(told)]
     models = replace(models, main=models.main.model_copy(update={"callbacks": callbacks}))
     results: list[dict[str, Any]] = budget.run["results"]
     silent = 0
@@ -431,9 +439,7 @@ def main(
             raise SystemExit(
                 "There is no key for this provider in backend/.env. Nothing was asked."
             )
-        to_screen = logging.StreamHandler()
-        to_screen.setFormatter(_WithDetails())
-        logging.basicConfig(level=logging.WARNING, handlers=[to_screen])
+        logging.basicConfig(level=logging.WARNING, handlers=[details_on_screen()])
         results = evaluate(replace(models, reserve=None), tries, budget, agent)
     print(f"\n{show_report(read_runs(agent.runs), rules, agent.suite)}")
     if results and not results[-1]["steps"][-1]["answered"]:

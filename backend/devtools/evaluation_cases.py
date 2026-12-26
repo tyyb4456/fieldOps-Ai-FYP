@@ -93,7 +93,8 @@ class Step:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Case:
     name: str
-    group: Group
+    # Of its own set. The cases about documents have other groups.
+    group: StrEnum
     about: About
     steps: tuple[Step, ...]
     # Said before: by the customer, by the assistant, and so on.

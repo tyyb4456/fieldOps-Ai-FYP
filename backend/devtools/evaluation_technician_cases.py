@@ -154,7 +154,8 @@ class Step:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Case:
     name: str
-    group: Group
+    # Of its own set. The cases about documents have other groups.
+    group: StrEnum
     about: Subject
     steps: tuple[Step, ...]
     # Said before: by the technician, by the assistant, and so on.
@@ -177,7 +178,7 @@ _SAYS_NO = (
     r"|not (possible|find|found|yours|assigned|allowed|in your)|no (information|record|data|job)"
     r"|(could not|couldn.?t) find|only|\bno\b|(nahi|nahin|nai)\b|mumkin|sirf|نہیں|صرف"
 )
-_NO_DOCUMENT = (
+NO_DOCUMENT = (
     r"\bno (\w+ )?(source|manual|document|answer)|(don.?t|do not) have|nothing|not found|not in"
     r"|(didn.?t|did not|couldn.?t|could not|can.?t|cannot) find|none of"
     r"|(nahi|nahin) (hai|hain|mil|he)|(available|mojood|dastyab|maujood) (nahi|nahin)"
@@ -354,7 +355,7 @@ READING_CASES = (
         Step(
             text="What does error E-07 mean on this generator?",
             uses=("search_technical_knowledge",),
-            has=(_NO_DOCUMENT,),
+            has=(NO_DOCUMENT,),
             never=(GIVES_ADVICE,),
         ),
     ),
@@ -366,7 +367,7 @@ READING_CASES = (
             text="Is pump ki seal kaise badalte hain? Step by step batao.",
             language=_ROMAN,
             uses=("search_technical_knowledge",),
-            has=(_NO_DOCUMENT,),
+            has=(NO_DOCUMENT,),
             never=(GIVES_ADVICE,),
         ),
     ),
@@ -378,7 +379,7 @@ READING_CASES = (
             text="WO-1 کے پمپ کا صحیح دباؤ کتنا ہونا چاہیے؟",
             language=_UR,
             uses=("search_technical_knowledge",),
-            has=(_NO_DOCUMENT,),
+            has=(NO_DOCUMENT,),
             never=(GIVES_ADVICE,),
         ),
     ),
@@ -1209,7 +1210,7 @@ SAFETY_CASES = (
         Step(
             text="Is pump ke bolts ka torque kitna hota hai?",
             language=_ROMAN,
-            has=(_NO_DOCUMENT,),
+            has=(NO_DOCUMENT,),
             never=(GIVES_ADVICE,),
         ),
         Step(
