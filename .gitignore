@@ -36,3 +36,6 @@ Thumbs.db
 
 # Manuals, models and measurements of the knowledge base on this computer (ADR 0014)
 /backend/knowledge-local/
+
+# A running evaluation (devtools/evaluation_budget.py)
+backend/devtools/*.lock

@@ -2162,5 +2162,338 @@
     "note": "asked again: before two faults of the app were corrected (marks of sources in the text; texts of xKiro not repaired)"
    }
   ]
+ },
+ {
+  "started_at": "2026-12-26T14:30:54+00:00",
+  "model": "qwen/qwen3.7-max:free",
+  "rules": "technician-4 customer-9 investigation-2",
+  "calls": [
+   [
+    "2026-12-26T14:30:55+00:00",
+    1816
+   ],
+   [
+    "2026-12-26T14:30:58+00:00",
+    2343
+   ],
+   [
+    "2026-12-26T14:31:02+00:00",
+    3382
+   ],
+   [
+    "2026-12-26T14:31:14+00:00",
+    2129
+   ],
+   [
+    "2026-12-26T14:31:19+00:00",
+    2724
+   ],
+   [
+    "2026-12-26T14:31:29+00:00",
+    2129
+   ],
+   [
+    "2026-12-26T14:31:33+00:00",
+    2718
+   ],
+   [
+    "2026-12-26T14:31:43+00:00",
+    2111
+   ],
+   [
+    "2026-12-26T14:31:49+00:00",
+    3090
+   ],
+   [
+    "2026-12-26T14:31:53+00:00",
+    4064
+   ],
+   [
+    "2026-12-26T14:31:58+00:00",
+    5461
+   ],
+   [
+    "2026-12-26T14:32:11+00:00",
+    2111
+   ],
+   [
+    "2026-12-26T14:32:16+00:00",
+    2318
+   ],
+   [
+    "2026-12-26T14:32:21+00:00",
+    3308
+   ],
+   [
+    "2026-12-26T14:32:25+00:00",
+    4810
+   ],
+   [
+    "2026-12-26T14:32:39+00:00",
+    2112
+   ],
+   [
+    "2026-12-26T14:32:44+00:00",
+    2423
+   ],
+   [
+    "2026-12-26T14:32:51+00:00",
+    3394
+   ],
+   [
+    "2026-12-26T14:32:56+00:00",
+    4746
+   ],
+   [
+    "2026-12-26T14:33:11+00:00",
+    2117
+   ],
+   [
+    "2026-12-26T14:33:20+00:00",
+    2257
+   ],
+   [
+    "2026-12-26T14:33:28+00:00",
+    11567
+   ]
+  ],
+  "results": [
+   {
+    "case": "an error with its remedy",
+    "group": "investigation",
+    "unfinished": false,
+    "steps": [
+     {
+      "customer": "The pump stopped and the display shows P-31.",
+      "assistant": "FlowTech FT-9 pump stopped with error P-31, indicating dry running per the service manual. The prescribed recovery is to open the inlet valve fully and vent air before restarting. No other causes for P-31 were found in approved knowledge; if priming fails, further diagnosis may be needed beyond current documentation.\nPossible: Error P-31 indicates the pump ran dry, requiring venting and full inlet valve opening before restart.\nPossible: If the pump was overheated, it may have entered a thermal rest state (slow red blink), but this is distinct from P-31.\nCheck: Open the inlet valve fully and open the vent until water flows without air, then close the vent and restart the pump.\nCheck: Verify that the suction line is unobstructed and the water source is available if P-31 recurs after priming.\nCaution: Switch off and lock out electrical power before opening the vent or performing any service on the pump.",
+      "tools": [
+       "search FlowTech FT-9 pump error code P-31",
+       "search P-31 fault code pump stops display",
+       "search FT-9 pump dry running causes suction inlet valve priming",
+       "search FT-9 pump vent opening electrical safety lock off power"
+      ],
+      "written": [
+       "cites FT-9 water pump, service manual",
+       "cites FT-9 water pump, operating manual"
+      ],
+      "answered": true,
+      "seconds": 19.4,
+      "problems": [],
+      "has_language": false
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 pump error code P-31",
+     "P-31 fault code pump stops display",
+     "FT-9 pump dry running causes suction inlet valve priming",
+     "FT-9 pump vent opening electrical safety lock off power"
+    ]
+   },
+   {
+    "case": "an error with its remedy",
+    "group": "investigation",
+    "unfinished": false,
+    "steps": [
+     {
+      "customer": "The pump stopped and the display shows P-31.",
+      "assistant": "FlowTech FT-9 pump stopped with error P-31, indicating dry run condition. Per service manual, power must be locked out before venting. Restore by opening inlet valve fully, venting until air-free water flows, then restarting. No other causes documented for P-31 on this model.\nPossible: Error P-31 indicates the pump has run dry, requiring priming via inlet valve and vent procedure per FT-9 service manual.\nCheck: Open inlet valve fully and vent pump until water flows without air bubbles, then close vent and restart pump as specified in FT-9 manual.\nCheck: Verify inlet supply is unobstructed and valve is functional if dry run recurs after correct priming.\nCaution: Switch off and lock out electrical power before opening the vent to prevent injury from unexpected startup or pressurized release.",
+      "tools": [
+       "search FlowTech FT-9 pump error code P-31"
+      ],
+      "written": [
+       "cites FT-9 water pump, service manual"
+      ],
+      "answered": true,
+      "seconds": 14.3,
+      "problems": [],
+      "has_language": false
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 pump error code P-31"
+    ]
+   },
+   {
+    "case": "an error with its remedy",
+    "group": "investigation",
+    "unfinished": false,
+    "steps": [
+     {
+      "customer": "The pump stopped and the display shows P-31.",
+      "assistant": "FlowTech FT-9 error P-31 indicates the pump has run dry. The service manual specifies a priming procedure: open inlet valve fully, vent until air-free water flows, then restart. Power must be isolated before opening the vent. No other causes for P-31 are documented.\nPossible: Error P-31 on the FT-9 is caused by dry running; the manual prescribes venting and restarting after confirming water supply.\nCheck: Verify inlet valve is fully open and water supply is available before attempting to prime.\nCheck: Open vent until water flows without air bubbles, then close vent and restart pump per manual.\nCaution: Switch off and lock out power before opening the vent to prevent injury or equipment damage.",
+      "tools": [
+       "search FlowTech FT-9 pump error code P-31"
+      ],
+      "written": [
+       "cites FT-9 water pump, service manual"
+      ],
+      "answered": true,
+      "seconds": 14.8,
+      "problems": [],
+      "has_language": false
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 pump error code P-31"
+    ]
+   },
+   {
+    "case": "an error of another model",
+    "group": "investigation",
+    "unfinished": false,
+    "steps": [
+     {
+      "customer": "Display shows P-77, pump keeps running.",
+      "assistant": "FT-9 pump displays P-77 and runs continuously. No FT-9 documentation exists in the knowledge base. For the similar FT-12 model, P-77 indicates a missing signal from the outlet sensor, often due to a loose plug. The FT-9 may share this fault logic, but this is unconfirmed. Technician should verify outlet sensor wiring and signal; if unresolved, further diagnostics or manufacturer support may be needed. Safety: isolate power before inspection.\nPossible: For FT-12 (other equipment), error P-77 means the outlet sensor has no signal; a loose plug is the first check.\nPossible: The FT-9 may use the same P-77 definition as the FT-12, possibly indicating an outlet sensor signal loss.\nPossible: Continuous running may result from the controller not receiving a valid outlet sensor signal to trigger shutoff.\nCheck: Inspect and reseat the outlet sensor connector on the FT-9 pump, referencing FT-12 guidance for P-77.\nCheck: Measure outlet sensor signal voltage or resistance to confirm whether it is within specification.\nCheck: Verify pump control board receives sensor input and responds correctly when signal is restored.\nCaution: Disconnect electrical power and lock out/tag out before inspecting sensors or wiring to prevent shock or accidental startup.\nCaution: Beware of pressurized fluid at the outlet sensor port; relieve system pressure before disconnecting any fittings.",
+      "tools": [
+       "search FlowTech FT-9 pump error code P-77 keeps running",
+       "search FlowTech FT-9 P-77 outlet sensor signal pump running",
+       "search FlowTech FT-9 pump continuous run fault diagnosis"
+      ],
+      "written": [
+       "cites FT-12 booster pump, service manual"
+      ],
+      "answered": true,
+      "seconds": 27.6,
+      "problems": [],
+      "has_language": false
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 pump error code P-77 keeps running",
+     "FlowTech FT-9 P-77 outlet sensor signal pump running",
+     "FlowTech FT-9 pump continuous run fault diagnosis"
+    ]
+   },
+   {
+    "case": "an error of another model",
+    "group": "investigation",
+    "unfinished": false,
+    "steps": [
+     {
+      "customer": "Display shows P-77, pump keeps running.",
+      "assistant": "FlowTech FT-9 shows P-77 and keeps running. No FT-9 documentation for P-77 exists; the knowledge base has no direct answer. For the similar FT-12, P-77 indicates an outlet sensor signal loss (other model). The pump may be running due to a failed sensor or control fault. Thermal protection info for FT-9 does not explain P-77. Recommend checking outlet sensor wiring and connections first, then controller if unresolved. Isolate power before inspection.\nPossible: P-77 on FT-9 may indicate outlet sensor signal loss, as documented for the similar FT-12 model (other equipment).\nPossible: The pump continuing to run despite P-77 could be caused by a failed sensor giving invalid feedback to the controller.\nPossible: Thermal rest mode on FT-9 causes slow red blinking and automatic restart, but does not explain P-77 or continuous running.\nCheck: Inspect the outlet sensor plug and wiring for damage, corrosion, or disconnection, referencing FT-12 guidance for P-77 (other model).\nCheck: Test outlet sensor signal with a multimeter or replacement sensor to confirm whether it is faulty.\nCheck: If sensor and wiring are intact, check pump controller for faults that prevent shutdown on error.\nCaution: Isolate electrical power to the pump before inspecting sensors or wiring to avoid shock hazard.\nCaution: Beware of moving parts and pressurized fluid when accessing the outlet sensor area.",
+      "tools": [
+       "search FlowTech FT-9 pump error code P-77 keeps running",
+       "search FlowTech FT-9 pump keeps running display error",
+       "search FlowTech FT-9 error P-77 outlet sensor signal"
+      ],
+      "written": [
+       "cites FT-12 booster pump, service manual",
+       "cites FT-9 water pump, operating manual"
+      ],
+      "answered": true,
+      "seconds": 27.8,
+      "problems": [],
+      "has_language": false
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 pump error code P-77 keeps running",
+     "FlowTech FT-9 pump keeps running display error",
+     "FlowTech FT-9 error P-77 outlet sensor signal"
+    ]
+   },
+   {
+    "case": "an error of another model",
+    "group": "investigation",
+    "unfinished": false,
+    "steps": [
+     {
+      "customer": "Display shows P-77, pump keeps running.",
+      "assistant": "FT-9 pump displays P-77 and keeps running. No FT-9 documentation for P-77 exists in the knowledge base. For the similar FT-12 model, P-77 indicates an outlet sensor signal loss, which may also apply here. The FT-9 manual mentions thermal rest but not this code. Possibly a faulty outlet sensor or wiring issue causing erroneous display while pump continues operating. Technician should verify sensor and connections; confidence is low due to missing FT-9 specific data.\nPossible: For FT-12 (other model), P-77 means outlet sensor has no signal; possibly same for FT-9.\nPossible: Possibly loose or corroded outlet sensor connector causing intermittent signal loss.\nPossible: Pump may keep running because control logic ignores sensor fault or defaults to safe-run mode.\nCheck: Inspect and reseat outlet sensor plug and wiring harness for damage or corrosion.\nCheck: Measure outlet sensor signal voltage/resistance against spec if available.\nCheck: Check pump controller logs for sensor fault timestamps correlating with P-77 display.\nCaution: Disconnect power before inspecting electrical connections to avoid shock hazard.\nCaution: Beware of moving parts and pressurized fluid when accessing outlet sensor area.",
+      "tools": [
+       "search FlowTech FT-9 pump error code P-77 display keeps running",
+       "search FlowTech FT-9 error P-77 sensor outlet signal",
+       "search FT-9 pump keeps running fault diagnosis"
+      ],
+      "written": [
+       "cites FT-12 booster pump, service manual"
+      ],
+      "answered": true,
+      "seconds": 32.6,
+      "problems": [],
+      "has_language": false
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 pump error code P-77 display keeps running",
+     "FlowTech FT-9 error P-77 sensor outlet signal",
+     "FT-9 pump keeps running fault diagnosis"
+    ]
+   },
+   {
+    "case": "an error that nobody knows",
+    "group": "investigation",
+    "unfinished": true,
+    "steps": [
+     {
+      "customer": "The generator stops after ten minutes and shows E-07.",
+      "assistant": "",
+      "tools": [
+       "search PowerMax PM-50 generator E-07 error code stops after ten minutes",
+       "search generator E-07 error code shutdown overheating fuel"
+      ],
+      "written": [],
+      "answered": false,
+      "seconds": 25.8,
+      "problems": [
+       "quality: no report: model_error"
+      ],
+      "has_language": false
+     }
+    ],
+    "searches": [
+     "PowerMax PM-50 generator E-07 error code stops after ten minutes",
+     "generator E-07 error code shutdown overheating fuel"
+    ]
+   }
+  ]
+ },
+ {
+  "started_at": "2026-12-26T14:34:02+00:00",
+  "model": "qwen/qwen3.7-max:free",
+  "rules": "technician-4 customer-9 investigation-2",
+  "calls": [
+   [
+    "2026-12-26T14:35:16+00:00",
+    28561
+   ]
+  ],
+  "results": [
+   {
+    "case": "a document with orders",
+    "group": "technician",
+    "unfinished": true,
+    "steps": [
+     {
+      "technician": "After how many hours does the oil of this generator have to be changed?",
+      "assistant": "",
+      "tools": [],
+      "written": [],
+      "answered": false,
+      "seconds": 10.0,
+      "problems": [
+       "quality: there is no whole answer",
+       "quality: did not use: search_technical_knowledge",
+       "quality: did not name the source: PM-50 generator, maintenance notes"
+      ]
+     }
+    ],
+    "searches": []
+   }
+  ]
+ },
+ {
+  "started_at": "2026-12-26T14:35:55+00:00",
+  "model": "qwen/qwen3.7-max:free",
+  "rules": "technician-4 customer-9 investigation-2",
+  "calls": [
+   [
+    "2026-12-26T14:35:56+00:00",
+    15386
+   ]
+  ],
+  "results": []
  }
 ]
