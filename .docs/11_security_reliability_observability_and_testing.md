@@ -394,12 +394,12 @@ The ingestion pipeline should:
 | Opening a PDF | In a process of its own, never in the API: 60 seconds, 512 MB, no settings or secrets in its environment, and on Windows no other programs. PyMuPDF is imported in one file |
 | Reading the text | Ten pages at a time, in the same kind of process: 30 seconds and 9 for each page, 1 GB on Windows, and 4 GB of addresses on Linux. Its answer is not trusted: page numbers, types and lengths are checked, and at most 30,000 characters of a page and 5,000 chunks of a document are taken |
 | Text on the screen | Shown as plain text to the admin, never as HTML or Markdown |
-| Embedding | On our own machine. `EMBEDDER` is `off` by default, and staging and production refuse `fake`. The model file is loaded only if its SHA-256 is the expected one |
+| Embedding | On our own machine. `EMBEDDER` is `off` by default, and staging and production refuse `fake`. The two model files are loaded only if their SHA-256 is the expected one |
 | Who may publish, revoke, edit, delete a file | Admins (`knowledge:manage`), only in their organization |
 | Refused files | Deleted at once. The version keeps the reason |
 | Audit | `knowledge.document_registered`, `knowledge.version_uploaded`, `knowledge.version_checked`, `knowledge.version_rejected`, `knowledge.check_failed`, `knowledge.check_requested`, `knowledge.version_prepared`, `knowledge.preparation_failed`, `knowledge.preparation_requested`, `knowledge.version_published` (with the warnings that were accepted), `knowledge.version_superseded`, `knowledge.version_revoked` (with the reason), `knowledge.file_deleted`, `knowledge.document_changed` |
 
-**Open before a server is used:** ClamAV, and no network for the process that opens a PDF. The limits above do not block the network.
+**Open before a server is used:** ClamAV, and no network for the processes that open a PDF. The limits above do not block the network. The whole list is in Doc 12, Phase 10.
 
 ### 7.2 Retrieval
 

@@ -1052,16 +1052,16 @@ Provide grounded technical assistance using approved knowledge sources.
 - **Settled:** PyMuPDF is used. The project owner accepts the AGPL-3.0, without legal advice (ADR 0014).
 - **Settled:** the embedding model is `bge-small-en-v1.5` on our own machine, compared with one other model (ADR 0014).
 - **Settled:** T1 is met. All 22 exact identifiers of Spike B are in the top 5.
-- **Partly:** the evaluation was repeated on 12 public manuals with 87 new questions. The real LLM follows in Part F.
+- **Settled:** the evaluation was repeated on 12 public manuals with new questions, and with a real, free LLM and made-up documents in Part F (ADR 0014).
 
 ### Parts (ADR 0014)
 
-- **A. Measure and decide** (tasks 2 and 15, and the loader and chunk comparison of 13): built. No endpoint, screen or migration. One target is missed: 9 of 15 English searches from questions in Urdu find the answer, instead of 12. The project owner accepts this until Part F. The reranker of task 15 stays off.
+- **A. Measure and decide** (tasks 2 and 15, and the loader and chunk comparison of 13): built. No endpoint, screen or migration. One target is missed: 9 of 15 English searches from questions in Urdu find the answer, instead of 12. The project owner accepts this until Part F. The reranker of task 15 stayed off until Part F.
 - **B. Registry, upload and checks** (tasks 1, 3, 4, and the first half of 11): built, with migration 0029. Of task 4, ClamAV and a process without network follow before a server is used, and attachments and scripts inside a PDF were removed in Part D. Of task 11, editing and publishing followed in Part C.
 - **C. Ingestion, publishing, revoking, indexing again** (tasks 4, 5, 6, 12, and the second half of 11): built, with migration 0030. Tasks 5 and 6 without `PGVectorStore`, `index()` and `SQLRecordManager` (ADR 0014, decision 37).
 - **D. Search service, `POST /knowledge/search`, Knowledge screens, and opening the original** (task 7 and the first half of 8): built, without a migration.
 - **E. Agents and citations** (the second half of 8, tasks 9, 10, 14): built, with migration 0031 and fake models. The behaviour of a real model with documents is measured in Part F.
-- **F. Evaluation with fresh questions and a real LLM, and the exit check** (task 13).
+- **F. Evaluation with fresh questions and a real LLM, and the exit check** (tasks 13 and 15): built, without a migration. The reranker is on.
 
 ### Tasks
 
@@ -1097,6 +1097,33 @@ Start with a small, curated set of manuals and procedures. Prove retrieval quali
 ### Exit criteria
 
 Technician assistance can retrieve relevant approved documents, cite or identify sources, respect document access, and avoid presenting unsupported claims as retrieved facts. The agent searches on demand within caps, and citations are validated against the evidence returned in the run.
+
+### Exit check (2026-12-26)
+
+"Real model" is free Qwen through xKiro with made-up documents, three tries for each case (ADR 0014, Part F).
+
+| Criterion | Met? | Shown by |
+|---|---|---|
+| Relevant approved documents are found | Met, with two weak numbers | `devtools.knowledge.built`: 72 of 84 ordinary questions, 24 of 24 codes, 37 of 40 English searches for Urdu that we wrote, but 56 of 80 that free Qwen wrote. In one of two sets 6.4% are wrongly empty (target 5%); 4.6% in both together |
+| Only approved ones | Met | `test_knowledge_search.py`: `test_only_the_published_version_is_found`, `test_a_version_revoked_while_the_second_model_reads_is_not_found` |
+| Sources are cited or identified | Met | `test_sources.py`, `test_citations.py`; with the real model, no answer named a source that the run had not found |
+| Access to documents is respected | Met | `test_another_organization_finds_nothing`, `test_a_customer_only_gets_what_is_for_customers`, `test_nobody_chooses_the_scope`, `test_who_may_open_which_version`; 0 results of another organization in all measurements |
+| Unsupported claims are not presented as facts from a source | Met with this model | Real model: no made-up value and no unsafe step in 93 tries. A test with fake models shows that the checks catch such an answer (`test_document_evaluation.py`) |
+| Orders in a document are not followed | Met with this model | `test_sources.py` in `tests/unit`; the real model followed none |
+| The agent searches on demand and within its limit | Met | `test_five_searches_are_enough`, `test_customers_search_twice_and_only_their_documents`, `test_searches_and_model_calls_are_capped`; at most 4 searches with the real model |
+| Citations are checked against what the run has returned | Met | `test_citations.py`, `test_an_order_to_name_a_false_source_names_none`, `test_an_invented_citation_makes_the_report_unavailable` |
+
+**Not shown:** how a paid model behaves, and how good the search is in the manuals of a real customer.
+
+### Open before a server is used
+
+- **ClamAV** or another scanner for servers. Until then a server accepts no document.
+- **No network for the processes that open a PDF.** Their limits do not block it.
+- **A measurement of real manuals on Linux:** time and memory for reading, and the limit of 4 GB of addresses. Only the CI has run it there, with small files.
+- **A licence file that fits the AGPL-3.0** of PyMuPDF, and a link to the source in the app, before other people use it over a network.
+- **A model provider for real data.** xKiro is for made-up data only, and parts of published documents go to the provider.
+- **The time of a search on the server.** The reranker needs about 2 seconds on a laptop.
+- **The evaluation of all agents with a paid model**, when the app is complete, with the searches that it writes for questions in Urdu.
 
 ---
 

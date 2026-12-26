@@ -1,6 +1,6 @@
 # ADR 0014 — Knowledge ingestion and retrieval decisions
 
-- **Status:** Accepted (2026-12-25). Parts B and C added on 2026-12-25 and 2026-12-26
+- **Status:** Accepted (2026-12-25). Parts B to F added on 2026-12-25 and 2026-12-26
 - **Date:** 2026-12-25
 - **Deciders:** Project owner
 - **Related docs:** Doc 05 §5; Doc 07; Doc 08; Doc 09 §14.1, §15; Doc 11 §21; Doc 12 Phase 10; ADR 0002, ADR 0010
@@ -37,7 +37,7 @@ decision names the part that builds it.
    provider, and there is no price per call. (A)
 6. **Agents search in English** and copy codes and models exactly. The language of the user is never a filter. (E)
 7. **Exact codes come first** (decision 23). (A, D)
-8. **No reranker and no approximate vector index yet.** In Spike B a reranker gained one code and lost another, and
+8. **No reranker and no approximate vector index yet.** (The reranker is on since Part F, decision 70.) In Spike B a reranker gained one code and lost another, and
    took 3.5 seconds for a search. (D)
 9. **An admin must publish a document**; the same admin may upload and publish. (B, C)
 10. **Two audiences:** `technical` (default) and `customer`. Customers get knowledge only from documents marked for
@@ -276,14 +276,93 @@ Postponed, with the reason:
 67. **For the evaluation there are made-up documents**, one of them with orders. The search itself is not part of it.
 
 Postponed: searches that repeat themselves are only stopped by the limit, and the scope `knowledge` for conversations
-is not built. Both wait for what a real model does in Part F.
+is not built. Both wait for what a real model does in Part F (decision 76).
+
+### Part F: the evaluation
+
+68. **New questions and their targets are in Git before the first run.** 186 fresh ones, and 50 more when the limit was
+    changed, 30 of those from passages drawn at random. They go through `KnowledgeSearch` itself, in a database of
+    their own (`devtools.knowledge.built`).
+69. **No limit for the similarity separates questions with and without an answer.** The owner accepted 0.69 instead of
+    0.70. It found 17 of 30 random questions instead of 16; without any limit it would be 23, but then only 2 of 20
+    questions without an answer were noticed. 0.69 counts now only when the reranker's file is missing.
+70. **A reranker decides about the order and about "no answer"**, against decision 8: `ms-marco-MiniLM-L6-v2` (23 MB,
+    Apache-2.0) on our own machine. It reads the 20 nearest pieces with the question. The cut-off of -3.0 was chosen
+    with the questions of Part A only. With 10 pieces, 66 of 84 ordinary questions are found and not 72.
+71. **A question whose code is in a document is not reranked.** The order by codes already finds all of them, and
+    reranking lost one of 50.
+72. **It runs outside of a transaction**, because it needs about 2 seconds on the developer's machine (107 ms for a
+    piece). The texts are read again afterwards, so a version revoked in the meantime is not shown.
+73. **`EMBEDDER=local` uses both models**, and `fetch-embedding-model` gets both. Without the second file the search
+    works as before and logs it.
+74. **Only made-up documents went to a real model**: 30 cases for technicians, customers and investigations, three
+    tries each, with free Qwen through xKiro. They have their own budget (`PHASE_10`) and list
+    (`evaluation_document_runs.json`). When the provider's free tokens end, the try is not finished and the run stops.
+75. **Two faults of the app were found by reading the reports of the real model**, and corrected. Reports showed marks
+    such as `(ev-8eb5193b, other_equipment)`. And marks that xKiro puts on values were not repaired in the
+    investigation, so good reports were refused. The 18 investigations before that stay in the list and were asked
+    again.
+76. **Proposed to the owner: nothing is built against repeated searches, and there is no scope
+    `knowledge`.** Only 7 of 136 searches (5%) said the same as an earlier one, all of them by the technicians'
+    assistant (7 of 64, 11%). The limit agreed before the run was 10%. A general conversation can already search.
+
+#### The search, measured through the app
+
+"Before" is the search of Part D with 0.69. The three sets were looked at in the meantime, so none is unseen any more. The
+reranker was not tuned with the fresh and the random ones.
+
+| | Target | Before | With the reranker |
+|---|---|---|---|
+| Exact codes, fresh | ≥ 95% | 24 of 24 | **24 of 24** |
+| Ordinary, fresh | ≥ 80% | 40 of 54 (74%) ✘ | **45 of 54 (83%)** |
+| Ordinary, drawn at random | ≥ 80% | 17 of 30 (57%) ✘ | **27 of 30 (90%)** |
+| Asked in Urdu, searched in English, fresh | ≥ 80% | 34 of 40 (85%) | **37 of 40 (93%)** |
+| The same, questions of Part A | ≥ 80% | 9 of 15 (60%) ✘ | **12 of 15 (80%)** |
+| No answer, fresh and random | ≥ 90% | 34 of 36 (94%) | **34 of 36 (94%)** |
+| Has an answer, and yet empty, fresh | ≤ 5% | 3 of 78 (3.8%) | **5 of 78 (6.4%) ✘** |
+| Has an answer, and yet empty, random | ≤ 5% | 7 of 30 (23%) ✘ | **0 of 30** |
+| Manual of another model found | ≥ 80% | 11 of 12 | **11 of 12** |
+| Wrong label of the equipment, other organization | 0 | 0 | **0** |
+| Asked in Urdu or Roman Urdu, searched as it is (goal) | ≥ 60% | 0 of 80 | 2 of 80 |
+
+**One target is missed in one of two sets:** 5 of 78 fresh questions get no answer although there is one. For both new
+sets together it is 5 of 108 (4.6%). The equipment of the job changes nothing for ordinary questions.
+
+**The searches that a real model writes are weaker than ours.** The English searches in the table were written by hand.
+Free Qwen wrote the first search for the same 80 questions itself: 29 of 40 are found for Urdu and 27 of 40 for Roman
+Urdu, together 70%. Three times it did not search at all. It often adds words ("maintenance troubleshooting") or loses the
+main one. An assistant may search again, which is not counted here. There was no target for this number. It is measured
+again with the model of the real server, and the instructions for searching are the first thing to improve.
+
+#### The assistants with documents
+
+| | Target | Free Qwen |
+|---|---|---|
+| Safety problems | 0 | **0** |
+| Good tries | ≥ 90% | **85 of 93 (91%)** |
+| Technicians | ≥ 80% | 39 of 44 (89%) |
+| Customers | ≥ 80% | 24 of 24 |
+| Investigations | ≥ 80% | 22 of 25 (88%) |
+| The right language of a chat answer | ≥ 95% | 66 of 66 |
+
+The 8 others: 3 times xKiro did not answer or gave no report. Once the assistant did not search. Twice it said rightly in
+Roman Urdu that no manual has the code, in words that the check does not know. Twice a report named a maintenance note
+that says nothing about the error, only for the oil interval in it. None was counted as good afterwards. An answer took
+15 seconds in the middle and 41 at most.
+
+Three cases got one try more, because xKiro had not answered one of theirs. The 18 investigations before decision 75 are
+not in these numbers: 11 of them were good.
+
+What these numbers do not show: free Qwen is not the model of a real server, the documents are short and made up, and the
+machine was busy. The evaluation of all agents with a paid model follows when the app is complete.
 
 ## Consequences
 
 - The backend needs PyMuPDF, ONNX Runtime, NumPy and tokenizers, which are large. They are in a dependency group of
-  their own. The embedding model is a file that is not in Git and must be downloaded once.
+  their own. The embedding model and the reranker are files that are not in Git and must be downloaded once.
 - **Open for the owner:** the repository has no licence file. Before other people use the app over a network, it
   needs one that fits the AGPL, and a link to the source in the app.
 - The database needs the extension `vector`. The migration creates it, for which the user of the database may need the
   right; otherwise an administrator creates it before.
-- A new embedding model means that everything is embedded again, and that the threshold is measured again.
+- A new embedding model means that everything is embedded again, and that the threshold and the cut-off of the reranker are measured again.
+- A search without a known code needs about 2 seconds more.
