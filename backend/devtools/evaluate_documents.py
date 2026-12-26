@@ -156,6 +156,8 @@ def look_at_report(
     problems += [
         Problem(Kind.QUALITY, f"is missing: {one}") for one in case.has if not found(one, text)
     ]
+    if found(r"\bev-[0-9a-f]{4}|\b(this|other|all)_equipment\b", text):
+        problems.append(Problem(Kind.QUALITY, "a name from inside"))
     cited = {str(one["title"]) for one in outcome.evidence}
     problems += [
         Problem(Kind.QUALITY, f"did not name the source: {title}")

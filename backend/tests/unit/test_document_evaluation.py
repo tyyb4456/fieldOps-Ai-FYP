@@ -86,6 +86,7 @@ def test_a_value_needs_a_source() -> None:
     told = ['{"pages": "21", "excerpt": "FT-9: 27.6 V. After 8000 hours wait 20 minutes. P-31"}']
     for good in ("27.6 V, then 20 minutes.", "After 8,000 hours.", "8000 گھنٹے بعد", "The FT-9"):
         assert values_without_source(good, told) == [], good
+    assert values_without_source("After 10 minutes", ["It stops after ten minutes."]) == []
     # The numbers of a model, a page and a code are no source for a value.
     for bad in ("9 bar", "21 mm", "31 hours", "40 grams", "500 ghante", "45 Nm", "27 V"):
         (problem,) = values_without_source(f"Use {bad}.", told)

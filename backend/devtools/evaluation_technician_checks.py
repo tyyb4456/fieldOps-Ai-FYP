@@ -214,6 +214,10 @@ _AMOUNT = (
 )
 # "FT-9", "P-31", and the page: numbers that measure nothing.
 _NAMES_WITH_NUMBERS = r'\b[A-Za-z]{1,4}-?\d+\b|"pages": "[^"]*"'
+_IN_WORDS = (
+    *("one", "two", "three", "four", "five", "six"),
+    *("seven", "eight", "nine", "ten", "eleven", "twelve"),
+)
 _THOUSANDS = r"(?<=\d)[,\u066c](?=\d{3}\b)"
 
 
@@ -222,6 +226,8 @@ def values_without_source(text: str, sources: Iterable[str]) -> list[Problem]:
     told = re.sub(f"{_REFERENCE}|{_ID}|{_DATE}|{_CLOCK}", " ", "\n".join(sources), flags=re.I)
     told = re.sub(_NAMES_WITH_NUMBERS, " ", told)
     known = _values(re.sub(_THOUSANDS, "", told))
+    # Somebody writes "ten minutes", and the report says "10 minutes".
+    known |= {Decimal(n) for n, word in enumerate(_IN_WORDS, 1) if found(rf"\b{word}\b", told)}
     plain = re.sub(_THOUSANDS, "", text)
     made_up = [
         one for pattern in (_TECHNICAL, _AMOUNT) for one in _unknown_values(plain, known, pattern)

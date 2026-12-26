@@ -78,11 +78,12 @@ PHASE_9 = Allowed(
 # For Phase 10, Part F: accepted by the owner on 2026-12-26, for a free model of xKiro. One pass has
 # 90 tries, for which about 280 calls and 2,200,000 tokens are expected, and 80 short calls that
 # only write a search. The rest is for what has to be asked again. xKiro stops earlier on its own,
-# after its free tokens of the day.
+# after its free tokens of the day. The owner raised the tokens of a day from 1,000,000 on the same
+# day; the whole did not change.
 PHASE_10 = Allowed(
     calls=500,
     tokens=4_500_000,
-    tokens_in_a_day=1_000_000,
+    tokens_in_a_day=3_000_000,
     not_before=date(2026, 12, 26),
 )
 
