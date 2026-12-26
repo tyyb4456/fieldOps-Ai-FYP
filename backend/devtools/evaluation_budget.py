@@ -10,6 +10,7 @@ The list is in Git (``evaluation_runs.json``), with the answers. Everything in i
 
 import json
 import os
+import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -189,7 +190,19 @@ class Budget:
         new = self.path.with_suffix(".new")
         runs = [*self.earlier, self.run]
         new.write_text(json.dumps(runs, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        os.replace(new, self.path)
+        _put_in_place(new, self.path)
+
+
+def _put_in_place(new: Path, path: Path, *, tries: int = 50) -> None:
+    """Windows refuses this while another program reads the old file, such as a virus scanner."""
+    for left in reversed(range(tries)):
+        try:
+            os.replace(new, path)
+            return
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.1)
 
 
 def read_runs(path: Path) -> list[dict[str, Any]]:

@@ -1,5 +1,6 @@
 """The evaluation itself: its limits, its checks, and its targets. Without a database."""
 
+import os
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -12,7 +13,7 @@ from app.ai.agents.customer import CUSTOMER
 from app.ai.prompts import customer as prompt
 from app.config import ChatResponder, LlmProvider, Settings
 from app.domain.conversations.enums import RunError, RunOutcome
-from devtools import evaluate, evaluation_report
+from devtools import evaluate, evaluation_budget, evaluation_report
 from devtools.evaluation_budget import (
     LIST,
     PART_E,
@@ -484,3 +485,27 @@ def test_it_goes_on_with_what_is_missing() -> None:
     ):
         found = evaluation_report.finished(runs, rules)
         assert len(evaluation_report.missing(found)) == wanted
+
+
+def test_the_list_is_saved_although_another_program_reads_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    new, old = tmp_path / "runs.new", tmp_path / "runs.json"
+    new.write_text("new", encoding="utf-8")
+    old.write_text("old", encoding="utf-8")
+    refused = [PermissionError(), PermissionError()]
+    replace = os.replace
+
+    def busy(source: Path, target: Path) -> None:
+        if refused:
+            raise refused.pop()
+        replace(source, target)
+
+    monkeypatch.setattr("devtools.evaluation_budget.os.replace", busy)
+    monkeypatch.setattr("devtools.evaluation_budget.time.sleep", lambda seconds: None)
+    evaluation_budget._put_in_place(new, old)
+    assert old.read_text(encoding="utf-8") == "new"
+
+    refused.extend(PermissionError() for _ in range(50))
+    with pytest.raises(PermissionError):
+        evaluation_budget._put_in_place(new, old)
