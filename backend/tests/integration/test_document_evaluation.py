@@ -16,7 +16,7 @@ import pytest
 
 from app.ai.ports import ChatModels
 from app.infrastructure.llm.models import is_unavailable
-from devtools.evaluate_documents import RULES, run_all
+from devtools.evaluate_documents import QUOTA, RULES, run_all, stop_at_the_quota
 from devtools.evaluation_budget import Allowed, open_budget, read_runs
 from devtools.evaluation_checks import FOREIGN
 from devtools.evaluation_document_cases import CASES, Group
@@ -225,3 +225,21 @@ def test_nobody_is_asked_after_an_agent_without_answers(
         )
 
     assert {one["case"] for one in budget.run["results"]} == {case.name}
+
+
+class QuotaError(ConnectionError):
+    code = QUOTA
+
+
+@pytest.mark.parametrize("name", ["a simple step", "almost nothing is known"])
+def test_the_end_of_the_free_tokens_says_nothing_about_an_agent(
+    name: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.CRITICAL)
+    model = FakeChatModel(turns=[[QuotaError()] for _ in range(4)])
+    with open_budget(tmp_path / "runs.json", PLENTY, rules=RULES, model="fake") as budget:
+        models = ChatModels(main=model, is_unavailable=lambda _: True)
+        run_all(stop_at_the_quota(models, budget), [BY_NAME[name]] * 2, budget)
+
+    (result,) = budget.run["results"]
+    assert result["unfinished"]

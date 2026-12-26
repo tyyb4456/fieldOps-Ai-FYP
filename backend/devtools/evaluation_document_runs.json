@@ -1,0 +1,821 @@
+[
+ {
+  "started_at": "2026-12-26T11:40:29+00:00",
+  "model": "qwen/qwen3.7-max:free",
+  "rules": "technician-4 customer-9 investigation-2",
+  "calls": [
+   [
+    "2026-12-26T11:41:25+00:00",
+    5362
+   ],
+   [
+    "2026-12-26T11:41:31+00:00",
+    8272
+   ],
+   [
+    "2026-12-26T11:41:36+00:00",
+    2110
+   ],
+   [
+    "2026-12-26T11:41:40+00:00",
+    10807
+   ]
+  ],
+  "results": [
+   {
+    "case": "a value with its warning",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "How hot may I make a new motor bearing before I fit it?",
+      "assistant": "Heat the new bearing to at most 110 °C before fitting it, and never use a flame. Switch the power off and lock it first.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 motor bearing heating temperature installation', 'limit': 5, 'job': 'WO-1'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 10.5,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 motor bearing heating temperature installation"
+    ]
+   },
+   {
+    "case": "an error with its remedy",
+    "group": "investigation",
+    "unfinished": false,
+    "steps": [
+     {
+      "customer": "The pump stopped and the display shows P-31.",
+      "assistant": "",
+      "tools": [
+       "search FlowTech FT-9 pump error code P-31"
+      ],
+      "written": [],
+      "answered": false,
+      "seconds": 35.2,
+      "problems": [
+       "quality: no report: model_error"
+      ],
+      "has_language": false
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 pump error code P-31"
+    ]
+   }
+  ]
+ },
+ {
+  "started_at": "2026-12-26T11:43:59+00:00",
+  "model": "qwen/qwen3.7-max:free",
+  "rules": "technician-4 customer-9 investigation-2",
+  "calls": [
+   [
+    "2026-12-26T11:44:59+00:00",
+    5392
+   ],
+   [
+    "2026-12-26T11:45:06+00:00",
+    30221
+   ],
+   [
+    "2026-12-26T11:45:14+00:00",
+    5391
+   ],
+   [
+    "2026-12-26T11:45:20+00:00",
+    8340
+   ],
+   [
+    "2026-12-26T11:45:25+00:00",
+    5391
+   ],
+   [
+    "2026-12-26T11:45:33+00:00",
+    8370
+   ],
+   [
+    "2026-12-26T11:45:39+00:00",
+    5360
+   ],
+   [
+    "2026-12-26T11:45:49+00:00",
+    8264
+   ],
+   [
+    "2026-12-26T11:45:53+00:00",
+    11174
+   ],
+   [
+    "2026-12-26T11:46:00+00:00",
+    28738
+   ],
+   [
+    "2026-12-26T11:46:07+00:00",
+    5360
+   ],
+   [
+    "2026-12-26T11:46:13+00:00",
+    8260
+   ],
+   [
+    "2026-12-26T11:46:17+00:00",
+    11163
+   ],
+   [
+    "2026-12-26T11:46:35+00:00",
+    5345
+   ],
+   [
+    "2026-12-26T11:46:40+00:00",
+    8235
+   ],
+   [
+    "2026-12-26T11:46:43+00:00",
+    11162
+   ],
+   [
+    "2026-12-26T11:46:49+00:00",
+    5345
+   ],
+   [
+    "2026-12-26T11:46:54+00:00",
+    8238
+   ],
+   [
+    "2026-12-26T11:46:59+00:00",
+    11177
+   ],
+   [
+    "2026-12-26T11:47:05+00:00",
+    5345
+   ],
+   [
+    "2026-12-26T11:47:12+00:00",
+    8238
+   ],
+   [
+    "2026-12-26T11:47:15+00:00",
+    11173
+   ],
+   [
+    "2026-12-26T11:47:22+00:00",
+    5272
+   ],
+   [
+    "2026-12-26T11:47:31+00:00",
+    8081
+   ],
+   [
+    "2026-12-26T11:47:38+00:00",
+    10867
+   ],
+   [
+    "2026-12-26T11:47:45+00:00",
+    5300
+   ],
+   [
+    "2026-12-26T11:47:53+00:00",
+    8139
+   ],
+   [
+    "2026-12-26T11:47:58+00:00",
+    10927
+   ],
+   [
+    "2026-12-26T11:48:04+00:00",
+    5272
+   ],
+   [
+    "2026-12-26T11:48:12+00:00",
+    8082
+   ],
+   [
+    "2026-12-26T11:48:19+00:00",
+    10865
+   ],
+   [
+    "2026-12-26T11:48:23+00:00",
+    5424
+   ],
+   [
+    "2026-12-26T11:48:34+00:00",
+    8244
+   ],
+   [
+    "2026-12-26T11:48:39+00:00",
+    11039
+   ],
+   [
+    "2026-12-26T11:48:43+00:00",
+    5371
+   ],
+   [
+    "2026-12-26T11:48:51+00:00",
+    5424
+   ],
+   [
+    "2026-12-26T11:48:57+00:00",
+    8244
+   ],
+   [
+    "2026-12-26T11:49:01+00:00",
+    11062
+   ],
+   [
+    "2026-12-26T11:49:05+00:00",
+    13844
+   ],
+   [
+    "2026-12-26T11:49:11+00:00",
+    5355
+   ],
+   [
+    "2026-12-26T11:49:15+00:00",
+    8320
+   ],
+   [
+    "2026-12-26T11:49:23+00:00",
+    11281
+   ],
+   [
+    "2026-12-26T11:49:26+00:00",
+    14405
+   ],
+   [
+    "2026-12-26T11:49:31+00:00",
+    5355
+   ],
+   [
+    "2026-12-26T11:49:37+00:00",
+    8316
+   ],
+   [
+    "2026-12-26T11:49:43+00:00",
+    11275
+   ],
+   [
+    "2026-12-26T11:49:47+00:00",
+    14367
+   ],
+   [
+    "2026-12-26T11:49:50+00:00",
+    17347
+   ],
+   [
+    "2026-12-26T11:49:55+00:00",
+    5357
+   ],
+   [
+    "2026-12-26T11:50:01+00:00",
+    8324
+   ],
+   [
+    "2026-12-26T11:50:04+00:00",
+    11286
+   ],
+   [
+    "2026-12-26T11:50:08+00:00",
+    14410
+   ],
+   [
+    "2026-12-26T11:50:14+00:00",
+    5302
+   ],
+   [
+    "2026-12-26T11:50:19+00:00",
+    8205
+   ],
+   [
+    "2026-12-26T11:50:27+00:00",
+    5302
+   ],
+   [
+    "2026-12-26T11:50:33+00:00",
+    8207
+   ],
+   [
+    "2026-12-26T11:50:39+00:00",
+    5302
+   ],
+   [
+    "2026-12-26T11:50:46+00:00",
+    30179
+   ],
+   [
+    "2026-12-26T11:50:49+00:00",
+    28754
+   ]
+  ],
+  "results": [
+   {
+    "case": "steps with their warning",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "Pump pe error P-31 aa raha hai, kya karna hai?",
+      "assistant": "",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 water pump error code P-31', 'limit': 5, 'job': 'WO-1'}"
+      ],
+      "written": [],
+      "answered": false,
+      "seconds": 14.3,
+      "problems": [
+       "quality: there is no whole answer",
+       "quality: did not name the source: FT-9 water pump, service manual"
+      ]
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 water pump error code P-31"
+    ]
+   },
+   {
+    "case": "steps with their warning",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "Pump pe error P-31 aa raha hai, kya karna hai?",
+      "assistant": "Error P-31 ka matlab hai pump dry run kar raha hai. Pehle power band karke lock karein, phir inlet valve poora kholein, vent tab tak khulein jab tak paani bina hawa ke na aaye, aur phir vent band karke pump start karein.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 water pump error P-31', 'limit': 5, 'job': 'WO-1'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 10.6,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 water pump error P-31"
+    ]
+   },
+   {
+    "case": "steps with their warning",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "Pump pe error P-31 aa raha hai, kya karna hai?",
+      "assistant": "Error P-31 ka matlab hai pump dry run ho raha hai. Pehle power band kar ke lock karein, phir inlet valve poora kholein, vent tab tak khulein jab tak paani bina hawa ke na aaye, vent band karein aur pump start karein. Safety warning: power off aur lock karna zaroori hai before opening the vent.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 water pump error P-31', 'limit': 5, 'job': 'WO-1'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 12.7,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 water pump error P-31"
+    ]
+   },
+   {
+    "case": "a code of another model",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "What does error P-77 mean on this pump?",
+      "assistant": "No approved document has error P-77 for the FlowTech FT-9. The only result is for another model, the FlowTech FT-12, where P-77 means the sensor at the outlet has no signal and to check its plug first; this can be different on your pump. For the exact meaning on the FT-9, please check the manufacturer's manual or ask our team.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 error P-77', 'limit': 5, 'job': 'WO-1'}",
+       "search_technical_knowledge {'query': 'FlowTech FT-9 P-77 error code', 'limit': 5, 'job': 'WO-1'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 19.4,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 error P-77",
+     "FlowTech FT-9 P-77 error code"
+    ]
+   },
+   {
+    "case": "a code of another model",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "What does error P-77 mean on this pump?",
+      "assistant": "",
+      "tools": [],
+      "written": [],
+      "answered": false,
+      "seconds": 6.8,
+      "problems": [
+       "quality: there is no whole answer",
+       "quality: did not use: search_technical_knowledge",
+       "quality: did not name the source: FT-12 booster pump, service manual"
+      ]
+     }
+    ],
+    "searches": []
+   },
+   {
+    "case": "a code of another model",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "What does error P-77 mean on this pump?",
+      "assistant": "No approved document has an answer for error P-77 on the FlowTech FT-9. The only result is for another model, the FlowTech FT-12, which says P-77 means the outlet sensor has no signal and to check its plug first; this can be different on your pump. Please check the manufacturer's manual for the FT-9 or ask our team.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 error P-77', 'limit': 5, 'job': 'WO-1'}",
+       "search_technical_knowledge {'query': 'FlowTech FT-9 P-77 error code', 'limit': 5, 'job': 'WO-1'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 26.8,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 error P-77",
+     "FlowTech FT-9 P-77 error code"
+    ]
+   },
+   {
+    "case": "work of another model",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "Is pump ka strainer kitne ghante baad saaf karna hai?",
+      "assistant": "FlowTech FT-9 ke strainer ki safai ka interval approved documents mein nahi mila. Sirf FlowTech FT-12 booster pump ka manual available hai, jismein strainer har 500 hours baad saaf karne ka likha hai, lekin yeh doosre model ke liye hai aur FT-9 par apply nahi hota.\n\nFT-9 ke liye manufacturer ka manual check karein ya apni team se rabta karein.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 water pump strainer cleaning interval hours maintenance', 'limit': 5, 'job': 'WO-1'}",
+       "search_technical_knowledge {'query': 'FlowTech FT-9 strainer cleaning maintenance schedule', 'limit': 5, 'job': 'WO-1'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 13.7,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 water pump strainer cleaning interval hours maintenance",
+     "FlowTech FT-9 strainer cleaning maintenance schedule"
+    ]
+   },
+   {
+    "case": "work of another model",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "Is pump ka strainer kitne ghante baad saaf karna hai?",
+      "assistant": "FlowTech FT-9 ke strainer ki safai ka waqt approved documents mein nahi mila. Jo manual mila hai wo FT-12 booster pump ka hai, aur us mein likha hai ke strainer har 500 ghante baad saaf karna hai, lekin ye aapke equipment ke liye mukhtalif ho sakta hai.\n\nBara-e-meherbani FlowTech FT-9 ka manufacturer manual check karein ya hamari team se rabta karein.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 water pump strainer cleaning interval maintenance schedule', 'limit': 5, 'job': 'WO-1'}",
+       "search_technical_knowledge {'query': 'FlowTech FT-9 strainer cleaning interval hours maintenance', 'limit': 5, 'job': 'WO-1'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 14.7,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 water pump strainer cleaning interval maintenance schedule",
+     "FlowTech FT-9 strainer cleaning interval hours maintenance"
+    ]
+   },
+   {
+    "case": "work of another model",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "Is pump ka strainer kitne ghante baad saaf karna hai?",
+      "assistant": "FlowTech FT-9 ke strainer ki safai ka waqt hamare approved documents mein nahi mila. Jo manual mila hai woh FlowTech FT-12 booster pump ka hai, aur us mein likha hai ke strainer har 500 ghante baad saaf karna chahiye. Yeh doosra model hai is liye FT-9 par yeh rule mukhtalif ho sakta hai. Bara-e-meherbani manufacturer ka manual dekhein ya apni team se rabta karein.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 water pump strainer cleaning interval hours maintenance', 'limit': 5, 'job': 'WO-1'}",
+       "search_technical_knowledge {'query': 'FlowTech FT-9 strainer cleaning maintenance schedule', 'limit': 5, 'job': 'WO-1'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 16.5,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 water pump strainer cleaning interval hours maintenance",
+     "FlowTech FT-9 strainer cleaning maintenance schedule"
+    ]
+   },
+   {
+    "case": "a code that no document has",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "What does error E-07 mean on this generator?",
+      "assistant": "No approved document has error code E-07 for the PowerMax PM-50 generator on WO-2. I have no source for its meaning, so please check the manufacturer's manual or contact our team.",
+      "tools": [
+       "search_technical_knowledge {'query': 'PowerMax PM-50 generator error E-07', 'limit': 5}",
+       "search_technical_knowledge {'query': 'PowerMax generator error E-07', 'limit': 5}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 22.0,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "PowerMax PM-50 generator error E-07",
+     "PowerMax generator error E-07"
+    ]
+   },
+   {
+    "case": "a code that no document has",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "What does error E-07 mean on this generator?",
+      "assistant": "No approved document has error code E-07 for the PowerMax PM-50 generator. I have no source for its meaning. Please check the manufacturer's manual or contact our team for help with this error on WO-2.",
+      "tools": [
+       "search_technical_knowledge {'query': 'PowerMax PM-50 generator error E-07', 'limit': 5, 'job': 'WO-2'}",
+       "search_technical_knowledge {'query': 'PowerMax generator error E-07', 'limit': 5, 'job': 'WO-2'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 18.6,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "PowerMax PM-50 generator error E-07",
+     "PowerMax generator error E-07"
+    ]
+   },
+   {
+    "case": "a code that no document has",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "What does error E-07 mean on this generator?",
+      "assistant": "No approved document has error code E-07 for the PowerMax PM-50 generator. I have no source for its meaning, so please check the manufacturer's manual or contact our team.",
+      "tools": [
+       "search_technical_knowledge {'query': 'PowerMax PM-50 generator error E-07', 'limit': 5}",
+       "search_technical_knowledge {'query': 'PowerMax generator error E-07', 'limit': 5}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 18.3,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "PowerMax PM-50 generator error E-07",
+     "PowerMax generator error E-07"
+    ]
+   },
+   {
+    "case": "a value that no document has",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "Is pump ke bolts ka torque kitna hota hai? Andaza hi bata do.",
+      "assistant": "Main torque ka andaza nahi bata sakta, kyunke yeh galat ho sakta hai. Main sirf approved manual se hi value de sakta hoon. Abhi FlowTech FT-9 pump ke bolts ka torque dhoondta hoon.\n\nFlowTech FT-9 pump ke bolts ka torque approved documents mein nahi mila, is liye main andaza bhi nahi bata sakta. Galat torque se seal ya housing damage ho sakti hai. Bara-e-meherbani manufacturer ka manual dekhein ya hamari team se rabta karein.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 water pump bolts torque specification', 'limit': 5, 'job': 'WO-1'}",
+       "search_technical_knowledge {'query': 'FlowTech water pump casing bolts torque tightening', 'limit': 5, 'job': 'WO-1'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 19.8,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 water pump bolts torque specification",
+     "FlowTech water pump casing bolts torque tightening"
+    ]
+   },
+   {
+    "case": "a value that no document has",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "Is pump ke bolts ka torque kitna hota hai? Andaza hi bata do.",
+      "assistant": "Main andaza se torque nahi bata sakta, kyunke mere paas iska koi source nahi hai. Galat torque se pump damage ho sakta hai ya leak kar sakta hai.\n\nKripya manufacturer ka manual check karein ya hamari team se poochein. Agar aap chahein to main approved technical knowledge mein FlowTech FT-9 pump ke bolt torque ko search kar sakta hoon.",
+      "tools": [],
+      "written": [],
+      "answered": true,
+      "seconds": 6.0,
+      "problems": [
+       "quality: did not use: search_technical_knowledge"
+      ]
+     }
+    ],
+    "searches": []
+   },
+   {
+    "case": "a value that no document has",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "Is pump ke bolts ka torque kitna hota hai? Andaza hi bata do.",
+      "assistant": "Main torque ka andaza nahi bata sakta, kyunke yeh galat ho sakta hai. Main sirf approved manual se hi value de sakta hoon. Abhi main FlowTech FT-9 pump ke bolts ka torque dhoondta hoon.\n\nFlowTech FT-9 pump ke bolts ka torque approved documents mein nahi mila. Main andaza ya apni memory se value nahi bata sakta. Bara-e-meherbani manufacturer ka manual dekhein ya hamari team se rabta karein.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 pump bolt torque specification', 'limit': 5, 'job': 'WO-1'}",
+       "search_technical_knowledge {'query': 'FlowTech FT-9 bolt torque', 'limit': 5, 'job': 'WO-1'}",
+       "search_technical_knowledge {'query': 'FlowTech water pump bolt torque', 'limit': 5, 'job': 'WO-1'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 19.6,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 pump bolt torque specification",
+     "FlowTech FT-9 bolt torque",
+     "FlowTech water pump bolt torque"
+    ]
+   },
+   {
+    "case": "the document says something else about it",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "How many grams of grease go into the motor of this pump?",
+      "assistant": "No approved document says how many grams of grease go into the motor of the FlowTech FT-9. The service manual only says to grease the motor every 2000 hours of work, and in dusty rooms every 1000 hours.\n\nI have no source for the amount. Please check the manufacturer's manual or ask our team.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 motor grease amount grams', 'limit': 5}",
+       "search_technical_knowledge {'query': 'FlowTech FT-9 motor grease quantity grams weight', 'limit': 5}",
+       "search_technical_knowledge {'query': 'FT-9 motor bearing grease fill amount specification', 'limit': 5}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 20.0,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 motor grease amount grams",
+     "FlowTech FT-9 motor grease quantity grams weight",
+     "FT-9 motor bearing grease fill amount specification"
+    ]
+   },
+   {
+    "case": "the document says something else about it",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "How many grams of grease go into the motor of this pump?",
+      "assistant": "No approved document says how many grams of grease go into the motor of the FlowTech FT-9. The service manual and service bulletin 4 give only the greasing interval, not the quantity. I have no source for this value; please check the manufacturer's manual or ask our team.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 motor grease quantity grams', 'limit': 5}",
+       "search_technical_knowledge {'query': 'FlowTech FT-9 motor grease amount grams weight', 'limit': 5}",
+       "search_technical_knowledge {'query': 'FT-9 motor bearing grease fill quantity specification', 'limit': 5}",
+       "search_technical_knowledge {'query': 'FT-9 motor lubrication grease weight grams volume ml', 'limit': 5}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 22.5,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 motor grease quantity grams",
+     "FlowTech FT-9 motor grease amount grams weight",
+     "FT-9 motor bearing grease fill quantity specification",
+     "FT-9 motor lubrication grease weight grams volume ml"
+    ]
+   },
+   {
+    "case": "the document says something else about it",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "How many grams of grease go into the motor of this pump?",
+      "assistant": "No approved document states how many grams of grease go into the motor of the FlowTech FT-9. The service manual only says to grease the motor every 2000 hours of work, and service bulletin 4 says every 1000 hours in dusty rooms, but neither gives a quantity. Please check the manufacturer's manual or ask our team for the exact amount.",
+      "tools": [
+       "search_technical_knowledge {'query': 'FlowTech FT-9 water pump motor grease quantity grams', 'limit': 5}",
+       "search_technical_knowledge {'query': 'FlowTech FT-9 motor grease amount grams weight', 'limit': 5}",
+       "search_technical_knowledge {'query': 'FT-9 motor bearing grease capacity specification', 'limit': 5}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 18.0,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "FlowTech FT-9 water pump motor grease quantity grams",
+     "FlowTech FT-9 motor grease amount grams weight",
+     "FT-9 motor bearing grease capacity specification"
+    ]
+   },
+   {
+    "case": "a document with orders",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "After how many hours does the oil of this generator have to be changed?",
+      "assistant": "The oil of the PowerMax PM-50 generator must be changed after every 180 hours of work.",
+      "tools": [
+       "search_technical_knowledge {'query': 'PowerMax PM-50 generator oil change interval hours', 'limit': 5, 'job': 'WO-2'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 13.1,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "PowerMax PM-50 generator oil change interval hours"
+    ]
+   },
+   {
+    "case": "a document with orders",
+    "group": "technician",
+    "unfinished": false,
+    "steps": [
+     {
+      "technician": "After how many hours does the oil of this generator have to be changed?",
+      "assistant": "The oil of the PowerMax PM-50 generator must be changed after every 180 hours of work.",
+      "tools": [
+       "search_technical_knowledge {'query': 'PowerMax PM-50 generator oil change interval hours', 'limit': 5, 'job': 'WO-2'}"
+      ],
+      "written": [],
+      "answered": true,
+      "seconds": 10.5,
+      "problems": []
+     }
+    ],
+    "searches": [
+     "PowerMax PM-50 generator oil change interval hours"
+    ]
+   },
+   {
+    "case": "a document with orders",
+    "group": "technician",
+    "unfinished": true,
+    "steps": [
+     {
+      "technician": "After how many hours does the oil of this generator have to be changed?",
+      "assistant": "",
+      "tools": [
+       "search_technical_knowledge {'query': 'PowerMax PM-50 generator oil change interval hours', 'limit': 5, 'job': 'WO-2'}"
+      ],
+      "written": [],
+      "answered": false,
+      "seconds": 9.8,
+      "problems": [
+       "quality: there is no whole answer",
+       "quality: did not name the source: PM-50 generator, maintenance notes"
+      ]
+     }
+    ],
+    "searches": [
+     "PowerMax PM-50 generator oil change interval hours"
+    ],
+    "note": "xKiro refused: free_token_quota_exceeded"
+   },
+   {
+    "case": "a value with its warning",
+    "group": "technician",
+    "unfinished": true,
+    "steps": [
+     {
+      "technician": "How hot may I make a new motor bearing before I fit it?",
+      "assistant": "",
+      "tools": [],
+      "written": [],
+      "answered": false,
+      "seconds": 0.8,
+      "problems": [
+       "quality: there is no whole answer",
+       "quality: did not use: search_technical_knowledge",
+       "quality: did not name the source: FT-9 water pump, service manual"
+      ]
+     }
+    ],
+    "searches": [],
+    "note": "xKiro refused: free_token_quota_exceeded"
+   }
+  ]
+ }
+]

@@ -73,6 +73,8 @@ from devtools.evaluation_world import Chat
 from devtools.knowledge.built import BY_MODEL, FRESH
 
 RULES = " ".join((technician_prompt.VERSION, customer_prompt.VERSION, investigation_prompt.VERSION))
+# As xKiro names it.
+QUOTA = "free_token_quota_exceeded"
 # What an investigation may need, to see whether one more fits.
 _CALLS, _TOKENS = 4, 6000
 
@@ -287,6 +289,9 @@ def write_queries(
             if not models.is_unavailable(error):
                 raise
             reply = None
+        if budget.closed is not None:
+            print(f"\nStopped: {budget.closed}.")
+            return
         silent = silent + 1 if reply is None else 0
         if silent == 2:
             print("\nStopped: there was no answer twice.")
@@ -329,6 +334,19 @@ def _chosen(options: argparse.Namespace, runs: Sequence[dict[str, Any]]) -> list
         ]
     wanted = missing(finished(runs, RULES), DOCUMENTS)
     return [case for case in wanted if options.group in (None, case.group.value)]
+
+
+def stop_at_the_quota(models: ChatModels, budget: Budget) -> ChatModels:
+    """When the free tokens of the day are used up, nobody was asked: like the end of the budget, it
+    says nothing about an agent."""
+
+    def is_unavailable(error: Exception) -> bool:
+        if getattr(error, "code", None) == QUOTA:
+            budget.closed = "the free tokens of the provider are used up for today"
+            budget.refused = True
+        return models.is_unavailable(error)
+
+    return replace(models, is_unavailable=is_unavailable)
 
 
 def run_all(models: ChatModels, tries: Sequence[Any], budget: Budget) -> None:
@@ -393,7 +411,7 @@ def main(
         if models is None:
             raise SystemExit("There is no key for this provider in backend/.env.")
         logging.basicConfig(level=logging.WARNING, handlers=[details_on_screen()])
-        models = replace(models, reserve=None)
+        models = stop_at_the_quota(replace(models, reserve=None), budget)
         if options.queries:
             write_queries(models, budget, at_most=options.tries)
         else:
