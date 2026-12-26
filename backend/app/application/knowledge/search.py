@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 NEAREST = 20
 # Below this, nothing is close enough. It belongs to one model and is measured for each
 # (ADR 0014, decision 26). ``fake`` only counts the same words.
-MIN_SIMILARITY = {"bge-small-en-v1.5": 0.70, "fake": 0.30}
+MIN_SIMILARITY = {"bge-small-en-v1.5": 0.69, "fake": 0.30}
 _FOR_AN_UNKNOWN_MODEL = 0.70
 # In characters: three whole pieces, and what one search may give to a model.
 EXCERPT_LENGTH = 4500
