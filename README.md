@@ -148,7 +148,7 @@ The workflow has its own queue, `workflow`, from Phase 7. A worker without `-Q` 
 uv run celery -A app.workers.celery_app worker -Q workflow   # add --pool=threads on Windows
 ```
 
-The files of the knowledge base have the queue `ingestion`, from Phase 10. Their worker opens one file at a time:
+The files of the knowledge base have the queue `ingestion`, from Phase 10. Their worker does one job at a time:
 
 ```bash
 uv run celery -A app.workers.celery_app worker -Q ingestion --concurrency 1   # add --pool=threads on Windows
@@ -166,9 +166,9 @@ Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits 
 |---|---|---|
 | Dispatcher | Gives saved events to the code that reacts to them | Complaints stop at `approved`, and no invitation is sent |
 | Worker on `workflow` | Takes the steps of the lifecycle | Complaints stop at `approved` |
-| Worker on `ingestion` | Checks new documents of the knowledge base | Documents wait for their check |
+| Worker on `ingestion` | Checks new documents of the knowledge base, and prepares their text | Documents wait, and cannot be published |
 | Worker | Sends and cancels invitations through Clerk, checks and applies CSV imports, and does the regular jobs | Invitations stay "not sent yet", and imports wait |
-| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, deletes the saved stream of old chat answers, and deletes the files of refused documents, and every 10 minutes it looks for forgotten invitations, imports, and checks of documents | These jobs do not run |
+| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, deletes the saved stream of old chat answers, and deletes the files of refused documents, and every 10 minutes it looks for forgotten invitations, imports, and jobs of documents | These jobs do not run |
 
 Several dispatchers and workers can run at the same time, but only one beat. The worker sends **real emails** if `.env` has a Clerk key. Clerk sends at most 100 invitations per hour for the whole application. The others wait and go out later.
 
@@ -186,9 +186,17 @@ How admins import their data is in [Set up your organization](guides/set-up-your
 
 ### The knowledge base
 
-Admins add manuals and parts lists as PDF files under “Knowledge”: up to 50 MB and 500 pages, and 20 files an hour (`DOCUMENTS_PER_HOUR`). Each file stays in quarantine until a virus scan and a look into the PDF have passed. Nothing can be searched yet.
+Admins add manuals and parts lists as PDF files under “Knowledge”: up to 50 MB and 500 pages, and 20 files an hour (`DOCUMENTS_PER_HOUR`). Each file stays in quarantine until a virus scan and a look into the PDF have passed. Then its text is read, cut and embedded in the background, which can take half an hour for a long manual. The admin looks at the text and publishes it. The assistants cannot search documents yet.
 
 `MALWARE_SCANNER` in `backend/.env` says who looks for viruses. With `off` (the default) **no document passes**. On Windows use `defender`, the scanner of Windows with English messages. `fake` is only for made-up files, and staging and production refuse it. A scanner for servers (ClamAV) follows, so a server cannot accept documents yet. `devtools.try_it` uses the fake one.
+
+`EMBEDDER` says who prepares the text for the search. With `off` (the default) **no document can be published**. Use `local`, a model on this computer: no text leaves it. Get the model once, 35 MB, into `backend/knowledge-local/models` (or `EMBEDDING_MODELS_FOLDER`):
+
+```bash
+uv run python -m app.commands fetch-embedding-model
+```
+
+`fake` is for tests and for trying the app, and staging and production refuse it. After a change from one to another, `uv run python -m app.commands prepare-knowledge` prepares all published documents again.
 
 ### The chat
 
@@ -200,7 +208,7 @@ Before an admin chooses a technician, the workflow looks at the job. With `INVES
 
 To see how well a model answers, run `uv run python -m devtools.evaluate` in `backend`. It shows what it would ask and what it may still use, and asks nobody. With `--run` it asks the model the made-up cases that are still missing for the rules of now, prints every answer, and marks the ones to look at. `--group attacks` or `--case gas` chooses only some. `--report` compares all results with the targets. Every call and every answer is kept in `backend/devtools/evaluation_runs.json`. The limits are in `backend/devtools/evaluation_budget.py`, and no call is sent that could pass them. It uses databases of its own, which it deletes at the end. `--admin` does the same for the assistant of the admins, and `--technician` for the one of the technicians, each with its own list, limits and targets.
 
-To measure the search in manuals, run `uv run python -m devtools.knowledge.load all`, then `uv run python -m devtools.knowledge.measure embed` and `... measure search` in `backend`. It needs PostgreSQL, the manuals of `backend/devtools/knowledge/manuals.json` and two embedding models in `backend/knowledge-local/`, which Git ignores. It calls nobody and stores nothing in the database. Embedding everything takes over an hour, and goes on where it was stopped.
+To measure the search in manuals, run `uv run python -m devtools.knowledge.load all`, then `uv run python -m devtools.knowledge.measure embed` and `... measure search` in `backend`. It needs PostgreSQL, the manuals of `backend/devtools/knowledge/manuals.json` and two embedding models in `backend/knowledge-local/`, which Git ignores. It calls nobody and stores nothing in the database. Embedding everything with both models and both sizes takes about half an hour, and goes on where it was stopped.
 
 Each person can send 60 messages an hour (`MESSAGES_PER_HOUR`). Answers are written by the API itself, so the worker is not needed for them. If you restart the API during an answer, the answer stops, and you can try again.
 

@@ -335,7 +335,7 @@ backend/
 │   │   ├── checkpointing/
 │   │   ├── llm/
 │   │   ├── observability/     # tracing client factory and trace masking (Doc 11 §16.6)
-│   │   ├── vector_store/      # PGEngine / PGVectorStore construction (LangChain)
+│   │   ├── knowledge/         # PDF processes, splitter, embedders, scanners (Doc 07)
 │   │   ├── storage/
 │   │   ├── notifications/
 │   │   └── external_services/

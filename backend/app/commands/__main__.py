@@ -8,6 +8,8 @@
     uv run python -m app.commands close-unconfirmed
     uv run python -m app.commands demo-lifecycle --pause
     uv run python -m app.commands setup-checkpointer      # after every alembic upgrade
+    uv run python -m app.commands fetch-embedding-model   # 35 MB, once for each server
+    uv run python -m app.commands prepare-knowledge       # after another EMBEDDER
     uv run python -m app.commands workflows status        # also: stalled, recover, retry-event
 """
 
@@ -19,6 +21,8 @@ from uuid import UUID
 
 from app.api.auth import build_identity_provider
 from app.application.identity.ports import IdentityProvider
+from app.application.knowledge.background import PrepareForNewModel
+from app.application.knowledge.checks import CheckFailedError
 from app.application.organizations.create import CreateOrganization
 from app.application.setup.common import Change
 from app.commands.closing import close_unconfirmed
@@ -32,8 +36,10 @@ from app.config import Settings, get_settings
 from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
+from app.infrastructure.knowledge.embedders import build_embedder, fetch_model
 from app.infrastructure.observability.logging import configure_logging
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
+from app.infrastructure.repositories.knowledge import SqlKnowledgeDirectory
 from app.workers.celery_app import build_celery
 from app.workers.jobs import Services
 from app.workers.publisher import celery_handlers
@@ -84,6 +90,15 @@ def _parser() -> argparse.ArgumentParser:
         " 'alembic upgrade head' (Doc 06 §8)",
     )
 
+    commands.add_parser(
+        "fetch-embedding-model",
+        help="download the model of EMBEDDER=local, and check that it is the right file",
+    )
+    commands.add_parser(
+        "prepare-knowledge",
+        help="prepare published documents again whose text was embedded by another model",
+    )
+
     demo = commands.add_parser(
         "demo-lifecycle",
         help="play complaints from start to end in the demo organization (not in production)",
@@ -113,6 +128,10 @@ def run(
     )
     if options.command == "setup-checkpointer":
         return _setup_checkpointer(settings)
+    if options.command == "fetch-embedding-model":
+        return _fetch_embedding_model(settings)
+    if options.command == "prepare-knowledge":
+        return _prepare_knowledge(settings)
     if options.command == "seed-demo":
         return _seed_demo(settings)
     if options.command == "dispatch-outbox":
@@ -186,6 +205,35 @@ def _seed_demo(settings: Settings) -> int:
         engine.dispose()
     counts = ", ".join(f"{seeded.changes[change]} {change}" for change in Change)
     print(f"{DEMO_ORGANIZATION}: {seeded.organization_id}\n{counts}")
+    return 0
+
+
+def _fetch_embedding_model(settings: Settings) -> int:
+    folder = settings.embedding_models_folder
+    try:
+        is_new = fetch_model(folder)
+    except (OSError, ValueError) as error:
+        print(f"The model was not saved: {error}", file=sys.stderr)
+        return 1
+    print(f"The model is {'now' if is_new else 'already'} in {folder}.")
+    return 0
+
+
+def _prepare_knowledge(settings: Settings) -> int:
+    try:
+        model = build_embedder(settings).name
+    except CheckFailedError:
+        print("EMBEDDER is off. Nothing was changed.", file=sys.stderr)
+        return 1
+    engine = build_engine(settings)
+    try:
+        session_factory = build_session_factory(engine)
+        asked = PrepareForNewModel(
+            SqlKnowledgeDirectory(session_factory), unit_of_work_factory(session_factory)
+        ).execute(model)
+    finally:
+        engine.dispose()
+    print(f"{asked} documents will be prepared again for {model}.")
     return 0
 
 

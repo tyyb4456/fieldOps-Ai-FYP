@@ -7,6 +7,7 @@ from app.config import (
     BACKEND,
     AppEnv,
     ChatResponder,
+    EmbedderChoice,
     InvestigationModel,
     LlmProvider,
     LlmTraceMode,
@@ -141,3 +142,10 @@ def test_the_fake_virus_scanner_is_only_for_development() -> None:
     for env in (AppEnv.STAGING, AppEnv.PRODUCTION):
         with pytest.raises(ValidationError, match="MALWARE_SCANNER=fake"):
             _deployed(app_env=env, malware_scanner=MalwareScanner.FAKE)
+
+
+def test_the_fake_embedder_is_only_for_development() -> None:
+    assert Settings(_env_file=None).embedder is EmbedderChoice.OFF
+    for env in (AppEnv.STAGING, AppEnv.PRODUCTION):
+        with pytest.raises(ValidationError, match="EMBEDDER=fake"):
+            _deployed(app_env=env, embedder=EmbedderChoice.FAKE)

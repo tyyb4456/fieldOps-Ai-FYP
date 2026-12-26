@@ -66,6 +66,17 @@ class MalwareScanner(StrEnum):
     FAKE = "fake"
 
 
+class EmbedderChoice(StrEnum):
+    """Who turns the text of documents into vectors (ADR 0014). No text leaves the server."""
+
+    # Documents are read, but cannot be published.
+    OFF = "off"
+    # A model on this computer. ``python -m app.commands fetch-embedding-model`` gets it.
+    LOCAL = "local"
+    # Knows only which words are the same. Staging and production refuse it.
+    FAKE = "fake"
+
+
 class LlmProvider(StrEnum):
     # Free models, for development with made-up data only.
     XKIRO = "xkiro"
@@ -155,6 +166,8 @@ class Settings(BaseSettings):
     # Documents of the knowledge base, for each organization (ADR 0014).
     documents_per_hour: int = Field(default=UPLOADS_PER_HOUR, ge=1)
     malware_scanner: MalwareScanner = MalwareScanner.OFF
+    embedder: EmbedderChoice = EmbedderChoice.OFF
+    embedding_models_folder: Path = BACKEND / "knowledge-local" / "models"
 
     chat_responder: ChatResponder = ChatResponder.OFF
     # For each person in an organization (ADR 0009).
@@ -186,6 +199,8 @@ class Settings(BaseSettings):
         if self.is_deployed:
             if self.malware_scanner is MalwareScanner.FAKE:
                 raise ValueError("MALWARE_SCANNER=fake is only for development (ADR 0014)")
+            if self.embedder is EmbedderChoice.FAKE:
+                raise ValueError("EMBEDDER=fake is only for development (ADR 0014)")
             if self.database_url.get_secret_value() == _LOCAL_DATABASE_URL:
                 raise ValueError("DATABASE_URL must be set outside local development")
             if self.storage_folder == _LOCAL_STORAGE or not self.storage_folder.is_absolute():

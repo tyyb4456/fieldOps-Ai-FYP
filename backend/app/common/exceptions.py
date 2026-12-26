@@ -208,6 +208,13 @@ class DuplicateDocumentError(DuplicateResourceError):
     default_message = "This file was uploaded before."
 
 
+class WarningsNotAcceptedError(ConflictError):
+    """``details.warnings`` says what the person has to confirm first."""
+
+    default_code = "WARNINGS_NOT_ACCEPTED"
+    default_message = "Not all of the text was read well. Look at it, and confirm it."
+
+
 class CodeInUseError(DuplicateResourceError):
     """A code, or an employee, account, or asset reference. ``details.field`` says which."""
 

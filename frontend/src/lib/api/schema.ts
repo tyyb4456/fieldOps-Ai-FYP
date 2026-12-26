@@ -1823,7 +1823,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change Document
+         * @description Audience, equipment, publisher and language count at once. After a new title, kind or model
+         *     the versions are prepared again, and what is published can be found meanwhile.
+         */
+        patch: operations["change_document"];
         trace?: never;
     };
     "/api/v1/knowledge/documents/{document_id}/versions": {
@@ -1866,6 +1871,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare Document Version
+         * @description Once more, for example after a preparation that failed, or before an earlier version is
+         *     published again. Only with `prepare` in `allowed_actions`.
+         */
+        post: operations["prepare_document_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Document Version Text
+         * @description One page of the text, and the pages where something is wrong.
+         */
+        get: operations["get_document_version_text"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Document Version
+         * @description Counts at once, and supersedes the version that was published before. Only with `publish`
+         *     in `allowed_actions`.
+         */
+        post: operations["publish_document_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke Document Version
+         * @description Nobody finds it any more, at once and for good. The file stays.
+         */
+        post: operations["revoke_document_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/documents/{document_id}/versions/{version_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Document Version File
+         * @description The file of a revoked version, and the text that was read from it. The same file can be
+         *     uploaded again after that.
+         */
+        delete: operations["delete_document_version_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operations/{operation_id}": {
         parameters: {
             query?: never;
@@ -1875,7 +1983,8 @@ export interface paths {
         };
         /**
          * Get Operation
-         * @description How a long operation is going on. So far these are the checks of documents.
+         * @description How a long operation is going on. So far these are the checks and the preparations of
+         *     documents.
          */
         get: operations["get_operation"];
         put?: never;
@@ -3390,6 +3499,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Version
+             * @description Of the details, for `expected_version`.
+             */
+            version: number;
             /** Title */
             title: string;
             doc_type: components["schemas"]["DocType"];
@@ -3407,7 +3521,7 @@ export interface components {
             created_at: string;
             /**
              * Versions
-             * @description The newest first. A list of documents has only the newest one of each.
+             * @description The newest first. A list of documents has only the newest one of each, and the published one.
              */
             versions: components["schemas"]["DocumentVersionOut"][];
         };
@@ -3417,6 +3531,30 @@ export interface components {
             items: components["schemas"]["DocumentOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /**
+         * DocumentUpdate
+         * @description A field that is not sent stays as it is. Only the publisher can be cleared with null.
+         */
+        DocumentUpdate: {
+            /**
+             * Expected Version
+             * @description The `version` that the person saw.
+             */
+            expected_version: number;
+            /** Title */
+            title?: string | null;
+            doc_type?: components["schemas"]["DocType"] | null;
+            audience?: components["schemas"]["Audience"] | null;
+            /** Publisher */
+            publisher?: string | null;
+            /** Language */
+            language?: string | null;
+            /**
+             * Equipment
+             * @description The whole list.
+             */
+            equipment?: components["schemas"]["EquipmentModel"][] | null;
         };
         /** DocumentUploaded */
         DocumentUploaded: {
@@ -3433,7 +3571,7 @@ export interface components {
             /**
              * Operation Id
              * Format: uuid
-             * @description The check of the file: `GET /operations/{id}`.
+             * @description The job that now follows: `GET /operations/{id}`.
              */
             operation_id: string;
         };
@@ -3470,7 +3608,27 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            /** @description The latest check. */
+            /**
+             * Is Ready
+             * @description Its text is prepared. Now it can be published.
+             */
+            is_ready: boolean;
+            /**
+             * Warnings
+             * @description What was not read well. An admin has to confirm it before publishing.
+             */
+            warnings: components["schemas"]["TextWarning"][];
+            /** Published At */
+            published_at: string | null;
+            /** Superseded At */
+            superseded_at: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Revoke Reason */
+            revoke_reason: string | null;
+            /** File Deleted */
+            file_deleted: boolean;
+            /** @description The latest one. */
             operation: components["schemas"]["OperationOut"];
             /** Allowed Actions */
             allowed_actions: components["schemas"]["VersionAction"][];
@@ -3554,6 +3712,11 @@ export interface components {
              * @description With `DUPLICATE_DOCUMENT`: the document that has this file.
              */
             document_id?: string | null;
+            /**
+             * Warnings
+             * @description With `WARNINGS_NOT_ACCEPTED`: what to confirm.
+             */
+            warnings?: components["schemas"]["TextWarning"][] | null;
             /**
              * Completed At
              * @description With `REOPEN_WINDOW_CLOSED`.
@@ -4111,16 +4274,16 @@ export interface components {
         };
         /**
          * JobProblem
-         * @description Why nobody knows whether the file is good. It stays in quarantine and can be checked
-         *     again.
+         * @description Why a job did not work. After a check, nobody knows whether the file is good: it stays in
+         *     quarantine and can be checked again.
          * @enum {string}
          */
-        JobProblem: "scanner_unavailable" | "scan_failed" | "limit_reached" | "reading_failed" | "gave_up" | "unexpected";
+        JobProblem: "scanner_unavailable" | "scan_failed" | "limit_reached" | "reading_failed" | "gave_up" | "unexpected" | "embedder_unavailable" | "file_missing" | "no_text" | "too_much_text" | "cancelled";
         /**
          * JobStage
          * @enum {string}
          */
-        JobStage: "virus_scan" | "reading";
+        JobStage: "virus_scan" | "reading" | "extracting" | "embedding";
         /**
          * JobStatus
          * @enum {string}
@@ -4475,16 +4638,23 @@ export interface components {
             id: string;
             /**
              * Type
-             * @default document_check
-             * @constant
+             * @description A preparation reads the text, cuts it and makes it searchable. It starts by itself after a good check.
+             * @enum {string}
              */
-            type: "document_check";
-            /** @description `succeeded`: the check came to an end. `result` says how. `failed`: nobody knows whether the file is good, and it stays in quarantine. */
+            type: "document_check" | "document_preparation";
+            /** @description `succeeded`: it came to an end. After a check, `result` says how. `failed`: it did not work. After a check nobody knows whether the file is good, and it stays in quarantine. */
             status: components["schemas"]["JobStatus"];
             /** @description Where it is, or where it ended. */
             stage: components["schemas"]["JobStage"] | null;
             /** @description Why it failed. */
             problem: components["schemas"]["JobProblem"] | null;
+            /**
+             * Done
+             * @description Pages (`extracting`) or pieces (`embedding`) so far.
+             */
+            done: number | null;
+            /** Total */
+            total: number | null;
             /** @description The status of the version now. */
             result: components["schemas"]["VersionStatus"];
             /** @description With `rejected`: what is wrong with the file. */
@@ -4622,6 +4792,11 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /**
+         * PageProblem
+         * @enum {string}
+         */
+        PageProblem: "not_read" | "no_text" | "unreadable_signs";
         /** PendingReviewItem */
         PendingReviewItem: {
             /**
@@ -4800,6 +4975,15 @@ export interface components {
          * @enum {string}
          */
         Proficiency: "basic" | "qualified" | "expert";
+        /** PublishRequest */
+        PublishRequest: {
+            /**
+             * Accept Warnings
+             * @description The person has seen the `warnings` of the version. Without it, a version that has some is refused with `WARNINGS_NOT_ACCEPTED`.
+             * @default false
+             */
+            accept_warnings: boolean;
+        };
         /**
          * QuestionAction
          * @enum {string}
@@ -5158,6 +5342,14 @@ export interface components {
          * @enum {string}
          */
         ReviewTypeFilter: "complaint" | "assignment" | "report" | "cancellation_request";
+        /** RevokeRequest */
+        RevokeRequest: {
+            /**
+             * Reason
+             * @description Admins see it beside the version.
+             */
+            reason: string;
+        };
         /**
          * Role
          * @description Every effective role an actor can have.
@@ -5815,6 +6007,12 @@ export interface components {
              */
             expected_version: number;
         };
+        /**
+         * TextWarning
+         * @description What an admin has to confirm before publishing.
+         * @enum {string}
+         */
+        TextWarning: "pages_not_read" | "many_pages_without_text" | "unreadable_signs";
         /** TimeOffCreate */
         TimeOffCreate: {
             /**
@@ -5979,13 +6177,35 @@ export interface components {
          * VersionAction
          * @enum {string}
          */
-        VersionAction: "check_again";
+        VersionAction: "check_again" | "prepare" | "publish" | "revoke" | "delete_file";
         /**
          * VersionStatus
-         * @description Nothing here can be searched. Publishing follows in Part C.
+         * @description Only the published version of a document can be found, and there is at most one.
          * @enum {string}
          */
-        VersionStatus: "quarantined" | "checked" | "rejected";
+        VersionStatus: "quarantined" | "checked" | "rejected" | "published" | "superseded" | "revoked";
+        /**
+         * VersionTextOut
+         * @description One page as the assistants will read it. An admin looks at it before publishing.
+         */
+        VersionTextOut: {
+            /** Page */
+            page: number;
+            /** Page Count */
+            page_count: number;
+            /**
+             * Text
+             * @description Markdown. Null: it was not read, or not yet.
+             */
+            text: string | null;
+            problem: components["schemas"]["PageProblem"] | null;
+            /** Pages Not Read */
+            pages_not_read: number[];
+            /** Pages Without Text */
+            pages_without_text: number[];
+            /** Pages With Unreadable Signs */
+            pages_with_unreadable_signs: number[];
+        };
         /** WorkHours */
         WorkHours: {
             /**
@@ -17300,7 +17520,7 @@ export interface operations {
             query?: {
                 /** @description A part of the title, publisher, or model. */
                 q?: string | null;
-                /** @description Of the newest version. */
+                /** @description Of the newest version or the published one. */
                 status?: components["schemas"]["VersionStatus"] | null;
                 doc_type?: components["schemas"]["DocType"] | null;
                 audience?: components["schemas"]["Audience"] | null;
@@ -17650,6 +17870,107 @@ export interface operations {
             };
         };
     };
+    change_document: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     add_document_version: {
         parameters: {
             query?: never;
@@ -17813,6 +18134,510 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DocumentUploaded"];
                 };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    prepare_document_version: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUploaded"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_document_version_text: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionTextOut"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    publish_document_version: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revoke_document_version: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentOut"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_document_version_file: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                document_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request could not be read, has an unknown field, or needs an organization. */
             400: {

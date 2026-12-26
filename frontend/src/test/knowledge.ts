@@ -1,4 +1,4 @@
-import type { Document, DocumentVersion } from '@/features/admin/knowledge/queries'
+import type { Document, DocumentVersion, VersionText } from '@/features/admin/knowledge/queries'
 
 /** Made-up documents as an admin gets them. */
 
@@ -19,6 +19,13 @@ export const version = ({ operation, ...change }: Change = {}): DocumentVersion 
   page_count: 44,
   uploaded_by: 'Sam Lee',
   created_at: AT,
+  is_ready: false,
+  warnings: [],
+  published_at: null,
+  superseded_at: null,
+  revoked_at: null,
+  revoke_reason: null,
+  file_deleted: false,
   allowed_actions: [],
   ...change,
   operation: {
@@ -27,6 +34,8 @@ export const version = ({ operation, ...change }: Change = {}): DocumentVersion 
     status: 'succeeded',
     stage: 'reading',
     problem: null,
+    done: null,
+    total: null,
     result: change.status ?? 'checked',
     refusal: change.refusal ?? null,
     document_id: 'd1',
@@ -50,8 +59,50 @@ export const withoutScanner = version({
   operation: { status: 'failed', stage: 'virus_scan', problem: 'scanner_unavailable' },
 })
 
+const preparation = { type: 'document_preparation', stage: 'embedding' } as const
+
+export const inPreparation = version({
+  allowed_actions: ['revoke'],
+  operation: {
+    ...preparation,
+    status: 'processing',
+    stage: 'extracting',
+    done: 20,
+    total: 44,
+    ended_at: null,
+  },
+})
+
+export const ready = (change: Change = {}) =>
+  version({
+    is_ready: true,
+    allowed_actions: ['publish', 'prepare', 'revoke'],
+    operation: preparation,
+    ...change,
+  })
+
+export const published = (change: Change = {}) =>
+  ready({
+    status: 'published',
+    published_at: AT,
+    allowed_actions: ['prepare', 'revoke'],
+    ...change,
+  })
+
+export const pageText = (change: Partial<VersionText> = {}): VersionText => ({
+  page: 1,
+  page_count: 44,
+  text: '# Error codes',
+  problem: null,
+  pages_not_read: [],
+  pages_without_text: [],
+  pages_with_unreadable_signs: [],
+  ...change,
+})
+
 export const document = (change: Partial<Document> = {}): Document => ({
   id: 'd1',
+  version: 1,
   title: 'Pump P-1, service manual',
   doc_type: 'manual',
   audience: 'technical',

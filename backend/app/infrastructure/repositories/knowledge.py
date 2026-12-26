@@ -1,35 +1,53 @@
-"""Documents of the knowledge base, their versions, and the checks of their files."""
+"""Documents of the knowledge base, their versions, their jobs, and their text."""
 
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, exists, func, or_, select
+from sqlalchemy import Select, and_, delete, exists, func, not_, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.application.knowledge.documents import Page as TextPage
 from app.application.knowledge.events import JOB
+from app.application.knowledge.prepare import embedded_text
 from app.application.knowledge.registry import (
+    ChunkCount,
+    ChunkText,
     DocumentFilter,
     DocumentRecord,
     JobRecord,
     KnowledgeRef,
+    NewChunk,
     NewDocument,
     NewVersion,
+    ReadPage,
     SameFile,
     VersionRecord,
 )
 from app.application.paging import Page
 from app.common.exceptions import NotFoundError
 from app.common.types import OutboxStatus
-from app.domain.knowledge.documents import OPEN_JOBS, Equipment, VersionStatus
+from app.domain.knowledge.documents import (
+    FIRST_STAGES,
+    OPEN_JOBS,
+    Equipment,
+    JobKind,
+    JobProblem,
+    JobStatus,
+    PageProblem,
+    TextQuality,
+    VersionStatus,
+)
 from app.infrastructure.database.errors import translate_database_error
 from app.infrastructure.database.models import (
     IngestionJob,
+    KnowledgeChunk,
     KnowledgeDocument,
     KnowledgeDocumentModel,
     KnowledgeDocVersion,
+    KnowledgePage,
     OutboxEvent,
     User,
 )
@@ -66,6 +84,12 @@ class SqlKnowledgeRepository:
                 self._own(KnowledgeDocVersion),
                 KnowledgeDocVersion.checksum_sha256 == checksum_sha256,
                 KnowledgeDocVersion.status != VersionStatus.REJECTED,
+                not_(
+                    and_(
+                        KnowledgeDocVersion.status == VersionStatus.REVOKED,
+                        KnowledgeDocVersion.file_deleted_at.is_not(None),
+                    )
+                ),
             )
         ).one_or_none()
         return None if row is None else SameFile(document_id=row.id, title=row.title)
@@ -81,27 +105,24 @@ class SqlKnowledgeRepository:
         )
         self._session.add(document)
         self._session.flush()
-        for one in new.equipment:
+        self._add_equipment(document.id, new.equipment)
+        return document.id
+
+    def _add_equipment(self, document_id: UUID, equipment: Iterable[Equipment]) -> None:
+        for one in equipment:
             self._session.add(
                 KnowledgeDocumentModel(
                     organization_id=self._organization_id,
-                    document_id=document.id,
+                    document_id=document_id,
                     manufacturer=one.manufacturer,
                     model=one.model,
                 )
             )
         self._session.flush()
-        return document.id
 
     def add_version(self, document_id: UUID, new: NewVersion) -> None:
         # Two versions at the same moment must not get the same number.
-        document = self._session.scalars(
-            select(KnowledgeDocument)
-            .where(self._own(KnowledgeDocument), KnowledgeDocument.id == document_id)
-            .with_for_update()
-        ).one_or_none()
-        if document is None:
-            raise NotFoundError()
+        self._one(KnowledgeDocument, document_id, lock=True)
         last = self._session.scalar(
             select(func.max(KnowledgeDocVersion.number)).where(
                 self._own(KnowledgeDocVersion), KnowledgeDocVersion.document_id == document_id
@@ -123,8 +144,10 @@ class SqlKnowledgeRepository:
         )
         self._session.flush()
 
-    def add_job(self, version_id: UUID) -> UUID:
-        job = IngestionJob(organization_id=self._organization_id, document_version_id=version_id)
+    def add_job(self, version_id: UUID, kind: JobKind) -> UUID:
+        job = IngestionJob(
+            organization_id=self._organization_id, document_version_id=version_id, kind=kind
+        )
         self._session.add(job)
         self._session.flush()
         return job.id
@@ -160,26 +183,38 @@ class SqlKnowledgeRepository:
                     self._own(KnowledgeDocVersion),
                     KnowledgeDocVersion.document_id == document.id,
                     KnowledgeDocVersion.status == wanted.status,
-                    self._is_newest(),
+                    self._is_in_the_list(),
                 )
             )
         found = self._session.scalars(statement).all()
         versions = self._versions(
-            KnowledgeDocVersion.document_id.in_([one.id for one in found]), self._is_newest()
+            KnowledgeDocVersion.document_id.in_([one.id for one in found]), self._is_in_the_list()
         )
         return self._records(found, versions)
 
-    def lock_version(self, document_id: UUID, version_id: UUID) -> VersionRecord:
-        self._version(version_id, lock=True)
-        found = self._versions(
-            KnowledgeDocVersion.id == version_id, KnowledgeDocVersion.document_id == document_id
+    def lock_document(self, document_id: UUID) -> DocumentRecord:
+        self._one(KnowledgeDocument, document_id, lock=True)
+        version = KnowledgeDocVersion
+        self._session.execute(
+            select(version.id)
+            .where(self._own(version), version.document_id == document_id)
+            .order_by(version.id)
+            .with_for_update()
         )
-        if not found:
+        self._session.expire_all()
+        return self.get(document_id)
+
+    def lock_version(self, document_id: UUID | None, version_id: UUID) -> VersionRecord:
+        self._version(version_id, lock=True)
+        ((of, version),) = self._versions(KnowledgeDocVersion.id == version_id)
+        if document_id not in (None, of):
             raise NotFoundError()
-        return found[0][1]
+        return version
 
     def job(self, job_id: UUID, *, lock: bool = False) -> JobRecord:
         if lock:
+            # The version first, as everybody else does. Otherwise two could wait for each other.
+            self._version(self._job(job_id).document_version_id, lock=True)
             self._job(job_id, lock=True)
         row = self._session.execute(
             select(IngestionJob, KnowledgeDocVersion)
@@ -198,11 +233,195 @@ class SqlKnowledgeRepository:
     def change_job(self, job_id: UUID, **values: object) -> None:
         self._set(self._job(job_id), values)
 
+    def change_document(
+        self, document_id: UUID, values: Mapping[str, object], equipment: tuple[Equipment, ...]
+    ) -> None:
+        document = self._one(KnowledgeDocument, document_id, lock=True)
+        # Also when only the equipment changes, so that its version counts up.
+        self._set(document, {**values, "updated_at": datetime.now(UTC)})
+        model = KnowledgeDocumentModel
+        self._session.execute(
+            delete(model).where(self._own(model), model.document_id == document_id)
+        )
+        self._add_equipment(document_id, equipment)
+
+    def cancel_open_job(self, version_id: UUID) -> JobKind | None:
+        job = self._session.scalars(
+            select(IngestionJob)
+            .where(
+                self._own(IngestionJob),
+                IngestionJob.document_version_id == version_id,
+                IngestionJob.status.in_(OPEN_JOBS),
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).one_or_none()
+        if job is None:
+            return None
+        self._set(
+            job,
+            {
+                "status": JobStatus.FAILED,
+                "problem": JobProblem.CANCELLED,
+                "stage": job.stage or FIRST_STAGES[job.kind],
+                "ended_at": datetime.now(UTC),
+                "claimed_by": None,
+                "claimed_until": None,
+            },
+        )
+        return job.kind
+
     def rejected_file(self, version_id: UUID) -> str | None:
         version = self._version(version_id, lock=True)
         if version.status is not VersionStatus.REJECTED or version.file_deleted_at is not None:
             return None
         return version.storage_key
+
+    # --- Text -----------------------------------------------------------------------------
+
+    def _pages_of(self, version_id: UUID) -> tuple[Any, ...]:
+        return self._own(KnowledgePage), KnowledgePage.document_version_id == version_id
+
+    def page_numbers(self, version_id: UUID) -> frozenset[int]:
+        return frozenset(
+            self._session.scalars(select(KnowledgePage.number).where(*self._pages_of(version_id)))
+        )
+
+    def add_pages(self, version_id: UUID, pages: Sequence[ReadPage]) -> None:
+        self._session.add_all(
+            KnowledgePage(
+                organization_id=self._organization_id,
+                document_version_id=version_id,
+                number=page.number,
+                text=page.text,
+                problem=page.problem,
+            )
+            for page in pages
+        )
+        self._session.flush()
+
+    def page(self, version_id: UUID, number: int) -> ReadPage | None:
+        row = self._session.scalars(
+            select(KnowledgePage).where(*self._pages_of(version_id), KnowledgePage.number == number)
+        ).one_or_none()
+        if row is None:
+            return None
+        return ReadPage(number=row.number, text=row.text, problem=row.problem)
+
+    def text(self, version_id: UUID) -> tuple[TextPage, ...]:
+        rows = self._session.execute(
+            select(KnowledgePage.number, KnowledgePage.text)
+            .where(
+                *self._pages_of(version_id),
+                KnowledgePage.problem.is_distinct_from(PageProblem.NOT_READ),
+            )
+            .order_by(KnowledgePage.number)
+        )
+        return tuple(TextPage(row.number, row.text) for row in rows)
+
+    def problem_pages(self, version_id: UUID) -> Mapping[PageProblem, tuple[int, ...]]:
+        found: dict[PageProblem, tuple[int, ...]] = {}
+        for number, problem in self._session.execute(
+            select(KnowledgePage.number, KnowledgePage.problem)
+            .where(*self._pages_of(version_id), KnowledgePage.problem.is_not(None))
+            .order_by(KnowledgePage.number)
+        ):
+            if problem is not None:
+                found[problem] = (*found.get(problem, ()), number)
+        return found
+
+    def forget_unread_pages(self, version_id: UUID) -> None:
+        self._session.execute(
+            delete(KnowledgePage).where(
+                *self._pages_of(version_id), KnowledgePage.problem == PageProblem.NOT_READ
+            )
+        )
+
+    def delete_pages(self, version_id: UUID) -> None:
+        self._session.execute(delete(KnowledgePage).where(*self._pages_of(version_id)))
+
+    # --- Chunks ---------------------------------------------------------------------------
+
+    def add_chunks(
+        self, version_id: UUID, job_id: UUID, chunks: Sequence[NewChunk], *, model: str
+    ) -> None:
+        chunk = KnowledgeChunk
+        known = {
+            row.content_hash: row.embedding
+            for row in self._session.execute(
+                select(chunk.content_hash, chunk.embedding).where(
+                    self._own(chunk),
+                    chunk.document_version_id == version_id,
+                    chunk.embedding_model == model,
+                    chunk.embedding.is_not(None),
+                )
+            )
+        }
+        self._session.add_all(
+            KnowledgeChunk(
+                organization_id=self._organization_id,
+                document_version_id=version_id,
+                ingestion_job_id=job_id,
+                position=new.piece.position,
+                text=new.piece.text,
+                context=new.context,
+                section=new.piece.section,
+                page_start=new.piece.page_start,
+                page_end=new.piece.page_end,
+                kind=new.piece.kind,
+                content_hash=new.content_hash,
+                embedding_model=model,
+                embedding=known.get(new.content_hash),
+            )
+            for new in chunks
+        )
+        self._session.flush()
+
+    def count_chunks(self, job_id: UUID) -> ChunkCount:
+        row = self._session.execute(
+            select(
+                func.count().label("total"),
+                func.count(KnowledgeChunk.embedding).label("embedded"),
+            ).where(self._own(KnowledgeChunk), KnowledgeChunk.ingestion_job_id == job_id)
+        ).one()
+        return ChunkCount(total=row.total, embedded=row.embedded)
+
+    def chunks_to_embed(self, job_id: UUID, *, limit: int) -> Sequence[ChunkText]:
+        chunk = KnowledgeChunk
+        rows = self._session.execute(
+            select(chunk.id, chunk.context, chunk.text)
+            .where(self._own(chunk), chunk.ingestion_job_id == job_id, chunk.embedding.is_(None))
+            .order_by(chunk.position)
+            .limit(limit)
+        )
+        return [ChunkText(id=row.id, text=embedded_text(row.context, row.text)) for row in rows]
+
+    def embedding_model(self, job_id: UUID) -> str | None:
+        return self._session.scalar(
+            select(KnowledgeChunk.embedding_model)
+            .where(self._own(KnowledgeChunk), KnowledgeChunk.ingestion_job_id == job_id)
+            .limit(1)
+        )
+
+    def save_vectors(self, vectors: Mapping[UUID, Sequence[float]]) -> None:
+        for chunk_id, vector in vectors.items():
+            self._session.execute(
+                update(KnowledgeChunk)
+                .where(self._own(KnowledgeChunk), KnowledgeChunk.id == chunk_id)
+                .values(embedding=list(vector))
+                .execution_options(synchronize_session=False)
+            )
+
+    def delete_chunks(self, version_id: UUID, *, except_of: Sequence[UUID] = ()) -> None:
+        self._session.execute(
+            delete(KnowledgeChunk)
+            .where(
+                self._own(KnowledgeChunk),
+                KnowledgeChunk.document_version_id == version_id,
+                KnowledgeChunk.ingestion_job_id.not_in(except_of),
+            )
+            .execution_options(synchronize_session=False)
+        )
 
     # --- Helpers --------------------------------------------------------------------------
 
@@ -214,7 +433,7 @@ class SqlKnowledgeRepository:
             setattr(row, field, value)
         self._session.flush()
 
-    def _one[RowT: (KnowledgeDocVersion, IngestionJob)](
+    def _one[RowT: (KnowledgeDocument, KnowledgeDocVersion, IngestionJob)](
         self, model: type[RowT], row_id: UUID, *, lock: bool
     ) -> RowT:
         statement = select(model).where(self._own(model), model.id == row_id)
@@ -244,6 +463,10 @@ class SqlKnowledgeRepository:
         return (
             or_(*contains(text, KnowledgeDocument.title, KnowledgeDocument.publisher), is_about),
         )
+
+    def _is_in_the_list(self) -> Any:
+        """The newest one, and the one that can be found now."""
+        return or_(self._is_newest(), KnowledgeDocVersion.status == VersionStatus.PUBLISHED)
 
     def _is_newest(self) -> Any:
         version = KnowledgeDocVersion.__table__.alias("later")
@@ -291,6 +514,7 @@ class SqlKnowledgeRepository:
         return [
             DocumentRecord(
                 id=document.id,
+                version=document.version,
                 title=document.title,
                 doc_type=document.doc_type,
                 audience=document.audience,
@@ -307,6 +531,7 @@ class SqlKnowledgeRepository:
 def _job_record(job: IngestionJob, version: KnowledgeDocVersion) -> JobRecord:
     return JobRecord(
         id=job.id,
+        kind=job.kind,
         document_id=version.document_id,
         version_id=version.id,
         version_status=version.status,
@@ -315,11 +540,41 @@ def _job_record(job: IngestionJob, version: KnowledgeDocVersion) -> JobRecord:
         status=job.status,
         stage=job.stage,
         problem=job.problem,
+        done=job.done,
+        total=job.total,
         attempts=job.attempts,
         claimed_by=job.claimed_by,
         claimed_until=job.claimed_until,
         created_at=job.created_at,
         ended_at=job.ended_at,
+    )
+
+
+def _quality(version: KnowledgeDocVersion) -> TextQuality | None:
+    if (
+        version.page_count is None
+        or version.pages_not_read is None
+        or version.pages_without_text is None
+        or version.pages_unreadable is None
+    ):
+        return None
+    return TextQuality(
+        pages=version.page_count,
+        not_read=version.pages_not_read,
+        without_text=version.pages_without_text,
+        unreadable=version.pages_unreadable,
+    )
+
+
+def findable(organization_id: UUID) -> tuple[Any, ...]:
+    """Which chunks a search may see: conditions for a query of ``KnowledgeChunk`` joined with
+    ``KnowledgeDocVersion`` on the job (ADR 0014, decision 43). Every search needs them."""
+    return (
+        KnowledgeChunk.organization_id == organization_id,
+        KnowledgeDocVersion.organization_id == organization_id,
+        KnowledgeDocVersion.id == KnowledgeChunk.document_version_id,
+        KnowledgeDocVersion.index_job_id == KnowledgeChunk.ingestion_job_id,
+        KnowledgeDocVersion.status == VersionStatus.PUBLISHED,
     )
 
 
@@ -335,6 +590,15 @@ def _version_record(
         file_name=version.file_name,
         size_bytes=version.size_bytes,
         page_count=version.page_count,
+        index_job_id=version.index_job_id,
+        chunk_count=version.chunk_count,
+        quality=_quality(version),
+        storage_key=version.storage_key,
+        file_deleted_at=version.file_deleted_at,
+        published_at=version.published_at,
+        superseded_at=version.superseded_at,
+        revoked_at=version.revoked_at,
+        revoke_reason=version.revoke_reason,
         uploaded_by=uploaded_by,
         created_at=version.created_at,
         job=_job_record(job, version),
@@ -386,6 +650,22 @@ class SqlKnowledgeDirectory:
             ~has_event,
             limit=limit,
         )
+
+    def of_other_models(self, model: str) -> Sequence[KnowledgeRef]:
+        with self._read() as session:
+            rows = session.execute(
+                select(KnowledgeDocVersion.id, KnowledgeDocVersion.organization_id)
+                .where(
+                    KnowledgeDocVersion.status == VersionStatus.PUBLISHED,
+                    exists().where(
+                        KnowledgeChunk.organization_id == KnowledgeDocVersion.organization_id,
+                        KnowledgeChunk.ingestion_job_id == KnowledgeDocVersion.index_job_id,
+                        KnowledgeChunk.embedding_model != model,
+                    ),
+                )
+                .order_by(KnowledgeDocVersion.published_at)
+            )
+            return [KnowledgeRef(id=row.id, organization_id=row.organization_id) for row in rows]
 
     def rejected_files(self, *, limit: int) -> Sequence[KnowledgeRef]:
         return self._find(

@@ -2,7 +2,8 @@
 
 import json
 import re
-from dataclasses import dataclass, replace
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -10,15 +11,23 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.middleware.body_limit import DOCUMENT_PATHS, MAX_DOCUMENT_BODY_BYTES
-from app.application.knowledge.background import CLAIM_TIME, MAX_ATTEMPTS
+from app.application.knowledge.background import CLAIM_TIME
 from app.application.knowledge.checks import CheckFailedError, FileRefusedError
+from app.application.knowledge.documents import Page
 from app.application.knowledge.events import CHECK_DOCUMENT_EVENT
+from app.application.knowledge.working import MAX_ATTEMPTS
 from app.config import Settings
-from app.domain.knowledge.documents import MAX_FILE_BYTES, JobProblem, JobStatus, Refusal
+from app.domain.knowledge.documents import (
+    MAX_FILE_BYTES,
+    OPEN_JOBS,
+    JobProblem,
+    JobStatus,
+    Refusal,
+)
 from app.domain.organizations.enums import Role
 from app.infrastructure.database.models import (
     AuditEvent,
@@ -26,6 +35,7 @@ from app.infrastructure.database.models import (
     KnowledgeDocVersion,
     OutboxEvent,
 )
+from app.infrastructure.knowledge.embedders import FakeEmbedder
 from app.infrastructure.knowledge.scanners import FAKE_VIRUS, FakeScanner, NoScanner
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
 from app.workers.jobs import (
@@ -72,12 +82,54 @@ class Inspector:
         return self.answer
 
 
+class Reader:
+    """Pages that are easy to tell apart, and what goes wrong with some of them."""
+
+    def __init__(self) -> None:
+        self.asked: list[list[int]] = []
+        self.broken: set[int] = set()
+        self.texts: dict[int, str] = {}
+        self.dies_at: int | None = None
+
+    def read(self, path: Path, numbers: Sequence[int]) -> tuple[Page, ...]:
+        if self.dies_at in numbers:
+            # As if the process had ended: nothing is saved after this.
+            raise SystemExit
+        self.asked.append(list(numbers))
+        if self.broken & set(numbers):
+            raise CheckFailedError(JobProblem.LIMIT_REACHED)
+        return tuple(Page(n, self.texts.get(n, page_text(n))) for n in numbers)
+
+    @property
+    def pages(self) -> list[int]:
+        return [number for numbers in self.asked for number in numbers]
+
+
+def page_text(number: int) -> str:
+    return f"# Part {number}\n\nThe pump shows code E{number}. Check the valve V-{number} first."
+
+
+class CountingEmbedder(FakeEmbedder):
+    def __init__(self, name: str = "fake") -> None:
+        self.name = name
+        self.texts: list[str] = []
+        self.dies_after: int | None = None
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        if self.dies_after is not None and len(self.texts) >= self.dies_after:
+            raise SystemExit
+        self.texts += texts
+        return super().embed_passages(texts)
+
+
 @dataclass
 class Knowledge:
     http: Http
     session_factory: Factory
     services: Services
     inspector: Inspector
+    reader: Reader = field(default_factory=Reader)
+    embedder: CountingEmbedder = field(default_factory=CountingEmbedder)
 
     @property
     def world(self) -> World:
@@ -115,6 +167,22 @@ class Knowledge:
         OutboxDispatcher(
             self.session_factory, direct_handlers(self.services), self.world.organization_id
         ).run_once()
+
+    def work_until_done(self) -> None:
+        """Also what these jobs have asked for."""
+        for _ in range(20):
+            self.work()
+            with self.session_factory() as session:
+                if not session.scalar(
+                    select(func.count())
+                    .select_from(IngestionJob)
+                    .where(
+                        IngestionJob.organization_id == self.world.organization_id,
+                        IngestionJob.status.in_(OPEN_JOBS),
+                    )
+                ):
+                    return
+        raise AssertionError("a job never ends")
 
     def with_scanner(self, scanner: Any) -> None:
         self.services = replace(self.services, scanner=scanner)
@@ -196,8 +264,15 @@ def knowledge(
 ) -> Knowledge:
     services = Services.build(db_settings, session_factory=session_factory, provider=clerk)
     inspector = Inspector()
-    services = replace(services, scanner=FakeScanner(), inspector=inspector)
-    return Knowledge(http, session_factory, services, inspector)
+    found = Knowledge(http, session_factory, services, inspector)
+    found.services = replace(
+        services,
+        scanner=FakeScanner(),
+        inspector=inspector,
+        reader=found.reader,
+        embedder=found.embedder,
+    )
+    return found
 
 
 # --- The whole way ------------------------------------------------------------------------
@@ -208,7 +283,7 @@ def test_from_the_upload_to_a_checked_file(knowledge: Knowledge, db_settings: Se
     real = Services.build(
         db_settings, session_factory=knowledge.session_factory, provider=FakeClerk()
     )
-    knowledge.services = replace(real, scanner=FakeScanner())
+    knowledge.services = replace(real, scanner=FakeScanner(), embedder=FakeEmbedder())
 
     uploaded = knowledge.upload(pdf(3), name="C:\\manuals\\pump.pdf")
     assert knowledge.state(uploaded) == ("queued", "quarantined", None, None)
@@ -227,7 +302,7 @@ def test_from_the_upload_to_a_checked_file(knowledge: Knowledge, db_settings: Se
     (version,) = shown["versions"]
     assert version["file_name"] == "pump.pdf"
     assert (version["number"], version["revision"], version["page_count"]) == (1, "Rev. A", 3)
-    assert version["allowed_actions"] == []
+    assert version["allowed_actions"] == ["publish", "prepare", "revoke"]
     assert knowledge.files() == {uploaded["version_id"]}
     # No copy is left.
     assert not list(real.work_folder.iterdir())
@@ -235,6 +310,7 @@ def test_from_the_upload_to_a_checked_file(knowledge: Knowledge, db_settings: Se
         "knowledge.document_registered",
         "knowledge.version_uploaded",
         "knowledge.version_checked",
+        "knowledge.version_prepared",
     ]
 
 
@@ -316,7 +392,7 @@ def test_without_a_scanner_the_file_waits_and_can_be_checked_later(knowledge: Kn
 
     assert knowledge.state(second.json()) == ("succeeded", "checked", None, None)
     (version,) = knowledge.document(uploaded)["versions"]
-    assert version["operation"]["id"] == second.json()["operation_id"]
+    assert version["operation"]["type"] == "document_preparation"
 
 
 @pytest.mark.parametrize(

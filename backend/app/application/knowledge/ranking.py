@@ -9,7 +9,7 @@ ordered by meaning: searching for ordinary words as well made the results worse.
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from app.application.knowledge.documents import PieceKind
+from app.domain.knowledge.documents import PieceKind
 
 NAMES_BUT_DOES_NOT_EXPLAIN = frozenset({PieceKind.DIAGRAM, PieceKind.CONTENTS})
 

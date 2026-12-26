@@ -3,9 +3,26 @@ import userEvent from '@testing-library/user-event'
 import type { Document } from '@/features/admin/knowledge/queries'
 import { openAsAdmin } from '@/test/admin'
 import { heading } from '@/test/customer'
-import { press } from '@/test/dialog'
-import { document, version, waiting, withoutScanner } from '@/test/knowledge'
-import { answerGet, answerPost, answerUpload, page, refusal } from '@/test/server'
+import { dialog, field, isClosed, press, send } from '@/test/dialog'
+import {
+  document,
+  inPreparation,
+  pageText,
+  published,
+  ready,
+  version,
+  waiting,
+  withoutScanner,
+} from '@/test/knowledge'
+import {
+  answerDelete,
+  answerGet,
+  answerPatch,
+  answerPost,
+  answerUpload,
+  page,
+  refusal,
+} from '@/test/server'
 
 vi.mock('@clerk/react', () => import('@/test/clerk'))
 
@@ -140,10 +157,10 @@ describe('one document', () => {
     const versions = await open()
     expect(versions).toHaveTextContent('Waiting for the check')
 
-    shown = document({ versions: [version()] })
-    await waitFor(() => expect(versions).toHaveTextContent('Checked'), { timeout: 5000 })
+    shown = document({ versions: [inPreparation] })
+    await waitFor(() => expect(versions).toHaveTextContent('Being prepared'), { timeout: 5000 })
     expect(versions).toHaveTextContent('44 pages')
-    expect(versions).toHaveTextContent('It cannot be searched yet.')
+    expect(versions).toHaveTextContent('20 of 44 pages were read')
   })
 
   it('says why a file was refused', async () => {
@@ -153,7 +170,7 @@ describe('one document', () => {
     const versions = await open()
     expect(versions).toHaveTextContent('Refused')
     expect(versions).toHaveTextContent('protected by a password')
-    expect(screen.queryByRole('button', { name: 'Check again' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Check again/ })).not.toBeInTheDocument()
   })
 
   it('checks a file again after a check that did not work', async () => {
@@ -164,7 +181,7 @@ describe('one document', () => {
     })
     const versions = await open()
     expect(versions).toHaveTextContent('No virus scanner is available')
-    await press('Check again')
+    await press(/^Check again/)
 
     await waitFor(() => expect(versions).toHaveTextContent('Waiting for the check'))
     expect(asked).toHaveLength(1)
@@ -182,5 +199,177 @@ describe('one document', () => {
 
     await heading(shown.title)
     expect(sent[0]).toMatchObject({ name: 'pump.pdf', details: { revision: 'Rev. B' } })
+  })
+})
+
+describe('publishing', () => {
+  const VERSION = '/knowledge/documents/d1/versions/v2'
+  const second = (change = {}) => ready({ id: 'v2', number: 2, revision: 'Rev. B', ...change })
+  const open = async (...versions: Document['versions']) => {
+    shown = document({ versions })
+    openAsAdmin('/admin/knowledge/d1')
+    await heading(shown.title)
+    return screen.findByRole('list', { name: 'Versions' })
+  }
+
+  it('says which version it takes the place of', async () => {
+    const versions = await open(second(), published())
+    const sent = answerPost(`${VERSION}/publish`, () => {
+      shown = document({
+        versions: [
+          published({ id: 'v2', number: 2 }),
+          version({ status: 'superseded', allowed_actions: ['prepare', 'revoke'] }),
+        ],
+      })
+      return Response.json(shown)
+    })
+    expect(versions).toHaveTextContent('Ready to publish')
+    await press('Publish Version 2 (Rev. B)')
+    expect(screen.getByRole('dialog')).toHaveTextContent('Version 1 will not be found any more.')
+    await send('Publish')
+
+    await isClosed()
+    expect(sent[0]!.body).toEqual({ accept_warnings: false })
+    await waitFor(() => expect(versions).toHaveTextContent('Replaced'))
+    expect(screen.queryByRole('button', { name: /^Publish/ })).not.toBeInTheDocument()
+  })
+
+  it('names the warnings, and sends that the admin has seen them', async () => {
+    const versions = await open(second({ warnings: ['unreadable_signs'] }))
+    const sent = answerPost(`${VERSION}/publish`, () => Response.json(shown))
+    expect(within(versions).getByRole('list', { name: 'Warnings' })).toHaveTextContent(
+      'signs that nobody can search',
+    )
+    await press(/^Publish/)
+    expect(screen.getByRole('dialog')).toHaveTextContent('signs that nobody can search')
+    await send('Publish anyway')
+    await isClosed()
+    expect(sent[0]!.body).toEqual({ accept_warnings: true })
+  })
+
+  it('revokes only with a reason', async () => {
+    await open(published({ id: 'v2' }))
+    const sent = answerPost(`${VERSION}/revoke`, () => {
+      shown = document({
+        versions: [
+          version({
+            id: 'v2',
+            status: 'revoked',
+            revoke_reason: 'Wrong pressure',
+            allowed_actions: ['delete_file'],
+          }),
+        ],
+      })
+      return Response.json(shown)
+    })
+    await press(/^Revoke/)
+    await send('Revoke')
+    expect(await dialog().findByText('Say why it is revoked.')).toBeInTheDocument()
+    await userEvent.type(field('Why?'), 'Wrong pressure')
+    await send('Revoke')
+    await isClosed()
+    expect(sent[0]!.body).toEqual({ reason: 'Wrong pressure' })
+
+    const deleted = answerDelete(`${VERSION}/file`)
+    expect(await screen.findByText(/Reason: Wrong pressure/)).toBeInTheDocument()
+    await press(/^Delete the file/)
+    await send('Delete the file')
+    await isClosed()
+    expect(deleted).toHaveLength(1)
+  })
+
+  it('says why a preparation did not work, and starts it again', async () => {
+    const versions = await open(
+      second({
+        is_ready: false,
+        allowed_actions: ['prepare', 'revoke'],
+        operation: {
+          type: 'document_preparation',
+          status: 'failed',
+          problem: 'embedder_unavailable',
+        },
+      }),
+    )
+    const asked = answerPost(`${VERSION}/prepare`, saved)
+    expect(versions).toHaveTextContent('Not prepared')
+    expect(versions).toHaveTextContent('is not set up on the server')
+    await press(/^Prepare again/)
+    await waitFor(() => expect(asked).toHaveLength(1))
+  })
+})
+
+describe('the text of a version', () => {
+  it('shows a page, and leads to those with a problem', async () => {
+    const asked = answerGet('/knowledge/documents/d1/versions/v1/text', (request) => {
+      const number = Number(new URL(request.url).searchParams.get('page'))
+      const problems = { pages_with_unreadable_signs: [9], pages_not_read: [12] }
+      return Response.json(
+        number === 9
+          ? pageText({ page: 9, text: '<b>\ue011</b>', problem: 'unreadable_signs', ...problems })
+          : pageText({ page: number, ...problems }),
+      )
+    })
+    shown = document({ versions: [ready()] })
+    openAsAdmin('/admin/knowledge/d1')
+    await heading(shown.title)
+    await userEvent.click(await screen.findByRole('link', { name: /^Look at the text/ }))
+    await heading('The text as it was read')
+    expect(await screen.findByText('# Error codes')).toBeInTheDocument()
+    expect(screen.getByText('Page 1 of 44')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('link', { name: 'Page 9' }))
+    // Text of a stranger, and never a part of the page.
+    expect(await screen.findByText('<b>\ue011</b>')).toBeInTheDocument()
+    expect(screen.getByText(/became signs that nobody can search/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: 'Next page' }))
+    expect(await screen.findByText('Page 10 of 44')).toBeInTheDocument()
+    expect(asked).toHaveLength(3)
+  })
+})
+
+describe('editing the details', () => {
+  const open = async () => {
+    openAsAdmin('/admin/knowledge/d1/edit')
+    await heading('Edit the details')
+    return screen.findByLabelText('Title')
+  }
+
+  it('sends only what changed', async () => {
+    const sent = answerPatch('/knowledge/documents/d1', () => Response.json(shown))
+    const title = await open()
+    expect(title).toHaveValue(shown.title)
+    expect(screen.queryByLabelText(/^Revision/)).not.toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText(/^Publisher/))
+    await userEvent.click(screen.getByLabelText(/^Customers too/))
+    await press('Save')
+
+    await heading(shown.title)
+    expect(sent[0]!.body).toEqual({
+      expected_version: 1,
+      publisher: null,
+      audience: 'customer',
+    })
+  })
+
+  it('shows what somebody else has saved, and keeps what was typed', async () => {
+    let answers = 0
+    const sent = answerPatch('/knowledge/documents/d1', () => {
+      if (answers++ > 0) return Response.json(shown)
+      shown = document({ version: 5, language: 'de' })
+      return refusal(409, 'STALE_VERSION', { current_version: 5 })
+    })
+    const title = await open()
+    await userEvent.type(title, ' 2')
+    await press('Save')
+    const latest = await screen.findByRole('region', { name: 'Saved now' })
+    await waitFor(() => expect(latest).toHaveTextContent('Language: German'))
+    expect(title).toHaveValue('Pump P-1, service manual 2')
+
+    await press('Save')
+    await heading(shown.title)
+    expect(sent[1]!.body).toEqual({
+      expected_version: 5,
+      title: 'Pump P-1, service manual 2',
+    })
   })
 })

@@ -101,6 +101,8 @@ def test_migrations_match_the_models(database_url: str, engine: Engine) -> None:
 
     with temporary_database() as models_url:
         models_engine = create_engine(models_url)
+        with models_engine.begin() as connection:
+            connection.execute(text("CREATE EXTENSION vector"))
         Base.metadata.create_all(models_engine)
         expected = _schema(models_engine)
         models_engine.dispose()
@@ -632,4 +634,80 @@ def test_going_back_deletes_only_the_cards_of_technicians(
             )
         )
     assert (list(kept), cards, blockers) == (["answer_question", "cancel_complaint"], 2, 1)
+    command.upgrade(config, "head")
+
+
+def test_going_back_leaves_documents_that_can_be_checked(database_url: str, engine: Engine) -> None:
+    """0030: before it, nothing could be published."""
+    config = alembic_config(database_url)
+    command.upgrade(config, "0029")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                """
+                INSERT INTO organizations (id, name, status)
+                VALUES (md5('docs')::uuid, 'Docs', 'active');
+                INSERT INTO users (id, email, display_name, status)
+                VALUES (md5('admin')::uuid, 'docs@example.test', 'Admin', 'active');
+                INSERT INTO knowledge_documents (id, organization_id, title, doc_type, audience,
+                    language)
+                VALUES (md5('doc')::uuid, md5('docs')::uuid, 'Pump', 'manual', 'technical', 'en');
+                INSERT INTO knowledge_doc_versions (id, organization_id, document_id, number,
+                    status, file_name, storage_key, checksum_sha256, size_bytes, page_count,
+                    uploaded_by_user_id, checked_at)
+                SELECT md5('v' || n)::uuid, md5('docs')::uuid, md5('doc')::uuid, n, 'checked',
+                       'a.pdf', 'k', 'sum' || n, 1, 1, md5('admin')::uuid, now()
+                FROM generate_series(1, 4) AS n;
+                INSERT INTO ingestion_jobs (id, organization_id, document_version_id, status,
+                    stage, attempts, ended_at)
+                VALUES (gen_random_uuid(), md5('docs')::uuid, md5('v1')::uuid, 'succeeded',
+                    'reading', 1, now());
+                """
+            )
+        )
+    command.upgrade(config, "0030")
+    with engine.begin() as connection:
+        assert connection.execute(
+            text("SELECT d.version, j.kind FROM knowledge_documents d, ingestion_jobs j")
+        ).all() == [(1, "check")]
+        connection.execute(
+            text(
+                """
+                INSERT INTO ingestion_jobs (id, organization_id, document_version_id, kind, status,
+                    stage, attempts, ended_at)
+                VALUES (md5('job')::uuid, md5('docs')::uuid, md5('v1')::uuid, 'prepare',
+                    'succeeded', 'embedding', 1, now());
+                INSERT INTO knowledge_chunks (id, organization_id, document_version_id,
+                    ingestion_job_id, position, text, context, section, page_start, page_end, kind,
+                    content_hash, embedding_model)
+                VALUES (gen_random_uuid(), md5('docs')::uuid, md5('v1')::uuid, md5('job')::uuid, 0,
+                    'x', '', '', 1, 1, 'text', 'h', 'fake');
+                UPDATE knowledge_doc_versions SET status = 'published', published_at = now(),
+                    index_job_id = md5('job')::uuid WHERE number = 1;
+                UPDATE knowledge_doc_versions SET status = 'superseded', superseded_at = now()
+                    WHERE number = 2;
+                UPDATE knowledge_doc_versions SET status = 'revoked', revoked_at = now()
+                    WHERE number IN (3, 4);
+                UPDATE knowledge_doc_versions SET file_deleted_at = now() WHERE number = 4;
+                """
+            )
+        )
+        for wrong in (
+            # Two versions of one document can never be found.
+            "UPDATE knowledge_doc_versions SET status = 'published', published_at = now(),"
+            " superseded_at = NULL, index_job_id = md5('job')::uuid WHERE number = 2",
+            "UPDATE knowledge_doc_versions SET index_job_id = NULL WHERE number = 1",
+        ):
+            with pytest.raises(IntegrityError), connection.begin_nested():
+                connection.execute(text(wrong))
+
+    command.downgrade(config, "0029")
+
+    with engine.connect() as connection:
+        versions = connection.execute(
+            text("SELECT status, refusal FROM knowledge_doc_versions ORDER BY number")
+        ).all()
+        jobs = connection.scalar(text("SELECT count(*) FROM ingestion_jobs"))
+    assert versions == [("checked", None)] * 3 + [("rejected", "file_missing")]
+    assert jobs == 1
     command.upgrade(config, "head")

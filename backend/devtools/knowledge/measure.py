@@ -25,6 +25,7 @@ from sqlalchemy import Connection, create_engine, text
 
 from app.application.knowledge.documents import Page, Piece
 from app.application.knowledge.identifiers import identifiers
+from app.application.knowledge.prepare import context_line, embedded_text
 from app.application.knowledge.ranking import Candidate, Hit, rank
 from app.config import Settings
 from app.infrastructure.knowledge.embedding import (
@@ -32,7 +33,7 @@ from app.infrastructure.knowledge.embedding import (
     MULTILINGUAL_E5_SMALL,
     OnnxEmbedder,
 )
-from app.infrastructure.knowledge.splitting import split, with_context
+from app.infrastructure.knowledge.splitting import split
 from devtools.knowledge.load import LOCAL, MANUALS
 from devtools.knowledge.targets import TARGETS
 
@@ -77,7 +78,9 @@ def corpus(size: int) -> list[Entry]:
                 manual["org"],
                 manual["public"],
                 piece,
-                with_context(piece, title=manual["title"], models=manual["models"]),
+                embedded_text(
+                    context_line(piece, title=manual["title"], models=manual["models"]), piece.text
+                ),
             )
             for piece in pieces
         ]

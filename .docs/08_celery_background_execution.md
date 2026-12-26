@@ -356,7 +356,7 @@ Run its workers on their own: `celery -A app.workers.celery_app worker -Q
 workflow`. Each event type has exactly one consumer: the dispatcher refuses to
 start when a type is both a workflow event and a job.
 
-Phase 10, Part B adds `ingestion` (ADR 0014). It has only `check_document`. Run
+Phase 10 adds `ingestion` (ADR 0014). It has `check_document` (Part B) and `prepare_document` (Part C). Run
 its worker on its own too, with one task at a time: `-Q ingestion
 --concurrency 1`. Until then, a worker without `-Q` also took the events of the
 workflow by mistake.
@@ -568,7 +568,7 @@ straightforward pipeline, Celery task chaining/grouping may be enough.
 For complex durable ingestion with many stages, explicit persisted job
 state and stage transitions may be warranted.
 
-Stage behavior (stages wrap LangChain loaders, splitters, `Embeddings`, and `PGVectorStore`; tasks stay thin, Doc 07 §3.1): 1. Validate file and job. 2. Extract content. 3. Normalize and enrich. 4. Chunk. 5. Generate embeddings. 6. Run quality
+Stage behavior (tasks stay thin, Doc 07 §3.1): 1. Validate file and job. 2. Extract content. 3. Normalize and enrich. 4. Chunk. 5. Generate embeddings. 6. Run quality
 checks. 7. Publish atomically. 8. Record completion.
 
 Each stage should be safe to retry or produce immutable stage artifacts
@@ -579,7 +579,21 @@ keyed by content/version.
 - A worker claims the job for 11 minutes, longer than a task may run. After its death, the next one starts the check again. After five attempts the job is `failed` with `gave_up`.
 - Nothing about the version changes before the end. Then the result, the job, the audit entry and the receipt of the event are saved in one transaction.
 - When the database or the storage cannot be reached, the task is tried again. Every other failure ends the job with its problem, and an admin can check the file again.
-- Every 10 minutes `resume_document_checks` asks again for checks that no event will start. Every hour `delete_rejected_documents` deletes files of rejected versions that are still there, and old work folders.
+- Every 10 minutes `resume_document_checks` asks again for checks and preparations that no event will start. Every hour `delete_rejected_documents` deletes files of rejected versions that are still there, and old work folders.
+
+**As built (Phase 10, Part C).** `prepare_document` (event `KnowledgePreparationRequested`, queue `ingestion`) makes a checked version ready to be published. A good check asks for it by itself.
+
+| Stage | Step | Saved after each step |
+|---|---|---|
+| `extracting` | Ten pages in a process of their own | The pages |
+| `extracting` | Cutting the whole text | All chunks without vectors, in one transaction |
+| `embedding` | 32 chunks | Their vectors |
+| the end | The version points to the new chunks, and the earlier ones are deleted | Everything in one transaction, with the audit entry and the receipt |
+
+- **Time.** After four minutes a task stops by itself and leaves the rest to a new event. So no task gets near the limit of ten minutes, and the check of another file gets its turn. Every task does at least one step.
+- **Crashes.** The claim is three minutes and is renewed with each step. After that, the next worker goes on after the last step that was saved. Five starts without any progress end the job with `gave_up`.
+- **Cancelling.** Revoking a version or changing its title, kind or models ends the open job with `cancelled`. A worker that still has it saves nothing any more, because it checks its claim in every transaction.
+- **Locks** are always taken in the order document, version, job.
 
 ### 13.1 Setup imports
 

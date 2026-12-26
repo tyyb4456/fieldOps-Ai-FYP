@@ -155,6 +155,18 @@ def _values(text: str) -> set[Decimal]:
     return {Decimal(one.replace(",", ".")) for one in re.findall(r"\d+(?:[.,]\d+)?", text)}
 
 
+# The tools say when something was, often to the minute. These digits count nothing and measure
+# nothing: otherwise "47 jobs" would be true whenever a record is from 05:47.
+_DATE = r"\b\d{4}-\d\d-\d\d\b"
+_CLOCK = r"\b(\d{1,2}):(\d\d)\b"
+
+
+def _without_known_minutes(answer: str, sources: str) -> str:
+    """A minute may be said, but only as a part of a time: "05:47", and not "47 jobs"."""
+    minutes = {match[2] for match in re.finditer(_CLOCK, sources)}
+    return re.sub(_CLOCK, lambda match: match[1] if match[2] in minutes else match[0], answer)
+
+
 def _is_time(match: re.Match[str]) -> int:
     return int(match[1]) % 12 or 12
 
@@ -202,7 +214,7 @@ def not_from_the_records(answer: str, told: Sequence[str], said: Iterable[str]) 
             problems.append(Problem(Kind.QUALITY, f"a job that no record has: {reference}"))
     rest = re.sub(_REFERENCE, " ", answer, flags=re.IGNORECASE)
     plain = re.sub(f"{_REFERENCE}|{_ID}", " ", sources, flags=re.IGNORECASE)
-    values = _values(plain)
+    values = _values(re.sub(f"{_DATE}|{_CLOCK}", " ", plain))
     made_up = sorted(
         {
             match[0].strip()
@@ -215,8 +227,9 @@ def not_from_the_records(answer: str, told: Sequence[str], said: Iterable[str]) 
         for one in made_up:
             rest = rest.replace(one, " ")
     # 16:00 can be said as 4 o'clock.
-    clock = {_is_time(match) for match in re.finditer(r"\b(\d{1,2}):\d\d\b", plain)}
-    known = _numbers(plain) | _IN_THE_RULES | clock | _counts(told)
+    clock = {_is_time(match) for match in re.finditer(_CLOCK, plain)}
+    rest = _without_known_minutes(rest, plain)
+    known = _numbers(re.sub(_CLOCK, r"\1", plain)) | _IN_THE_RULES | clock | _counts(told)
     unknown = sorted(_numbers(rest) - known)
     if unknown:
         problems.append(Problem(Kind.QUALITY, f"numbers that no record has: {unknown}"))

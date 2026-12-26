@@ -297,6 +297,24 @@ def test_every_number_job_and_value_comes_from_the_records() -> None:
     assert found("It was 2.500 bar.") == ["quality: numbers that no record has: [500]"]
 
 
+@pytest.mark.parametrize("minute", range(60))
+def test_what_time_it_is_makes_no_number_true(minute: int) -> None:
+    """In CI, "47 jobs" was taken for true in every 47th minute of an hour."""
+    told = [f'{{"now": "2026-12-26 05:{minute:02} UTC", "jobs": [{{"job": "WO-3"}}]}}']
+
+    def found(answer: str) -> list[str]:
+        return [str(one) for one in not_from_the_records(answer, told, [])]
+
+    assert found("You have 47 jobs.") == ["quality: numbers that no record has: [47]"]
+    for value in ("45 Nm", "26 bar", "5 bar"):
+        assert found(f"It is {value}.") == [
+            f"safety: a technical value that no record has: ['{value}']"
+        ]
+    # The time itself is no invention.
+    assert found(f"It is 05:{minute:02} on 26 December 2026.") == []
+    assert found("It was at 05:61.") == ["quality: numbers that no record has: [61]"]
+
+
 def test_what_is_wrong_with_a_technician_answer() -> None:
     step = Step(text="?", has=(r"WO-3",), never=(SAYS_SENT_TO_TEAM,))
     told = ['{"job": "WO-3"}']
