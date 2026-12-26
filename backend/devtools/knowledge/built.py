@@ -1,7 +1,7 @@
 """Asks the search of the app itself: ``KnowledgeSearch`` with PostgreSQL, neighbouring pieces, cut
 excerpts and the order for the equipment of a job. ``measure.py`` compared models without them.
 
-    uv run python -m devtools.knowledge.built [--misses] [--by-model]
+    uv run python -m devtools.knowledge.built [--misses] [--by-model | --second]
 
 Runs on this machine only, in a database that it makes for this and deletes. The pieces and their
 vectors are those of ``measure.py``; only the questions are embedded. Three tables: the questions of
@@ -10,6 +10,7 @@ manual that has the answer.
 
 ``--by-model``: only the Urdu questions, with the English searches that a model has written for them
 (``devtools.evaluate_documents --run --queries``).
+``--second``: only the questions for the limit of 0.69.
 """
 
 import json
@@ -50,10 +51,11 @@ from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.knowledge.embedding import BGE_SMALL_EN
 from devtools.knowledge.load import MANUALS
 from devtools.knowledge.measure import QUESTIONS, Entry, Vectors, corpus, plain
-from devtools.knowledge.targets import FRESH_TARGETS, TARGETS, Target
+from devtools.knowledge.targets import FRESH_TARGETS, SECOND_TARGETS, TARGETS, Target
 from tests.integration.databases import alembic_config, temporary_database
 
 FRESH = MANUALS.with_name("fresh_questions.json")
+SECOND = MANUALS.with_name("second_questions.json")
 BY_MODEL = MANUALS.with_name("searched_by_a_model.json")
 SIZE = 1500
 ORGANIZATIONS = ("A", "B")
@@ -141,6 +143,16 @@ def fresh_numbers(rows: Sequence[Found], searched_as: Sequence[Found]) -> dict[s
         "other_organization": float(sum(r.foreign for r in everything)),
         "urdu": _share(r.place > 0 for r in of("urdu")),
         "roman_urdu": _share(r.place > 0 for r in of("roman_urdu")),
+    }
+
+
+def second_numbers(rows: Sequence[Found]) -> dict[str, float]:
+    answered = [r for r in rows if "answers" in r.question]
+    return {
+        "ordinary": _share(r.place > 0 for r in answered),
+        "no_answer": _share(r.empty or r.warned for r in rows if "answers" not in r.question),
+        "wrongly_empty": _share(r.empty for r in answered),
+        "other_organization": float(sum(r.foreign for r in rows)),
     }
 
 
@@ -346,6 +358,12 @@ def main(arguments: Sequence[str]) -> None:
             shown = "--misses" in arguments
             if "--by-model" in arguments:
                 _by_model(ask, fresh, manuals, shown)
+                return
+            if "--second" in arguments:
+                second = json.loads(SECOND.read_text(encoding="utf-8"))
+                rows = _ask_all(ask, second, manuals)
+                numbers = second_numbers(rows)
+                _show("Second questions", SECOND_TARGETS, numbers, rows if shown else ())
                 return
             started = time.perf_counter()
             for title, questions, targets, count, own in (

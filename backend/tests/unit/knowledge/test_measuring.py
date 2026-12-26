@@ -9,10 +9,17 @@ from app.application.knowledge.identifiers import identifiers
 from app.application.knowledge.ranking import Candidate, Hit
 from app.application.knowledge.retrieval import Applies, Evidence, SearchResult
 from app.domain.knowledge.documents import DocType, PieceKind
-from devtools.knowledge.built import FRESH, fresh_numbers, look, part_a_numbers
+from devtools.knowledge.built import (
+    FRESH,
+    SECOND,
+    fresh_numbers,
+    look,
+    part_a_numbers,
+    second_numbers,
+)
 from devtools.knowledge.load import MANUALS
 from devtools.knowledge.measure import QUESTIONS, Row, first_right, numbers
-from devtools.knowledge.targets import FRESH_TARGETS, TARGETS
+from devtools.knowledge.targets import FRESH_TARGETS, SECOND_TARGETS, TARGETS
 
 
 def _questions() -> list[dict[str, Any]]:
@@ -139,4 +146,14 @@ def test_every_fresh_target_is_measured() -> None:
     rows = [look(question, SearchResult(results=()), _MANUALS, None)]
 
     assert {t.name for t in FRESH_TARGETS} == fresh_numbers(rows, rows).keys()
+    assert {t.name for t in SECOND_TARGETS} == second_numbers(rows).keys()
     assert {t.name for t in TARGETS} == part_a_numbers(rows, rows).keys()
+
+
+def test_the_second_questions_are_new() -> None:
+    second = json.loads(SECOND.read_text(encoding="utf-8"))
+    fresh = json.loads(FRESH.read_text(encoding="utf-8"))
+
+    assert Counter(q["kind"] for q in second) == {"ordinary": 30, "no_answer": 20}
+    assert len({q["id"] for q in second}) == len(second)
+    assert not {q["text"] for q in second} & {q["text"] for q in [*fresh, *_questions()]}

@@ -57,3 +57,12 @@ FRESH_TARGETS = (
     Target(name="urdu", at_least=0.60, only_a_goal=True),
     Target(name="roman_urdu", at_least=0.60, only_a_goal=True),
 )
+
+# For the limit of 0.69, written down with ``second_questions.json`` and before its first run. The
+# passages were drawn at random. "ordinary" is not expected to be met: no limit reached it before.
+SECOND_TARGETS = (
+    Target(name="ordinary", at_least=0.80),
+    Target(name="no_answer", at_least=0.90),
+    Target(name="wrongly_empty", at_most=0.05),
+    Target(name="other_organization", at_most=0.0),
+)
