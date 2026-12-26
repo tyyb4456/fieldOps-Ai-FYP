@@ -14,9 +14,10 @@ import { AddFilesDialog } from '@/features/files/add-files-dialog'
 import { FilesSection } from '@/features/files/saved-files'
 import { AnswerDialog } from '@/features/questions/answer-dialog'
 import type { Question } from '@/features/questions/use-answer'
+import { CompletionReports } from '@/features/reports/completion-report'
 import type { Schemas } from '@/lib/api/client'
 import { messageOf } from '@/lib/api/errors'
-import { complaintPath } from './paths'
+import { complaintPath, reportPath } from './paths'
 import { CancelDialog, NoteDialog, NotFixedDialog, ReopenDialog } from './dialogs'
 import { useResolve } from './queries'
 import { CLOSED_BY, happened, STATUS, who } from './words'
@@ -69,10 +70,20 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
       ))}
       <CancellationRequest request={complaint.cancellation_request} />
 
+      <CompletionReports
+        complaintId={complaint.complaint_id}
+        title="What we did"
+        footer={({ report_id }) => (
+          <Button asChild variant="outline" className="sm:self-start">
+            <Link to={reportPath(complaint.complaint_id, report_id)}>Open to print or save</Link>
+          </Button>
+        )}
+      />
       <Problem complaint={complaint} />
       <Related related={complaint.related} pathTo={complaintPath} statuses={STATUS} />
       <Notes notes={complaint.notes} />
-      <FilesSection complaintId={complaint.complaint_id} showBy={false} />
+      {/* What the technician shared is with the report. */}
+      <FilesSection complaintId={complaint.complaint_id} showBy={false} only="customer" />
 
       <div className="flex flex-col gap-3 not-has-[button,a]:hidden">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">

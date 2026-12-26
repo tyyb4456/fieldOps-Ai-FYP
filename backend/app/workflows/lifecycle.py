@@ -484,8 +484,8 @@ def _build_nodes(steps: _Steps) -> dict[Node, tuple[Callable[..., Command[Any]],
     def generate_completion_report(
         state: LifecycleState, runtime: Runtime[WorkflowContext]
     ) -> Command[Any]:
-        # A generated report comes in Phase 11 (ADR 0011, decision 6). The admin reviews the
-        # technician's report.
+        # The admin reviews the technician's report. Accepting it saves the one for the customer
+        # (ADR 0015, decision 29).
         return _go(Node.AWAIT_REPORT_REVIEW, stage=Stage.COMPLETION_REVIEW.value)
 
     def await_report_review(

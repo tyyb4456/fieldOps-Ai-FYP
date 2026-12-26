@@ -416,6 +416,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/complaints/{complaint_id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Completion Reports
+         * @description What was done, for the customer. The newest first: there is one for each finished job, and
+         *     none for jobs from before these reports existed. Not for technicians.
+         */
+        get: operations["list_completion_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/complaints/{complaint_id}/notes": {
         parameters: {
             query?: never;
@@ -3092,6 +3113,46 @@ export interface components {
          * @enum {string}
          */
         CompletionOutcome: "fixed" | "not_fixed";
+        /** CompletionReportList */
+        CompletionReportList: {
+            /** Items */
+            items: components["schemas"]["CompletionReportOut"][];
+        };
+        /**
+         * CompletionReportOut
+         * @description What was done, in the words of the technician and as an admin approved it. It never
+         *     says who the technician was.
+         */
+        CompletionReportOut: {
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            /** Complaint Reference */
+            complaint_reference: string;
+            /** @description As it was called when the job ended. */
+            equipment: components["schemas"]["AssetDetails"] | null;
+            /**
+             * Finished At
+             * @description Null: the job is not finished, and only admins see the report.
+             */
+            finished_at: string | null;
+            /**
+             * Outcome
+             * @default fixed
+             * @constant
+             */
+            outcome: "fixed";
+            /** Work Performed */
+            work_performed: string[];
+            /** Parts Used */
+            parts_used: string[];
+            /** Observations */
+            observations: string[];
+            /** Files */
+            files: components["schemas"]["FileOut"][];
+        };
         /**
          * Confidence
          * @enum {string}
@@ -3414,6 +3475,32 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /**
+         * CustomerReportChoices
+         * @description What the customer reads of the technician's report. A line is shown as it is, or not.
+         */
+        CustomerReportChoices: {
+            /**
+             * Hidden Work
+             * @description Places in the list of the same name in `report`, from 0.
+             */
+            hidden_work?: number[];
+            /**
+             * Hidden Parts
+             * @description Places in the list of the same name in `report`, from 0.
+             */
+            hidden_parts?: number[];
+            /**
+             * Shown Observations
+             * @description Places in the list of the same name in `report`, from 0.
+             */
+            shown_observations?: number[];
+            /**
+             * File Ids
+             * @description From `shareable_files` of the review.
+             */
+            file_ids?: string[];
+        };
         /** CustomerUpdate */
         CustomerUpdate: {
             /**
@@ -3457,6 +3544,8 @@ export interface components {
              * @description Required for `reject` and `request_changes`. For a complaint, the customer can read it then. For a report, it is the question to the technician. For a request to cancel, the customer can always read it.
              */
             comment?: string | null;
+            /** @description Only to `approve` a report. Without it, the customer reads the work and the parts, and no observations or files. */
+            customer_report?: components["schemas"]["CustomerReportChoices"] | null;
         };
         /** DecisionDetails */
         DecisionDetails: {
@@ -5455,6 +5544,11 @@ export interface components {
             report: components["schemas"]["ReportOut"] | null;
             /** Work Updates */
             work_updates: components["schemas"]["WorkUpdateOut"][];
+            /**
+             * Shareable Files
+             * @description Only while a report can be accepted: the technician's files that can go into `customer_report.file_ids`.
+             */
+            shareable_files: components["schemas"]["FileOut"][];
             /**
              * Earlier Work
              * @description Only for a reopen review.
@@ -8554,6 +8648,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimelinePage"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_completion_reports: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                complaint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompletionReportList"];
                 };
             };
             /** @description The request could not be read, has an unknown field, or needs an organization. */

@@ -247,6 +247,7 @@ Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritiz
 - **Review**: what the decision needs to know, and the buttons from `allowed_actions`. After a decision, the screen says what happens next.
 - **The next step runs in the background.** While the workflow has work to do, the complaint and a decided review ask for the new state every three seconds. They stop as soon as somebody has to act.
 - **Choosing a technician**: every candidate with skills, region, and open jobs against the cap, and everybody who cannot do it with all reasons in plain words. Required skills are shown, and can be edited until somebody has the job (§6.4). When nobody is eligible, the screen says so and can check again. An admin can also take a job away from a technician who has too many.
+- **What the customer will see** (Phase 11, ADR 0015): below the technician's report, each line of the work and the parts is selected, and observations, photos and files are not. The admin selects, and cannot rewrite. The last line of the work stays. The dialog that accepts the report counts once more what the customer will read. Later the complaint shows "What the customer sees of the work".
 - **A report that says "not fixed"** cannot be accepted. The admin sends it back or gives the job to somebody else.
 
 ### 6.3 Technician navigation
@@ -339,6 +340,7 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 **Customer: complaint screen.** Actions come from `allowed_actions` in the complaint details (Doc 09 §27.1). The app never works out for itself what is allowed.
 
 - **Is it fixed?** While the complaint is `awaiting_customer_confirmation`, the top of the screen and the chat card show two buttons: **Yes, it's fixed** and **No, still a problem**. "No" opens a short form: a required reason and optional photos. Under the buttons: "If we don't hear from you, we'll close this on {date}" (from `confirmation_due_at`).
+- **What we did** (Phase 11, ADR 0015): from the moment the customer is asked, the result, the date, the work, the parts, and what the admin added, with the shared photos and files. After a second visit there are two, the newest first. "Open to print or save" opens a page for one report, without the navigation on paper; the browser prints it or saves it as a PDF.
 - **Add details** (notes and photos) while the complaint is open.
 - **Cancel complaint.** Before work starts, a confirm dialog ("Cancel this complaint? We'll tell the technician and our team.") and then the complaint is cancelled. After work starts the button reads **Ask to cancel**, and the dialog says our team will decide. The result message follows the API result (`cancelled` or `cancellation_requested`).
 - **Reopen** on a completed complaint, with "You can reopen until {date}" (from `reopen_deadline`). After that date the button changes to **Report it again**, which starts a new linked complaint (`follow_up_of_complaint_id`).

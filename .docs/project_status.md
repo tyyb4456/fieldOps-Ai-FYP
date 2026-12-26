@@ -7,9 +7,9 @@ Last update: 2026-12-26
 ## Now
 
 - Phases 0 to 10 are complete and merged to `main` (6a718fe).
-- **Phase 11** (evidence, reports, notifications) is under way. The plan with parts A to E is accepted (ADR 0015, Doc 12). Part A, the virus scan for files, is built on `feat/p11a-file-scan`.
-- **Next: Part B**, the completion report, from the newest `main` after Part A is merged.
-- Next free numbers: migration `0033`, ADR `0016`, changelog revision `2.47`.
+- **Phase 11** (evidence, reports, notifications) is under way. The plan with parts A to E is accepted (ADR 0015, Doc 12). Part A, the virus scan for files, is merged. Part B, the completion report for the customer, is built on `feat/p11b-completion-report`.
+- **Next: Part C**, notifications in the app, from the newest `main` after Part B is merged.
+- Next free numbers: migration `0034`, ADR `0016`, changelog revision `2.48`.
 
 ## Phases
 
@@ -31,7 +31,6 @@ Last update: 2026-12-26
 
 ## Left for Phase 11 by earlier phases
 
-- Generated `completion_reports`. Until now the admin reviews the technician's own report (ADR 0011, decision 6).
 - Notifications. There are none yet, also not after an import. They need the lifecycle events that the workflow uses too (ADR 0011, decisions 5 and 30).
 
 ## Decisions of the owner that still count

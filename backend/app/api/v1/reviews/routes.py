@@ -73,7 +73,10 @@ def decide(
             "This review does not allow this decision.", details={"type": approval_type}
         )
     decision = DecisionInput(
-        review_id=review_id, expected_version=body.expected_version, comment=body.comment
+        review_id=review_id,
+        expected_version=body.expected_version,
+        comment=body.comment,
+        customer_report=None if body.customer_report is None else body.customer_report.choices(),
     )
     result = use_case(uow).execute(actor, decision, idempotency_key=idempotency_key)
     return DecisionRecorded.of(result)

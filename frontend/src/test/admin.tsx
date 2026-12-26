@@ -49,6 +49,7 @@ export const review = (change: Partial<Review> = {}): Review => ({
   manual_selection: false,
   report: null,
   work_updates: [],
+  shareable_files: [],
   earlier_work: [],
   ...change,
 })

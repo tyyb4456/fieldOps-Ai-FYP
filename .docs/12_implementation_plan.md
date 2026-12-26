@@ -1165,7 +1165,7 @@ Complete the operational lifecycle with trustworthy evidence and customer commun
 | Part | Subject | Tasks | State |
 |---|---|---|---|
 | A | Virus scan for files of complaints and jobs | 1 to 4, 13 | Built |
-| B | Completion report | 5, 6, 10, 11, 12, 13 | |
+| B | Completion report | 5, 6, 10, 11, 12, 13 | Built |
 | C | Notifications in the app | 7 | |
 | D | Email, retries and reminders | 8, 9, 13 | |
 | E | Proof and exit check | 13 | |

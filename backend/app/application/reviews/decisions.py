@@ -21,6 +21,7 @@ from app.common.exceptions import InvalidInputError, NotFoundError, StaleVersion
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType, DecisionOutcome
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.lifecycle import Condition, Operation, Party
+from app.domain.work_orders.customer_report import ReportChoices
 
 MAX_COMMENT = 2000
 
@@ -31,6 +32,8 @@ class DecisionInput:
     # The version of the review that the admin saw.
     expected_version: int
     comment: str | None = None
+    # Only to accept a report: what the customer reads of it.
+    customer_report: ReportChoices | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -54,10 +57,12 @@ def clean_comment(value: str | None, *, required: bool) -> str | None:
 
 @dataclass(frozen=True, slots=True)
 class OpenReview:
-    """The locked rows that a decision is about."""
+    """The locked rows that a decision is about, and the decision itself."""
 
     complaint: ComplaintRecord
     review: ReviewRecord
+    # What the admin sent.
+    decision: DecisionInput
 
 
 class ReviewDecision:
@@ -69,6 +74,7 @@ class ReviewDecision:
     _operation: ClassVar[Operation]
     _action: ClassVar[str]
     _comment_required: ClassVar[bool] = False
+    _has_customer_report: ClassVar[bool] = False
 
     @classmethod
     def comment_required(cls) -> bool:
@@ -99,6 +105,11 @@ class ReviewDecision:
         )
 
     def _open(self, uow: UnitOfWork, decision: DecisionInput) -> OpenReview:
+        if decision.customer_report is not None and not self._has_customer_report:
+            raise InvalidInputError(
+                "Only an accepted report has something for the customer.",
+                details={"field": "customer_report"},
+            )
         found = uow.reviews.get(decision.review_id)
         if found.approval_type is not self._approval_type:
             raise NotFoundError()
@@ -106,7 +117,7 @@ class ReviewDecision:
         review = uow.reviews.get(decision.review_id, lock=True)
         if review.version != decision.expected_version:
             raise StaleVersionError(details={"current_version": review.version})
-        return OpenReview(complaint, review)
+        return OpenReview(complaint, review, decision)
 
     def _decide(
         self,
@@ -214,7 +225,9 @@ class OrdinaryDecision(ReviewDecision):
         actor.require(self.required_permission)
         comment = clean_comment(decision.comment, required=self._comment_required)
         with self._open_unit_of_work(actor) as uow:
-            stored = self._begin(uow, decision, comment, idempotency_key)
+            choices = decision.customer_report
+            more = None if choices is None else {"customer_report": choices.facts()}
+            stored = self._begin(uow, decision, comment, idempotency_key, more)
             if stored is not None:
                 return self._replay(decision, stored)
             result = self.decide_in(uow, actor, decision)

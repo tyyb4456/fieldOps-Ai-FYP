@@ -256,7 +256,8 @@ export const DECISION_WILL: Partial<Record<DecisionKey, string>> = {
   'assignment_review:approved': 'The technician gets the job. The rules are checked again first.',
   'assignment_review:rejected':
     'Nobody gets the job. The technicians are ranked again, and a new review waits for you.',
-  'report_review:approved': 'The report is accepted, and the job is finished.',
+  'report_review:approved':
+    'The report is accepted, and the job is finished. The customer reads the work and the parts. To show more or less, decide on the page of the review.',
   'report_review:changes_requested':
     'The technician gets the question and corrects the report. The customer does not see it.',
   'cancellation_request:approved': 'The complaint is cancelled, and all work on it stops.',

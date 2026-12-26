@@ -3,6 +3,7 @@ import { TextDialog } from '@/components/forms/text-dialog'
 import type { Schemas } from '@/lib/api/client'
 import { wordsFor } from './decisions'
 import { useDecide, useDecideAssignment, type Review } from './queries'
+import { summaryOf, type ReportChoices } from './report-choices'
 import { whyNot } from './words'
 
 interface DecisionDialogProps {
@@ -15,8 +16,9 @@ interface DecisionDialogProps {
 export function DecisionDialog({
   review,
   decision,
+  choices,
   onClose,
-}: DecisionDialogProps & { decision: Schemas['Decision'] }) {
+}: DecisionDialogProps & { decision: Schemas['Decision']; choices: ReportChoices }) {
   const words = wordsFor(review, decision)
   const common = {
     words,
@@ -39,6 +41,7 @@ export function DecisionDialog({
       />
     )
   }
+  const accepted = review.type === 'report_review' && decision === 'approve' ? review.report : null
   return (
     <TextDialog
       {...common}
@@ -47,8 +50,13 @@ export function DecisionDialog({
         decision,
         comment: text || null,
         expected_version: review.version,
+        ...(accepted && { customer_report: choices }),
       })}
-    />
+    >
+      {accepted && (
+        <p>The customer will read: {summaryOf(accepted, choices)}. This cannot be changed later.</p>
+      )}
+    </TextDialog>
   )
 }
 

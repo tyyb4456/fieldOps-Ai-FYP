@@ -14,6 +14,7 @@ from app.infrastructure.outbox.writer import SqlOutbox
 from app.infrastructure.repositories.artifacts import SqlArtifactRepository
 from app.infrastructure.repositories.base import TenantRepository
 from app.infrastructure.repositories.complaints import SqlComplaintLifecycleRepository
+from app.infrastructure.repositories.completion_reports import SqlCompletionReportRepository
 from app.infrastructure.repositories.conversations import SqlConversationRepository
 from app.infrastructure.repositories.evidence import SqlEvidenceRepository
 from app.infrastructure.repositories.identity import (
@@ -92,6 +93,9 @@ class SqlUnitOfWork:
         self.lifecycle = SqlComplaintLifecycleRepository(self._session, self._actor)
         self.work = SqlWorkRepository(self._session, self._actor)
         self.information_requests = SqlInformationRequestRepository(self._session, self._actor)
+        self.completion_reports = SqlCompletionReportRepository(
+            self._session, self._actor.organization_id
+        )
         self.evidence = SqlEvidenceRepository(self._session, self._actor)
         self.conversations = SqlConversationRepository(self._session, self._actor)
         self.operations = SqlOperationalQueries(self._session, self._actor)

@@ -12,6 +12,7 @@ from typing import Protocol, Self
 from uuid import UUID
 
 from app.application.complaints.ports import ComplaintLifecycleRepository
+from app.application.completion_reports.ports import CompletionReportRepository
 from app.application.context import ActorContext
 from app.application.conversations.action_ports import PreparedActionRepository
 from app.application.conversations.ports import ConversationRepository
@@ -158,6 +159,8 @@ class UnitOfWork(Protocol):
     def workflow_runs(self) -> WorkflowRunRepository: ...
     @property
     def leases(self) -> WorkflowLeases: ...
+    @property
+    def completion_reports(self) -> CompletionReportRepository: ...
     @property
     def evidence(self) -> EvidenceRepository: ...
     @property

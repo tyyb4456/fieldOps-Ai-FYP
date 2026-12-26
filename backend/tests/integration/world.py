@@ -59,6 +59,7 @@ from app.infrastructure.database.models import (
     Complaint,
     ComplaintNote,
     ComplaintStatusHistory,
+    CompletionReport,
     CompletionSubmission,
     Conversation,
     CustomerAccount,
@@ -420,7 +421,7 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 ended_how=BlockerEnd.BY_TECHNICIAN,
             )
         )
-        add(
+        submission = add(
             CompletionSubmission(
                 work_order_id=work_order.id,
                 version=1,
@@ -431,6 +432,24 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 evidence_item_ids=[],
                 validation_result=ValidationResult.INCOMPLETE,
                 missing_fields=["observations", "outcome"],
+            )
+        )
+        add(
+            CompletionReport(
+                complaint_id=complaint.id,
+                work_order_id=work_order.id,
+                completion_submission_id=submission.id,
+                approval_request_id=review.id,
+                generator="rules-1",
+                content={
+                    "reference": complaint.reference,
+                    "equipment": None,
+                    "work_performed": ["Cleaned the filter."],
+                    "parts_used": [],
+                    "observations": [],
+                },
+                choices={},
+                evidence_item_ids=[],
             )
         )
         add(

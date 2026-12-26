@@ -274,6 +274,7 @@ class Work:
                 review_id=review.id,
                 expected_version=options.get("version", review.version),
                 comment=comment,
+                customer_report=options.get("customer_report"),
             ),
             idempotency_key=options.get("key", key()),
             **extra,

@@ -1201,7 +1201,7 @@ answer and submits it through a tool; the outbox wakes the workflow
 **The work** (Phase 3, Part C; `application/work_orders/` and `application/reviews/`).
 
 - **Workflow steps:** `CreateWorkOrder` (`work_order:create`), and with `lifecycle:advance` `PrepareAssignmentReview`, `RequestCompletionDetails` (the form of `CreateInformationRequest` for an incomplete report), and `FinalizeWorkOrder`. Each one takes the ID of its event as the idempotency key and checks that the complaint is still where the step expects it.
-- **Admin:** `ApproveAssignment`, `RejectAssignment`, `ReleaseAssignment`, `AcceptReport`, `RequestReportChanges`.
+- **Admin:** `ApproveAssignment`, `RejectAssignment`, `ReleaseAssignment`, `AcceptReport`, `RequestReportChanges`. `AcceptReport` also saves the report for the customer (`application/completion_reports/`, ADR 0015); `ListCompletionReports` reads it.
 - **Technician** (`work_order:update_assigned`): `StartWork`, `AddWorkUpdate`, `SubmitCompletion`, and `SubmitInformationResponse` for their questions. All of them lock the complaint and then read the assignment again, because a technician who waited for the lock may have been released.
 - `ApproveAssignment` locks the technician's row, so two jobs at the same moment cannot pass the cap, and shares the lock that membership changes take, so nobody's access is switched off while they get a job.
 

@@ -11,6 +11,7 @@ import { staffFacts } from '@/features/complaints/staff-facts'
 import { OpenChatButton } from '@/features/conversations/open-chat-button'
 import { FilesSection } from '@/features/files/saved-files'
 import type { Question } from '@/features/questions/use-answer'
+import { CompletionReports } from '@/features/reports/completion-report'
 import type { Schemas } from '@/lib/api/client'
 import { CancelDialog, DuplicateDialog, UpdateDialog, WithdrawDialog } from './dialogs'
 import { NextStep } from './next-step'
@@ -110,6 +111,18 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
         </div>
         <Notes notes={complaint.notes} />
         <FilesSection complaintId={complaint.complaint_id} />
+        <CompletionReports
+          complaintId={complaint.complaint_id}
+          title="What the customer sees of the work"
+          withUnfinished
+          footer={({ finished_at }) =>
+            !finished_at && (
+              <p className="text-sm text-muted-foreground">
+                The customer does not see this, because the job is not finished.
+              </p>
+            )
+          }
+        />
         {complaint.work_orders.toReversed().map(({ work_order_id, display_reference }) => (
           <WorkOrderPanel key={work_order_id} id={work_order_id} reference={display_reference} />
         ))}

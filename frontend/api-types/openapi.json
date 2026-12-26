@@ -3298,6 +3298,143 @@
         }
       }
     },
+    "/api/v1/complaints/{complaint_id}/reports": {
+      "get": {
+        "tags": [
+          "complaints"
+        ],
+        "summary": "List Completion Reports",
+        "description": "What was done, for the customer. The newest first: there is one for each finished job, and\nnone for jobs from before these reports existed. Not for technicians.",
+        "operationId": "list_completion_reports",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "complaint_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Complaint Id"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionReportList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/complaints/{complaint_id}/notes": {
       "post": {
         "tags": [
@@ -23027,6 +23164,106 @@
         "title": "CompletionOutcome",
         "description": "What the technician reports. Only ``fixed`` can be accepted (ADR 0006)."
       },
+      "CompletionReportList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CompletionReportOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CompletionReportList"
+      },
+      "CompletionReportOut": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id"
+          },
+          "complaint_reference": {
+            "type": "string",
+            "title": "Complaint Reference"
+          },
+          "equipment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetDetails"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As it was called when the job ended."
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At",
+            "description": "Null: the job is not finished, and only admins see the report."
+          },
+          "outcome": {
+            "type": "string",
+            "const": "fixed",
+            "title": "Outcome",
+            "default": "fixed"
+          },
+          "work_performed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Work Performed"
+          },
+          "parts_used": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Parts Used"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Observations"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileOut"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report_id",
+          "complaint_reference",
+          "equipment",
+          "finished_at",
+          "work_performed",
+          "parts_used",
+          "observations",
+          "files"
+        ],
+        "title": "CompletionReportOut",
+        "description": "What was done, in the words of the technician and as an admin approved it. It never\nsays who the technician was."
+      },
       "Confidence": {
         "type": "string",
         "enum": [
@@ -23938,6 +24175,57 @@
         ],
         "title": "CustomerPage"
       },
+      "CustomerReportChoices": {
+        "properties": {
+          "hidden_work": {
+            "items": {
+              "type": "integer",
+              "exclusiveMaximum": 50.0,
+              "minimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Hidden Work",
+            "description": "Places in the list of the same name in `report`, from 0."
+          },
+          "hidden_parts": {
+            "items": {
+              "type": "integer",
+              "exclusiveMaximum": 50.0,
+              "minimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Hidden Parts",
+            "description": "Places in the list of the same name in `report`, from 0."
+          },
+          "shown_observations": {
+            "items": {
+              "type": "integer",
+              "exclusiveMaximum": 50.0,
+              "minimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Shown Observations",
+            "description": "Places in the list of the same name in `report`, from 0."
+          },
+          "file_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "File Ids",
+            "description": "From `shareable_files` of the review."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CustomerReportChoices",
+        "description": "What the customer reads of the technician's report. A line is shown as it is, or not."
+      },
       "CustomerUpdate": {
         "properties": {
           "expected_version": {
@@ -24064,6 +24352,17 @@
             ],
             "title": "Comment",
             "description": "Required for `reject` and `request_changes`. For a complaint, the customer can read it then. For a report, it is the question to the technician. For a request to cancel, the customer can always read it."
+          },
+          "customer_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerReportChoices"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only to `approve` a report. Without it, the customer reads the work and the parts, and no observations or files."
           }
         },
         "additionalProperties": false,
@@ -29143,6 +29442,14 @@
             "type": "array",
             "title": "Work Updates"
           },
+          "shareable_files": {
+            "items": {
+              "$ref": "#/components/schemas/FileOut"
+            },
+            "type": "array",
+            "title": "Shareable Files",
+            "description": "Only while a report can be accepted: the technician's files that can go into `customer_report.file_ids`."
+          },
           "earlier_work": {
             "items": {
               "$ref": "#/components/schemas/EarlierWorkOut"
@@ -29173,6 +29480,7 @@
           "manual_selection",
           "report",
           "work_updates",
+          "shareable_files",
           "earlier_work"
         ],
         "title": "ReviewDetailsOut"

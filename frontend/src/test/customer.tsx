@@ -166,8 +166,26 @@ export function emptyLists() {
   noFiles()
 }
 
-/** No photos or files on any complaint. */
-export const noFiles = () => answerGet('/complaints/:id/files', () => Response.json({ items: [] }))
+/** No photos, files or finished jobs on any complaint. */
+export function noFiles() {
+  answerGet('/complaints/:id/files', () => Response.json({ items: [] }))
+  answerGet('/complaints/:id/reports', () => Response.json({ items: [] }))
+}
+
+export const completionReport = (
+  change: Partial<Schemas['CompletionReportOut']> = {},
+): Schemas['CompletionReportOut'] => ({
+  report_id: 'cr-1',
+  complaint_reference: 'FO-7',
+  equipment: complaint().asset,
+  finished_at: AT,
+  outcome: 'fixed',
+  work_performed: ['Changed the seal.'],
+  parts_used: ['Seal 12 mm'],
+  observations: [],
+  files: [],
+  ...change,
+})
 
 export const savedFile = (change: Partial<SavedFile> = {}): SavedFile => ({
   id: 'f0000000-0000-4000-8000-000000000001',

@@ -39,7 +39,7 @@ export function Problem({ complaint, more = [] }: ProblemProps) {
   )
 }
 
-const Equipment = ({ asset }: { asset: Schemas['AssetDetails'] }) => (
+export const Equipment = ({ asset }: { asset: Schemas['AssetDetails'] }) => (
   <>
     {asset.type_name}
     <span className="block text-sm font-normal text-muted-foreground">{assetFacts(asset)}</span>
