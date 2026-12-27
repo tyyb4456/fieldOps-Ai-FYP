@@ -8,6 +8,7 @@ import { chatPlace } from '@/features/conversations/paths'
 import { inOrder, ROLE_NAMES } from '@/features/identity/roles'
 import { useSession } from '@/features/identity/session'
 import type { Role } from '@/features/identity/use-me'
+import { Bell } from '@/features/notifications/bell'
 import { useIsWide } from '@/lib/use-is-wide'
 import { cn } from '@/lib/utils'
 import { OfflineBanner } from './offline-banner'
@@ -37,13 +38,14 @@ export function AppShell({ area }: { area: Role }) {
         Skip to content
       </a>
       <header className="bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:flex md:h-svh md:flex-col md:gap-6 md:p-4 print:hidden">
-        <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-2 md:flex-col md:items-stretch md:p-0">
-          <p className="min-w-0 flex-1 md:flex-none md:px-3 md:pt-2">
+        <div className="flex min-h-14 items-center justify-between gap-x-3 gap-y-1 px-4 py-2 max-md:flex-wrap md:flex-col md:items-stretch md:gap-3 md:p-0">
+          <p className="min-w-28 flex-1 md:min-w-0 md:flex-none md:px-3 md:pt-2">
             <span className="block truncate font-semibold">FieldOps AI</span>
             <OrganizationName />
           </p>
-          <AreaSwitch area={area} />
+          <Bell area={area} />
           <TopLinks area={area} />
+          <AreaSwitch area={area} />
         </div>
         <Navigation area={area} isHiddenOnPhone={isChatOpen} />
         <Person area={area} />

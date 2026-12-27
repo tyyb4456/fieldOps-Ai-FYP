@@ -11,6 +11,12 @@ from uuid import UUID
 
 from app.application.complaints.ports import ComplaintRecord
 from app.application.conversations.cards import post_cancellation_request, post_status
+from app.application.notifications.notify import (
+    notify_refusal,
+    notify_review,
+    notify_status,
+    notify_technician,
+)
 from app.application.ports import UnitOfWork
 from app.application.reviews.ports import ReviewRecord
 from app.application.work_orders.ports import AssignmentRecord, WorkOrderRecord
@@ -31,6 +37,7 @@ from app.domain.lifecycle import (
     Party,
     check_transition,
 )
+from app.domain.notifications.enums import NotificationType
 from app.domain.work_orders.enums import AssignmentStatus, WorkOrderStatus
 
 
@@ -56,7 +63,7 @@ def move_complaint(
     values: Mapping[str, object] | None = None,
 ) -> ComplaintRecord:
     """``reason`` goes into the history, which the customer can read. The chats of the
-    customer get their card in the same transaction."""
+    customer get their card in the same transaction, and people are notified in it."""
     check_transition(
         COMPLAINT_RULES,
         complaint.status,
@@ -71,6 +78,7 @@ def move_complaint(
         complaint.id, previous=complaint.status, new=target, reason=reason
     )
     post_status(uow, complaint.id, history_id, target, operation)
+    notify_status(uow, complaint.id, history_id, target, operation, party)
     return moved
 
 
@@ -109,7 +117,9 @@ def create_assignment(
 ) -> AssignmentRecord:
     target = AssignmentStatus.APPROVED
     check_transition(ASSIGNMENT_RULES, None, target, operation=operation, party=party)
-    return uow.work.insert_assignment({**values, "status": target})
+    assignment = uow.work.insert_assignment({**values, "status": target})
+    notify_technician(uow, assignment, NotificationType.JOB_ASSIGNED)
+    return assignment
 
 
 def move_assignment(
@@ -122,7 +132,16 @@ def move_assignment(
     values: Mapping[str, object] | None = None,
 ) -> AssignmentRecord:
     check_transition(ASSIGNMENT_RULES, assignment.status, target, operation=operation, party=party)
-    return uow.work.change_assignment_status(assignment.id, target, values or {})
+    moved = uow.work.change_assignment_status(assignment.id, target, values or {})
+    if target is AssignmentStatus.CANCELLED:
+        notify_technician(
+            uow,
+            moved,
+            NotificationType.JOB_TAKEN_AWAY
+            if operation is Operation.RELEASE_ASSIGNMENT
+            else NotificationType.JOB_CANCELLED,
+        )
+    return moved
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -186,6 +205,7 @@ def open_review(
     )
     if approval_type is ApprovalType.CANCELLATION_REQUEST:
         post_cancellation_request(uow, review)
+    notify_review(uow, review, operation)
     return review
 
 
@@ -208,4 +228,6 @@ def move_review(
         conditions=conditions,
         error=ReviewNotPendingError,
     )
-    return uow.reviews.change_status(review.id, target, closed_reason=closed_reason)
+    moved = uow.reviews.change_status(review.id, target, closed_reason=closed_reason)
+    notify_refusal(uow, moved, target)
+    return moved

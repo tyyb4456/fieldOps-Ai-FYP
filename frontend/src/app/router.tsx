@@ -5,6 +5,7 @@ import { useSession } from '@/features/identity/session'
 import { AcceptInvitationRoute } from '@/routes/auth/accept-invitation'
 import { SignInRoute } from '@/routes/auth/sign-in'
 import { NotFoundPage, NotFoundRoute } from '@/routes/not-found'
+import { NotificationsRoute } from '@/routes/notifications'
 import { ProfileRoute } from '@/routes/profile'
 import { areaPath } from './areas'
 import { RequireRole } from './require-role'
@@ -26,6 +27,7 @@ export function AppRoutes() {
       <Route element={<RequireSession />}>
         <Route path="/" element={<OwnHome />} />
         <Route element={<RequireRole role="customer" />}>
+          <Route path="/customer/notifications" element={<NotificationsRoute />} />
           <Route path="/customer/profile" element={<ProfileRoute />} />
           <Route
             path="/customer/conversations/*"
@@ -34,11 +36,13 @@ export function AppRoutes() {
           <Route path="/customer/*" element={<CustomerRoutes />} />
         </Route>
         <Route element={<RequireRole role="admin" />}>
+          <Route path="/admin/notifications" element={<NotificationsRoute />} />
           <Route path="/admin/profile" element={<ProfileRoute />} />
           <Route path="/admin/conversations/*" element={<ConversationRoutes area="admin" />} />
           <Route path="/admin/*" element={<AdminRoutes />} />
         </Route>
         <Route element={<RequireRole role="technician" />}>
+          <Route path="/technician/notifications" element={<NotificationsRoute />} />
           <Route
             path="/technician/conversations/*"
             element={<ConversationRoutes area="technician" />}

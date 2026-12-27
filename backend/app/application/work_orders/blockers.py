@@ -1,14 +1,15 @@
 """A technician cannot go on (ADR 0013, decisions 3 to 5).
 
-A blocker is no status: the lifecycle does not move, and no event goes out. Admins see it in their
-lists and on the job. A release, a complete report, and a cancellation end it too, each in its own
-use case.
+A blocker is no status: the lifecycle does not move, and no event goes out. Admins are
+notified, and see it in their lists and on the job. A release, a complete report, and a cancellation
+end it too, each in its own use case.
 """
 
 from typing import ClassVar
 from uuid import UUID
 
 from app.application.context import ActorContext
+from app.application.notifications.notify import notify_blocker
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
 from app.application.work_orders.ports import BlockerRecord
@@ -90,6 +91,7 @@ class ReportBlocker:
         if uow.work.open_blocker(work_order_id) is not None:
             raise AlreadyBlockedError()
         blocker = uow.work.add_blocker(work_order_id, reason, description)
+        notify_blocker(uow, blocker, complaint_id=work.complaint.id, work_order_id=work_order_id)
         uow.audit.record(
             action="work_order.blocker_reported",
             resource_type="work_order",

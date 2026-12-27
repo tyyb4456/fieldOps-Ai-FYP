@@ -15,9 +15,13 @@ const itemsOf = <Item>(pages: Page<Item>[]) => pages.flatMap(({ items }) => item
 export function usePages<Item>(
   queryKey: QueryKey,
   load: (cursor: string | undefined, signal: AbortSignal) => Promise<Page<Item>>,
-  options: { refetchInterval?: number; refreshAfter?: (items: Item[]) => number | false } = {},
+  options: {
+    refetchInterval?: number
+    refreshAfter?: (items: Item[]) => number | false
+    staleTime?: number
+  } = {},
 ) {
-  const { refetchInterval, refreshAfter } = options
+  const { refetchInterval, refreshAfter, staleTime } = options
   return useInfiniteQuery<Page<Item>, ApiError, Item[], QueryKey, string | undefined>({
     queryKey,
     queryFn: ({ pageParam, signal }) => load(pageParam, signal),
@@ -25,6 +29,7 @@ export function usePages<Item>(
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     refetchInterval: ({ state }) =>
       refreshAfter?.(itemsOf(state.data?.pages ?? [])) ?? refetchInterval ?? false,
+    staleTime,
     select: ({ pages }) => itemsOf(pages),
   })
 }

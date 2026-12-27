@@ -291,6 +291,10 @@ Define permissions as explicit application capabilities, for example:
   `conversation:read_own`            Read conversations the actor
                                      participates in
 
+  `notification:read_own`            Read what the actor was
+                                     notified of, and mark it as
+                                     read
+
   `knowledge:read`                   Retrieve authorized knowledge
 
   `knowledge:manage`                 Upload, publish, and revoke
@@ -391,6 +395,7 @@ belongs to the command that closes unconfirmed complaints; it reaches complaints
 | `user:manage` | | | yes |
 | `conversation:create` | yes | yes | yes |
 | `conversation:read_own` | yes | yes | yes |
+| `notification:read_own` | yes | yes | yes |
 | `knowledge:read` | yes | yes | yes |
 | `knowledge:manage` | | | yes |
 | `information_request:read` | yes | yes | yes |

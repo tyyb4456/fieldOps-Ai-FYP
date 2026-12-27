@@ -80,7 +80,8 @@ describe('a new complaint with photos', () => {
       await screen.findByText(/Some photos or files were not sent/, {}, { timeout: 10_000 }),
     ).toBeInTheDocument()
     expect(screen.getByText(/The server could not be reached/)).toBeInTheDocument()
-    expect(screen.getByText('1 of 2 sent.')).toBeInTheDocument()
+    // The second photo may still be on its way.
+    expect(await screen.findByText('1 of 2 sent.')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again to send leak.jpg' }))
 
