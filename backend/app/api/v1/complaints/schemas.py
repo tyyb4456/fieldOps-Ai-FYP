@@ -14,7 +14,7 @@ from pydantic import (
     StringConstraints,
 )
 
-from app.api.v1.files.schemas import EvidenceIds
+from app.api.v1.files.schemas import EvidenceIds, FileOut
 from app.api.v1.information_requests.schemas import InformationRequestDetails
 from app.application.complaints.cancel import CancelOutcome, CancelResult
 from app.application.complaints.create import SimilarComplaint
@@ -27,6 +27,7 @@ from app.application.complaints.ports import (
 )
 from app.application.complaints.read import ComplaintDetails
 from app.application.complaints.resolution import ResolutionResult
+from app.application.completion_reports.read import CompletionReportView
 from app.application.reviews.decisions import MAX_COMMENT
 from app.common.types import ActorType
 from app.domain.approvals.enums import ApprovalStatus, ApprovalType
@@ -382,6 +383,43 @@ class ResolutionOut(BaseModel):
     @classmethod
     def of(cls, result: ResolutionResult) -> Self:
         return cls(status=result.status, review_id=result.review_id)
+
+
+class CompletionReportOut(BaseModel):
+    """What was done, in the words of the technician and as an admin approved it. It never
+    says who the technician was."""
+
+    report_id: UUID
+    complaint_reference: str
+    equipment: AssetDetails | None = Field(description="As it was called when the job ended.")
+    finished_at: datetime | None = Field(
+        description="Null: the job is not finished, and only admins see the report."
+    )
+    outcome: Literal[CompletionOutcome.FIXED] = CompletionOutcome.FIXED
+    work_performed: list[str]
+    parts_used: list[str]
+    observations: list[str]
+    files: list[FileOut]
+
+    @classmethod
+    def of(cls, view: CompletionReportView) -> Self:
+        report = view.report
+        return cls(
+            report_id=report.id,
+            complaint_reference=report.reference,
+            equipment=None
+            if report.equipment is None
+            else AssetDetails.model_validate(report.equipment),
+            finished_at=report.finished_at,
+            work_performed=list(report.lines.work_performed),
+            parts_used=list(report.lines.parts_used),
+            observations=list(report.lines.observations),
+            files=[FileOut.of(file) for file in view.files],
+        )
+
+
+class CompletionReportList(BaseModel):
+    items: list[CompletionReportOut]
 
 
 class TimelineItem(BaseModel):

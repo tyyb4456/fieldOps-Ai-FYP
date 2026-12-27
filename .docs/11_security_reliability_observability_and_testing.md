@@ -523,10 +523,10 @@ How §9.1 and §9.2 are met today. The contract is Doc 09 §12.4, the decisions 
 | Metadata | A photo is decoded and saved again: upright, without EXIF, GPS, XMP, or comments. The colour profile stays |
 | Names | Storage keys are made by the server (`evidence/{organization}/{id}.{ext}`). The original name is cleaned for the screen and again for `Content-Disposition` |
 | Download | Only `GET /files/{id}/content`, after the same visibility rule as the list. Real type, `attachment`, `nosniff`, `sandbox` CSP, `no-store`. No signed links, so §9.1 "short-lived signed URLs" is not needed |
-| Other organizations and roles | A file of another organization, another account, or the other side is `404`. Customers never see the technician's files |
+| Other organizations and roles | A file of another organization, another account, or the other side is `404`. Customers see a technician's file only when an admin shared it with the report of a finished job (ADR 0015) |
 | Repeats and crashes | The row is written as `pending` with the idempotency record, then the file is stored, then the row becomes `available`. A repeat with the same key finishes it |
 | Orphans | Drafts unused for 24 hours, uploads unfinished after an hour, and refused rows are deleted with their files by the hourly job (Doc 08 §13.2) |
-| Audit | `evidence.uploaded`, `evidence.checked`, `evidence.refused` and `evidence.discarded`, without the file name |
+| Audit | `evidence.uploaded`, `evidence.checked`, `evidence.refused` and `evidence.discarded`, without the file name. `report.accepted` has the files that were shared with the customer |
 
 **Virus scan (Phase 11, Part A, ADR 0015).** A PDF is kept as sent, so a worker scans it before anybody
 can open it, with the scanner of the knowledge base (`MALWARE_SCANNER`, §7.1). Without a clear "nothing

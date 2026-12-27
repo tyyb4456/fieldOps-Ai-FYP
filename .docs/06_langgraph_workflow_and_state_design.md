@@ -301,7 +301,8 @@ selection are Part C, and a failure marks the run `failed` (§13.2).
     `waiting_for_external_input`.
 -   Keys of the steps: `wf-<run>-work-order`, `wf-<run>-assignment-<round>`,
     `wf-<run>-details-<report>`, `wf-<run>-finalize-<work order>`.
--   `generate_completion_report` only passes on (Phase 11).
+-   `generate_completion_report` only passes on: the report for the customer is saved
+    when the admin accepts the technician's report (ADR 0015).
 
 Part C (ADR 0011, decisions 44 to 53) fills in two nodes, still as `lifecycle-1`:
 

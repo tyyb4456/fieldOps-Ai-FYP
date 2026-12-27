@@ -18,7 +18,7 @@ import {
   workOrder,
 } from '@/test/admin'
 import { skill } from '@/test/admin-setup'
-import { complaint, heading, ID } from '@/test/customer'
+import { complaint, heading, ID, savedFile } from '@/test/customer'
 import { answerGet, answerPost, answerPut, page, refusal } from '@/test/server'
 
 vi.mock('@clerk/react', () => import('@/test/clerk'))
@@ -511,6 +511,72 @@ describe('a report', () => {
     expect(await screen.findByText('Waits for the customer')).toBeInTheDocument()
   })
 
+  it('accept: the admin chooses what the customer reads, and reads it once more', async () => {
+    const photo = savedFile({ by: 'technician', file_name: 'after.jpg', description: 'Dry now.' })
+    answerGet('/files/:id/content', () => new Response(new Blob(['x'])))
+    await show({
+      ...REPORT,
+      report: report({
+        work_performed: ['Changed the seal.', 'Moved the boxes.'],
+        observations: ['It is dry.', 'The room is dirty.'],
+        technician_notes: 'The customer was rude.',
+      }),
+      shareable_files: [photo],
+    })
+    const customer = within(region('What the customer will see'))
+    const box = (name: string | RegExp) => customer.getByRole('checkbox', { name })
+    // At first, the work and the parts.
+    expect(box('Changed the seal.')).toBeChecked()
+    expect(box('Seal 12 mm')).toBeChecked()
+    expect(box('It is dry.')).not.toBeChecked()
+    expect(box(/after\.jpg/)).not.toBeChecked()
+    expect(customer.queryByText('The customer was rude.')).not.toBeInTheDocument()
+
+    await userEvent.click(box('Moved the boxes.'))
+    // The last line of the work stays.
+    expect(box('Changed the seal.')).toBeDisabled()
+    await userEvent.click(box('It is dry.'))
+    await userEvent.click(box(/after\.jpg/))
+    await userEvent.click(box('Seal 12 mm'))
+    await userEvent.click(box('Seal 12 mm'))
+    const sent = saves()
+    await press('Accept the report')
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'The customer will read: 1 line of the work, 1 part, 1 thing that was seen, 1 photo or file.',
+    )
+    await send('Accept the report')
+
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]!.body).toEqual({
+      decision: 'approve',
+      comment: null,
+      expected_version: 5,
+      customer_report: {
+        hidden_work: [1],
+        hidden_parts: [],
+        shown_observations: [0],
+        file_ids: [photo.id],
+      },
+    })
+    expect(
+      screen.queryByRole('region', { name: 'What the customer will see' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('sent back: nothing for the customer goes with it', async () => {
+    await show(REPORT)
+    const sent = saves()
+    await press('Send it back')
+    await write('Which parts?')
+    await send('Send it back')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]!.body).toEqual({
+      decision: 'request_changes',
+      comment: 'Which parts?',
+      expected_version: 5,
+    })
+  })
+
   it('not fixed: cannot be accepted, but the job can go to somebody else', async () => {
     let job = workOrder()
     answerGet('/work-orders/:id', () => Response.json(job))
@@ -520,6 +586,9 @@ describe('a report', () => {
       report: report({ outcome: 'not_fixed', outcome_explanation: 'The motor is broken.' }),
     })
     expect(region('The report')).toHaveTextContent('Not fixedWhyThe motor is broken.')
+    expect(
+      screen.queryByRole('region', { name: 'What the customer will see' }),
+    ).not.toBeInTheDocument()
     await screen.findByRole('button', { name: 'Take the job from Amir Raza' })
     expect(decisions()).toEqual(['Send it back', 'Take the job from Amir Raza'])
 

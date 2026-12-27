@@ -986,3 +986,16 @@ Part A of Phase 11 (ADR 0015, decisions 1 to 3 and 20 to 28), and the accepted p
 | A scan that did not work is tried again, up to every 6 hours | 08 §13.3 |
 | Older PDFs are scanned too, and are closed until then | ADR 0015 |
 | The parts of Phase 11 | 12 Phase 11 |
+
+## Revision 2.47 -- Phase 11, completion report
+
+Part B of Phase 11 (ADR 0015, decisions 4 to 10 and 29 to 39). Migration 0033, the table `completion_reports`, and `GET /complaints/{id}/reports`. No new package, setting or permission.
+
+| Decision | Where |
+|---|---|
+| Accepting a technician's report saves a report for the customer, with fixed rules and unchanged words | 03 §4.11, 09 §11.4, ADR 0015 |
+| The admin sees before what the customer will read, hides lines, and adds observations and files | 09 §11.2, 10 §6.2 |
+| The customer reads it when the job is finished, and can print it | 09 §10.2a, 10 §6.5 |
+| Customers can open files of a technician that an admin shared | 04 §7, 09 §12.4, 11 §9.4 |
+| Older jobs have no report | ADR 0015 |
+| Part B is built | 12 Phase 11 |

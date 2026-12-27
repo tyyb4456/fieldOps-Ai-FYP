@@ -15,11 +15,13 @@ import { useWorkOrder } from '@/features/work-orders/queries'
 import { Report, RequiredSkills, WorkUpdates } from '@/features/work-orders/report'
 import type { Schemas } from '@/lib/api/client'
 import { Assignment } from './assignment'
+import { CustomerReport } from './customer-report'
 import { ChooseDialog, DecisionDialog } from './decision-dialog'
 import { wordsFor } from './decisions'
 import { NextStep } from './next-step'
 import { complaintPath, reviewPath } from './paths'
 import { useFollowedComplaint, type Review } from './queries'
+import { NO_CHOICES } from './report-choices'
 import { DECIDED } from './words'
 import { EditSkillsButton, ReleaseButton } from './work-order'
 
@@ -34,9 +36,11 @@ interface ReviewDetailProps {
 export function ReviewDetail({ review, onCheckAgain, isChecking }: ReviewDetailProps) {
   // Not derived from what is allowed: a dialog stays open when somebody else was faster.
   const [open, setOpen] = useState<Open>(null)
+  const [choices, setChoices] = useState(NO_CHOICES)
   const close = () => setOpen(null)
   const { complaint, type, technicians, report, work_order_id, investigation } = review
   const isPending = review.status === 'pending'
+  const canAccept = type === 'report_review' && report && review.allowed_actions.includes('approve')
 
   return (
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
@@ -51,6 +55,14 @@ export function ReviewDetail({ review, onCheckAgain, isChecking }: ReviewDetailP
           <Section title="The report">
             <Report report={report} />
           </Section>
+        )}
+        {canAccept && (
+          <CustomerReport
+            report={report}
+            files={review.shareable_files}
+            choices={choices}
+            onChange={setChoices}
+          />
         )}
         {review.work_updates.length > 0 && (
           <Section title="During the work">
@@ -91,7 +103,7 @@ export function ReviewDetail({ review, onCheckAgain, isChecking }: ReviewDetailP
       </div>
 
       {typeof open === 'string' && (
-        <DecisionDialog review={review} decision={open} onClose={close} />
+        <DecisionDialog review={review} decision={open} choices={choices} onClose={close} />
       )}
       {typeof open === 'object' && open && (
         <ChooseDialog review={review} technician={open} onClose={close} />

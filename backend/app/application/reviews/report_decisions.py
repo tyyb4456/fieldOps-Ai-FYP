@@ -2,6 +2,7 @@
 
 from typing import ClassVar
 
+from app.application.completion_reports.save import save_completion_report
 from app.application.context import ActorContext
 from app.application.information_requests.ask import ask
 from app.application.information_requests.ports import NewInformationRequest
@@ -24,6 +25,7 @@ from app.domain.information_requests.enums import (
 from app.domain.lifecycle import Condition, Operation, Party
 from app.domain.organizations.enums import Role
 from app.domain.work_orders.completion import CORRECTION_FIELDS
+from app.domain.work_orders.customer_report import ReportChoices
 from app.domain.work_orders.enums import CompletionOutcome, WorkOrderStatus
 
 
@@ -38,12 +40,14 @@ class _ReportDecision(OrdinaryDecision):
 
 
 class AcceptReport(_ReportDecision):
-    """The workflow finishes the work order afterwards, from the outbox event."""
+    """Saves what the customer will read (ADR 0015). The workflow finishes the work order
+    afterwards, from the outbox event, and only then the customer sees it."""
 
     required_permission: ClassVar[Permission] = Permission.REPORT_REVIEW
     _outcome = DecisionOutcome.APPROVED
     _operation = Operation.ACCEPT_REPORT
     _action = "report.accepted"
+    _has_customer_report = True
 
     def _apply(
         self, uow: UnitOfWork, actor: ActorContext, open_: OpenReview, comment: str | None
@@ -55,6 +59,10 @@ class AcceptReport(_ReportDecision):
         ):
             raise ReportNotFixedError()
         recorded = self._decide(uow, open_, comment, (Condition.OUTCOME_FIXED,))
+        choices = open_.decision.customer_report or ReportChoices()
+        report_id = save_completion_report(
+            uow, open_.complaint, submission, review_id=open_.review.id, choices=choices
+        )
         return self._record(
             uow,
             actor,
@@ -63,7 +71,13 @@ class AcceptReport(_ReportDecision):
             recorded,
             event_type="ReportAccepted",
             payload={"submission_id": str(submission.id)},
-            changes={"work_order_id": submission.work_order_id, "submission": submission.id},
+            changes={
+                "work_order_id": submission.work_order_id,
+                "submission": submission.id,
+                "completion_report": report_id,
+                # Which files a customer may open since then, and which lines were chosen.
+                "customer_report": choices.facts(),
+            },
         )
 
 

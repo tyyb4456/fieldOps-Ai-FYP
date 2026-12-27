@@ -17,28 +17,35 @@ interface FilesSectionProps {
   action?: ReactNode
   /** Who is shown as the sender. A customer only sees their own side anyway. */
   showBy?: boolean
+  /** Only what came from this side. */
+  only?: SavedFile['by']
 }
 
 /** The photos and files that this person may see. The backend decides which ones. */
-export function FilesSection({ complaintId, action, showBy = true }: FilesSectionProps) {
+export function FilesSection({ complaintId, action, showBy = true, only }: FilesSectionProps) {
   const files = useComplaintFiles(complaintId)
+  const from = (items: SavedFile[]) => items.filter(({ by }) => !only || by === only)
   return (
     <Section title="Photos and files" action={action}>
       <QueryState
         query={files}
         loading={<Skeleton className="h-24 w-full" />}
-        isEmpty={(items) => items.length === 0}
+        isEmpty={(items) => from(items).length === 0}
         empty={<p className="text-muted-foreground">No photos or files yet.</p>}
       >
-        {(items) => (
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((file) => (
-              <FileCard key={file.id} file={file} showBy={showBy} />
-            ))}
-          </ul>
-        )}
+        {(items) => <FileCards files={from(items)} showBy={showBy} />}
       </QueryState>
     </Section>
+  )
+}
+
+export function FileCards({ files, showBy }: { files: SavedFile[]; showBy: boolean }) {
+  return (
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-2">
+      {files.map((file) => (
+        <FileCard key={file.id} file={file} showBy={showBy} />
+      ))}
+    </ul>
   )
 }
 
@@ -49,9 +56,9 @@ function FileCard({ file, showBy }: { file: SavedFile; showBy: boolean }) {
   const save = () =>
     download.mutate(undefined, { onError: (error) => void toast.error(messageOf(error)) })
   return (
-    <li className="flex min-w-0 flex-col overflow-hidden rounded-lg border">
+    <li className="flex min-w-0 break-inside-avoid flex-col overflow-hidden rounded-lg border">
       {file.has_preview && !closed ? (
-        <Preview file={file} />
+        <FilePreview file={file} />
       ) : (
         <div className="flex h-40 items-center justify-center bg-muted">
           <Icon aria-hidden className="size-10 text-muted-foreground" />
@@ -78,7 +85,7 @@ function FileCard({ file, showBy }: { file: SavedFile; showBy: boolean }) {
           <Button
             type="button"
             variant="outline"
-            className="mt-2 self-start"
+            className="mt-2 self-start print:hidden"
             disabled={download.isPending}
             aria-label={`Save ${file.file_name}`}
             onClick={save}
@@ -93,7 +100,7 @@ function FileCard({ file, showBy }: { file: SavedFile; showBy: boolean }) {
 }
 
 /** A small copy without any location, made by the server. */
-function Preview({ file }: { file: SavedFile }) {
+export function FilePreview({ file }: { file: SavedFile }) {
   const content = useFileContent(file.id, { preview: true })
   if (content.error) {
     return (

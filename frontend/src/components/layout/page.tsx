@@ -21,7 +21,7 @@ export function Page({ title, back, action, hasOwnTitle = true, children }: Page
       {back && (
         <Link
           to={back.to}
-          className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-md px-1 text-sm text-muted-foreground outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-9"
+          className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-md px-1 text-sm text-muted-foreground outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-9 print:hidden"
         >
           <ArrowLeft aria-hidden className="size-4" />
           {back.label}

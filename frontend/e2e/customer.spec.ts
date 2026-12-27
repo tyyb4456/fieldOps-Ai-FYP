@@ -69,7 +69,23 @@ test('reports a problem, answers a question, and says that it is fixed', async (
   await waiting.getByRole('link', { name: `Is it fixed? · ${reference}` }).click()
   const question = page.getByRole('region', { name: 'Is it fixed?' })
   await expect(question.getByText(/If we don’t hear from you, we will close this on/)).toBeVisible()
+  const done = page.getByRole('region', { name: 'What we did' })
+  await expect(done).toContainText('Cleaned the drain line.')
+  // Nobody chose to show this one.
+  await expect(page.getByText('The water runs off again.')).toHaveCount(0)
   await expectGood(page)
+
+  await done.getByRole('link', { name: 'Open to print or save' }).click()
+  await expect(title(page, `What we did · ${reference}`)).toBeVisible()
+  await expect(page.getByText('Not on the list')).toBeVisible()
+  await expectGood(page)
+  // On paper, only the report.
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.getByRole('main')).toContainText('Cleaned the drain line.')
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+  await expect(page.getByRole('button')).toHaveCount(0)
+  await page.emulateMedia({ media: null })
+  await page.getByRole('link', { name: reference, exact: true }).click()
   await question.getByRole('button', { name: 'Yes, it’s fixed' }).click()
 
   await expect(page.getByText('You told us that the problem is fixed.')).toBeVisible()

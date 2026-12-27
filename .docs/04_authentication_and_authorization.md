@@ -427,6 +427,10 @@ cancel it (or ask to cancel it), and add notes to it
 `complaint:resolve_own`). The use case checks the account membership and the
 status rules in Doc 03 §4.18 on every call.
 
+They read the report about a finished job of that account, and open the
+files that an admin shared with it (ADR 0015). They never see the
+technician's own report, name, notes, or other files.
+
 ### Technician
 
 A technician may: - view work orders assigned to them and accessible at

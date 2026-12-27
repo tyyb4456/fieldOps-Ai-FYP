@@ -77,6 +77,31 @@ to E may still change details; their results are added here.
     `infrastructure/scanners.py`). The setting is still `MALWARE_SCANNER`.
 28. **PDFs from before are checked too.** The migration sets them to `checking`, and the regular job asks for them.
 
+### Part B as built
+
+29. **The preview needs nothing new in the database.** It is made when the admin opens the review, and the report is
+    saved in the transaction that accepts it. So there are no forgotten drafts, an accepted report always has its
+    report for the customer, and the workflow graph did not change (`lifecycle-1`).
+30. **Lines are chosen by their place**, not by their text, because the same line can be there twice. The technician's
+    report never changes, so a place always means the same line. At least one line of the work stays visible.
+31. **Without choices, the customer reads the work and the parts.** This is what an acceptance in the chat does. The
+    card says so, and that the page of the review can do more.
+32. **Only files of technicians, of this job, that can be opened now**, are offered to be shared. Customers have their
+    own files anyway. A PDF that waits for its scan can be shared only after it.
+33. **The customer sees the report, and can open the shared files, when the job is finished**, a moment after the
+    acceptance. Both rules are in the database query of the repository, so no use case can forget them.
+34. **Equipment and reference are copied into the report**, so it stays right when the equipment is changed later.
+    The date comes from the job.
+35. **One report for each finished job.** After a reopening there are two, the newest first. A second visit does not
+    take the first report away, because it was true then.
+36. **Jobs that were finished before have no report.** Nobody chose what their customers may read.
+37. **The audit says who shared what:** `report.accepted` has the ID of the report, the chosen lines by place, and the
+    shared files. Opening a report or a file is not recorded, as for all other data; Phase 12 looks at this again
+    (Doc 12, task 7).
+38. **Technicians have no access to it.** They have their own report, and lose access to a job that is taken away.
+39. **The Customer Agent does not read the report yet.** In the chat it still says only that the work is done. New
+    tools for the agents are not a part of this phase.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -84,13 +109,18 @@ to E may still change details; their results are added here.
 | Scan during the upload | No new state | Defender takes seconds, and the upload fails without a scanner | A person would lose the file because of our server |
 | Scan photos too | One rule for all | The stored picture is our own; without a scanner no photo could be seen | Costs much and protects little |
 | Hide a file until it was scanned | Simple | Looks like a lost file, and people send it again | Decision 21 |
+| Save a draft of the report and approve it later | The report exists before the decision | A second state that can get stuck, and a change of the graph | Decision 29 |
+| A model writes the report | Nicer sentences | Costs money, and can say what nobody did | Decision 4 |
+| A PDF file made by the server | The same on every computer | A new package, fonts for Urdu, and another file to protect | Decision 9 |
 | Give up after some attempts | No endless attempts | Somebody has to start it again by hand | One attempt in 6 hours costs nothing |
 
 ## Consequences
 
-- **Positive:** nobody can open a PDF of a stranger that no scanner has passed, and no complaint waits for it.
+- **Positive:** nobody can open a PDF of a stranger that no scanner has passed, and no complaint waits for it. The customer
+  can read, print and keep what was done, and cannot see what is internal.
 - **Negative / risks:** with `MALWARE_SCANNER=off` (the default) every PDF stays closed. **A server needs ClamAV before
-  customers can send PDFs there.** The worker on `ingestion` is now needed for them too.
+  customers can send PDFs there.** The worker on `ingestion` is now needed for them too. An admin who shares a line by
+  mistake cannot take it back.
 - **Follow-up work:** ClamAV; a cloud store and how long files are kept (Doc 03 §15).
 
 ## Documents updated
@@ -102,3 +132,14 @@ to E may still change details; their results are added here.
 - Doc 11 §9.4 — the virus scan.
 - Doc 12 Phase 4.5, Phase 11 — the parts, and what is closed.
 - `00_changelog.md` — revision 2.46.
+
+For Part B:
+
+- Doc 02 §2.29 — the use cases.
+- Doc 03 §4.11 — the table as it is built.
+- Doc 04 §7 — who reads a report and a shared file.
+- Doc 09 §10.2a, §11.2, §11.4, §12.4 — the report, the choices, and the shared files.
+- Doc 10 §6.2, §6.5 — the preview, "What we did", and the page for printing.
+- Doc 11 §9.4 — visibility and audit.
+- Doc 12 Phase 11 — Part B is built.
+- `00_changelog.md` — revision 2.47.

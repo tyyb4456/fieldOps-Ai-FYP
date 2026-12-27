@@ -8,7 +8,9 @@ from uuid import UUID
 
 from app.application.assignments.eligibility import find_eligible_technicians, job_requirements
 from app.application.complaints.ports import ComplaintView
+from app.application.completion_reports.save import shareable_files
 from app.application.context import ActorContext
+from app.application.evidence.ports import EvidenceRecord
 from app.application.information_requests.ports import AnsweredQuestion
 from app.application.investigations.ports import InvestigationRecord
 from app.application.permissions import Permission
@@ -109,6 +111,8 @@ class ReviewDetails:
     # The report under review. For a reopen review, the last report before it.
     report: SubmissionRecord | None = None
     work_updates: Sequence[WorkUpdateRecord] = ()
+    # Only while a report can be accepted: the files that the customer can get with it.
+    shareable_files: Sequence[EvidenceRecord] = ()
     # Only for a reopen review, oldest first.
     earlier_work: Sequence[EarlierWork] = ()
 
@@ -147,18 +151,19 @@ class GetReview:
                 if review.completion_submission_id is None
                 else uow.work.submission(review.completion_submission_id)
             )
+            allowed = allowed_decisions(
+                review.approval_type,
+                review.status,
+                complaint_status=complaint.complaint.status,
+                report_is_fixed=report is not None
+                and report.content.outcome is CompletionOutcome.FIXED,
+                has_eligible_technician=technicians is not None and bool(technicians.eligible),
+                manual_selection=review.manual_selection,
+            )
             return ReviewDetails(
                 review=review,
                 complaint=complaint,
-                allowed_decisions=allowed_decisions(
-                    review.approval_type,
-                    review.status,
-                    complaint_status=complaint.complaint.status,
-                    report_is_fixed=report is not None
-                    and report.content.outcome is CompletionOutcome.FIXED,
-                    has_eligible_technician=technicians is not None and bool(technicians.eligible),
-                    manual_selection=review.manual_selection,
-                ),
+                allowed_decisions=allowed,
                 decision=uow.reviews.decision(review.id),
                 answers=uow.information_requests.answered(
                     review.complaint_id, InformationRequestKind.COMPLAINT_CLARIFICATION
@@ -171,6 +176,11 @@ class GetReview:
                 work_updates=()
                 if review.approval_type is not ApprovalType.REPORT_REVIEW or work_order is None
                 else uow.work.updates(work_order.id),
+                shareable_files=shareable_files(uow, review.complaint_id, work_order.id)
+                if review.approval_type is ApprovalType.REPORT_REVIEW
+                and work_order is not None
+                and DecisionOutcome.APPROVED in allowed
+                else (),
                 earlier_work=self._earlier_work(uow, review.complaint_id)
                 if review.kind is ReviewKind.REOPEN
                 else (),

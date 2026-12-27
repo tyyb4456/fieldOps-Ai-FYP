@@ -5,7 +5,8 @@ import { symptomName } from '@/features/complaints/words'
 import type { Schemas } from '@/lib/api/client'
 import { BLOCKER_ENDS, BLOCKER_REASONS, OUTCOMES, skillName, UPDATE_TYPES } from './words'
 
-const lines = (texts: string[]) => (
+/** Entries of a report, one below the other. */
+export const Lines = ({ texts }: { texts: string[] }) => (
   <ul className="flex flex-col gap-1">
     {texts.map((text, index) => (
       <li key={index} className="whitespace-pre-wrap">
@@ -34,7 +35,7 @@ export function Report({ report }: { report: Schemas['ReportOut'] }) {
       .filter(([, value]) => value && value.length > 0)
       .map(([label, value]) => ({
         label,
-        value: typeof value === 'string' ? value : lines([...value!]),
+        value: typeof value === 'string' ? value : <Lines texts={[...value!]} />,
       })),
     {
       label: 'Sent',

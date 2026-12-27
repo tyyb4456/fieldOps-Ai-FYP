@@ -15,6 +15,8 @@ from app.api.v1.complaints.schemas import (
     ComplaintDetailsOut,
     ComplaintPage,
     ComplaintState,
+    CompletionReportList,
+    CompletionReportOut,
     ListedComplaintOut,
     NoteCreate,
     NoteOut,
@@ -35,6 +37,7 @@ from app.application.complaints.create import (
 from app.application.complaints.notes import AddComplaintNote
 from app.application.complaints.read import GetComplaint, GetComplaintTimeline, ListComplaints
 from app.application.complaints.resolution import ConfirmResolution, ReopenComplaint
+from app.application.completion_reports.read import ListCompletionReports
 from app.domain.complaints.enums import ComplaintStatus, Priority
 
 router = APIRouter(prefix="/complaints", tags=["complaints"])
@@ -138,6 +141,16 @@ def get_timeline(
         items=[TimelineItem.of(row) for row in page],
         next_cursor=encode_cursor(page[-1].id) if len(rows) > limit else None,
     )
+
+
+@router.get("/{complaint_id}/reports")
+def list_completion_reports(
+    complaint_id: UUID, actor: CurrentActor, uow: UnitOfWorkFactoryDep
+) -> CompletionReportList:
+    """What was done, for the customer. The newest first: there is one for each finished job, and
+    none for jobs from before these reports existed. Not for technicians."""
+    views = ListCompletionReports(uow).execute(actor, complaint_id)
+    return CompletionReportList(items=[CompletionReportOut.of(view) for view in views])
 
 
 @router.post("/{complaint_id}/notes", status_code=status.HTTP_201_CREATED)

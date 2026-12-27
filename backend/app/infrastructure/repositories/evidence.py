@@ -1,6 +1,7 @@
 """Photos and files, limited to what the actor may see (ADR 0008, decision 17).
 
-Admins see every used file. A customer sees the files of their own account's side. A
+Admins see every used file. A customer sees the files of their own account's side, and
+those of the technician that an admin shared with the report of a finished job (ADR 0015). A
 technician sees the customer's files of a complaint they work on, and the files of their own
 jobs. Nobody sees a draft or an unfinished upload: only its uploader uses it, by its ID. A file
 that is being checked or was refused is in the lists, and ``read.py`` does not open it.
@@ -16,7 +17,9 @@ from sqlalchemy import (
     ColumnElement,
     Interval,
     Select,
+    String,
     and_,
+    cast,
     delete,
     exists,
     false,
@@ -35,8 +38,15 @@ from app.common.exceptions import NotFoundError
 from app.common.types import OutboxStatus
 from app.domain.evidence.enums import SHOWN, EvidenceStatus, FileRefusal, FileUse
 from app.domain.organizations.enums import Role
+from app.domain.work_orders.enums import WorkOrderStatus
 from app.infrastructure.database.errors import translate_database_error
-from app.infrastructure.database.models import Complaint, EvidenceItem, OutboxEvent, WorkOrder
+from app.infrastructure.database.models import (
+    Complaint,
+    CompletionReport,
+    EvidenceItem,
+    OutboxEvent,
+    WorkOrder,
+)
 from app.infrastructure.repositories.base import TenantRepository
 from app.infrastructure.repositories.operations import assigned_to
 
@@ -85,7 +95,10 @@ class SqlEvidenceRepository:
                 Complaint.organization_id == actor.organization_id,
                 Complaint.customer_account_id.in_(actor.account_ids),
             )
-            allowed.append(and_(from_customer, EvidenceItem.complaint_id.in_(own_complaints)))
+            allowed += [
+                and_(from_customer, EvidenceItem.complaint_id.in_(own_complaints)),
+                and_(self._shared(), EvidenceItem.complaint_id.in_(own_complaints)),
+            ]
         if Permission.COMPLAINT_READ_ASSIGNED in actor.permissions:
             own_jobs = select(WorkOrder.id).where(
                 WorkOrder.organization_id == actor.organization_id, assigned_to(actor)
@@ -101,6 +114,16 @@ class SqlEvidenceRepository:
                 ),
             ]
         return shown.where(or_(*allowed))
+
+    def _shared(self) -> ColumnElement[bool]:
+        """Chosen by an admin for the customer. Not before the job is finished."""
+        return exists().where(
+            CompletionReport.organization_id == self._actor.organization_id,
+            CompletionReport.work_order_id == EvidenceItem.work_order_id,
+            CompletionReport.evidence_item_ids.has_key(cast(EvidenceItem.id, String)),
+            WorkOrder.id == CompletionReport.work_order_id,
+            WorkOrder.status == WorkOrderStatus.COMPLETED,
+        )
 
     def add(self, new: NewEvidence) -> EvidenceRecord:
         if self._actor.user_id is None:

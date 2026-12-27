@@ -216,6 +216,37 @@ class CompletionSubmission(CreatedAtMixin, TenantBase):
     missing_fields: Mapped[list[str]] = mapped_column(JSONB)
 
 
+class CompletionReport(CreatedAtMixin, TenantBase):
+    """What the customer reads about a finished job (ADR 0015). Saved when an admin accepts the
+    technician's report, and never edited. ``content`` is everything that is shown, except the
+    files. The other columns say where it came from.
+    """
+
+    __tablename__ = "completion_reports"
+    __table_args__ = (
+        # Only one report of a job is ever accepted.
+        UniqueConstraint("work_order_id"),
+        tenant_fk("completion_reports", "complaint_id", "complaints"),
+        tenant_fk("completion_reports", "work_order_id", "work_orders"),
+        tenant_fk("completion_reports", "completion_submission_id", "completion_submissions"),
+        # Who accepted it, when, and with which comment.
+        tenant_fk("completion_reports", "approval_request_id", "approval_requests"),
+        Index(None, "organization_id", "complaint_id"),
+    )
+
+    complaint_id: Mapped[UUID]
+    work_order_id: Mapped[UUID]
+    completion_submission_id: Mapped[UUID]
+    approval_request_id: Mapped[UUID]
+    # The version of the rules that made it.
+    generator: Mapped[str]
+    content: Mapped[JsonObject] = mapped_column(JSONB)
+    # Which lines of the technician's report the admin hid or added, by their place.
+    choices: Mapped[JsonObject] = mapped_column(JSONB)
+    # The technician's files that the customer may open.
+    evidence_item_ids: Mapped[list[str]] = mapped_column(JSONB)
+
+
 class EvidenceItem(TimestampMixin, TenantBase):
     """Metadata only. The file itself is in the file storage (ADR 0008).
 

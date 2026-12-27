@@ -60,6 +60,7 @@ from app.infrastructure.database.models.technicians import (
     TechnicianWorkHours,
 )
 from app.infrastructure.database.models.work_orders import (
+    CompletionReport,
     CompletionSubmission,
     EvidenceItem,
     TechnicianAssignment,
@@ -81,6 +82,7 @@ __all__ = [
     "Complaint",
     "ComplaintNote",
     "ComplaintStatusHistory",
+    "CompletionReport",
     "CompletionSubmission",
     "Conversation",
     "CustomerAccount",

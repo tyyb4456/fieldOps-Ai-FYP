@@ -777,6 +777,18 @@ The response also includes `allowed_actions`, the closing fields, and
 Admins also get `pending_reviews`: the ID and type of every review of this
 complaint that waits for a decision.
 
+### 10.2a Read what was done
+
+``` http
+GET /api/v1/complaints/{complaint_id}/reports
+```
+
+For the customer, and for admins; `403` for technicians. `items` has one report for each
+finished job, the newest first: `report_id`, `complaint_reference`, `equipment` (as it was called
+then), `finished_at`, `outcome` (always `fixed`), `work_performed`, `parts_used`, `observations`,
+and `files` (`FileOut`). It never says who the technician was. Admins also get a report whose job is
+not finished yet, with `finished_at: null`. Jobs from before migration 0033 have none (ADR 0015).
+
 ### 10.3 Complaint timeline
 
 ``` http
@@ -922,6 +934,9 @@ while the review is pending. A report review returns the technician's
 `report` and the `work_updates`. A reopen review returns `earlier_work`
 (§27.7).
 
+While a report can be accepted, `shareable_files` has the technician's files that the
+customer may get with it (`FileOut`, §12.4). Otherwise it is empty.
+
 ### 11.3 Approve complaint
 
 ``` http
@@ -987,7 +1002,27 @@ A review that was already decided returns `409 REVIEW_NOT_PENDING`.
 
 **Report reviews** use the same endpoint with `approve` and
 `request_changes`. `approve` finishes the work order through the workflow.
-For a `not_fixed` report it returns `409 REPORT_NOT_FIXED`.
+For a `not_fixed` report it returns `409 REPORT_NOT_FIXED`. With `approve`, the body can have
+`customer_report`: what the customer reads of the report (ADR 0015).
+
+``` json
+{
+  "decision": "approve",
+  "expected_version": 3,
+  "customer_report": {
+    "hidden_work": [1],
+    "hidden_parts": [],
+    "shown_observations": [0],
+    "file_ids": ["01990000-0000-7000-8000-000000000001"]
+  }
+}
+```
+
+The numbers are places in `work_performed`, `parts_used` and `observations` of the review's
+`report`, from 0. Without `customer_report`, the customer reads the work and the parts, and no
+observations or files. A place or file that is not there, a report without any line of the
+work, and `customer_report` with any other decision are `422`. The same decision saves the
+report for the customer (§10.2a), and it cannot be changed later.
 `request_changes` needs a comment, which becomes the `report_correction`
 question to the technician; the customer does not see it. `reject` is not a
 decision for a report and returns `422`. Assignment reviews have their own
@@ -1196,8 +1231,9 @@ GET /api/v1/files/{file_id}/content?preview=false
 ```
 
 The list has `items` of `FileOut`, oldest first, and only what this person may see: admins
-all, technicians the customer's files and those of their own job, customers only the files
-of their own side. A draft is seen by nobody until a form uses it. A file that is not
+all, technicians the customer's files and those of their own job, customers the files
+of their own side, and those of the technician that an admin shared with the report of a
+finished job (§10.2a). A draft is seen by nobody until a form uses it. A file that is not
 visible is `404 NOT_FOUND`, also in another organization.
 
 The content is sent with its real type, `Content-Disposition: attachment` with a safe

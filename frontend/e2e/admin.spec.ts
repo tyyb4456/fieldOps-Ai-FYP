@@ -98,7 +98,15 @@ test('approves a complaint, chooses a technician, and checks the report', async 
   await others.sendReport(id)
   await openComplaint(page, id)
   await page.getByRole('link', { name: 'Check the report' }).click()
+  // The customer gets the work, and what the admin adds.
+  const customer = page.getByRole('region', { name: 'What the customer will see' })
+  await expect(customer.getByRole('checkbox', { name: 'Cleaned the drain line.' })).toBeChecked()
+  await customer.getByRole('checkbox', { name: 'The water runs off again.' }).check()
+  await expectGood(page)
   await page.getByRole('button', { name: 'Accept the report' }).click()
+  await expect(page.getByRole('dialog')).toContainText(
+    'The customer will read: 1 line of the work, 1 thing that was seen.',
+  )
   await inDialog(page, 'Accept the report').click()
   await expect(page.getByText('Waits for the customer')).toBeVisible()
   await others.waitFor(id, 'awaiting_customer_confirmation')
@@ -106,6 +114,9 @@ test('approves a complaint, chooses a technician, and checks the report', async 
   await page.getByRole('link', { name: `Everything about ${reference}` }).click()
   await expect(title(page, reference)).toBeVisible()
   await expect(page.getByRole('region', { name: /^Work order WO-/ })).toContainText('Amir Raza')
+  await expect(
+    page.getByRole('region', { name: 'What the customer sees of the work' }),
+  ).toContainText('The water runs off again.')
   await expectGood(page)
   await others.confirm(id)
 })

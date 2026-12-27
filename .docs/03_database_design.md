@@ -491,14 +491,22 @@ signed link.
 
 ### 4.11 Completion Reports
 
-**completion_reports** - ID, work-order ID, version - generated
-content/structured report - generator, review status, reviewer, review
-comments - timestamps
+**completion_reports** - ID, organization ID, complaint ID, work-order ID
+(unique) - the technician's report it was made from
+(`completion_submission_id`) and the review that accepted it
+(`approval_request_id`, which has the reviewer, the time and the comment) -
+the version of the rules that made it (`generator`, now `rules-1`) - content
+(complaint reference, equipment as it was called then, work performed, parts
+used, observations) - which lines the admin hid or added, by their place
+(`choices`) - IDs of the technician's files that the customer may open
+(`evidence_item_ids`) - created time. Migration 0033.
 
-Retain source references (updates/evidence IDs) used to produce the
-report. AI output is a draft until the required review is completed.
-Preserve original technician updates and evidence rather than treating
-the report as the only record.
+What the customer reads about a finished job, made with fixed rules and
+without a model (ADR 0015). It is saved in the transaction that accepts the
+technician's report, and never edited, so there is no version and no review
+status. The customer sees it once the work order is `completed`; the date
+comes from there. The technician's report stays the full record. Jobs that
+were finished before migration 0033 have none.
 
 ### 4.12 Workflow-produced artifacts
 
