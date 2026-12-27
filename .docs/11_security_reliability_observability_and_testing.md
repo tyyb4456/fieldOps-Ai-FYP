@@ -489,6 +489,21 @@ Detailed exceptions belong in restricted logs with appropriate redaction.
 - Use least-privilege service credentials.
 - Restrict access to secrets and record access where supported.
 
+**Replacing a secret (Phase 12, Part A).** Once a year, when somebody with access leaves, and at once when one may be
+known to others. Every program reads the settings only when it starts, so restart those in the table afterwards.
+
+| Secret | Who uses it | How to replace it |
+|---|---|---|
+| `DATABASE_URL` (password) | API, workers, dispatcher, commands | Change the password of the database user, set the new address, and restart at once. In between, new connections fail |
+| `REDIS_URL` (password) | API, workers, beat, dispatcher | The same with Redis. Changes are saved in the meantime, and their work waits in the database |
+| `CLERK_SECRET_KEY` | API, workers | Make a second key at Clerk, set it, restart, then delete the old one. Who is signed in stays signed in |
+| `RESEND_API_KEY` | Workers | Make a second key that can only send, set it, restart the workers, then delete the old one |
+| `OPENAI_API_KEY`, `XKIRO_API_KEY` | API, and the workers with `INVESTIGATION_MODEL=agent` | Make a second key, set it, restart, then delete the old one |
+
+When a secret was in Git, in a log or in a chat, replace it first and tidy up afterwards: deleting the text does not
+make it secret again. Then look at what was done with it, at the provider and in the audit. The settings never show a
+secret in an error or a log (`test_config.py`).
+
 ## 9. File and evidence security
 
 Evidence may contain sensitive facility information, people, location details, or private documents.
@@ -1322,6 +1337,11 @@ Test:
 - Infrastructure configuration checks.
 - Penetration testing before major production release and periodically thereafter.
 - Review and patch critical vulnerabilities promptly.
+
+**Built in Phase 12, Part A** (ADR 0016): `.github/workflows/scans.yml` looks for known weak points in the Python and npm
+packages, for every pull request and every Monday. An exception is only for one without a fix, and ends when there is
+one. Ruff has security rules for our own code. Secret scanning and Dependabot are switches of the repository on GitHub,
+which only the owner can turn on.
 
 ## 20. Frontend reliability and testing
 

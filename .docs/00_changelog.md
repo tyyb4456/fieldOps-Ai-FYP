@@ -1038,3 +1038,16 @@ Part E of Phase 11 (ADR 0015, decisions 66 to 69), the last part. Only tests and
 | Emails are proven with real processes: killed workers, a silent or missing provider, and no Redis | 08 §14.4, ADR 0015 |
 | One test follows a complaint the whole way, to the report that the customer reads | 12 Phase 11 |
 | Exit check of Phase 11, what is not shown, and what is open before a server is used | 12 Phase 11 |
+
+## Revision 2.51 -- Phase 12, plan, scans and secrets
+
+The plan of Phase 12 and its Part A (ADR 0016). A new workflow on GitHub, `scans.yml`. No migration, and no new package or setting.
+
+| Decision | Where |
+|---|---|
+| Nine parts without a server or money; the licence and everything that costs money wait until development is complete | 12 Phase 12, ADR 0016 |
+| No cloud store in this phase; how long data is kept | 03 §15, ADR 0016 |
+| Known weak points in packages stop a merge | 11 §19.3 |
+| How each secret is replaced; `REDIS_URL` counts as a secret | 11 §8.4 |
+| An email whose text has changed since the first attempt may have arrived, and can be sent again | 08 §14.4 |
+| The documentation of Resend was compared with the code | ADR 0015, ADR 0016 |

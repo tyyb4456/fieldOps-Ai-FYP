@@ -6,10 +6,10 @@ Last update: 2026-12-27
 
 ## Now
 
-- Phases 0 to 10 are complete and merged to `main`, and so are Parts A to D of Phase 11.
-- **Phase 11** (evidence, reports, notifications) is complete with Part E, the proof and the exit check, on `feat/p11e-exit-check`.
-- **Next: Phase 12**, security, reliability and production readiness (Doc 12). It needs a plan first.
-- Next free numbers: migration `0036`, ADR `0016`, changelog revision `2.51`.
+- Phases 0 to 11 are complete and merged to `main`.
+- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Part A, scans and secrets, is on `feat/p12a-scans-and-secrets`.
+- **Next: Part B**, safe files: ClamAV, and no network for the processes that open a PDF.
+- Next free numbers: migration `0036`, ADR `0017`, changelog revision `2.52`.
 
 ## Phases
 
@@ -28,10 +28,19 @@ Last update: 2026-12-27
 | 9 | Technician Agent | ADR 0013 |
 | 10 | Knowledge: documents, search, sources | ADR 0014 |
 | 11 | Evidence, reports, notifications | ADR 0015 |
+| 12 | Security, reliability, production readiness (in work) | ADR 0016 |
+
+## After development is complete
+
+The owner thinks about these only then. The whole list, with what to consider, is in Doc 12, Phase 12, "After development is complete":
+
+- The licence.
+- Where the app runs, and the provider of the model for real data.
+- The chat only for questions about manuals.
+- What costs money or needs an account: a server, a domain, one real email, and the evaluation with a paid model.
 
 ## Left by Phase 11
 
-- One real email to the owner, sent by hand (README). Before that, the documentation of Resend is compared with what the code expects (ADR 0015, Part D).
 - Nobody is told when an import has ended, or that a customer has answered a question. Neither was in the plan of Phase 11 (ADR 0015).
 
 ## Decisions of the owner that still count
@@ -46,10 +55,10 @@ Last update: 2026-12-27
 
 ## Open
 
-- **No licence file.** One that fits the AGPL-3.0 of PyMuPDF is needed before others use the app over a network.
+- **Switches on GitHub that only the owner can turn on:** protection of `main` (CONTRIBUTING says that it is protected, but on 2026-12-27 it was not), secret scanning, and Dependabot alerts.
 - **Before a server is used:** the list in Doc 12, Phase 10, "Open before a server is used".
 - **A server needs a virus scanner (ClamAV).** Without one, every PDF of customers and technicians stays closed there, and no document can be published (ADR 0015).
-- **Emails need an account at Resend and a verified domain** before a server is used. Nobody hears of an email that bounced (ADR 0015).
+- Nobody hears of an email that bounced (ADR 0015).
 - **Searches from Urdu questions** are weak when the model writes the search itself: 56 of 80 find the right page (ADR 0014).
 
 ## Known traps in tests

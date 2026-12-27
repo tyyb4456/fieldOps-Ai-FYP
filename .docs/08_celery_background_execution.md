@@ -767,6 +767,7 @@ Built in Phase 11, Part D (ADR 0015, decisions 51 to 65). Resend sends them, cal
 | No connection | Tried again: 8 attempts, with waits from 30 seconds to 30 minutes |
 | Timeout, 5xx, 408, or "still sending" (409) | The same, and it is noted that the email may have been sent |
 | 429 | Waits as long as `Retry-After` says, at most an hour, or a minute without it. Not counted as an attempt |
+| "Key used with another text" (409) | `failed` at once, as one that may have arrived. "Send again" uses a new key (ADR 0016) |
 | Every other error | `failed` at once |
 
 - An email that has waited for 3 days is `failed` and not sent any more.

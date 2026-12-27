@@ -164,7 +164,7 @@ comes back to the list of the admins), that a complaint was cancelled (admins), 
 64. **The link of an email survives the sign-in.** Before, the app forgot which page somebody wanted to open.
 65. **"Sent" means that the provider has accepted it.** Nobody tells us whether it arrived (decision 17).
 
-**Still to confirm:** the documentation of Resend could not be opened where this was built. The request, the header
+**Confirmed on 2026-12-27** (ADR 0016, decision 18), except whether an error is remembered for a key. **Before that:** the documentation of Resend could not be opened where this was built. The request, the header
 `Idempotency-Key` and `Retry-After` were read from its official Python package. The 24 hours for which a key works, the
 name of the error for a request that is still being sent, and whether an error is remembered for a key are not
 confirmed. Compare them with the documentation before the first real email.
