@@ -358,6 +358,9 @@ Human approval is a control boundary, not a UI decoration.
 - Answers are untrusted data. When they are later shown to the admin agent
   or in a report, they are treated as data, never as instructions.
 - Cards and notifications minimize personal data; reminders are rate-limited.
+- A notification in the app has no text at all, only a type and IDs (ADR 0015). So no name of
+  a technician, priority or comment of an admin can reach a customer through it. The IDs of
+  jobs and reviews are not sent to customers. Reading and marking are not audited.
 - Agents cannot create, close, or cancel information requests.
 
 ## 7. RAG and knowledge security
@@ -1143,6 +1146,7 @@ Define retention periods for:
 - Setup import files and all their rows (deleted 30 days after the import ends; counts and audit events stay).
 - Invitation records (keep status history; do not keep invitation tokens).
 - Events of chat answers: 24 hours after the end of the answer. The messages stay.
+- Notifications: 90 days, read or not (ADR 0015).
 - LLM traces in the tracing vendor: base tier (14 days) for production and staging, extended retention not used.
 
 Retention should reflect legal, contractual, and operational requirements. Do not assume that every conversation or trace should be retained indefinitely.

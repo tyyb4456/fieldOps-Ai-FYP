@@ -1237,6 +1237,12 @@ These use cases handle the end of a complaint's life: confirmation, reopen, canc
 
 **Domain transitions** added to §2.5 are listed there. Anything else raises the usual invalid-transition error.
 
+### Notifications in the app (Phase 11, Part C, ADR 0015)
+
+- **`application/notifications/notify.py`** writes them, in the transaction of the change. Only the functions that every change goes through call it: `move_complaint`, `create_assignment`, `move_assignment`, `open_review` and `move_review` in `application/lifecycle.py`, `ask` for questions, and `ReportBlocker`. Who hears of what is one table in `domain/notifications/rules.py`.
+- **`ListNotifications`**, **`CountUnreadNotifications`**, **`MarkNotificationRead`**, **`MarkAllNotificationsRead`** (`notification:read_own`). A person reads and marks only their own.
+- **`DeleteOldNotifications`**. System actor, run by the scheduler (Doc 08 §14). It deletes them after 90 days.
+
 ## 2.31 Final summary
 
 FieldOps AI uses a layered modular backend:

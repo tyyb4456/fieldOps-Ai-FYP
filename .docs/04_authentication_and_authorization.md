@@ -461,6 +461,20 @@ reassignment, or disabling users should be audited. If the organization
 later needs separation of duties, enforce it (for example, preventing an
 actor from approving their own request).
 
+### Notifications
+
+A notification belongs to one person, in one role (`notification:read_own`, ADR 0015).
+These rules apply to the list, the number, and marking as read, on every request:
+
+- Only this person can read or mark it. For everybody else, also a colleague, another
+  admin, or another organization, it is `404`.
+- The person must still have the role. A customer must still belong to the customer
+  account of the complaint.
+- A technician who lost the job keeps the message, but it has no link to the job. What
+  happens later is only for the technician who has the job then.
+- It opens nothing by itself. The page of the complaint, job or review checks the access
+  again.
+
 ### Conversations
 
 A conversation belongs to the person who opened it, in one of their roles

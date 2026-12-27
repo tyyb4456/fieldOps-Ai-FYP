@@ -999,3 +999,17 @@ Part B of Phase 11 (ADR 0015, decisions 4 to 10 and 29 to 39). Migration 0033, t
 | Customers can open files of a technician that an admin shared | 04 §7, 09 §12.4, 11 §9.4 |
 | Older jobs have no report | ADR 0015 |
 | Part B is built | 12 Phase 11 |
+
+## Revision 2.48 -- Phase 11, notifications in the app
+
+Part C of Phase 11 (ADR 0015, decisions 11 to 13, 19 and 40 to 50). Migration 0034, the table `notifications`, four endpoints, the permission `notification:read_own`, and the regular job `delete_old_notifications`. No new package, setting or event.
+
+| Decision | Where |
+|---|---|
+| A notification is written in the transaction of the change, and has a type and IDs but no text | 03 §4.13, 08 §14, ADR 0015 |
+| Who hears of what; nobody hears of their own action; admins do not hear of a cancellation | 08 §14, §14.3 |
+| The list, the unread number, and marking as read; everybody only their own | 04 §6, §7, 09 §28 |
+| The bell and the list; a click opens the page and not the chat | 10 §6, §7.6, 08 §14.1 |
+| Deleted after 90 days | 08 §14, 11 §17.2 |
+| The summary of Doc 09 is now §29 | 09 |
+| Part C is built | 12 Phase 11 |

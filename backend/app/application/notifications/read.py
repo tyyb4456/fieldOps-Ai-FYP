@@ -1,4 +1,4 @@
-"""A person's own notifications (Doc 09 §12.5)."""
+"""A person's own notifications (Doc 09 §28)."""
 
 from collections.abc import Sequence
 from typing import ClassVar

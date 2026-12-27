@@ -1,4 +1,4 @@
-"""What a person was notified of (Doc 09 §12.5). Everybody sees only their own."""
+"""What a person was notified of (Doc 09 §28). Everybody sees only their own."""
 
 from typing import Annotated
 from uuid import UUID

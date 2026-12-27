@@ -545,13 +545,20 @@ for the missing fields, and from then on an incomplete one is refused with
 
 ### 4.13 Notifications
 
-**notifications** - ID, organization ID, recipient user ID, channel
-(in-app, email, push), template/version, related entity reference, status,
-timestamps.
+**notifications** - built in Phase 11, Part C (migration 0034, ADR 0015). One
+change for one person: ID, organization ID, recipient user ID, `role` (as whom
+they hear of it), `type`, `source_id`, `complaint_id`, `work_order_id` and
+`approval_request_id` (both only if there is one), `created_at`, `read_at`.
 
-**notification_attempts** - ID, notification ID, attempt number, provider
-message ID, result, error classification, timestamps. The outbox records
-dispatch intent; these tables record delivery.
+- It has no text. The app makes the words from the type, so they can be translated later.
+- `source_id` is the record that it is about: the change of the status, the review, the
+  question, the assignment, or the blocker. It is unique together with the person and the
+  type, so nobody hears of one thing twice.
+- It is written in the transaction of the change, and deleted after 90 days, read or not.
+
+**The delivery of emails** follows in Part D (migration 0035). It gets its own table that
+points to a notification: attempt number, provider message ID, result, error
+classification, timestamps. So a notification in the app never waits for an email.
 
 ### 4.14 Knowledge versions and ingestion jobs
 
@@ -1010,8 +1017,8 @@ immediately.
   completion_submissions     Technician completion data
   information_requests       Requests for information from a person
   information_responses      Answers submitted to those requests
-  notifications              Notification records
-  notification_attempts      Delivery attempts per notification
+  notifications              What a person hears of in the app
+  notification_attempts      Delivery attempts of emails (Part D)
   knowledge_doc_versions     Knowledge document versions
   ingestion_jobs             Ingestion progress and errors
   task_failures              Durable failed-task records

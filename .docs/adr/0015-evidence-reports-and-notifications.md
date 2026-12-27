@@ -102,6 +102,34 @@ to E may still change details; their results are added here.
 39. **The Customer Agent does not read the report yet.** In the chat it still says only that the work is done. New
     tools for the agents are not a part of this phase.
 
+### Part C as built
+
+40. **The change writes the notification itself**, in the few functions that every change goes through (Doc 02 §2.30). A
+    new way to change a complaint cannot forget it. No event got a second consumer, and there is no new event.
+41. **A notification has no text**, only a type and the IDs of what it is about. The words are in one file of the app.
+    So they can be translated later, and nothing internal can get into them by mistake.
+42. **"Only once" is a rule of the database:** one person, one type, one record that caused it (a change of the status,
+    a review, a question, an assignment, a blocker). Whatever is repeated, the second one is left out.
+43. **Nobody hears of their own action, but a step of the workflow is nobody's action.** An admin who approves a
+    complaint is told a moment later to choose a technician, and a technician whose report is incomplete is told what
+    happened. Both have to act.
+44. **A notification belongs to a role.** Who loses the role, or leaves the customer account, no longer sees it.
+45. **A technician who lost the job keeps the message without a link.** Doc 04 closes the job for them, so a link would
+    only lead to "not found".
+46. **A click opens the page of the complaint, job or review, and not the chat** as Doc 08 had planned. The pages work
+    also while nobody answers in the chat, and have a button to it.
+47. **One list and one number for all roles of a person.** The role is written on each one. Otherwise an admin who is
+    also a customer would miss half of them.
+48. **"Mark all as read" names the newest one on the screen.** What arrives in the meantime stays unread.
+49. **90 days is a constant and no setting.** Read or not makes no difference.
+50. **Nothing for what happened before the migration.** The lists of open work already show it.
+
+What nobody is told, because it is not in the table of the plan: that a customer has answered a question (the review
+comes back to the list of the admins), that a complaint was cancelled (admins), and that an import has ended.
+
+For Part D: the table has nothing about emails. Migration 0035 adds a table that points to a notification, so an email
+that fails changes nothing in the app.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -112,11 +140,13 @@ to E may still change details; their results are added here.
 | Save a draft of the report and approve it later | The report exists before the decision | A second state that can get stuck, and a change of the graph | Decision 29 |
 | A model writes the report | Nicer sentences | Costs money, and can say what nobody did | Decision 4 |
 | A PDF file made by the server | The same on every computer | A new package, fonts for Urdu, and another file to protect | Decision 9 |
+| Notifications as a second consumer of the events | Nothing in the use cases | Breaks decision 30 of ADR 0011, and a delay between the change and the message | Decision 11 |
+| Save the text of a notification | Simple to show | Not translatable, and a place where internal words could leak | Decision 41 |
 | Give up after some attempts | No endless attempts | Somebody has to start it again by hand | One attempt in 6 hours costs nothing |
 
 ## Consequences
 
-- **Positive:** nobody can open a PDF of a stranger that no scanner has passed, and no complaint waits for it. The customer
+- **Positive:** everybody sees in the app that something waits for them, exactly when it was saved. Nobody can open a PDF of a stranger that no scanner has passed, and no complaint waits for it. The customer
   can read, print and keep what was done, and cannot see what is internal.
 - **Negative / risks:** with `MALWARE_SCANNER=off` (the default) every PDF stays closed. **A server needs ClamAV before
   customers can send PDFs there.** The worker on `ingestion` is now needed for them too. An admin who shares a line by
@@ -143,3 +173,15 @@ For Part B:
 - Doc 11 §9.4 — visibility and audit.
 - Doc 12 Phase 11 — Part B is built.
 - `00_changelog.md` — revision 2.47.
+
+For Part C:
+
+- Doc 02 §2.30 — the use cases.
+- Doc 03 §4.13 — the table as it is built.
+- Doc 04 §6, §7 — the permission, and who sees what.
+- Doc 08 §14 — who hears of what, and the regular job.
+- Doc 09 §28 — the four endpoints.
+- Doc 10 §6, §7.6 — the bell, the list, and what a click opens.
+- Doc 11 §6.8, §17.2 — no text, and how long they are kept.
+- Doc 12 Phase 11 — Part C is built.
+- `00_changelog.md` — revision 2.48.

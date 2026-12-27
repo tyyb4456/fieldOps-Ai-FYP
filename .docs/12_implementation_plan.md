@@ -1166,7 +1166,7 @@ Complete the operational lifecycle with trustworthy evidence and customer commun
 |---|---|---|---|
 | A | Virus scan for files of complaints and jobs | 1 to 4, 13 | Built |
 | B | Completion report | 5, 6, 10, 11, 12, 13 | Built |
-| C | Notifications in the app | 7 | |
+| C | Notifications in the app | 7 | Built |
 | D | Email, retries and reminders | 8, 9, 13 | |
 | E | Proof and exit check | 13 | |
 
@@ -1533,7 +1533,7 @@ Where the confirm, reopen, cancel, and duplicate work lands (design: Doc 03 §4.
 - **Phase 7:** the graph change (`request_customer_confirmation` ends the run), the `ComplaintCompleted`, `ComplaintCancelled`, and `ComplaintReopened` handlers, run-start for a reopen, the `close_unconfirmed_complaints` task, and the confirmation reminder (Doc 08 §14.3).
 - **Phase 8:** the decision flows for reopen reviews and cancellation requests in the chat. Phase 5 shows both as pinned cards with a link.
 - **Phase 9:** the technician's "job cancelled" notice.
-- **Phase 11:** notification wording for automatic close and reopen.
+- **Phase 11:** notification wording for automatic close and reopen (built for the app in Part C).
 - **Phase 12:** security tests and abuse limits (Doc 11 §10.5).
 
 Exit check: a customer can report a problem, see it fixed, confirm it, reopen it, cancel another before work starts, and be stopped from filing the same problem twice, all through chat and through the screens.
