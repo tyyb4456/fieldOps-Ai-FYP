@@ -99,7 +99,7 @@ def line(
     }
     yield Line(mine, session_factory, org_a, clerk)
     mine.close()
-    with redis.Redis.from_url(url) as client:
+    with redis.Redis.from_url(url.get_secret_value()) as client:
         for name in client.scan_iter(f"{prefix}*"):
             client.delete(name)
 

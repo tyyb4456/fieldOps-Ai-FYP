@@ -32,7 +32,7 @@ def db_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Settings]:
             database_url=SecretStr(url),
             storage_folder=tmp_path_factory.mktemp("storage"),
             # Nobody listens there, so no test can send something to a worker on this computer.
-            redis_url="redis://localhost:1/0",
+            redis_url=SecretStr("redis://localhost:1/0"),
             _env_file=None,
         )
         # The deploy step after the migrations (Doc 06 §8).

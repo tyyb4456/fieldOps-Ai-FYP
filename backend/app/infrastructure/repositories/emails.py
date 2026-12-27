@@ -78,6 +78,7 @@ class SqlEmailRepository:
         return EmailRecord(
             id=row.id,
             status=row.status,
+            reason=row.reason,
             send_number=row.send_number,
             requested_at=row.requested_at,
             unclear_since=row.unclear_since,

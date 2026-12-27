@@ -27,7 +27,7 @@ def test_postgres_is_reachable_and_has_pgvector() -> None:
 
 
 def test_redis_is_reachable() -> None:
-    client = redis.Redis.from_url(Settings().redis_url)
+    client = redis.Redis.from_url(Settings().redis_url.get_secret_value())
     try:
         assert client.ping() is True
     finally:

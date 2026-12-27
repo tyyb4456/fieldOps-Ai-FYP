@@ -66,10 +66,11 @@ def test_the_investigation_asks_no_model_by_default() -> None:
         _deployed(investigation_model=InvestigationModel.AGENT)
 
 
-def test_database_url_is_not_leaked_in_repr() -> None:
-    settings = Settings(_env_file=None)
+def test_addresses_with_a_password_are_not_leaked_in_repr() -> None:
+    settings = Settings(redis_url="redis://:made-up-password@redis:6379/0", _env_file=None)
 
     assert "fieldops:fieldops" not in repr(settings)
+    assert "made-up-password" not in repr(settings)
 
 
 @pytest.mark.parametrize("env", [AppEnv.STAGING, AppEnv.PRODUCTION])

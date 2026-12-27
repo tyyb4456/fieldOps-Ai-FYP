@@ -17,7 +17,7 @@ def runtime_for(session_factory: sessionmaker[Session]) -> WorkflowRuntime:
     settings = Settings(
         app_env=AppEnv.TEST,
         database_url=SecretStr(engine.url.render_as_string(hide_password=False)),
-        redis_url="redis://localhost:1/0",
+        redis_url=SecretStr("redis://localhost:1/0"),
         _env_file=None,
     )
     runtime = WorkflowRuntime.build(settings, session_factory)

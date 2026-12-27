@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import func, select, update
 
 from app.application.notifications.email_events import EMAIL_EVENT
@@ -267,7 +268,9 @@ def test_without_redis_the_change_is_saved_and_the_email_goes_out_later(
     url = urlsplit(REDIS_URL)
     proxy = TcpProxy(url.hostname or "localhost", url.port or 6379)
     app = build_celery(
-        proof.settings.model_copy(update={"redis_url": f"redis://127.0.0.1:{proxy.port}{url.path}"})
+        proof.settings.model_copy(
+            update={"redis_url": SecretStr(f"redis://127.0.0.1:{proxy.port}{url.path}")}
+        )
     )
     app.conf.broker_transport_options = {
         **app.conf.broker_transport_options,

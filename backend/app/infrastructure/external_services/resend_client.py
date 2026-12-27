@@ -18,6 +18,7 @@ from app.common.exceptions import (
     UnclearOutcomeError,
 )
 from app.config import EmailSenderChoice, Settings
+from app.domain.notifications.emails import KEY_OF_ANOTHER_TEXT
 from app.infrastructure.external_services.rate_limits import retry_after
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,8 @@ TIMEOUT_S = 10
 _ERROR_NAME = re.compile(r"[a-z][a-z0-9_]{0,59}")
 # An earlier request with the same key has not ended yet.
 _STILL_SENDING = "concurrent_idempotent_requests"
+# The key was used within 24 hours for a request with another content.
+_KEY_USED = "invalid_idempotent_request"
 # The connection was never made, so nobody got the email.
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
@@ -89,6 +92,8 @@ class ResendClient:
             or error_class == _STILL_SENDING
         ):
             raise UnclearOutcomeError()
+        if error_class == _KEY_USED:
+            error_class = KEY_OF_ANOTHER_TEXT
         # Also a wrong key or a domain that is not verified: an admin sees it, and sends it again
         # after it was put right.
         raise EmailRefusedError(details={"error_class": error_class})

@@ -15,6 +15,7 @@ from app.common.exceptions import (
     UnclearOutcomeError,
 )
 from app.config import EmailSenderChoice, Settings
+from app.domain.notifications.emails import KEY_OF_ANOTHER_TEXT
 from app.infrastructure.external_services.resend_client import ResendClient, build_email_sender
 
 SECRET = "made-up-secret-key"
@@ -83,7 +84,6 @@ def test_an_accepted_email_counts_also_without_an_id(body: object) -> None:
         (400, "validation_error"),
         (401, "missing_api_key"),
         (403, "invalid_api_key"),
-        (409, "invalid_idempotent_request"),
         (422, "missing_required_field"),
     ],
 )
@@ -91,6 +91,13 @@ def test_what_can_never_work(status: int, name: str) -> None:
     with pytest.raises(EmailRefusedError) as refused:
         _send(_error(status, name))
     assert refused.value.details == {"error_class": name}
+
+
+def test_a_key_that_belongs_to_another_text() -> None:
+    """The first email may have arrived, so this is not an ordinary refusal."""
+    with pytest.raises(EmailRefusedError) as refused:
+        _send(_error(409, "invalid_idempotent_request"))
+    assert refused.value.details == {"error_class": KEY_OF_ANOTHER_TEXT}
 
 
 @pytest.mark.parametrize("name", [None, 7, "About sara@example.test", "x" * 100])
