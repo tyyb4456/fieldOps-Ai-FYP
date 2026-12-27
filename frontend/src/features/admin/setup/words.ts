@@ -35,6 +35,7 @@ const ISSUES: Record<Schemas['IssueCode'], (count: number) => string> = {
     `${some(count, 'person is', 'people are')} not invited to sign in yet`,
   INVITATION_FAILED: (count) => `${some(count, 'invitation', 'invitations')} could not be sent`,
   INVITATION_EXPIRED: (count) => `${some(count, 'invitation has', 'invitations have')} expired`,
+  EMAIL_FAILED: (count) => `${some(count, 'email', 'emails')} could not be sent`,
 }
 
 export const issueTitle = ({ code, count }: Issue) => ISSUES[code](count)
@@ -45,6 +46,7 @@ const SCREENS: Record<Schemas['SetupScreen'], string> = {
   technicians: setupPath.technicians,
   customers: setupPath.customers,
   invitations: setupPath.invitations,
+  emails: setupPath.emails,
 }
 
 /** The filter that shows exactly the records that the issue counts. */
@@ -102,6 +104,13 @@ export const PROBLEMS: Record<Schemas['InvitationProblem'], string> = {
   address_refused: 'The sign-in service did not accept this email address.',
   service_unavailable: 'The sign-in service did not answer for a long time. Send it again later.',
   refused: 'The sign-in service refused it. Send it again, or ask the people who run it.',
+}
+
+export const EMAIL_PROBLEMS: Record<Schemas['EmailProblem'], string> = {
+  unclear: 'There was no clear answer, so it may have arrived.',
+  service_unavailable: 'The email service did not answer for a long time. Send it again later.',
+  too_old: 'It waited for days, so it was not sent.',
+  refused: 'The email service refused it. Send it again, or ask the people who run it.',
 }
 
 /** "Kim was already invited." */

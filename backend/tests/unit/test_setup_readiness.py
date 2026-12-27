@@ -47,6 +47,7 @@ COMPLETE = SetupFacts(
     technician_warnings={},
     customer_gaps={},
     waiting_people={},
+    failed_emails=0,
 )
 
 

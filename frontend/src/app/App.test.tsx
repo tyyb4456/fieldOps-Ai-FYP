@@ -11,7 +11,7 @@ vi.mock('@clerk/react', () => import('@/test/clerk'))
 const ACME = { id: 'org-acme', name: 'Acme Service', roles: ['admin' as const] }
 
 const SARA: Me = {
-  user: { id: 'u1', display_name: 'Sara Khan', email: 'sara@example.test' },
+  user: { id: 'u1', display_name: 'Sara Khan', email: 'sara@example.test', emails_enabled: true },
   organizations: [ACME],
   active_organization_id: ACME.id,
   roles: ['admin'],
@@ -53,6 +53,15 @@ describe('signed out', () => {
     expect(window.location.pathname).toBe('/sign-in')
     expect(screen.queryByText(/sign up|create/i)).not.toBeInTheDocument()
     expect(requests).toHaveLength(0)
+  })
+
+  it('comes back to the page of a link in an email', async () => {
+    open('/customer/complaints/c1?from=email')
+
+    expect(await screen.findByText('Clerk sign-in form')).toBeInTheDocument()
+    expect(new URLSearchParams(window.location.search).get('redirect_url')).toBe(
+      `${window.location.origin}/customer/complaints/c1?from=email`,
+    )
   })
 
   it('waits for Clerk before it decides', () => {
@@ -133,6 +142,16 @@ describe('signed in', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByText('Clerk sign-in form')).toBeInTheDocument()
+  })
+
+  it('does not lead the next person to the page of the last one', async () => {
+    answerGet('/me', () => refusal(403, 'ACCOUNT_DISABLED'))
+    setSession({ userId: 'user_1' })
+    open('/admin/complaints')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+
+    expect(await screen.findByText('Clerk sign-in form')).toBeInTheDocument()
+    expect(window.location.search).toBe('')
   })
 
   it('tries a server problem again', async () => {

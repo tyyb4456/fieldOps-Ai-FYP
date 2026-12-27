@@ -358,6 +358,143 @@
         }
       }
     },
+    "/api/v1/me/email-notifications": {
+      "put": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Switch Email Notifications",
+        "description": "For all roles and organizations of the person. Invitations are not meant.",
+        "operationId": "switch_email_notifications",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailSwitch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSwitch"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/members": {
       "get": {
         "tags": [
@@ -8163,6 +8300,311 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UnreadNotifications"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/emails/failed": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Failed Emails",
+        "description": "The newest first. The people see everything in the app anyway.",
+        "operationId": "list_failed_emails",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FailedEmailPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request could not be read, has an unknown field, or needs an organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or this person may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record has changed, or its status does not allow this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Some of the information is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests in a short time. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something that is needed cannot be reached. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/emails/{email_id}/send-again": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Send Email Again",
+        "description": "It goes out afterwards, if it still makes sense and the person still wants emails.",
+        "operationId": "send_email_again",
+        "security": [
+          {
+            "Clerk session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "email_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Email Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200,
+              "description": "Send the same key again to repeat a request safely.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Send the same key again to repeat a request safely."
+          },
+          {
+            "name": "X-Organization-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed only by people who belong to several organizations.",
+              "title": "X-Organization-Id"
+            },
+            "description": "Needed only by people who belong to several organizations."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailAskedFor"
                 }
               }
             }
@@ -25490,6 +25932,45 @@
         ],
         "title": "EarlierWorkOut"
       },
+      "EmailAskedFor": {
+        "properties": {
+          "email_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Email Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email_id"
+        ],
+        "title": "EmailAskedFor"
+      },
+      "EmailProblem": {
+        "type": "string",
+        "enum": [
+          "unclear",
+          "service_unavailable",
+          "too_old",
+          "refused"
+        ],
+        "title": "EmailProblem",
+        "description": "Why an email failed, as far as an admin can do something with it."
+      },
+      "EmailSwitch": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "EmailSwitch"
+      },
       "EndReason": {
         "type": "string",
         "enum": [
@@ -25768,6 +26249,83 @@
           "error"
         ],
         "title": "ErrorResponse"
+      },
+      "FailedEmailOut": {
+        "properties": {
+          "email_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Email Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/NotificationType",
+            "description": "What the email is about."
+          },
+          "recipient_name": {
+            "type": "string",
+            "title": "Recipient Name"
+          },
+          "recipient_role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "complaint_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Complaint Id"
+          },
+          "complaint_reference": {
+            "type": "string",
+            "title": "Complaint Reference"
+          },
+          "failed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Failed At"
+          },
+          "problem": {
+            "$ref": "#/components/schemas/EmailProblem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email_id",
+          "type",
+          "recipient_name",
+          "recipient_role",
+          "complaint_id",
+          "complaint_reference",
+          "failed_at",
+          "problem"
+        ],
+        "title": "FailedEmailOut"
+      },
+      "FailedEmailPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FailedEmailOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "FailedEmailPage"
       },
       "FieldDetails": {
         "properties": {
@@ -27048,7 +27606,8 @@
           "CUSTOMER_NO_ASSETS",
           "INVITES_NOT_SENT",
           "INVITATION_FAILED",
-          "INVITATION_EXPIRED"
+          "INVITATION_EXPIRED",
+          "EMAIL_FAILED"
         ],
         "title": "IssueCode",
         "description": "In the order in which an admin should deal with them."
@@ -28130,6 +28689,19 @@
             "title": "Reference",
             "description": "Of the job for a technician, otherwise of the complaint."
           },
+          "closes_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At",
+            "description": "Only for a reminder of `Is it fixed?`: without an answer the complaint closes then."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -28157,6 +28729,7 @@
           "work_order_id",
           "review_id",
           "reference",
+          "closes_at",
           "created_at",
           "read_at"
         ],
@@ -28200,6 +28773,8 @@
           "technician_assigned",
           "work_started",
           "work_finished",
+          "question_reminder",
+          "confirmation_reminder",
           "complaint_closed",
           "complaint_cancelled",
           "cancellation_refused",
@@ -28950,7 +29525,8 @@
           "setup:manage",
           "availability:update_own",
           "lifecycle:advance",
-          "complaint:auto_close"
+          "complaint:auto_close",
+          "information_request:remind"
         ],
         "title": "Permission"
       },
@@ -30601,7 +31177,8 @@
           "asset_types",
           "technicians",
           "customers",
-          "invitations"
+          "invitations",
+          "emails"
         ],
         "title": "SetupScreen",
         "description": "Where an admin can fix it. The frontend knows the address of each screen."
@@ -32340,13 +32917,19 @@
           "email": {
             "type": "string",
             "title": "Email"
+          },
+          "emails_enabled": {
+            "type": "boolean",
+            "title": "Emails Enabled",
+            "description": "Whether emails about notifications are wanted. The list in the app always has everything."
           }
         },
         "type": "object",
         "required": [
           "id",
           "display_name",
-          "email"
+          "email",
+          "emails_enabled"
         ],
         "title": "UserProfile"
       },

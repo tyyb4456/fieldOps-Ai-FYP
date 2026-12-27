@@ -8,6 +8,8 @@ export const TITLES: Record<NotificationType, string> = {
   technician_assigned: 'A technician was assigned',
   work_started: 'The work has started',
   work_finished: 'The work is finished. Is it fixed?',
+  question_reminder: 'We are still waiting for your answer',
+  confirmation_reminder: 'Is it fixed? Please tell us',
   complaint_closed: 'Your complaint was closed automatically',
   complaint_cancelled: 'We cancelled your complaint',
   cancellation_refused: 'We refused your request to cancel',

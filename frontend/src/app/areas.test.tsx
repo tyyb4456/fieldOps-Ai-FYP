@@ -22,7 +22,7 @@ function person(organizations: Record<string, Role[]>, chat_areas: Role[] = []) 
     const active = wanted ?? (ids.length === 1 ? ids[0]! : null)
     const roles = active ? organizations[active]! : []
     const me: Me = {
-      user: { id: 'u1', display_name: 'Sam Lee', email: 'sam@example.test' },
+      user: { id: 'u1', display_name: 'Sam Lee', email: 'sam@example.test', emails_enabled: true },
       organizations: ids.map((id) => ({ id, name: NAMES[id]!, roles: organizations[id]! })),
       active_organization_id: active,
       roles,

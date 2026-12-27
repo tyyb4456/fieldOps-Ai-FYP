@@ -46,6 +46,10 @@ from app.application.knowledge.documents import Embedder, TextReader
 from app.application.knowledge.events import CHECK_DOCUMENT_EVENT, PREPARE_DOCUMENT_EVENT
 from app.application.knowledge.prepare import PrepareDocument
 from app.application.notifications.cleanup import DeleteOldNotifications
+from app.application.notifications.email_events import EMAIL_EVENT
+from app.application.notifications.email_ports import EmailSender
+from app.application.notifications.email_sending import AllowedAddresses, ResumeEmails, SendEmail
+from app.application.notifications.reminders import SendReminders
 from app.application.scanning import VirusScanner
 from app.commands.closing import close_unconfirmed
 from app.common.types import ActionSource
@@ -54,12 +58,15 @@ from app.infrastructure.checkpointing.factory import Checkpoints
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.execution.recovery import Housekeeping
+from app.infrastructure.external_services.resend_client import build_email_sender
 from app.infrastructure.knowledge.embedders import build_embedder
 from app.infrastructure.knowledge.inspector import SubprocessPdfInspector, SubprocessTextReader
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
+from app.infrastructure.repositories.emails import SqlEmailDirectory
 from app.infrastructure.repositories.evidence import SqlEvidenceDirectory
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
 from app.infrastructure.repositories.imports import SqlImportDirectory
+from app.infrastructure.repositories.information_requests import SqlQuestionDirectory
 from app.infrastructure.repositories.knowledge import SqlKnowledgeDirectory
 from app.infrastructure.repositories.notifications import SqlNotificationDirectory
 from app.infrastructure.repositories.runs import SqlRunDirectory
@@ -98,6 +105,11 @@ class Services:
     provider: IdentityProvider
     redirect_url: str
     expiry_days: int
+    # None: EMAIL_SENDER is off.
+    email_sender: EmailSender | None
+    allowed_addresses: AllowedAddresses
+    # For the links in emails.
+    frontend_url: str
     storage: FileStorage
     import_expiry_days: int
     import_retention_days: int
@@ -120,6 +132,7 @@ class Services:
         *,
         session_factory: sessionmaker[Session] | None = None,
         provider: IdentityProvider | None = None,
+        email_sender: EmailSender | None = None,
     ) -> Self:
         session_factory = session_factory or build_session_factory(build_engine(settings))
         return cls(
@@ -127,6 +140,11 @@ class Services:
             provider=provider or build_identity_provider(settings),
             redirect_url=f"{settings.frontend_url.rstrip('/')}/accept-invitation",
             expiry_days=settings.invitation_expiry_days,
+            email_sender=email_sender or build_email_sender(settings),
+            allowed_addresses=AllowedAddresses.of(
+                settings.email_only_to, is_deployed=settings.is_deployed
+            ),
+            frontend_url=settings.frontend_url,
             storage=LocalFileStorage(settings.storage_folder),
             import_expiry_days=settings.import_expiry_days,
             import_retention_days=settings.import_retention_days,
@@ -164,7 +182,7 @@ class Envelope:
 
     event_id: UUID
     organization_id: UUID
-    # An invitation, an import, a file, or a job for a document. The job knows which.
+    # An invitation, an email, an import, a file, or a job for a document. The job knows which.
     record_id: UUID
     attempt: int
 
@@ -219,6 +237,20 @@ def revoke_clerk_invitation(services: Services, envelope: Envelope) -> None:
         SqlIdentityDirectory(services.session_factory),
         unit_of_work_factory(services.session_factory),
         services.provider,
+    ).execute(
+        envelope.event_id,
+        envelope.organization_id,
+        envelope.record_id,
+        attempt=envelope.attempt,
+    )
+
+
+def send_email(services: Services, envelope: Envelope) -> None:
+    SendEmail(
+        unit_of_work_factory(services.session_factory),
+        services.email_sender,
+        services.allowed_addresses,
+        frontend_url=services.frontend_url,
     ).execute(
         envelope.event_id,
         envelope.organization_id,
@@ -289,6 +321,7 @@ class EventJob:
 EVENT_JOBS: Mapping[str, EventJob] = {
     SEND_EVENT: EventJob(send_invitation, Queue.NOTIFICATIONS),
     REVOKE_EVENT: EventJob(revoke_clerk_invitation, Queue.NOTIFICATIONS),
+    EMAIL_EVENT: EventJob(send_email, Queue.NOTIFICATIONS),
     CHECK_EVENT: EventJob(validate_import, Queue.GENERAL),
     APPLY_EVENT: EventJob(commit_import, Queue.GENERAL),
     CHECK_DOCUMENT_EVENT: EventJob(check_document, Queue.INGESTION),
@@ -387,6 +420,20 @@ def delete_old_notifications(services: Services) -> None:
     ).execute()
 
 
+def send_information_request_reminders(services: Services) -> None:
+    SendReminders(
+        SqlQuestionDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+    ).execute()
+
+
+def resume_emails(services: Services) -> None:
+    ResumeEmails(
+        SqlEmailDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+    ).execute()
+
+
 def reconcile_workflows(services: Services) -> None:
     services.housekeeping.reconcile()
 
@@ -427,6 +474,8 @@ REGULAR_JOBS = (
     RegularJob(delete_rejected_documents, "55", 3000),
     RegularJob(delete_old_run_events, "25", 3000),
     RegularJob(delete_old_notifications, "45", 3000),
+    RegularJob(send_information_request_reminders, "10", 3000),
+    RegularJob(resume_emails, "*/10", 500),
     # The workflow (Doc 08 §15, ADR 0011 recommendations 14 and 16).
     RegularJob(reconcile_workflows, "*", 50),
     RegularJob(sweep_stalled_workflows, "*/10", 500),

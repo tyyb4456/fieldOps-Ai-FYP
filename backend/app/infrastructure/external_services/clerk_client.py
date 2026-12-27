@@ -5,7 +5,6 @@ Responses hold personal data, so nothing from a response body is logged.
 
 import logging
 from collections.abc import Sequence
-from datetime import timedelta
 from typing import Any
 from urllib.parse import quote
 from uuid import UUID
@@ -19,6 +18,7 @@ from app.common.exceptions import (
     ServiceUnavailableError,
 )
 from app.domain.organizations.rules import normalize_email
+from app.infrastructure.external_services.rate_limits import retry_after
 
 logger = logging.getLogger(__name__)
 
@@ -29,17 +29,6 @@ TIMEOUT_S = 10
 # user's public metadata, and nothing ever reads it there to decide access (ADR 0005).
 REFERENCE_KEY = "fieldops_invitation_id"
 SEND_NUMBER_KEY = "fieldops_send_number"
-# When Clerk refuses more requests without saying for how long.
-RATE_LIMIT_WAIT = timedelta(minutes=1)
-LONGEST_RATE_LIMIT_WAIT = timedelta(hours=1)
-
-
-def _retry_after(response: httpx.Response) -> timedelta:
-    try:
-        wait = timedelta(seconds=int(response.headers["Retry-After"]))
-    except (KeyError, ValueError, OverflowError):
-        return RATE_LIMIT_WAIT
-    return min(max(wait, timedelta(seconds=1)), LONGEST_RATE_LIMIT_WAIT)
 
 
 class ClerkClient:
@@ -130,7 +119,7 @@ class ClerkClient:
         if response.status_code == 429:
             # For example more than 100 invitations in one hour.
             logger.warning("clerk asked us to wait")
-            raise PostponedError(_retry_after(response))
+            raise PostponedError(retry_after(response))
         # A wrong secret key (401, 403) is our problem, and it can be fixed and retried.
         if response.status_code in (401, 403) or response.status_code >= 500:
             logger.error("clerk request failed", extra={"status": response.status_code})

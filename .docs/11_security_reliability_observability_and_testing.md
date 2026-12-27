@@ -361,6 +361,10 @@ Human approval is a control boundary, not a UI decoration.
 - A notification in the app has no text at all, only a type and IDs (ADR 0015). So no name of
   a technician, priority or comment of an admin can reach a customer through it. The IDs of
   jobs and reviews are not sent to customers. Reading and marking are not audited.
+- An email about a notification has only the reference, one sentence and a link (ADR 0015). It never
+  has the problem, names, addresses, the priority, a comment of an admin, or that there is a safety risk.
+  The link has no secret: the page asks for the sign-in. The address, the key and the text of the
+  provider are in no log, event, audit entry or error, and admins see only that an email failed.
 - Agents cannot create, close, or cancel information requests.
 
 ## 7. RAG and knowledge security

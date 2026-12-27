@@ -68,6 +68,14 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => children
 export const ClerkLoading = () => null
 export const ClerkFailed = () => null
 
+/** Like Clerk: the page that somebody wanted to open before they signed in, only of this app. */
+function wantedPage() {
+  const wanted = new URLSearchParams(window.location.search).get('redirect_url')
+  if (!wanted) return '/'
+  const { origin, pathname, search } = new URL(wanted, window.location.origin)
+  return origin === window.location.origin ? pathname + search : '/'
+}
+
 export function SignIn() {
   const navigate = useNavigate()
   const [people, setPeople] = useState<Person[] | null>(null)
@@ -96,7 +104,7 @@ export function SignIn() {
               className="flex min-h-11 w-full flex-col rounded-lg border p-3 text-left hover:bg-muted"
               onClick={() => {
                 setPerson(person)
-                void navigate('/', { replace: true })
+                void navigate(wantedPage(), { replace: true })
               }}
             >
               <span className="font-medium">{person.name}</span>

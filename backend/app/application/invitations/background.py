@@ -5,7 +5,6 @@ the receipt of its event is saved together with what comes of it.
 """
 
 import logging
-import random
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -20,6 +19,7 @@ from app.application.invitations.events import (
 )
 from app.application.invitations.send import CLAIM_TIME, SendInvitation
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
+from app.application.waiting import MAX_ATTEMPTS, spread, wait_after
 from app.common.exceptions import (
     IdentityProviderRejectedError,
     InvitationNotOpenError,
@@ -34,25 +34,9 @@ from app.domain.organizations.invitations import SERVICE_UNAVAILABLE
 
 logger = logging.getLogger(__name__)
 
-# With these waits, about an hour after the first attempt.
-MAX_ATTEMPTS = 8
-FIRST_RETRY = timedelta(seconds=30)
-LONGEST_RETRY = timedelta(minutes=30)
 # Longer than any attempt and its retries in the queue should take.
 FORGOTTEN_AFTER = timedelta(minutes=15)
 BATCH = 200
-
-
-def _wait(attempt: int) -> timedelta:
-    doubled = FIRST_RETRY
-    for _ in range(1, attempt):
-        doubled = min(doubled * 2, LONGEST_RETRY)
-    return doubled
-
-
-def _spread(wait: timedelta) -> timedelta:
-    """Hundreds of invitations can wait for the same moment."""
-    return wait + timedelta(seconds=random.uniform(0, 20))  # noqa: S311 - not a secret
 
 
 class _AnswersEvent:
@@ -101,10 +85,10 @@ class _AnswersEvent:
             # Another worker is sending it. If that one dies, somebody must look again.
             again = attempt, CLAIM_TIME
         except PostponedError as error:
-            again = attempt, _spread(error.wait)
+            again = attempt, spread(error.wait)
         except ServiceUnavailableError:
             gave_up = attempt >= MAX_ATTEMPTS
-            again = None if gave_up else (attempt + 1, _spread(_wait(attempt)))
+            again = None if gave_up else (attempt + 1, spread(wait_after(attempt)))
         with self._open_unit_of_work(actor) as uow:
             if not uow.receipts.add(event_id, self.consumer):
                 return

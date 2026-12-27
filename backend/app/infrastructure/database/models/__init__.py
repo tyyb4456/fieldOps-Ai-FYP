@@ -42,7 +42,7 @@ from app.infrastructure.database.models.knowledge import (
     KnowledgeDocVersion,
     KnowledgePage,
 )
-from app.infrastructure.database.models.notifications import Notification
+from app.infrastructure.database.models.notifications import Notification, NotificationEmail
 from app.infrastructure.database.models.reliability import (
     AuditEvent,
     EventReceipt,
@@ -104,6 +104,7 @@ __all__ = [
     "KnowledgePage",
     "Message",
     "Notification",
+    "NotificationEmail",
     "Organization",
     "OrganizationMember",
     "OutboxEvent",

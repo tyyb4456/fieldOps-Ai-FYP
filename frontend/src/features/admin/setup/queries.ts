@@ -79,6 +79,30 @@ export function useRevokeInvitation() {
   )
 }
 
+// --- Emails about notifications -------------------------------------------------------------
+
+export type FailedEmail = Schemas['FailedEmailOut']
+
+/** The newest first. */
+export function useFailedEmails() {
+  const api = useApi()
+  return usePages<FailedEmail>(key('emails', 'failed'), (cursor, signal) =>
+    send(api.GET('/api/v1/admin/emails/failed', { params: { query: { cursor } }, signal })),
+  )
+}
+
+/** The input is the ID of the email. */
+export function useSendEmailAgain() {
+  const api = useApi()
+  return useAction((id: string, idempotencyKey) =>
+    send(
+      api.POST('/api/v1/admin/emails/{email_id}/send-again', {
+        params: { path: { email_id: id }, header: header(idempotencyKey) },
+      }),
+    ),
+  )
+}
+
 // --- Skills, regions, and types of equipment ------------------------------------------------
 
 export type CatalogKind = 'skills' | 'regions' | 'asset-types'

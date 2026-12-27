@@ -92,6 +92,8 @@ class Person:
     clerk_user_id: str
     display_name: str
     email: str
+    # Emails about notifications.
+    emails_enabled: bool
     status: UserStatus
     memberships: tuple[Membership, ...]
 

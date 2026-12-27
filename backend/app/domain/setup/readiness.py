@@ -37,6 +37,7 @@ class SetupScreen(StrEnum):
     TECHNICIANS = "technicians"
     CUSTOMERS = "customers"
     INVITATIONS = "invitations"
+    EMAILS = "emails"
 
 
 class IssueCode(StrEnum):
@@ -57,6 +58,7 @@ class IssueCode(StrEnum):
     INVITES_NOT_SENT = "INVITES_NOT_SENT"
     INVITATION_FAILED = "INVITATION_FAILED"
     INVITATION_EXPIRED = "INVITATION_EXPIRED"
+    EMAIL_FAILED = "EMAIL_FAILED"
 
 
 _ABOUT: Mapping[IssueCode, tuple[IssueSeverity, SetupScreen, str]] = {
@@ -136,6 +138,11 @@ _ABOUT: Mapping[IssueCode, tuple[IssueSeverity, SetupScreen, str]] = {
         SetupScreen.INVITATIONS,
         "These invitations were not used in time. Send them again.",
     ),
+    IssueCode.EMAIL_FAILED: (
+        IssueSeverity.WARNING,
+        SetupScreen.EMAILS,
+        "These emails about notifications could not be sent. The app itself shows everything.",
+    ),
 }
 
 
@@ -162,6 +169,8 @@ class SetupFacts:
     customer_gaps: Mapping[CustomerGap, int]
     # People who have not signed in yet.
     waiting_people: Mapping[InvitationState, int]
+    # About notifications, not invitations.
+    failed_emails: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -225,6 +234,7 @@ def check_setup(facts: SetupFacts, *, now: datetime) -> SetupStatus:
         + waiting.get(InvitationState.PENDING_SEND, 0),
         IssueCode.INVITATION_FAILED: waiting.get(InvitationState.FAILED, 0),
         IssueCode.INVITATION_EXPIRED: waiting.get(InvitationState.EXPIRED, 0),
+        IssueCode.EMAIL_FAILED: facts.failed_emails,
     }
     issues = []
     for code in IssueCode:

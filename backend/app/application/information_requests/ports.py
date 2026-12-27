@@ -35,6 +35,7 @@ class InformationRequestRecord:
     version: int
     due_at: datetime | None
     created_at: datetime
+    reminder_count: int = 0
     # Filled in for the person who reads it, by ``for_reader``.
     allowed_actions: Sequence[QuestionAction] = ()
 
@@ -83,6 +84,10 @@ class InformationRequestRepository(Protocol):
         self, request_id: UUID, status: InformationRequestStatus
     ) -> InformationRequestRecord: ...
 
+    def mark_reminded(self, request_id: UUID) -> None:
+        """Nobody is reminded of the same question a second time."""
+        ...
+
     def add_response(
         self,
         request: InformationRequestRecord,
@@ -115,4 +120,21 @@ class InformationRequestRepository(Protocol):
 
     def answers_to(self, request_ids: Collection[UUID]) -> Mapping[UUID, AnsweredQuestion]:
         """Without the questions that have no answer or that the actor may not see."""
+        ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OpenQuestion:
+    id: UUID
+    organization_id: UUID
+    created_at: datetime
+
+
+class QuestionDirectory(Protocol):
+    """Looks at all organizations, but gives out only IDs."""
+
+    def never_reminded(
+        self, *, created_before: datetime, after: OpenQuestion | None, limit: int
+    ) -> Sequence[OpenQuestion]:
+        """Open questions to customers, the oldest first."""
         ...

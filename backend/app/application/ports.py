@@ -23,6 +23,7 @@ from app.application.information_requests.ports import InformationRequestReposit
 from app.application.investigations.ports import ArtifactRepository
 from app.application.invitations.views import InvitationViews
 from app.application.knowledge.registry import KnowledgeRepository
+from app.application.notifications.email_ports import EmailRepository
 from app.application.notifications.ports import NotificationRepository
 from app.application.operations.ports import OperationalQueries
 from app.application.organizations.ports import (
@@ -176,6 +177,8 @@ class UnitOfWork(Protocol):
     def knowledge(self) -> KnowledgeRepository: ...
     @property
     def notifications(self) -> NotificationRepository: ...
+    @property
+    def emails(self) -> EmailRepository: ...
     @property
     def operations(self) -> OperationalQueries: ...
 

@@ -84,6 +84,37 @@ test('an admin opens the review, and the job is gone for the technician', async 
   await expectGood(page)
 })
 
+test('a person switches emails off and on, and the link of an email works', async ({ page }) => {
+  // Nobody is signed in yet.
+  await page.goto('/customer/profile')
+  await page.getByRole('button', { name: /^Farah Malik/ }).click()
+  await expect(page).toHaveURL('/customer/profile')
+
+  const emails = page.getByRole('switch', { name: 'Send me emails' })
+  await expect(emails).toBeChecked()
+  for (const isOn of [false, true]) {
+    const saved = page.waitForResponse((answer) => answer.url().endsWith('/me/email-notifications'))
+    await emails.click()
+    expect((await saved).ok()).toBe(true)
+    await expect(emails).toBeChecked({ checked: isOn })
+    await page.reload()
+    await expect(emails).toBeChecked({ checked: isOn })
+  }
+  await expectGood(page)
+})
+
+test('an admin finds the place for failed emails', async ({ page }) => {
+  await signInAs(page, 'Demo Admin')
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+  await page.goto('/admin/setup')
+  await page.getByRole('link', { name: /^Failed emails/ }).click()
+
+  await expect(page).toHaveURL('/admin/setup/emails')
+  // Emails are off here, so none can fail.
+  await expect(page.getByText('No failed emails')).toBeVisible()
+  await expectGood(page)
+})
+
 test('the bell fits next to the roles of a person', async ({ page }) => {
   await signInAs(page, 'Maya Lind')
   await page.getByRole('button', { name: /^FieldOps AI Demo(?! Two)/ }).click()

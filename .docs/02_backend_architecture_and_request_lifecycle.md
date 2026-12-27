@@ -1243,6 +1243,14 @@ These use cases handle the end of a complaint's life: confirmation, reopen, canc
 - **`ListNotifications`**, **`CountUnreadNotifications`**, **`MarkNotificationRead`**, **`MarkAllNotificationsRead`** (`notification:read_own`). A person reads and marks only their own.
 - **`DeleteOldNotifications`**. System actor, run by the scheduler (Doc 08 §14). It deletes them after 90 days.
 
+### Emails and reminders (Phase 11, Part D, ADR 0015)
+
+- **`notify.py`** also saves the email of a notification, with its event, when `domain/notifications/emails.py` says that this person gets one.
+- **`SendEmail`** and **`ResumeEmails`** (Doc 08 §14.4). Only a worker and the scheduler run them. The provider is behind the interface `EmailSender`, so a setting can exchange it. The words are in `email_texts.py`.
+- **`SendReminders`** (`information_request:remind`). System actor, run by the scheduler. One reminder for a question to a customer.
+- **`SwitchEmails`** (`notification:read_own`). For the person themselves.
+- **`ListFailedEmails`** (`setup:read`) and **`SendEmailAgain`** (`user:manage`, audited as `email.requested_again`).
+
 ## 2.31 Final summary
 
 FieldOps AI uses a layered modular backend:

@@ -12,6 +12,9 @@ from app.domain.organizations.enums import Role
 
 # After that, a notification is deleted.
 NOTIFICATION_DAYS = 90
+# A question to a customer without an answer. For "Is it fixed?" each organization has its own
+# number (``confirmation_reminder_days``).
+QUESTION_REMINDER_DAYS = 3
 
 _N = NotificationType
 _S = ComplaintStatus
@@ -25,6 +28,8 @@ ROLES: Mapping[NotificationType, Role] = MappingProxyType(
         _N.TECHNICIAN_ASSIGNED: Role.CUSTOMER,
         _N.WORK_STARTED: Role.CUSTOMER,
         _N.WORK_FINISHED: Role.CUSTOMER,
+        _N.QUESTION_REMINDER: Role.CUSTOMER,
+        _N.CONFIRMATION_REMINDER: Role.CUSTOMER,
         _N.COMPLAINT_CLOSED: Role.CUSTOMER,
         _N.COMPLAINT_CANCELLED: Role.CUSTOMER,
         _N.CANCELLATION_REFUSED: Role.CUSTOMER,
@@ -83,6 +88,14 @@ QUESTIONS: Mapping[InformationRequestKind, NotificationType] = MappingProxyType(
         InformationRequestKind.RESOLUTION_CONFIRMATION: _N.WORK_FINISHED,
         InformationRequestKind.COMPLETION_DETAILS: _N.REPORT_INCOMPLETE,
         InformationRequestKind.REPORT_CORRECTION: _N.REPORT_RETURNED,
+    }
+)
+
+# Only questions to customers. A technician has the job in their list until it is done.
+REMINDERS: Mapping[InformationRequestKind, NotificationType] = MappingProxyType(
+    {
+        InformationRequestKind.COMPLAINT_CLARIFICATION: _N.QUESTION_REMINDER,
+        InformationRequestKind.RESOLUTION_CONFIRMATION: _N.CONFIRMATION_REMINDER,
     }
 )
 

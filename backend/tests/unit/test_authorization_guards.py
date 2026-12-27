@@ -48,6 +48,9 @@ WITHOUT_PERMISSION = {
     "InterruptLostRuns": "only the running processes call it",
     "DeleteOldRunEvents": "only the scheduler calls it",
     "DeleteOldNotifications": "only the scheduler calls it",
+    "SendEmail": "only a worker calls it",
+    "ResumeEmails": "only the scheduler calls it",
+    "SendReminders": "only the scheduler calls it",
 }
 
 

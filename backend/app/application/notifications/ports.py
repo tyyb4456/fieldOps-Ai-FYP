@@ -23,6 +23,16 @@ class NewNotification:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Told:
+    """One person who was notified just now."""
+
+    # Of the notification.
+    id: UUID
+    recipient_user_id: UUID
+    complaint_id: UUID
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class NotificationRecord:
     id: UUID
     type: NotificationType
@@ -35,16 +45,19 @@ class NotificationRecord:
     review_id: UUID | None
     created_at: datetime
     read_at: datetime | None
+    # Only of a reminder of "Is it fixed?": when the complaint closes by itself.
+    closes_at: datetime | None = None
 
 
 class NotificationRepository(Protocol):
     """Writes for others, and reads only what belongs to the actor."""
 
-    def add(self, new: NewNotification, *, only_to: UUID | None = None) -> None:
+    def add(self, new: NewNotification, *, only_to: UUID | None = None) -> Sequence[Told]:
         """For everybody of the role who can sign in: all admins, or all contacts of the
         customer account. ``only_to``: for this person, the technician of a job.
 
-        The actor never gets one. A second one about the same record is left out.
+        The actor never gets one. A second one about the same record is left out. Returns only
+        the new ones.
         """
         ...
 
@@ -62,6 +75,10 @@ class NotificationRepository(Protocol):
 
     def mark_read_up_to(self, notification_id: UUID) -> None:
         """This one, and everything that is older."""
+        ...
+
+    def switch_emails(self, *, enabled: bool) -> None:
+        """For the actor, everywhere."""
         ...
 
     def delete_old(self, *, before: datetime, limit: int) -> int:

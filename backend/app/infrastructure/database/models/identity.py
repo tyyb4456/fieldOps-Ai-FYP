@@ -55,6 +55,8 @@ class User(IdMixin, TimestampMixin, Base):
     status: Mapped[UserStatus] = mapped_column(
         enum_type(UserStatus, "status"), default=UserStatus.INVITED
     )
+    # What they are notified of also comes by email. Invitations always do.
+    emails_enabled: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
 
 
 class OrganizationMember(VersionMixin, TimestampMixin, TenantBase):

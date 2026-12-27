@@ -6,6 +6,7 @@ from typing import Self
 
 _REOPEN_WINDOW_DAYS = 14
 _CONFIRMATION_DAYS = 7
+_CONFIRMATION_REMINDER_DAYS = 3
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -16,6 +17,8 @@ class OrganizationSettings:
     reopen_window_days: int = _REOPEN_WINDOW_DAYS
     # How long a customer can say whether the work fixed the problem.
     confirmation_days: int = _CONFIRMATION_DAYS
+    # After so many days without an answer they are reminded once.
+    confirmation_reminder_days: int = _CONFIRMATION_REMINDER_DAYS
 
     @classmethod
     def read(cls, stored: Mapping[str, object]) -> Self:
@@ -23,6 +26,8 @@ class OrganizationSettings:
             default_max_active_jobs=_positive(stored.get("default_max_active_jobs")),
             reopen_window_days=_positive(stored.get("reopen_window_days")) or _REOPEN_WINDOW_DAYS,
             confirmation_days=_positive(stored.get("confirmation_days")) or _CONFIRMATION_DAYS,
+            confirmation_reminder_days=_positive(stored.get("confirmation_reminder_days"))
+            or _CONFIRMATION_REMINDER_DAYS,
         )
 
 

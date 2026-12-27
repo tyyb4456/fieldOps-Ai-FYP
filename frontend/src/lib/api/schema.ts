@@ -87,6 +87,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/email-notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch Email Notifications
+         * @description For all roles and organizations of the person. Invitations are not meant.
+         */
+        put: operations["switch_email_notifications"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/members": {
         parameters: {
             query?: never;
@@ -1012,6 +1032,46 @@ export interface paths {
          */
         put: operations["mark_notification_read"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/emails/failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Failed Emails
+         * @description The newest first. The people see everything in the app anyway.
+         */
+        get: operations["list_failed_emails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/emails/{email_id}/send-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Email Again
+         * @description It goes out afterwards, if it still makes sense and the person still wants emails.
+         */
+        post: operations["send_email_again"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3851,6 +3911,25 @@ export interface components {
             completed_at: string | null;
             report: components["schemas"]["ReportOut"] | null;
         };
+        /** EmailAskedFor */
+        EmailAskedFor: {
+            /**
+             * Email Id
+             * Format: uuid
+             */
+            email_id: string;
+        };
+        /**
+         * EmailProblem
+         * @description Why an email failed, as far as an admin can do something with it.
+         * @enum {string}
+         */
+        EmailProblem: "unclear" | "service_unavailable" | "too_old" | "refused";
+        /** EmailSwitch */
+        EmailSwitch: {
+            /** Enabled */
+            enabled: boolean;
+        };
         /**
          * EndReason
          * @enum {string}
@@ -3951,6 +4030,39 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
+        };
+        /** FailedEmailOut */
+        FailedEmailOut: {
+            /**
+             * Email Id
+             * Format: uuid
+             */
+            email_id: string;
+            /** @description What the email is about. */
+            type: components["schemas"]["NotificationType"];
+            /** Recipient Name */
+            recipient_name: string;
+            recipient_role: components["schemas"]["Role"];
+            /**
+             * Complaint Id
+             * Format: uuid
+             */
+            complaint_id: string;
+            /** Complaint Reference */
+            complaint_reference: string;
+            /**
+             * Failed At
+             * Format: date-time
+             */
+            failed_at: string;
+            problem: components["schemas"]["EmailProblem"];
+        };
+        /** FailedEmailPage */
+        FailedEmailPage: {
+            /** Items */
+            items: components["schemas"]["FailedEmailOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** FieldDetails */
         FieldDetails: {
@@ -4471,7 +4583,7 @@ export interface components {
          * @description In the order in which an admin should deal with them.
          * @enum {string}
          */
-        IssueCode: "NO_SKILLS_DEFINED" | "NO_ASSET_TYPES" | "NO_TECHNICIANS" | "NO_TECHNICIAN_READY" | "ASSET_TYPE_NO_SKILLS" | "TECHNICIAN_NO_SKILLS" | "TECHNICIAN_NO_WORK_HOURS" | "TECHNICIAN_NO_REGIONS" | "TECHNICIAN_SKILL_EXPIRING" | "NO_DEFAULT_CAPACITY" | "CUSTOMER_NO_CONTACTS" | "CUSTOMER_NO_ASSETS" | "INVITES_NOT_SENT" | "INVITATION_FAILED" | "INVITATION_EXPIRED";
+        IssueCode: "NO_SKILLS_DEFINED" | "NO_ASSET_TYPES" | "NO_TECHNICIANS" | "NO_TECHNICIAN_READY" | "ASSET_TYPE_NO_SKILLS" | "TECHNICIAN_NO_SKILLS" | "TECHNICIAN_NO_WORK_HOURS" | "TECHNICIAN_NO_REGIONS" | "TECHNICIAN_SKILL_EXPIRING" | "NO_DEFAULT_CAPACITY" | "CUSTOMER_NO_CONTACTS" | "CUSTOMER_NO_ASSETS" | "INVITES_NOT_SENT" | "INVITATION_FAILED" | "INVITATION_EXPIRED" | "EMAIL_FAILED";
         /**
          * IssueSeverity
          * @enum {string}
@@ -4948,6 +5060,11 @@ export interface components {
              */
             reference: string;
             /**
+             * Closes At
+             * @description Only for a reminder of `Is it fixed?`: without an answer the complaint closes then.
+             */
+            closes_at: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -4968,7 +5085,7 @@ export interface components {
          *     translated. A new type needs a role in ``rules.ROLES``.
          * @enum {string}
          */
-        NotificationType: "complaint_accepted" | "complaint_not_accepted" | "question_asked" | "technician_assigned" | "work_started" | "work_finished" | "complaint_closed" | "complaint_cancelled" | "cancellation_refused" | "reopening_refused" | "job_assigned" | "job_cancelled" | "job_taken_away" | "report_returned" | "report_incomplete" | "complaint_reported" | "technician_needed" | "report_submitted" | "cancellation_requested" | "complaint_reopened" | "job_blocked" | "complaint_completed";
+        NotificationType: "complaint_accepted" | "complaint_not_accepted" | "question_asked" | "technician_assigned" | "work_started" | "work_finished" | "question_reminder" | "confirmation_reminder" | "complaint_closed" | "complaint_cancelled" | "cancellation_refused" | "reopening_refused" | "job_assigned" | "job_cancelled" | "job_taken_away" | "report_returned" | "report_incomplete" | "complaint_reported" | "technician_needed" | "report_submitted" | "cancellation_requested" | "complaint_reopened" | "job_blocked" | "complaint_completed";
         /** ObservationBody */
         ObservationBody: {
             observation_type: components["schemas"]["WorkUpdateType"];
@@ -5219,7 +5336,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "complaint:create" | "complaint:read_own" | "complaint:read_assigned" | "complaint:read_all" | "complaint:approve" | "complaint:reject" | "complaint:request_changes" | "complaint:update_own" | "complaint:cancel_own" | "complaint:resolve_own" | "complaint:cancel" | "complaint:update" | "assignment:propose" | "assignment:approve" | "assignment:reject" | "work_order:create" | "work_order:read_all" | "work_order:read_assigned" | "work_order:update_assigned" | "evidence:upload_assigned" | "report:review" | "user:manage" | "conversation:create" | "conversation:read_own" | "notification:read_own" | "knowledge:read" | "knowledge:manage" | "information_request:read" | "information_request:respond" | "information_request:create" | "setup:read" | "setup:manage" | "availability:update_own" | "lifecycle:advance" | "complaint:auto_close";
+        Permission: "complaint:create" | "complaint:read_own" | "complaint:read_assigned" | "complaint:read_all" | "complaint:approve" | "complaint:reject" | "complaint:request_changes" | "complaint:update_own" | "complaint:cancel_own" | "complaint:resolve_own" | "complaint:cancel" | "complaint:update" | "assignment:propose" | "assignment:approve" | "assignment:reject" | "work_order:create" | "work_order:read_all" | "work_order:read_assigned" | "work_order:update_assigned" | "evidence:upload_assigned" | "report:review" | "user:manage" | "conversation:create" | "conversation:read_own" | "notification:read_own" | "knowledge:read" | "knowledge:manage" | "information_request:read" | "information_request:respond" | "information_request:create" | "setup:read" | "setup:manage" | "availability:update_own" | "lifecycle:advance" | "complaint:auto_close" | "information_request:remind";
         /**
          * PinnedCardOut
          * @description Something that an admin must decide. They do it on the page of the review.
@@ -5892,7 +6009,7 @@ export interface components {
          * @description Where an admin can fix it. The frontend knows the address of each screen.
          * @enum {string}
          */
-        SetupScreen: "skills" | "asset_types" | "technicians" | "customers" | "invitations";
+        SetupScreen: "skills" | "asset_types" | "technicians" | "customers" | "invitations" | "emails";
         /** SetupStatusOut */
         SetupStatusOut: {
             counts: components["schemas"]["SetupCountsOut"];
@@ -6586,6 +6703,11 @@ export interface components {
             display_name: string;
             /** Email */
             email: string;
+            /**
+             * Emails Enabled
+             * @description Whether emails about notifications are wanted. The list in the app always has everything.
+             */
+            emails_enabled: boolean;
         };
         /**
          * ValidationResult
@@ -7005,6 +7127,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnAssetPage"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    switch_email_notifications: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailSwitch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSwitch"];
                 };
             };
             /** @description The request could not be read, has an unknown field, or needs an organization. */
@@ -12047,6 +12268,203 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnreadNotifications"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_failed_emails: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: {
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailedEmailPage"];
+                };
+            };
+            /** @description The request could not be read, has an unknown field, or needs an organization. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Nobody is signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description This person may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description It does not exist, or this person may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The record has changed, or its status does not allow this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Some of the information is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many requests in a short time. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Something that is needed cannot be reached. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    send_email_again: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Send the same key again to repeat a request safely. */
+                "Idempotency-Key": string;
+                /** @description Needed only by people who belong to several organizations. */
+                "X-Organization-Id"?: string | null;
+            };
+            path: {
+                email_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailAskedFor"];
                 };
             };
             /** @description The request could not be read, has an unknown field, or needs an organization. */

@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { DateTime } from '@/components/date-time'
+import { DateOnly, DateTime } from '@/components/date-time'
 import { LoadMore } from '@/components/load-more'
 import { EmptyState, QueryState } from '@/components/states'
 import { ROLE_NAMES } from '@/features/identity/roles'
@@ -80,6 +80,11 @@ function Item({ item, onRead }: { item: Notification; onRead: () => void }) {
           </button>
         ) : (
           <p className="wrap-anywhere">{title}</p>
+        )}
+        {item.closes_at && (
+          <p className="mt-1 text-sm">
+            Without an answer, we close the complaint on <DateOnly at={item.closes_at} />.
+          </p>
         )}
         <p className="mt-1 text-xs text-muted-foreground">
           {item.reference}

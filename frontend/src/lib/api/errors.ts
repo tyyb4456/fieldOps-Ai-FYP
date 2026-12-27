@@ -51,6 +51,7 @@ const STATE_CONFLICTS = new Set([
   'INFORMATION_REQUEST_NOT_OPEN',
   'PREPARED_ACTION_NOT_OPEN',
   'INVITATION_NOT_OPEN',
+  'EMAIL_NOT_FAILED',
 ])
 
 /** The text for a person. The backend's own messages are safe to show (Doc 09 §7). */

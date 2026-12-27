@@ -14,9 +14,9 @@ from fastapi import FastAPI
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.application.invitations import background
 from app.application.invitations.events import INVITATION, REVOKE_EVENT, SEND_EVENT
 from app.application.invitations.send import CLAIM_TIME
+from app.application.waiting import MAX_ATTEMPTS
 from app.common.exceptions import IdentityProviderRejectedError, NotFoundError
 from app.common.types import OutboxStatus
 from app.config import Settings
@@ -570,7 +570,7 @@ def test_when_clerk_is_away_for_long_the_admin_sees_it(invitations: Invitations)
     invitations.invite(person)
     invitations.clerk.available = False
 
-    for attempt in range(1, background.MAX_ATTEMPTS + 1):
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         assert invitations.row(person).status is InvitationStatus.PENDING_SEND
         assert invitations.events(SEND_EVENT)[-1].payload["attempt"] == attempt
         invitations.work()
@@ -579,7 +579,7 @@ def test_when_clerk_is_away_for_long_the_admin_sees_it(invitations: Invitations)
     shown = invitations.shown(person)
     assert (shown["status"], shown["problem"]) == ("failed", "service_unavailable")
     invitations.work()
-    assert len(invitations.events(SEND_EVENT)) == background.MAX_ATTEMPTS
+    assert len(invitations.events(SEND_EVENT)) == MAX_ATTEMPTS
     invitations.clerk.available = True
     assert invitations.act("resend", invitations.row(person).id).status_code == 202
     invitations.work()
@@ -595,7 +595,7 @@ def test_the_limit_of_clerk_only_makes_them_wait(invitations: Invitations) -> No
         return sorted(invitations.shown(person)["status"] for person in people)
 
     # More often than it would give up after real failures.
-    for _ in range(background.MAX_ATTEMPTS + 2):
+    for _ in range(MAX_ATTEMPTS + 2):
         invitations.work()
         assert states() == ["pending_send", "pending_send", "sent"]
         invitations.later()

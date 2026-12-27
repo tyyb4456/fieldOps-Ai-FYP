@@ -167,10 +167,21 @@ Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits 
 | Dispatcher | Gives saved events to the code that reacts to them | Complaints stop at `approved`, and no invitation is sent |
 | Worker on `workflow` | Takes the steps of the lifecycle | Complaints stop at `approved` |
 | Worker on `ingestion` | Checks new documents of the knowledge base, and prepares their text. Scans the PDFs of complaints and jobs | Documents cannot be published, and these PDFs cannot be opened |
-| Worker | Sends and cancels invitations through Clerk, checks and applies CSV imports, and does the regular jobs | Invitations stay "not sent yet", and imports wait |
-| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, deletes the saved stream of old chat answers, and deletes the files of refused documents, and every 10 minutes it looks for forgotten invitations, imports, jobs of documents, and files that wait for their virus scan | These jobs do not run |
+| Worker | Sends and cancels invitations through Clerk, sends emails about notifications, checks and applies CSV imports, and does the regular jobs | Invitations stay "not sent yet", and emails and imports wait |
+| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, deletes the saved stream of old chat answers, deletes the files of refused documents, and reminds customers once of an open question, and every 10 minutes it looks for forgotten invitations, emails, imports, jobs of documents, and files that wait for their virus scan | These jobs do not run |
 
 Several dispatchers and workers can run at the same time, but only one beat. The worker sends **real emails** if `.env` has a Clerk key. Clerk sends at most 100 invitations per hour for the whole application. The others wait and go out later.
+
+### Emails about notifications
+
+Everything that people should know is in the app. The most important news also comes by email, if somebody switches it on. `EMAIL_SENDER` in `backend/.env` is `off` by default. To try it with one real email to yourself:
+
+1. Make an account at [Resend](https://resend.com), add a domain there and verify it. Make a key that can only send.
+2. Set `RESEND_API_KEY`, `EMAIL_FROM` (an address of this domain), `EMAIL_ONLY_TO=["you@your-domain"]` and `EMAIL_SENDER=resend`.
+3. Start the API, the web app, the dispatcher and the worker again. The person who should get the email must have your address in the app.
+4. Do something that sends an email (Doc 08 §14). For example, report a problem as a customer, and refuse it as an admin.
+
+With `EMAIL_ONLY_TO`, nobody else gets an email. In development an empty list means nobody at all, and addresses of example.com never get one. `devtools.try_it` sends none. Admins see emails that failed under “Setup”, “Failed emails”.
 
 ### The dispatcher
 

@@ -47,6 +47,7 @@ class Permission(StrEnum):
     AVAILABILITY_UPDATE_OWN = "availability:update_own"
     LIFECYCLE_ADVANCE = "lifecycle:advance"
     COMPLAINT_AUTO_CLOSE = "complaint:auto_close"
+    INFORMATION_REQUEST_REMIND = "information_request:remind"
 
 
 ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
@@ -124,13 +125,15 @@ ALL_COMPLAINTS = frozenset(
         Permission.COMPLAINT_READ_ALL,
         Permission.LIFECYCLE_ADVANCE,
         Permission.COMPLAINT_AUTO_CLOSE,
+        Permission.INFORMATION_REQUEST_REMIND,
     }
 )
 
 # Granted to narrowly scoped system and workflow actors, never to a person (Doc 04 §10).
 WORKFLOW_PERMISSIONS = frozenset({Permission.WORK_ORDER_CREATE, Permission.LIFECYCLE_ADVANCE})
 AUTO_CLOSE_PERMISSIONS = frozenset({Permission.COMPLAINT_AUTO_CLOSE})
-SYSTEM_ONLY_PERMISSIONS = WORKFLOW_PERMISSIONS | AUTO_CLOSE_PERMISSIONS
+REMINDER_PERMISSIONS = frozenset({Permission.INFORMATION_REQUEST_REMIND})
+SYSTEM_ONLY_PERMISSIONS = WORKFLOW_PERMISSIONS | AUTO_CLOSE_PERMISSIONS | REMINDER_PERMISSIONS
 
 
 def permissions_for(roles: Iterable[Role]) -> frozenset[Permission]:
