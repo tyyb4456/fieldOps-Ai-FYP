@@ -32,7 +32,7 @@ test('a customer hears of their complaint and opens it', async ({ page, request 
   const { complaint_id: id, display_reference } = await others.report('The room is hot.')
   await others.startWork(id)
   await signInAs(page, 'Farah Malik')
-  await expect(bell(page)).toHaveAccessibleName(/^Notifications \d+ unread$/)
+  await expect(bell(page)).toHaveAccessibleName(/^Notifications \d+\+? unread$/)
   await openBell(page)
   const mine = about(page, display_reference)
   await expect(mine).toContainText([
