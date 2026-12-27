@@ -117,7 +117,9 @@ class People(Closing):
     def other_account(self) -> UUID:
         with self.session_factory.begin() as session:
             account = CustomerAccount(
-                organization_id=self.world.organization_id, name=f"Account {uuid4().hex[:6]}"
+                organization_id=self.world.organization_id,
+                name=f"Account {uuid4().hex[:6]}",
+                account_ref=f"C-{uuid4().hex[:8]}",
             )
             session.add(account)
             session.flush()
