@@ -169,6 +169,19 @@ comes back to the list of the admins), that a complaint was cancelled (admins), 
 name of the error for a request that is still being sent, and whether an error is remembered for a key are not
 confirmed. Compare them with the documentation before the first real email.
 
+### Part E as built
+
+66. **Emails are proven with real processes**, as the workflow was in Phase 7. A worker is killed before and after the
+    provider has the email, the provider is silent or down, and Redis is away. The person gets one email each time. The app
+    needed no correction.
+67. **The stand-in for the provider is a small HTTP server in the test**, and the workers use the client of the app. So
+    timeouts and lost connections are real. A test with a new key for each attempt was tried once by hand: it sends two
+    emails, and the proof fails. So it does look at the right thing.
+68. **One test follows a complaint the whole way** over HTTP, with the photo, the PDF, the report for the customer, the
+    notifications and the emails.
+69. **Phase 11 is complete without a real email.** The code does not change with it, so the phase does not wait for it. It
+    stands under "Not shown" in Doc 12.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -239,3 +252,9 @@ For Part D:
 - Doc 12 Phase 11 — Part D is built.
 - `README.md` — the settings, and how to try it.
 - `00_changelog.md` — revision 2.49.
+
+For Part E:
+
+- Doc 08 §14.4 — what is proven.
+- Doc 12 Phase 11 — the exit check.
+- `00_changelog.md` — revision 2.50.

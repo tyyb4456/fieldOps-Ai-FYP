@@ -6,10 +6,10 @@ Last update: 2026-12-27
 
 ## Now
 
-- Phases 0 to 10 are complete and merged to `main` (6a718fe).
-- **Phase 11** (evidence, reports, notifications) is under way. The plan with parts A to E is accepted (ADR 0015, Doc 12). Part A (virus scan for files), Part B (completion report for the customer) and Part C (notifications in the app) are merged. Part D, email, retries and reminders, is built on `feat/p11d-email`.
-- **Next: Part E**, the proof and the exit check of the phase, from the newest `main` after Part D is merged.
-- Next free numbers: migration `0036`, ADR `0016`, changelog revision `2.50`.
+- Phases 0 to 10 are complete and merged to `main`, and so are Parts A to D of Phase 11.
+- **Phase 11** (evidence, reports, notifications) is complete with Part E, the proof and the exit check, on `feat/p11e-exit-check`.
+- **Next: Phase 12**, security, reliability and production readiness (Doc 12). It needs a plan first.
+- Next free numbers: migration `0036`, ADR `0016`, changelog revision `2.51`.
 
 ## Phases
 
@@ -27,12 +27,12 @@ Last update: 2026-12-27
 | 8 | Admin Agent | ADR 0012 |
 | 9 | Technician Agent | ADR 0013 |
 | 10 | Knowledge: documents, search, sources | ADR 0014 |
-| 11 | Evidence, reports, notifications (under way) | ADR 0015 |
+| 11 | Evidence, reports, notifications | ADR 0015 |
 
-## Left for Phase 11 by earlier phases
+## Left by Phase 11
 
-- The proof and the exit check (Part E). Emails were only tested with a fake provider: one real email to the owner is still to be sent.
-- Nobody is told when an import has ended, or that a customer has answered a question. Neither is in the plan of Phase 11 (ADR 0015).
+- One real email to the owner, sent by hand (README). Before that, the documentation of Resend is compared with what the code expects (ADR 0015, Part D).
+- Nobody is told when an import has ended, or that a customer has answered a question. Neither was in the plan of Phase 11 (ADR 0015).
 
 ## Decisions of the owner that still count
 

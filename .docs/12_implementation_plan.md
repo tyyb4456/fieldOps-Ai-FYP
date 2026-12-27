@@ -1168,13 +1168,40 @@ Complete the operational lifecycle with trustworthy evidence and customer commun
 | B | Completion report | 5, 6, 10, 11, 12, 13 | Built |
 | C | Notifications in the app | 7 | Built |
 | D | Email, retries and reminders | 8, 9, 13 | Built |
-| E | Proof and exit check | 13 | |
+| E | Proof and exit check | 13 | Built |
 
 Tasks 1 and 2 stay as they were built in Phase 4.5: a private local folder, and every upload and download through the API. A cloud store is chosen before a server is used.
 
 ### Exit criteria
 
 The system can generate a report from validated records and evidence, notify the customer through the selected channel, and recover from failed uploads or notification delivery without losing business state.
+
+### Exit check
+
+Checked on 2026-12-27 with Part E. No real email was sent and no real model was called. "Real processes" means a real dispatcher, real Celery workers and a real Redis. Only the provider is a stand-in, which the app's own client reaches over HTTP (`tests/integration/proof/`).
+
+| Point | Result | Shown by |
+|---|---|---|
+| The whole way, from a problem with a photo and a PDF to the report that the customer reads and confirms | Met | `test_customer_whole_way.py` (over HTTP, with the real jobs), `e2e/customer.spec.ts` |
+| The report has only checked facts: from an accepted report of a technician, with unchanged words and its sources | Met | `test_completion_reports.py::test_it_keeps_its_sources_and_the_equipment_of_that_day`, `::test_only_an_accepted_report_makes_one`, `::test_impossible_choices_change_nothing` |
+| The customer sees nothing internal, and others see nothing at all | Met | `test_completion_reports.py::test_the_customer_reads_what_was_done_and_nothing_internal`, `::test_a_shared_file_opens_for_the_customer_only_when_the_job_is_finished`, `::test_who_reads_the_report` |
+| The right people are told in the app, once | Met | `test_notifications.py`, `e2e/notifications.spec.ts` |
+| The right people get an email, and it says nothing about the problem | Met with a stand-in for the provider | `test_emails.py::test_who_gets_an_email`, `::test_an_email_has_the_reference_a_sentence_and_a_link`, `::test_no_address_key_or_link_in_logs_events_and_audit` |
+| An upload that broke off is finished by the same request | Met | `test_files.py::test_the_same_request_finishes_an_upload_that_broke_off` |
+| Without a virus scanner, or when a worker dies during a scan, the complaint goes on and the file is checked later | Met, tested in one process | `test_file_checks.py::test_without_a_scanner_the_file_waits_and_is_checked_later`, `::test_a_worker_that_dies_is_followed_by_another` |
+| A worker dies before or after the provider got the email: one email | Met, with real processes | `test_s15_emails.py::test_a_worker_dies_and_the_message_comes_back`, `::test_the_regular_job_finds_the_email_of_a_dead_worker` |
+| The provider does not answer: one email | Met, with real processes | `test_s15_emails.py::test_a_provider_that_never_answers_gets_the_same_key_again` |
+| The provider is down: the complaint goes on, and an admin sends the email again | Met, with real processes | `test_s15_emails.py::test_a_provider_that_is_down_stops_nobody` |
+| Redis is away: the change is saved at once, and the email goes out later | Met, with real processes | `test_s15_emails.py::test_without_redis_the_change_is_saved_and_the_email_goes_out_later` |
+
+**Not shown:**
+
+- **One real email.** The owner sends it by hand (README, "Emails about notifications").
+- **What Resend does with a key.** "One email" depends on it: the same key within 24 hours sends nothing twice. The stand-in does this, and the documentation of Resend still has to be compared (ADR 0015, Part D).
+- **How emails look** in real email programs, and whether they land in the spam folder.
+- Signed links for files (task 2) are not built, because every file goes through the API (ADR 0015, decision 3).
+
+**Open before a server is used,** besides the list of Phase 10: a verified domain at the provider of the emails, a cloud store for files with a rule for how long they are kept (Doc 03 §15), and ClamAV also for the PDFs of customers and technicians.
 
 ---
 

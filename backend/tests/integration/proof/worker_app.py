@@ -13,6 +13,9 @@ environment that the test gives the process, and with:
   ``PROOF_FAULT_MARKER`` is a file that the first exit creates.
 - ``PROOF_FAULT=pause_after_work_order``: the node waits 5 seconds after that commit, so the
   test can take the checkpoint database away in the middle of the run. Also only once.
+- ``PROOF_POST_URL``: emails go to the stand-in for the provider that the test runs there.
+- ``PROOF_FAULT=exit_before_sending`` and ``exit_after_sending``: the process ends right before
+  the provider is asked, or after it has accepted the email and before that is saved. Only once.
 """
 
 import os
@@ -20,6 +23,7 @@ import time
 from functools import cache
 from typing import Any
 
+import httpx
 from pydantic import SecretStr
 from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
@@ -30,11 +34,13 @@ from app.infrastructure.database.engine import build_engine, build_session_facto
 from app.infrastructure.database.models import WorkOrder
 from app.infrastructure.execution.retries import is_transient
 from app.infrastructure.execution.store import SqlWorkflowStore
+from app.infrastructure.external_services.resend_client import ResendClient
 from app.workers.celery_app import build_celery
 from app.workers.jobs import Services
 from app.workers.workflow import WorkflowRuntime, lifecycle_definitions, lifecycle_router
 from app.workflows.executor import WorkflowExecutor
 from tests.integration.proof.faults import PAUSE_SECONDS, WORKER_EXIT_CODE, fire_once
+from tests.integration.proof.post_office import Detour
 from tests.integration.signin import FakeClerk
 
 
@@ -58,6 +64,17 @@ def _install_faults(session_factory: sessionmaker[Session]) -> None:
             os._exit(WORKER_EXIT_CODE)
 
 
+class _DyingDetour(Detour):
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        fault = os.environ.get("PROOF_FAULT")
+        if fault == "exit_before_sending" and fire_once():
+            os._exit(WORKER_EXIT_CODE)
+        response = super().handle_request(request)
+        if fault == "exit_after_sending" and fire_once():
+            os._exit(WORKER_EXIT_CODE)
+        return response
+
+
 settings = Settings(_env_file=None)
 
 
@@ -70,7 +87,18 @@ def _session_factory() -> sessionmaker[Session]:
 
 @cache
 def _services() -> Services:
-    return Services.build(settings, session_factory=_session_factory(), provider=FakeClerk())
+    post = os.environ.get("PROOF_POST_URL")
+    return Services.build(
+        settings,
+        session_factory=_session_factory(),
+        provider=FakeClerk(),
+        # The app's own client, with a key that is none.
+        email_sender=None
+        if post is None
+        else ResendClient(
+            "made-up-key", sender="FieldOps <hello@fieldops.test>", transport=_DyingDetour(post)
+        ),
+    )
 
 
 @cache
