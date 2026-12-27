@@ -45,6 +45,7 @@ from app.application.knowledge.checks import PdfInspector
 from app.application.knowledge.documents import Embedder, TextReader
 from app.application.knowledge.events import CHECK_DOCUMENT_EVENT, PREPARE_DOCUMENT_EVENT
 from app.application.knowledge.prepare import PrepareDocument
+from app.application.notifications.cleanup import DeleteOldNotifications
 from app.application.scanning import VirusScanner
 from app.commands.closing import close_unconfirmed
 from app.common.types import ActionSource
@@ -60,6 +61,7 @@ from app.infrastructure.repositories.evidence import SqlEvidenceDirectory
 from app.infrastructure.repositories.identity import SqlIdentityDirectory
 from app.infrastructure.repositories.imports import SqlImportDirectory
 from app.infrastructure.repositories.knowledge import SqlKnowledgeDirectory
+from app.infrastructure.repositories.notifications import SqlNotificationDirectory
 from app.infrastructure.repositories.runs import SqlRunDirectory
 from app.infrastructure.scanners import build_scanner
 from app.infrastructure.storage.local import LocalFileStorage, delete_old_folders
@@ -378,6 +380,13 @@ def delete_old_run_events(services: Services) -> None:
     ).execute()
 
 
+def delete_old_notifications(services: Services) -> None:
+    DeleteOldNotifications(
+        SqlNotificationDirectory(services.session_factory),
+        unit_of_work_factory(services.session_factory),
+    ).execute()
+
+
 def reconcile_workflows(services: Services) -> None:
     services.housekeeping.reconcile()
 
@@ -417,6 +426,7 @@ REGULAR_JOBS = (
     RegularJob(resume_document_checks, "*/10", 500),
     RegularJob(delete_rejected_documents, "55", 3000),
     RegularJob(delete_old_run_events, "25", 3000),
+    RegularJob(delete_old_notifications, "45", 3000),
     # The workflow (Doc 08 §15, ADR 0011 recommendations 14 and 16).
     RegularJob(reconcile_workflows, "*", 50),
     RegularJob(sweep_stalled_workflows, "*/10", 500),

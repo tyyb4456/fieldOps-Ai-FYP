@@ -36,6 +36,7 @@ class Permission(StrEnum):
     USER_MANAGE = "user:manage"
     CONVERSATION_CREATE = "conversation:create"
     CONVERSATION_READ_OWN = "conversation:read_own"
+    NOTIFICATION_READ_OWN = "notification:read_own"
     KNOWLEDGE_READ = "knowledge:read"
     KNOWLEDGE_MANAGE = "knowledge:manage"
     INFORMATION_REQUEST_READ = "information_request:read"
@@ -59,6 +60,7 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
                 Permission.COMPLAINT_RESOLVE_OWN,
                 Permission.CONVERSATION_CREATE,
                 Permission.CONVERSATION_READ_OWN,
+                Permission.NOTIFICATION_READ_OWN,
                 Permission.KNOWLEDGE_READ,
                 Permission.INFORMATION_REQUEST_READ,
                 Permission.INFORMATION_REQUEST_RESPOND,
@@ -73,6 +75,7 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
                 Permission.AVAILABILITY_UPDATE_OWN,
                 Permission.CONVERSATION_CREATE,
                 Permission.CONVERSATION_READ_OWN,
+                Permission.NOTIFICATION_READ_OWN,
                 Permission.KNOWLEDGE_READ,
                 Permission.INFORMATION_REQUEST_READ,
                 Permission.INFORMATION_REQUEST_RESPOND,
@@ -96,6 +99,7 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
                 Permission.SETUP_MANAGE,
                 Permission.CONVERSATION_CREATE,
                 Permission.CONVERSATION_READ_OWN,
+                Permission.NOTIFICATION_READ_OWN,
                 Permission.KNOWLEDGE_READ,
                 Permission.KNOWLEDGE_MANAGE,
                 Permission.INFORMATION_REQUEST_READ,

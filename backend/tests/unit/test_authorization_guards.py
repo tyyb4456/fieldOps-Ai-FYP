@@ -47,6 +47,7 @@ WITHOUT_PERMISSION = {
     "DeleteRejectedDocuments": "only the scheduler calls it",
     "InterruptLostRuns": "only the running processes call it",
     "DeleteOldRunEvents": "only the scheduler calls it",
+    "DeleteOldNotifications": "only the scheduler calls it",
 }
 
 

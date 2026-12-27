@@ -29,6 +29,7 @@ from app.domain.information_requests.enums import (
     SubmittedVia,
 )
 from app.domain.knowledge.documents import DocType, JobProblem, JobStage, JobStatus, PieceKind
+from app.domain.notifications.enums import NotificationType
 from app.domain.organizations.enums import (
     InvitationStatus,
     MembershipStatus,
@@ -79,6 +80,7 @@ from app.infrastructure.database.models import (
     KnowledgeDocVersion,
     KnowledgePage,
     Message,
+    Notification,
     Organization,
     OrganizationMember,
     OutboxEvent,
@@ -432,6 +434,17 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 evidence_item_ids=[],
                 validation_result=ValidationResult.INCOMPLETE,
                 missing_fields=["observations", "outcome"],
+            )
+        )
+        # Read, so it is in no number of what is new.
+        add(
+            Notification(
+                recipient_user_id=customer.id,
+                role=Role.CUSTOMER,
+                type=NotificationType.COMPLAINT_ACCEPTED,
+                source_id=review.id,
+                complaint_id=complaint.id,
+                read_at=datetime.now(UTC),
             )
         )
         add(

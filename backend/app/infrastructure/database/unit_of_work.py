@@ -26,6 +26,7 @@ from app.infrastructure.repositories.imports import SqlImportRepository
 from app.infrastructure.repositories.information_requests import SqlInformationRequestRepository
 from app.infrastructure.repositories.invitation_views import SqlInvitationViews
 from app.infrastructure.repositories.knowledge import SqlKnowledgeRepository
+from app.infrastructure.repositories.notifications import SqlNotificationRepository
 from app.infrastructure.repositories.operational_queries import SqlOperationalQueries
 from app.infrastructure.repositories.operations import ComplaintRepository, WorkOrderRepository
 from app.infrastructure.repositories.prepared_actions import SqlPreparedActionRepository
@@ -98,6 +99,7 @@ class SqlUnitOfWork:
         )
         self.evidence = SqlEvidenceRepository(self._session, self._actor)
         self.conversations = SqlConversationRepository(self._session, self._actor)
+        self.notifications = SqlNotificationRepository(self._session, self._actor)
         self.operations = SqlOperationalQueries(self._session, self._actor)
         return self
 

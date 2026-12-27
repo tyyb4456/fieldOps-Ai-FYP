@@ -47,8 +47,8 @@ export function isCurrent(
 export const areaPath = (role: Role) => `/${role}`
 
 /**
- * One area for each role. Schedule and notifications follow with the phases that
- * build them (ADR 0007, decision 6).
+ * One area for each role (ADR 0007, decision 6). Notifications are not here: the bell is always
+ * on top, because it is for all roles of a person.
  */
 export const NAVIGATION: Record<Role, NavigationItem[]> = {
   customer: [

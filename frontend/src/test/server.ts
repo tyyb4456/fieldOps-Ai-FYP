@@ -3,9 +3,12 @@ import { setupServer } from 'msw/node'
 import type { Schemas } from '@/lib/api/client'
 
 /** The API in tests. A request that a test did not expect fails the test. */
-export const server = setupServer()
-
 export const url = (path: string) => `*/api/v1${path}`
+
+/** Every screen has the bell, so its number has an answer from the start. */
+export const server = setupServer(
+  http.get(url('/notifications/unread'), () => HttpResponse.json({ unread: 0 })),
+)
 
 export function refusal(
   status: number,

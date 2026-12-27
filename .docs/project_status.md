@@ -2,14 +2,14 @@
 
 Where the project stands, for whoever continues it. Update it at the end of each part. Keep it short: the design is in Documents 01 to 12, decisions are in the ADRs, and history is in the changelog.
 
-Last update: 2026-12-26
+Last update: 2026-12-27
 
 ## Now
 
 - Phases 0 to 10 are complete and merged to `main` (6a718fe).
-- **Phase 11** (evidence, reports, notifications) is under way. The plan with parts A to E is accepted (ADR 0015, Doc 12). Part A, the virus scan for files, is merged. Part B, the completion report for the customer, is built on `feat/p11b-completion-report`.
-- **Next: Part C**, notifications in the app, from the newest `main` after Part B is merged.
-- Next free numbers: migration `0034`, ADR `0016`, changelog revision `2.48`.
+- **Phase 11** (evidence, reports, notifications) is under way. The plan with parts A to E is accepted (ADR 0015, Doc 12). Part A, the virus scan for files, and Part B, the completion report for the customer, are merged. Part C, notifications in the app, is built on `feat/p11c-notifications`.
+- **Next: Part D**, email, retries and reminders, from the newest `main` after Part C is merged.
+- Next free numbers: migration `0035`, ADR `0016`, changelog revision `2.49`.
 
 ## Phases
 
@@ -31,7 +31,8 @@ Last update: 2026-12-26
 
 ## Left for Phase 11 by earlier phases
 
-- Notifications. There are none yet, also not after an import. They need the lifecycle events that the workflow uses too (ADR 0011, decisions 5 and 30).
+- Emails (Part D). The notifications in the app are built.
+- Nobody is told when an import has ended, or that a customer has answered a question. Neither is in the plan of Phase 11 (ADR 0015).
 
 ## Decisions of the owner that still count
 

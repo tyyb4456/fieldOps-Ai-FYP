@@ -645,6 +645,18 @@ For each one it locks the row and checks again, because a form may have used the
 
 ## 14. Notifications
 
+**As built (Phase 11, Part C, ADR 0015).** Notifications in the app need no task and no event. The use case writes them in the transaction of the change, as it does with the cards of the chat. So nobody hears of a change that was rolled back, an event that comes twice makes no second one, and each event keeps its one consumer (ADR 0011, decision 30). `delete_old_notifications` (hourly, at minute 45) deletes them after 90 days, 1,000 at a time.
+
+| Who | Hears of |
+|---|---|
+| Customer: all active contacts of the customer account | complaint accepted or not accepted, a question, technician assigned, work started, work finished with "Is it fixed?", closed automatically, cancelled by us, request to cancel refused, reopening refused |
+| Technician of the job | new job, job cancelled, job taken away, report came back, something is missing in the report |
+| All active admins | new complaint, a technician to choose, a report to check, a request to cancel, a reopening, a blocker, complaint completed |
+
+Nobody hears of their own action. A step of the workflow is nobody's own action, so the admin who approved a complaint is told to choose a technician.
+
+The rest of this section is about sending messages outside the app. Emails follow in Part D, each with an event of its own.
+
 Notification tasks should be decoupled from the business transaction.
 
 Recommended flow: 1. Application operation commits business state and
@@ -674,19 +686,15 @@ an assignment review), `AssignmentConfirmed`, `WorkStarted`,
 `ComplaintCompleted`, `ComplaintCancelled`, `ComplaintReopened` (§14.3).
 
 Since Phase 7, Part B these events go to the `workflow` queue, and each type has
-one consumer (ADR 0011, decision 30). The notifications of Phase 11 therefore
-either hang off the workflow's handling of the event, or come with a change to
-that rule. `InformationRequested` of an admin's decision carries the question's
+one consumer (ADR 0011, decision 30). The notifications in the app therefore use
+no event: the use case writes them. `InformationRequested` of an admin's decision carries the question's
 `kind`, and `InformationRequestAnswered` and `InformationRequestCancelled` carry
 `work_order_id`, so that the router can find the wait without a query.
 
 **Notification payloads carry IDs and a route only**, never sensitive
-text: the notification type, the entity references, and a deep link such as
-`/complaints/{complaint_id}/chat` (customers and admins) or
-`/work-orders/{work_order_id}/chat` (technicians), optionally with the
-card's message ID. The app resolves the person's conversation for that
-entity (Doc 09 §8.1), so access is checked server-side when the link is
-opened.
+text: the notification type and the entity references. In the app, a click
+opens the page of the complaint, job, or review, which has a button to the chat
+(ADR 0015, decision 46). Access is checked server-side when the page is opened.
 
 **Cards.** All cards are posted by the use case, in the same transaction as
 the change that they show (ADR 0009, decision 19). No outbox handler posts a
@@ -695,8 +703,8 @@ cards go to customers: approved, not accepted, technician assigned, work
 started, looking for another technician, completed, reopened, not reopened,
 cancelled, and the request to cancel. Only conversations that exist get one
 (Doc 03 §4.4). Admin-addressed items are not copied into chats; they appear as
-live pinned cards. A technician gets only questions in the chat; the notice
-about a new or cancelled job follows in Phase 9.
+live pinned cards. A technician gets only questions in the chat; a new or
+cancelled job is a notification.
 
 **Reminders.** A scheduled maintenance task, `send_information_request_reminders`,
 finds open requests older than a configured age and sends a limited number
@@ -724,9 +732,9 @@ Clerk sends the invitation email, but FieldOps owns the invitation record and it
 
 **Events and handlers.** New outbox events: `ComplaintCompleted`, `ComplaintCancelled`, and `ComplaintReopened`. Cancellation requests and reopen reviews use the existing `ApprovalRequested` event.
 
-- `ComplaintCompleted` (customer confirmed, or automatic close) runs `notify_final_completion`, which notifies admins. The customer's status card is there already. It is idempotent by event ID.
-- `ComplaintCancelled` runs `cancel_workflow_run`, which marks the run `cancelled` so it is never resumed (Doc 06 §15). It also notifies the assigned technician, if there is one, and admins. The status card came with the change, and pinned cards are never saved.
-- `ComplaintReopened` runs `start_workflow_run` for run N+1 on the `workflow` queue, idempotent by complaint and run number (Doc 06 §9). Admins see the reopen review as a pinned card.
+- `ComplaintCompleted` (customer confirmed, or automatic close) ends the workflow run. The admins' notification and the customer's status card came with the change (§14).
+- `ComplaintCancelled` runs `cancel_workflow_run`, which marks the run `cancelled` so it is never resumed (Doc 06 §15). The technician's notification, if there is one, and the status card came with the change. Admins get no notification of a cancellation. Pinned cards are never saved.
+- `ComplaintReopened` runs `start_workflow_run` for run N+1 on the `workflow` queue, idempotent by complaint and run number (Doc 06 §9). Admins see the reopen review as a pinned card, and get a notification with the change.
 
 **Scheduled task `close_unconfirmed_complaints`** (Beat; suggested hourly). It finds `resolution_confirmation` requests that are still `open` and past their due date, and calls `CompleteComplaintByTimeout` for each one in its own transaction (Doc 02 §2.30). A request that was already answered or expired is skipped, so reruns are safe. A race with a customer's answer is settled by the row lock and the status check (Doc 03 §9). Failures are logged, and the next run tries them again.
 
@@ -756,6 +764,9 @@ that still need it, so a missed or doubled run does no harm.
 
 Built in Phase 5: `delete_old_run_events` every hour. It deletes the events of
 answers that ended more than 24 hours ago (Doc 03 §4.4).
+
+Built in Phase 11: `resume_file_checks` every 10 minutes (§13.3) and
+`delete_old_notifications` every hour (§14).
 
 **Answers in the chat are not Celery tasks** (ADR 0009). They work in threads of
 the API process, 8 at once, because a person waits for each word. When the API

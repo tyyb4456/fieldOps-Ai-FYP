@@ -71,6 +71,7 @@ from app.infrastructure.database.models import (
     IdempotencyRecord,
     InformationRequest,
     InformationResponse,
+    Notification,
     OutboxEvent,
     WorkOrder,
 )
@@ -92,6 +93,7 @@ TABLES = (
     AuditEvent,
     OutboxEvent,
     IdempotencyRecord,
+    Notification,
 )
 
 

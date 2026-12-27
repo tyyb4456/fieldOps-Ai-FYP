@@ -203,6 +203,8 @@ Never trust role claims from local UI state alone to authorize backend actions. 
 - A person with several organizations chooses one first, and switches on the profile page. The choice (only the ID) is kept in `sessionStorage` for the tab, belongs to one person, and is deleted on sign-out.
 - The data cache belongs to one person in one organization. A change of either starts with an empty one.
 - Phones have the navigation at the bottom, and screens from 768px a sidebar.
+- **The bell** (Phase 11, ADR 0015) is in the bar on top of a phone, and a row in the sidebar. It has the number of unread notifications of all roles of the person, at most "99+". It asks every half minute. It opens `/{area}/notifications`, which is the same list in every area. A click on a notification marks it as read and opens the review, the job, or the complaint. A person with several roles also sees for which role it is. If the job is not theirs any more, the click only marks it. "Mark all as read" goes up to the newest one on the screen.
+- All words of the notifications are in one file, `features/notifications/words.ts`, so that they can be translated later.
 - Until their phases, there are no entries for schedule, nor for knowledge except for admins. The chat has one while somebody answers in this area (`chat_areas` in `/me`): "Conversations" for customers, "Assistant" for admins and technicians.
 - Every screen that loads something uses `QueryState`, which has the loading, empty, error, and "may be out of date" states.
 
@@ -238,7 +240,7 @@ Phone: bottom navigation or a small role-aware navigation structure.
 
 Desktop/tablet uses a sidebar (shadcn/ui `Sidebar`) and denser tables. Prioritize responsive behavior and information hierarchy.
 
-**On a phone**, the profile of an admin is in the bar on top, because five entries are the most that fit at the bottom (Phase 5). So is Knowledge (Phase 10).
+**On a phone**, the profile of an admin is in the bar on top, because five entries are the most that fit at the bottom (Phase 5). So is Knowledge (Phase 10). When a person with several roles has no room for the switch there, it goes into a second line.
 
 **What Phase 4 has.** Overview, Reviews (the "Approvals" above, with all four kinds of decision), Complaints, and Profile. Phase 4.5 adds Setup (§6.4). Work orders are part of the complaint screen, so there is no "Work" entry yet.
 
@@ -268,7 +270,7 @@ A technician's job detail should make next action obvious, including start/resum
 - **A job** has one clear next step at the top: start, finish and report, change a report that came back, or add what is missing. Below it: the instructions, the problem with the place and the equipment, what was done so far, also by an earlier technician, and the reports.
 - **The report** is one form. It asks for everything that a complete report needs, so most reports are complete the first time. A report that came back opens with the earlier content, and sending it again also closes the question. A report that is still incomplete, for example from the later chat, leads to a question for only what is missing.
 - **A measurement** is sent as it was typed, so no digit is lost.
-- **When the job is taken away or cancelled**, the backend no longer shows it to the technician. The page says so. An open form stays with its text, but cannot be sent. The notice "This job was cancelled" (§6.5) follows with the notifications in Phase 11.
+- **When the job is taken away or cancelled**, the backend no longer shows it to the technician. The page says so. An open form stays with its text, but cannot be sent. A notification says it too (Phase 11).
 
 **What Part A of Phase 9 adds (ADR 0013).** The assistant answers technicians, in the general conversation and from "Ask about this job". A job shows the investigation from before the visit when it has findings, marked as advice that can be wrong. There is no schedule screen: no job has a planned time yet.
 
@@ -509,9 +511,10 @@ approval and assignment reviews appear as pinned cards at the top.
 - The card says "You confirmed this" only with the answer of the server. If the complaint has changed, it says that nothing was done, and shows the new state and the new button. After a click, the focus goes to the chat. When the connection broke, pressing again uses the same `Idempotency-Key`.
 - The card of a new problem shows the equipment and every word that will be sent. It also shows similar complaints ("Is it one of these?"), and then the button is "It’s a different problem, send it". Somebody with several customer accounts chooses one on the card, if the equipment does not say which. A card with "Safety risk" says first to move to safety and to call the emergency number. After the click it shows the reference and the status of the complaint, and where photos can be added. Nothing can be edited on the card: the customer writes what is wrong, and gets a new one.
 - A technician's cards (Phase 9, `job-action.tsx`) show the whole report, the blocker or the answer, and link the job. Below "Is the problem fixed?" is the sentence that the technician wrote. "Add photos and files" opens the dialog of the job page; the card is done when it closes with at least one file. A card that ended says why: our team knows it already, the report was sent on the page, or something was written down since.
-- Not built yet, because they need notifications: badges in the list of chats, and opening a chat at a certain card.
+- Not built yet: badges in the list of chats, and opening a chat at a certain card (ADR 0015, decision 17).
 
-**Notification taps.** The notification opens a URL; React Router handles the deep link, the app resolves the
+**Notification taps.** In the app, a click opens the page of the complaint, job or review, which has a button to the
+chat (ADR 0015, decision 46). For push messages, which are not built, the plan is: the notification opens a URL; React Router handles the deep link, the app resolves the
 conversation (`POST /api/v1/conversations`, Doc 09 §8.1), and the chat
 opens scrolled to the card. If the user is signed out, sign in first and
 continue; if they lack access, show a neutral "not available" screen.

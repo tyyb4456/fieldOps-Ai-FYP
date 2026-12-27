@@ -11,6 +11,7 @@ from app.api.v1.files import routes as files
 from app.api.v1.information_requests import routes as information_requests
 from app.api.v1.knowledge import routes as knowledge
 from app.api.v1.me import routes as me
+from app.api.v1.notifications import routes as notifications
 from app.api.v1.reviews import routes as reviews
 from app.api.v1.setup import catalogs, customers, imports, invitations, technicians
 from app.api.v1.work_orders import routes as work_orders
@@ -28,6 +29,7 @@ api_router.include_router(work_orders.router)
 api_router.include_router(work_orders.schedule_router)
 api_router.include_router(information_requests.router)
 api_router.include_router(files.router)
+api_router.include_router(notifications.router)
 api_router.include_router(conversations.router)
 api_router.include_router(catalogs.router)
 api_router.include_router(technicians.router)

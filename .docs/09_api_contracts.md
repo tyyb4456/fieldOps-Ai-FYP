@@ -51,8 +51,7 @@ or a controlled migration.
 The initial API may be organized into routers: - `/me` -
 `/conversations` - `/complaints` - `/reviews` - `/assignments` -
 `/work-orders` - `/technician` - `/admin` - `/knowledge` - `/uploads` -
-`/operations` - `/notifications` (if user-facing notification
-settings/read APIs are needed)
+`/operations` - `/notifications` (§28)
 
 The exact endpoint set should be driven by frontend use cases and
 integrations. Do not create endpoints merely to expose every internal
@@ -2172,7 +2171,47 @@ The tool names are canonical here and in §15. The trusted context supplies the 
 
 With "Yes", the tool only prepares the change, and the customer confirms it on a card (§8.5). So a tool never returns "cancelled" or "reopened". The agent learns from the facts of its next answers what the customer did, and only then it may say that something was done.
 
-## 28. Summary
+## 28. Notifications
+
+What a person is told in the app (Phase 11, Part C, ADR 0015). Every role has the permission `notification:read_own`, and everybody sees only their own (Doc 04 §7). Who hears of what is in Doc 08 §14.
+
+``` http
+GET /api/v1/notifications?unread=false&cursor=&limit=25
+GET /api/v1/notifications/unread
+PUT /api/v1/notifications/{notification_id}/read
+PUT /api/v1/notifications/read
+```
+
+**The list** has the newest first, of all roles of the person, in pages (§18):
+
+``` json
+{
+  "items": [
+    {
+      "notification_id": "uuid",
+      "type": "work_finished",
+      "area": "customer",
+      "complaint_id": "uuid",
+      "work_order_id": null,
+      "review_id": null,
+      "reference": "FO-7",
+      "created_at": "2026-12-27T09:00:00Z",
+      "read_at": null
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+- There is no text. The app makes it from `type`, so the backend can never put something internal into it.
+- `area` is the role in which the person hears of it. An admin gets `complaint_id`, and `review_id` if something is to be decided. A technician gets only `work_order_id`, and it is `null` when the job is not theirs any more. A customer gets only `complaint_id`.
+- `reference` is the one of the job for a technician, and of the complaint for the others.
+
+**The number** is `{"unread": 3}`. Marking as read answers with the new number.
+
+**Marking as read** is a `PUT` and needs no `Idempotency-Key`: repeating it changes nothing, and the first `read_at` stays. For all, the body is `{"up_to": "uuid"}`, the newest notification that the person saw. One that came in the meantime stays unread. A notification of somebody else is `404 NOT_FOUND`.
+
+## 29. Summary
 
 The API layer is the stable boundary between the frontend and backend
 capabilities. Chat requests enter the conversation runtime; agent tools
