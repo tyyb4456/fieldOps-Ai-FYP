@@ -1028,3 +1028,13 @@ Part D of Phase 11 (ADR 0015, decisions 13 to 19 and 51 to 65). Migration 0035, 
 | Admins see failed emails and send them again | 09 §28.2, 10 §6.4 |
 | A link opens its page also after signing in | 10 §6 |
 | Part D is built | 12 Phase 11 |
+
+## Revision 2.50 -- Phase 11, proof and exit check
+
+Part E of Phase 11 (ADR 0015, decisions 66 to 69), the last part. Only tests and documents: no change of the app, no migration, no new package, setting or permission.
+
+| Decision | Where |
+|---|---|
+| Emails are proven with real processes: killed workers, a silent or missing provider, and no Redis | 08 §14.4, ADR 0015 |
+| One test follows a complaint the whole way, to the report that the customer reads | 12 Phase 11 |
+| Exit check of Phase 11, what is not shown, and what is open before a server is used | 12 Phase 11 |

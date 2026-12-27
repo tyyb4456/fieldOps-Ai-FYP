@@ -770,6 +770,7 @@ Built in Phase 11, Part D (ADR 0015, decisions 51 to 65). Resend sends them, cal
 | Every other error | `failed` at once |
 
 - An email that has waited for 3 days is `failed` and not sent any more.
+- Proven with real processes (`tests/integration/proof/`, scenario 15): a worker that is killed before or after the provider has the email, a provider that is silent or down, and Redis that is away.
 - A retry is a new outbox event that becomes available later, as with invitations.
 - `resume_emails` (every 10 minutes) finds emails that have waited for 15 minutes without any event, for example after a crash, and asks for them again.
 - Failed emails are in the setup of the admins, with "Send again" (Doc 09 §28.2).
