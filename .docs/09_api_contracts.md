@@ -2042,7 +2042,7 @@ Multi-value columns use `;` between items. `skills` uses `CODE:proficiency` with
 GET /api/v1/admin/setup/status
 ```
 
-Needs `setup:read`. Returns counts for each area, `ready_for_assignments` (true when at least one technician who has signed in fits at least one asset type that needs a skill, by skills, region if the organization uses regions, and work hours; time off and workload do not count), and a list of `issues`. Each issue has a `code`, a `severity` (`warning` or `blocker`), a `count`, a short `hint`, and the `screen` where it can be fixed (`skills`, `asset_types`, `technicians`, `customers`, `invitations`). Issue codes: `NO_SKILLS_DEFINED`, `NO_ASSET_TYPES`, `NO_TECHNICIANS`, `NO_TECHNICIAN_READY`, `TECHNICIAN_NO_SKILLS`, `TECHNICIAN_NO_WORK_HOURS`, `TECHNICIAN_NO_REGIONS`, `TECHNICIAN_SKILL_EXPIRING`, `ASSET_TYPE_NO_SKILLS`, `CUSTOMER_NO_CONTACTS`, `CUSTOMER_NO_ASSETS`, `INVITES_NOT_SENT`, `INVITATION_FAILED`, `INVITATION_EXPIRED`, `NO_DEFAULT_CAPACITY`. It is computed from stored records and never blocks any action.
+Needs `setup:read`. Returns counts for each area, `ready_for_assignments` (true when at least one technician who has signed in fits at least one asset type that needs a skill, by skills, region if the organization uses regions, and work hours; time off and workload do not count), and a list of `issues`. Each issue has a `code`, a `severity` (`warning` or `blocker`), a `count`, a short `hint`, and the `screen` where it can be fixed (`skills`, `asset_types`, `technicians`, `customers`, `invitations`, `emails`). Issue codes: `NO_SKILLS_DEFINED`, `NO_ASSET_TYPES`, `NO_TECHNICIANS`, `NO_TECHNICIAN_READY`, `TECHNICIAN_NO_SKILLS`, `TECHNICIAN_NO_WORK_HOURS`, `TECHNICIAN_NO_REGIONS`, `TECHNICIAN_SKILL_EXPIRING`, `ASSET_TYPE_NO_SKILLS`, `CUSTOMER_NO_CONTACTS`, `CUSTOMER_NO_ASSETS`, `INVITES_NOT_SENT`, `INVITATION_FAILED`, `INVITATION_EXPIRED`, `EMAIL_FAILED`, `NO_DEFAULT_CAPACITY`. It is computed from stored records and never blocks any action.
 
 ### 26.8 Customer asset list
 
@@ -2195,6 +2195,7 @@ PUT /api/v1/notifications/read
       "work_order_id": null,
       "review_id": null,
       "reference": "FO-7",
+      "closes_at": null,
       "created_at": "2026-12-27T09:00:00Z",
       "read_at": null
     }
@@ -2206,10 +2207,30 @@ PUT /api/v1/notifications/read
 - There is no text. The app makes it from `type`, so the backend can never put something internal into it.
 - `area` is the role in which the person hears of it. An admin gets `complaint_id`, and `review_id` if something is to be decided. A technician gets only `work_order_id`, and it is `null` when the job is not theirs any more. A customer gets only `complaint_id`.
 - `reference` is the one of the job for a technician, and of the complaint for the others.
+- `closes_at` is only in a `confirmation_reminder`: without an answer the complaint closes then.
 
 **The number** is `{"unread": 3}`. Marking as read answers with the new number.
 
 **Marking as read** is a `PUT` and needs no `Idempotency-Key`: repeating it changes nothing, and the first `read_at` stays. For all, the body is `{"up_to": "uuid"}`, the newest notification that the person saw. One that came in the meantime stays unread. A notification of somebody else is `404 NOT_FOUND`.
+
+### 28.1 The switch for emails
+
+``` http
+PUT /api/v1/me/email-notifications
+```
+
+The body and the answer are `{"enabled": false}`. Every role has it (`notification:read_own`). It is for the person, in all their roles and organizations. `GET /me` has it as `user.emails_enabled`. The list above always has everything. Invitations are not meant.
+
+### 28.2 Failed emails
+
+``` http
+GET  /api/v1/admin/emails/failed?cursor=&limit=25
+POST /api/v1/admin/emails/{email_id}/send-again
+```
+
+- **The list** (`setup:read`) has the newest first: `email_id`, `type`, `recipient_name`, `recipient_role`, `complaint_id`, `complaint_reference`, `failed_at`, and `problem`. It never has the content, the address or the key.
+- `problem` is `unclear` (no clear answer, so it may have arrived), `service_unavailable`, `too_old` (it waited for days), or `refused`.
+- **Send again** (`user:manage`, with an `Idempotency-Key`) answers `202` with `{"email_id": "uuid"}`. The email leaves the list and goes out afterwards, after the same checks as the first time (Doc 08 §14.4). If it fails again, it comes back. One that is not `failed` is `409 EMAIL_NOT_FAILED`.
 
 ## 29. Summary
 

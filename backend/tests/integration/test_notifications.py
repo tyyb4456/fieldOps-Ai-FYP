@@ -649,6 +649,7 @@ def test_the_list_over_http(http: Http, people: People) -> None:
             "work_order_id": None,
             "review_id": None,
             "reference": reference,
+            "closes_at": None,
             "created_at": row["created_at"],
             "read_at": None,
         }

@@ -1,17 +1,19 @@
 """Information requests, limited to what the actor may see (Doc 04 §7)."""
 
 from collections.abc import Collection, Mapping, Sequence
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, and_, false, or_, select, tuple_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.context import ActorContext
 from app.application.information_requests.ports import (
     AnsweredQuestion,
     InformationRequestRecord,
     NewInformationRequest,
+    OpenQuestion,
 )
 from app.application.permissions import ALL_COMPLAINTS
 from app.common.exceptions import NotFoundError
@@ -23,6 +25,7 @@ from app.domain.information_requests.enums import (
 )
 from app.domain.information_requests.fields import FieldSpec
 from app.domain.organizations.enums import Role
+from app.infrastructure.database.errors import translate_database_error
 from app.infrastructure.database.models import (
     Complaint,
     InformationRequest,
@@ -148,6 +151,12 @@ class SqlInformationRequestRepository:
         self._session.flush()
         return self._record(row)
 
+    def mark_reminded(self, request_id: UUID) -> None:
+        row = self._find(request_id)
+        row.reminder_count += 1
+        row.last_reminder_at = datetime.now(UTC)
+        self._session.flush()
+
     def add_response(
         self,
         request: InformationRequestRecord,
@@ -266,4 +275,38 @@ class SqlInformationRequestRepository:
             version=row.version,
             due_at=row.due_at,
             created_at=row.created_at,
+            reminder_count=row.reminder_count,
         )
+
+
+class SqlQuestionDirectory:
+    """Implements ``app.application.information_requests.ports.QuestionDirectory``."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    def never_reminded(
+        self, *, created_before: datetime, after: OpenQuestion | None, limit: int
+    ) -> Sequence[OpenQuestion]:
+        position = (InformationRequest.created_at, InformationRequest.id)
+        statement = select(
+            InformationRequest.id, InformationRequest.organization_id, InformationRequest.created_at
+        ).where(
+            InformationRequest.status == InformationRequestStatus.OPEN,
+            InformationRequest.addressee_role == Role.CUSTOMER,
+            InformationRequest.reminder_count == 0,
+            InformationRequest.created_at <= created_before,
+        )
+        if after is not None:
+            statement = statement.where(tuple_(*position) > (after.created_at, after.id))
+        try:
+            with self._session_factory() as session:
+                rows = session.execute(statement.order_by(*position).limit(limit)).all()
+        except Exception as error:
+            if (translated := translate_database_error(error)) is not None:
+                raise translated from error
+            raise
+        return [
+            OpenQuestion(id=id_, organization_id=organization_id, created_at=created_at)
+            for id_, organization_id, created_at in rows
+        ]

@@ -1167,7 +1167,7 @@ Complete the operational lifecycle with trustworthy evidence and customer commun
 | A | Virus scan for files of complaints and jobs | 1 to 4, 13 | Built |
 | B | Completion report | 5, 6, 10, 11, 12, 13 | Built |
 | C | Notifications in the app | 7 | Built |
-| D | Email, retries and reminders | 8, 9, 13 | |
+| D | Email, retries and reminders | 8, 9, 13 | Built |
 | E | Proof and exit check | 13 | |
 
 Tasks 1 and 2 stay as they were built in Phase 4.5: a private local folder, and every upload and download through the API. A cloud store is chosen before a server is used.

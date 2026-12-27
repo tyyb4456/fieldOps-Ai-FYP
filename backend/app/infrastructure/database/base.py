@@ -98,7 +98,7 @@ def enum_type(enum: type[StrEnum], name: str) -> Enum:
 
 
 def tenant_fk(
-    table: str, column: str, target: str, *, use_alter: bool = False
+    table: str, column: str, target: str, *, use_alter: bool = False, ondelete: str | None = None
 ) -> ForeignKeyConstraint:
     """A foreign key that includes the organization, so cross-organization links fail."""
     return ForeignKeyConstraint(
@@ -106,4 +106,5 @@ def tenant_fk(
         [f"{target}.organization_id", f"{target}.id"],
         name=f"fk_{table}_{column}",
         use_alter=use_alter,
+        ondelete=ondelete,
     )

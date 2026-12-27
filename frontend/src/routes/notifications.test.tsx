@@ -17,6 +17,7 @@ const one = (change: Partial<Notification> = {}): Notification => ({
   work_order_id: null,
   review_id: null,
   reference: 'FO-7',
+  closes_at: null,
   created_at: '2026-12-01T09:00:00Z',
   read_at: null,
   ...change,
@@ -135,6 +136,20 @@ describe('the list', () => {
     openAs(`/${area}/notifications`, { roles: [area] })
 
     expect(within(await list()).getByRole('link', { name })).toHaveAttribute('href', path)
+  })
+
+  it('says in a reminder when the complaint closes', async () => {
+    inbox([
+      one({ type: 'confirmation_reminder', closes_at: '2026-12-08T12:00:00Z' }),
+      one({ notification_id: 'n2', type: 'question_reminder' }),
+    ])
+    openAs('/customer/notifications')
+
+    const [fixed, question] = within(await list()).getAllByRole('listitem')
+    expect(fixed).toHaveTextContent('Is it fixed? Please tell us')
+    expect(fixed).toHaveTextContent('Without an answer, we close the complaint on 8 Dec 2026.')
+    expect(question).toHaveTextContent('We are still waiting for your answer')
+    expect(question).not.toHaveTextContent('we close')
   })
 
   it('has nothing to open for a job that was taken away', async () => {

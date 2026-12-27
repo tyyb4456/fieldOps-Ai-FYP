@@ -1013,3 +1013,18 @@ Part C of Phase 11 (ADR 0015, decisions 11 to 13, 19 and 40 to 50). Migration 00
 | Deleted after 90 days | 08 §14, 11 §17.2 |
 | The summary of Doc 09 is now §29 | 09 |
 | Part C is built | 12 Phase 11 |
+
+## Revision 2.49 -- Phase 11, email, retries and reminders
+
+Part D of Phase 11 (ADR 0015, decisions 13 to 19 and 51 to 65). Migration 0035, the table `notification_emails`, `users.emails_enabled`, the event `EmailRequested`, the job `send_email`, the regular jobs `resume_emails` and `send_information_request_reminders`, and three endpoints. The system permission `information_request:remind`. Settings `EMAIL_SENDER`, `EMAIL_FROM`, `EMAIL_ONLY_TO` and `RESEND_API_KEY`. No new package.
+
+| Decision | Where |
+|---|---|
+| Who gets an email, and what it never says | 08 §14, 11 §6.8, ADR 0015 |
+| The email is saved with the change, checked again before sending, and sent at most once by itself | 03 §4.13, 08 §14.4 |
+| Off by default; `EMAIL_ONLY_TO`; never to example.com | 08 §14.4, ADR 0015 |
+| One reminder of an open question to a customer; for "Is it fixed?" with the day on which the complaint closes | 08 §14.1, §14.3, 09 §28 |
+| A switch for emails for every person | 09 §28.1, 10 §6 |
+| Admins see failed emails and send them again | 09 §28.2, 10 §6.4 |
+| A link opens its page also after signing in | 10 §6 |
+| Part D is built | 12 Phase 11 |

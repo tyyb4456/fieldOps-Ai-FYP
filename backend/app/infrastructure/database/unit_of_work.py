@@ -16,6 +16,7 @@ from app.infrastructure.repositories.base import TenantRepository
 from app.infrastructure.repositories.complaints import SqlComplaintLifecycleRepository
 from app.infrastructure.repositories.completion_reports import SqlCompletionReportRepository
 from app.infrastructure.repositories.conversations import SqlConversationRepository
+from app.infrastructure.repositories.emails import SqlEmailRepository
 from app.infrastructure.repositories.evidence import SqlEvidenceRepository
 from app.infrastructure.repositories.identity import (
     SqlInvitationRepository,
@@ -100,6 +101,7 @@ class SqlUnitOfWork:
         self.evidence = SqlEvidenceRepository(self._session, self._actor)
         self.conversations = SqlConversationRepository(self._session, self._actor)
         self.notifications = SqlNotificationRepository(self._session, self._actor)
+        self.emails = SqlEmailRepository(self._session, self._actor.organization_id)
         self.operations = SqlOperationalQueries(self._session, self._actor)
         return self
 

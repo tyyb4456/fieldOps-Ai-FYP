@@ -26,6 +26,7 @@ def test_every_type_is_used() -> None:
         *(type_ for types in rules._STATUS.values() for type_ in types),
         *rules._REVIEWS.values(),
         *rules.QUESTIONS.values(),
+        *rules.REMINDERS.values(),
     }
     assert by_rule | written_by_name == set(NotificationType)
     assert not by_rule & written_by_name

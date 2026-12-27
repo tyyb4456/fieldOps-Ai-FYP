@@ -29,7 +29,7 @@ from app.domain.information_requests.enums import (
     SubmittedVia,
 )
 from app.domain.knowledge.documents import DocType, JobProblem, JobStage, JobStatus, PieceKind
-from app.domain.notifications.enums import NotificationType
+from app.domain.notifications.enums import EmailStatus, NotificationType
 from app.domain.organizations.enums import (
     InvitationStatus,
     MembershipStatus,
@@ -81,6 +81,7 @@ from app.infrastructure.database.models import (
     KnowledgePage,
     Message,
     Notification,
+    NotificationEmail,
     Organization,
     OrganizationMember,
     OutboxEvent,
@@ -437,7 +438,7 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
             )
         )
         # Read, so it is in no number of what is new.
-        add(
+        notification = add(
             Notification(
                 recipient_user_id=customer.id,
                 role=Role.CUSTOMER,
@@ -445,6 +446,14 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 source_id=review.id,
                 complaint_id=complaint.id,
                 read_at=datetime.now(UTC),
+            )
+        )
+        # Sent, so no job looks for it.
+        add(
+            NotificationEmail(
+                notification_id=notification.id,
+                status=EmailStatus.SENT,
+                sent_at=datetime.now(UTC),
             )
         )
         add(

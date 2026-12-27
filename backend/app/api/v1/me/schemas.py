@@ -11,6 +11,10 @@ class UserProfile(BaseModel):
     id: UUID
     display_name: str
     email: str
+    emails_enabled: bool = Field(
+        description="Whether emails about notifications are wanted. The list in the app always"
+        " has everything."
+    )
 
 
 class OrganizationSummary(BaseModel):
@@ -50,3 +54,9 @@ class OwnAssetOut(AssetDetails):
 class OwnAssetPage(BaseModel):
     items: list[OwnAssetOut]
     next_cursor: str | None
+
+
+class EmailSwitch(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    enabled: bool

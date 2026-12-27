@@ -23,14 +23,16 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.context import ActorContext
-from app.application.notifications.ports import NewNotification, NotificationRecord
+from app.application.notifications.ports import NewNotification, NotificationRecord, Told
 from app.common.exceptions import NotFoundError
+from app.domain.notifications.enums import NotificationType
 from app.domain.notifications.rules import ROLES
 from app.domain.organizations.enums import MembershipStatus, Role, StaffRole, UserStatus
 from app.infrastructure.database.errors import translate_database_error
 from app.infrastructure.database.models import (
     Complaint,
     CustomerAccountMember,
+    InformationRequest,
     Notification,
     OrganizationMember,
     User,
@@ -97,7 +99,7 @@ class SqlNotificationRepository:
             )
         ).one()
 
-    def add(self, new: NewNotification, *, only_to: UUID | None = None) -> None:
+    def add(self, new: NewNotification, *, only_to: UUID | None = None) -> Sequence[Told]:
         role = ROLES[new.type]
         complaint_id = self._complaint_of(new)
         people = (
@@ -108,8 +110,8 @@ class SqlNotificationRepository:
         # Nobody needs to hear of what they did themselves.
         people.discard(self._actor.user_id)
         if not people:
-            return
-        self._session.execute(
+            return []
+        told = self._session.execute(
             insert(Notification)
             .values(
                 [
@@ -129,7 +131,12 @@ class SqlNotificationRepository:
                 ]
             )
             .on_conflict_do_nothing()
+            .returning(Notification.id, Notification.recipient_user_id)
         )
+        return [
+            Told(id=id_, recipient_user_id=user_id, complaint_id=complaint_id)
+            for id_, user_id in told
+        ]
 
     # --- Reading --------------------------------------------------------------------------
 
@@ -164,12 +171,22 @@ class SqlNotificationRepository:
         self, *, only_unread: bool, after_id: UUID | None, limit: int
     ) -> Sequence[NotificationRecord]:
         job_is_theirs = or_(Notification.role != Role.TECHNICIAN, assigned_to(self._actor))
+        closes_at = (
+            select(InformationRequest.due_at)
+            .where(
+                InformationRequest.organization_id == self._organization_id,
+                InformationRequest.id == Notification.source_id,
+                Notification.type == NotificationType.CONFIRMATION_REMINDER,
+            )
+            .scalar_subquery()
+        )
         statement = (
             select(
                 Notification,
                 Complaint.reference,
                 WorkOrder.reference,
                 case((job_is_theirs, Notification.work_order_id)),
+                closes_at,
             )
             .join(Complaint, Complaint.id == Notification.complaint_id)
             .outerjoin(
@@ -200,8 +217,9 @@ class SqlNotificationRepository:
                 review_id=row.approval_request_id,
                 created_at=row.created_at,
                 read_at=row.read_at,
+                closes_at=closes_at,
             )
-            for row, complaint_reference, work_order_reference, work_order_id in rows
+            for row, complaint_reference, work_order_reference, work_order_id, closes_at in rows
         ]
 
     def count_unread(self) -> int:
@@ -236,6 +254,14 @@ class SqlNotificationRepository:
     def mark_read_up_to(self, notification_id: UUID) -> None:
         self._find(notification_id)
         self._mark(tuple_(*_ORDER) <= self._position(notification_id))
+
+    def switch_emails(self, *, enabled: bool) -> None:
+        self._session.execute(
+            update(User)
+            .where(User.id == self._actor.user_id)
+            .values(emails_enabled=enabled)
+            .execution_options(synchronize_session=False)
+        )
 
     # --- The end --------------------------------------------------------------------------
 

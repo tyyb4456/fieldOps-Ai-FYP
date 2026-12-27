@@ -65,6 +65,17 @@ export function SetupHome() {
                   </span>
                 </Link>
               </Section>
+              <Section title="Notifications">
+                <Link
+                  to={setupPath.emails}
+                  className={`flex flex-col rounded-lg border bg-card p-4 hover:border-primary/50 ${FOCUS}`}
+                >
+                  <span className="font-medium">Failed emails</span>
+                  <span className="text-sm text-muted-foreground">
+                    What could not be sent. In the app, everybody sees it anyway.
+                  </span>
+                </Link>
+              </Section>
             </div>
           )
         }}

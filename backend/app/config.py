@@ -77,6 +77,14 @@ class EmbedderChoice(StrEnum):
     FAKE = "fake"
 
 
+class EmailSenderChoice(StrEnum):
+    """Who sends the emails of notifications (ADR 0015). Invitations are sent by Clerk."""
+
+    # Nobody. The app itself works the same.
+    OFF = "off"
+    RESEND = "resend"
+
+
 class LlmProvider(StrEnum):
     # Free models, for development with made-up data only.
     XKIRO = "xkiro"
@@ -148,6 +156,14 @@ class Settings(BaseSettings):
     # For each organization, new ones and resent ones together (ADR 0008).
     invitations_per_hour: int = Field(default=INVITATIONS_PER_HOUR, ge=1)
 
+    # Emails about notifications (Doc 08 §14.4).
+    email_sender: EmailSenderChoice = EmailSenderChoice.OFF
+    # "FieldOps AI <hello@mail.example.com>". The domain must be verified at the provider.
+    email_from: str | None = None
+    # When it is set, nobody else gets an email. In development, an empty list means nobody.
+    email_only_to: list[str] = Field(default_factory=list)
+    resend_api_key: SecretStr | None = None
+
     # Uploaded files. The API and the workers need the same folder.
     storage_folder: Path = _LOCAL_STORAGE
 
@@ -214,6 +230,14 @@ class Settings(BaseSettings):
                     raise ValueError(
                         "FRONTEND_URL and CLERK_AUTHORIZED_PARTIES must be https origins"
                     )
+        return self
+
+    @model_validator(mode="after")
+    def _emails(self) -> "Settings":
+        if self.email_sender is EmailSenderChoice.RESEND and not (
+            self.resend_api_key and self.email_from
+        ):
+            raise ValueError("EMAIL_SENDER=resend needs RESEND_API_KEY and EMAIL_FROM")
         return self
 
     @model_validator(mode="after")

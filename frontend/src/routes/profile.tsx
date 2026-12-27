@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { SignOutButton } from '@clerk/react'
 import { Page } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
+import { EmailSwitch } from '@/features/identity/email-switch'
 import { roleNames } from '@/features/identity/roles'
 import { useSession } from '@/features/identity/session'
 
@@ -27,6 +28,10 @@ export function ProfileRoute({ children }: { children?: ReactNode }) {
           </div>
         ))}
       </dl>
+
+      <div className="mt-8">
+        <EmailSwitch />
+      </div>
 
       {children && <div className="mt-8">{children}</div>}
 

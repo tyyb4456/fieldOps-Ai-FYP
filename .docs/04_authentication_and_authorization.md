@@ -352,6 +352,9 @@ Define permissions as explicit application capabilities, for example:
   `complaint:auto_close`             Close a complaint whose customer did
                                      not say in time whether it is fixed
                                      (system actor)
+
+  `information_request:remind`       Remind a customer once of a question
+                                     without an answer (system actor)
   ---------------------------------------------------------------------
 
 This is a starting vocabulary, not necessarily a requirement to build a
@@ -406,6 +409,7 @@ belongs to the command that closes unconfirmed complaints; it reaches complaints
 | `availability:update_own` | | yes | |
 | `lifecycle:advance` | | | |
 | `complaint:auto_close` | | | |
+| `information_request:remind` | | | |
 
 Customers use `knowledge:read` only through their assistant, and it finds only documents for customers.
 

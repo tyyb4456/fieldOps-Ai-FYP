@@ -13,6 +13,7 @@ from app.api.pagination import decode_cursor, encode_cursor
 from app.api.v1.complaints.routes import Limit, SearchText
 from app.api.v1.me.schemas import (
     CustomerAccountSummary,
+    EmailSwitch,
     Me,
     OrganizationSummary,
     OwnAssetOut,
@@ -21,6 +22,7 @@ from app.api.v1.me.schemas import (
 )
 from app.application.complaints.read import ListOwnAssets
 from app.application.identity.sign_in import choose_membership, roles_in
+from app.application.notifications.preferences import SwitchEmails
 from app.application.permissions import permissions_for
 from app.domain.organizations.enums import Role
 
@@ -35,7 +37,12 @@ def read_me(
     active = choose_membership(person, organization_id)
     roles = roles_in(active) if active else frozenset[Role]()
     return Me(
-        user=UserProfile(id=person.user_id, display_name=person.display_name, email=person.email),
+        user=UserProfile(
+            id=person.user_id,
+            display_name=person.display_name,
+            email=person.email,
+            emails_enabled=person.emails_enabled,
+        ),
         organizations=[
             OrganizationSummary(
                 id=membership.organization_id,
@@ -73,3 +80,12 @@ def list_my_assets(
         items=[OwnAssetOut.model_validate(row) for row in page],
         next_cursor=encode_cursor(page[-1].id) if len(rows) > limit else None,
     )
+
+
+@router.put("/email-notifications")
+def switch_email_notifications(
+    body: EmailSwitch, actor: CurrentActor, uow: UnitOfWorkFactoryDep
+) -> EmailSwitch:
+    """For all roles and organizations of the person. Invitations are not meant."""
+    SwitchEmails(uow).execute(actor, enabled=body.enabled)
+    return body

@@ -244,6 +244,13 @@ class InvitationNotOpenError(ConflictError):
     default_message = "This invitation is no longer open."
 
 
+class EmailNotFailedError(ConflictError):
+    """Only one that failed can be sent again."""
+
+    default_code = "EMAIL_NOT_FAILED"
+    default_message = "This email does not need to be sent again."
+
+
 class ImportNotValidatedError(ConflictError):
     """``details.current_status`` is the status that does not allow it."""
 
@@ -381,6 +388,19 @@ class IdentityProviderRejectedError(AppError):
     """Clerk refused a request, and the same request would be refused again."""
 
     default_code = "IDENTITY_PROVIDER_REJECTED"
+
+
+class UnclearOutcomeError(ServiceUnavailableError):
+    """A provider may have done what was asked, or not: its answer did not come."""
+
+
+class EmailRefusedError(AppError):
+    """The provider refused an email, and the same one would be refused again.
+
+    ``details.error_class`` is the name of the error, never its text: that can hold an address.
+    """
+
+    default_code = "EMAIL_REFUSED"
 
 
 class TenantScopeError(RuntimeError):

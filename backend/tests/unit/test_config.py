@@ -7,6 +7,7 @@ from app.config import (
     BACKEND,
     AppEnv,
     ChatResponder,
+    EmailSenderChoice,
     EmbedderChoice,
     InvestigationModel,
     LlmProvider,
@@ -149,3 +150,13 @@ def test_the_fake_embedder_is_only_for_development() -> None:
     for env in (AppEnv.STAGING, AppEnv.PRODUCTION):
         with pytest.raises(ValidationError, match="EMBEDDER=fake"):
             _deployed(app_env=env, embedder=EmbedderChoice.FAKE)
+
+
+def test_emails_are_off_and_need_a_key_and_a_sender() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.email_sender is EmailSenderChoice.OFF
+    assert settings.email_only_to == []
+    for values in ({}, {"resend_api_key": "made-up"}, {"email_from": "hello@example.test"}):
+        with pytest.raises(ValidationError, match="needs RESEND_API_KEY and EMAIL_FROM") as refused:
+            Settings(email_sender=EmailSenderChoice.RESEND, _env_file=None, **values)  # type: ignore[arg-type]
+        assert "made-up" not in str(refused.value)

@@ -145,7 +145,7 @@ export function openAs(
 ) {
   setSession({ userId })
   const me: Me = {
-    user: { id: userId, display_name: 'Sam Lee', email: 'sam@example.test' },
+    user: { id: userId, display_name: 'Sam Lee', email: 'sam@example.test', emails_enabled: true },
     organizations: [{ id: 'org', name: 'Acme Service', roles }],
     active_organization_id: 'org',
     roles,

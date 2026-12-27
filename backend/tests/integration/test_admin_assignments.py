@@ -260,7 +260,8 @@ def test_a_confirmed_assignment_is_the_one_of_the_screen(desk: Desk) -> None:
     done = desk.confirm(chat, desk.card(chat))
 
     assert (done.state, done.effect) == (ActionState.DONE, ActionEffect.APPROVED)
-    assert desk.outbox() == before + 1
+    # The assignment, and the email to the technician about the new job.
+    assert desk.outbox() == before + 2
     assert desk.play.status(on_card) == (C.ASSIGNED, W.ASSIGNED)
     assert desk.outcome(on_card, REVIEW) == desk.outcome(on_screen, REVIEW)
     left, right = desk.trace(on_card), desk.trace(on_screen)
@@ -269,7 +270,7 @@ def test_a_confirmed_assignment_is_the_one_of_the_screen(desk: Desk) -> None:
     assert left == right
     # A second click shows what the first one did.
     assert desk.confirm(chat, desk.card(chat)).state is ActionState.DONE
-    assert desk.outbox() == before + 1
+    assert desk.outbox() == before + 2
 
 
 def test_a_confirmed_rejection_is_the_one_of_the_screen(desk: Desk) -> None:

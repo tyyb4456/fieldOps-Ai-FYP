@@ -202,5 +202,6 @@ class GetSetupStatus(SetupReader):
                 technician_warnings=views.technician_warnings(now=now),
                 customer_gaps=views.customer_gaps(),
                 waiting_people=uow.invitation_views.waiting_people(now=now),
+                failed_emails=uow.emails.failed_count(),
             )
         return check_setup(facts, now=now)

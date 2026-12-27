@@ -655,7 +655,15 @@ For each one it locks the row and checks again, because a form may have used the
 
 Nobody hears of their own action. A step of the workflow is nobody's own action, so the admin who approved a complaint is told to choose a technician.
 
-The rest of this section is about sending messages outside the app. Emails follow in Part D, each with an event of its own.
+**Emails** are built in Part D (§14.4). Fewer things go out by email than are in the app:
+
+| Who | Gets an email about |
+|---|---|
+| Customer: only the person who reported the problem | complaint not accepted, a question and its reminder, "Is it fixed?" and its reminder, closed automatically, cancelled by us, request to cancel refused, reopening refused |
+| Technician of the job | new job, job cancelled, job taken away, report came back |
+| All active admins | only a new complaint with a safety risk |
+
+The rest of this section is the general plan for messages outside the app.
 
 Notification tasks should be decoupled from the business transaction.
 
@@ -706,11 +714,11 @@ cancelled, and the request to cancel. Only conversations that exist get one
 live pinned cards. A technician gets only questions in the chat; a new or
 cancelled job is a notification.
 
-**Reminders.** A scheduled maintenance task, `send_information_request_reminders`,
-finds open requests older than a configured age and sends a limited number
-of reminders. Escalation to an admin and expiry are open policy decisions;
-no automatic cancellation in the MVP. The one exception is
-the `resolution_confirmation` request, which follows §14.3.
+**Reminders** (built in Phase 11, Part D). `send_information_request_reminders` (every hour) reminds
+a customer once of an open question, after 3 days. A question "Is it fixed?" follows §14.3. The reminder
+is a notification, and an email for the person who reported the problem. It is saved while the question is
+locked, so there is no second one and none after the answer. Technicians get none. Escalation to an
+admin and expiry are open policy decisions; no automatic cancellation in the MVP.
 
 ### 14.2 Invitation emails
 
@@ -744,6 +752,29 @@ The command `close-unconfirmed` does the same job by hand. It goes through all o
 
 **Closing message.** The status card for an automatic close says that the complaint was closed because nobody answered in time, and states the reopen deadline as long as it can be reopened.
 
+### 14.4 Emails about notifications
+
+Built in Phase 11, Part D (ADR 0015, decisions 51 to 65). Resend sends them, called with `httpx`.
+
+- The use case saves the notification, the email (`pending`) and an `EmailRequested` event in one transaction. The handler queues `send_email` on the `notifications` queue.
+- `send_email` works in three steps. A short transaction checks everything again, claims the email for two minutes, and notes that it may be sent from now on. Then the provider is asked, without an open transaction. Another transaction saves the answer.
+- **Checked again:** the person is active and has the role, the customer account, or the job; they want emails; the address is allowed; and the news is still true. For example, the question is still open. If not, the email is `skipped`.
+- **Only one email.** Every attempt has the same `Idempotency-Key`, `notification-email/{id}/{send_number}`. Resend keeps a key for 24 hours and sends one email for it. After 23 hours without a clear answer the email is `failed`, and only an admin can send it again.
+
+| Answer | What happens |
+|---|---|
+| 2xx | `sent` |
+| No connection | Tried again: 8 attempts, with waits from 30 seconds to 30 minutes |
+| Timeout, 5xx, 408, or "still sending" (409) | The same, and it is noted that the email may have been sent |
+| 429 | Waits as long as `Retry-After` says, at most an hour, or a minute without it. Not counted as an attempt |
+| Every other error | `failed` at once |
+
+- An email that has waited for 3 days is `failed` and not sent any more.
+- A retry is a new outbox event that becomes available later, as with invitations.
+- `resume_emails` (every 10 minutes) finds emails that have waited for 15 minutes without any event, for example after a crash, and asks for them again.
+- Failed emails are in the setup of the admins, with "Send again" (Doc 09 §28.2).
+- **Settings:** `EMAIL_SENDER` (`off` by default, or `resend`), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_ONLY_TO`. When the list has addresses, nobody else gets an email. Without a list, development sends to nobody. Addresses of example.com, .org and .net never get one.
+
 ## 15. Celery Beat and scheduled work
 
 Celery Beat is used for periodic dispatch/maintenance, not as a
@@ -765,8 +796,8 @@ that still need it, so a missed or doubled run does no harm.
 Built in Phase 5: `delete_old_run_events` every hour. It deletes the events of
 answers that ended more than 24 hours ago (Doc 03 §4.4).
 
-Built in Phase 11: `resume_file_checks` every 10 minutes (§13.3) and
-`delete_old_notifications` every hour (§14).
+Built in Phase 11: `resume_file_checks` (§13.3) and `resume_emails` (§14.4) every 10 minutes, and
+`delete_old_notifications` (§14) and `send_information_request_reminders` (§14.1) every hour.
 
 **Answers in the chat are not Celery tasks** (ADR 0009). They work in threads of
 the API process, 8 at once, because a person waits for each word. When the API

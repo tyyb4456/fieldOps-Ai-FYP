@@ -204,7 +204,9 @@ Never trust role claims from local UI state alone to authorize backend actions. 
 - The data cache belongs to one person in one organization. A change of either starts with an empty one.
 - Phones have the navigation at the bottom, and screens from 768px a sidebar.
 - **The bell** (Phase 11, ADR 0015) is in the bar on top of a phone, and a row in the sidebar. It has the number of unread notifications of all roles of the person, at most "99+". It asks every half minute. It opens `/{area}/notifications`, which is the same list in every area. A click on a notification marks it as read and opens the review, the job, or the complaint. A person with several roles also sees for which role it is. If the job is not theirs any more, the click only marks it. "Mark all as read" goes up to the newest one on the screen.
-- All words of the notifications are in one file, `features/notifications/words.ts`, so that they can be translated later.
+- All words of the notifications are in one file, `features/notifications/words.ts`, so that they can be translated later. A reminder of "Is it fixed?" also says on which day the complaint closes.
+- **The switch "Send me emails"** is on the profile page of every role. It says that the list in the app always has everything.
+- **A link in an email** opens its page also for somebody who has to sign in first. After signing out, the next person starts on their own home.
 - Until their phases, there are no entries for schedule, nor for knowledge except for admins. The chat has one while somebody answers in this area (`chat_areas` in `/me`): "Conversations" for customers, "Assistant" for admins and technicians.
 - Every screen that loads something uses `QueryState`, which has the loading, empty, error, and "may be out of date" states.
 
@@ -315,6 +317,8 @@ Admins reach setup from the menu: **Setup**. Viewing needs `setup:read` and edit
 - The buttons come from `allowed_actions`. Where the backend allows both inviting and resending, there is only "Send again". Every step asks first, because an email cannot be taken back.
 - People can be selected while the backend allows inviting them, up to 200 at once. The answer names those who got no invitation, and why.
 - While an email is on its way, the screen looks again every three seconds. A failed invitation shows the reason in plain words.
+
+**Failed emails** (Phase 11, ADR 0015). `/admin/setup/emails` lists emails about notifications that could not be sent: for whom, what kind of news, about which complaint, and the problem in plain words. "Send again" asks first, and warns when the first one may have arrived. The setup home has a card for it, and a line under "Worth a look" when there are any.
 
 **What Part E has.** Two pages: `/admin/setup/import` (choose the type, template, upload, earlier imports) and `/admin/setup/import/:id` (check, preview, result). So a reload or another device continues where the admin was.
 

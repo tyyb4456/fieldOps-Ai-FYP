@@ -24,6 +24,10 @@ class NotificationOut(BaseModel):
     )
     review_id: UUID | None = Field(description="Only for an admin.")
     reference: str = Field(description="Of the job for a technician, otherwise of the complaint.")
+    closes_at: datetime | None = Field(
+        description="Only for a reminder of `Is it fixed?`: without an answer the complaint"
+        " closes then."
+    )
     created_at: datetime
     read_at: datetime | None
 
@@ -39,6 +43,7 @@ class NotificationOut(BaseModel):
             review_id=record.review_id,
             reference=(for_technician and record.work_order_reference)
             or record.complaint_reference,
+            closes_at=record.closes_at,
             created_at=record.created_at,
             read_at=record.read_at,
         )

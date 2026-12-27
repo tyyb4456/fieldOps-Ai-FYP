@@ -159,6 +159,7 @@ def _person(session: Session, user: User | None) -> Person | None:
         clerk_user_id=user.clerk_user_id,
         display_name=user.display_name,
         email=user.email,
+        emails_enabled=user.emails_enabled,
         status=user.status,
         memberships=_active_memberships(session, user.id),
     )

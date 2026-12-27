@@ -7,9 +7,9 @@ Last update: 2026-12-27
 ## Now
 
 - Phases 0 to 10 are complete and merged to `main` (6a718fe).
-- **Phase 11** (evidence, reports, notifications) is under way. The plan with parts A to E is accepted (ADR 0015, Doc 12). Part A, the virus scan for files, and Part B, the completion report for the customer, are merged. Part C, notifications in the app, is built on `feat/p11c-notifications`.
-- **Next: Part D**, email, retries and reminders, from the newest `main` after Part C is merged.
-- Next free numbers: migration `0035`, ADR `0016`, changelog revision `2.49`.
+- **Phase 11** (evidence, reports, notifications) is under way. The plan with parts A to E is accepted (ADR 0015, Doc 12). Part A (virus scan for files), Part B (completion report for the customer) and Part C (notifications in the app) are merged. Part D, email, retries and reminders, is built on `feat/p11d-email`.
+- **Next: Part E**, the proof and the exit check of the phase, from the newest `main` after Part D is merged.
+- Next free numbers: migration `0036`, ADR `0016`, changelog revision `2.50`.
 
 ## Phases
 
@@ -31,7 +31,7 @@ Last update: 2026-12-27
 
 ## Left for Phase 11 by earlier phases
 
-- Emails (Part D). The notifications in the app are built.
+- The proof and the exit check (Part E). Emails were only tested with a fake provider: one real email to the owner is still to be sent.
 - Nobody is told when an import has ended, or that a customer has answered a question. Neither is in the plan of Phase 11 (ADR 0015).
 
 ## Decisions of the owner that still count
@@ -49,6 +49,7 @@ Last update: 2026-12-27
 - **No licence file.** One that fits the AGPL-3.0 of PyMuPDF is needed before others use the app over a network.
 - **Before a server is used:** the list in Doc 12, Phase 10, "Open before a server is used".
 - **A server needs a virus scanner (ClamAV).** Without one, every PDF of customers and technicians stays closed there, and no document can be published (ADR 0015).
+- **Emails need an account at Resend and a verified domain** before a server is used. Nobody hears of an email that bounced (ADR 0015).
 - **Searches from Urdu questions** are weak when the model writes the search itself: 56 of 80 find the right page (ADR 0014).
 
 ## Known traps in tests

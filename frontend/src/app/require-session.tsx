@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ClerkFailed, useAuth } from '@clerk/react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { Navigate, Outlet, useNavigate } from 'react-router'
+import { Navigate, Outlet, useLocation, useNavigate, type Location } from 'react-router'
 import { LoadingPage, Notice } from '@/components/layout/notice'
 import { Toaster } from '@/components/toaster'
 import { Button } from '@/components/ui/button'
@@ -25,9 +25,19 @@ export function SignInUnavailable() {
   )
 }
 
+/** The sign-in form leads back to this page, for example the one of a link in an email. */
+function signInFor({ pathname, search }: Location) {
+  if (pathname === '/') return '/sign-in'
+  const page = window.location.origin + pathname + search
+  return `/sign-in?${new URLSearchParams({ redirect_url: page })}`
+}
+
 export function RequireSession() {
   const { isLoaded, userId } = useAuth()
+  const location = useLocation()
   const signedOut = isLoaded && !userId
+  const [wasSignedIn, setWasSignedIn] = useState(false)
+  if (userId && !wasSignedIn) setWasSignedIn(true)
 
   useEffect(() => {
     if (signedOut) forgetChoice()
@@ -41,7 +51,8 @@ export function RequireSession() {
       </>
     )
   }
-  if (!userId) return <Navigate to="/sign-in" replace />
+  // After somebody has signed out, the next person must not land on their page.
+  if (!userId) return <Navigate to={wasSignedIn ? '/sign-in' : signInFor(location)} replace />
   // A new person gets a new, empty cache, so nothing of the last one can be shown.
   return <SignedInPages key={userId} userId={userId} />
 }

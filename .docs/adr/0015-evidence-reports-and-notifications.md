@@ -127,8 +127,47 @@ to E may still change details; their results are added here.
 What nobody is told, because it is not in the table of the plan: that a customer has answered a question (the review
 comes back to the list of the admins), that a complaint was cancelled (admins), and that an import has ended.
 
-For Part D: the table has nothing about emails. Migration 0035 adds a table that points to a notification, so an email
-that fails changes nothing in the app.
+### Part D as built
+
+51. **An email is a row of its own that points to its notification** (`notification_emails`, migration 0035). It is saved
+    in the transaction of the change, with the event `EmailRequested`, which has one consumer. So a change that is rolled
+    back sends nothing, and an email that fails changes nothing in the app. The row has neither the address nor the text.
+52. **The row is written also while `EMAIL_SENDER` is `off`.** The worker then notes that nothing was sent. Otherwise
+    everything that waited would go out on the day when somebody switches it on.
+53. **Everything is checked again when it is sent:** the person is active and still has the role, the customer account or
+    the job, the switch is on, the address is allowed, and the news is still true. If not, the email is `skipped`, with
+    the reason. This is no error, so admins do not see it. An email about a new job is also skipped when the technician
+    has started already.
+54. **One key for all attempts.** Resend sends only one email for the same `Idempotency-Key`. So an attempt without a clear
+    answer, such as a timeout, is safely repeated with the same key. That it may have been sent is saved *before* the
+    provider is asked, because the process can die at any moment.
+55. **After 23 hours without a clear answer nobody tries again by themselves**, because Resend forgets a key after 24. The
+    email is `failed`, and an admin decides. "Send again" keeps the key while it works, and takes a new one afterwards.
+56. **Temporary errors:** 8 attempts with growing waits, from 30 seconds to 30 minutes, as with invitations. A 429 waits
+    as long as the provider says and does not count. Every other refusal is `failed` at once. That includes a wrong key
+    or a domain that is not verified: an admin sees it and sends the email again when it was put right.
+57. **What has waited for 3 days is not sent any more**, for example because no worker was running. Old news confuses.
+58. **Addresses:** a list in `EMAIL_ONLY_TO` always counts, also on a server. Without a list, a development computer sends
+    to nobody, and a server to everybody. Addresses of example.com, .org and .net never get an email, so the people of the
+    demo data are safe.
+59. **One switch for a person, on the profile page**, for all their roles and organizations. The person has one address.
+    Invitations are not meant: they come from Clerk.
+60. **The reminder is a notification too**, so it is in the app for all contacts and goes by email to the one who reported
+    the problem. The question itself remembers that somebody was reminded, so there is never a second one. Without a
+    running clock it comes later, but not after the day on which the complaint closes.
+61. **Questions from before the migration get their one reminder too**, if they are still open. No other old news is sent.
+62. **Admins find failed emails in the setup**, under "Failed emails", and the setup home warns under "Worth a look". They
+    see for whom it was, about which complaint, what kind of news, and the problem in plain words. They never see the
+    text, the address, the key or the words of the provider.
+63. **The email about a safety risk does not say so.** It says "A new complaint needs your attention now". Whether there is
+    a safety risk says something about the problem, and decision 14 forbids that.
+64. **The link of an email survives the sign-in.** Before, the app forgot which page somebody wanted to open.
+65. **"Sent" means that the provider has accepted it.** Nobody tells us whether it arrived (decision 17).
+
+**Still to confirm:** the documentation of Resend could not be opened where this was built. The request, the header
+`Idempotency-Key` and `Retry-After` were read from its official Python package. The 24 hours for which a key works, the
+name of the error for a request that is still being sent, and whether an error is remembered for a key are not
+confirmed. Compare them with the documentation before the first real email.
 
 ## Alternatives considered
 
@@ -142,6 +181,8 @@ that fails changes nothing in the app.
 | A PDF file made by the server | The same on every computer | A new package, fonts for Urdu, and another file to protect | Decision 9 |
 | Notifications as a second consumer of the events | Nothing in the use cases | Breaks decision 30 of ADR 0011, and a delay between the change and the message | Decision 11 |
 | Save the text of a notification | Simple to show | Not translatable, and a place where internal words could leak | Decision 41 |
+| A setting for each kind of email | More choice | Many switches that nobody understands | Decision 59 |
+| Check at the provider whether an email was sent | A clear answer | Needs a key that can read all emails | Decision 54 |
 | Give up after some attempts | No endless attempts | Somebody has to start it again by hand | One attempt in 6 hours costs nothing |
 
 ## Consequences
@@ -185,3 +226,16 @@ For Part C:
 - Doc 11 §6.8, §17.2 — no text, and how long they are kept.
 - Doc 12 Phase 11 — Part C is built.
 - `00_changelog.md` — revision 2.48.
+
+For Part D:
+
+- Doc 02 §2.30 — the use cases.
+- Doc 03 §4.13, §4.17, §13 — the new table, the switch, and the reminders.
+- Doc 04 §6 — the permission of the scheduler.
+- Doc 08 §14, §14.1, §14.3, §14.4, §15 — who gets an email, sending, and reminders.
+- Doc 09 §26.7, §28 — the switch, the reminder in the list, and the failed emails.
+- Doc 10 §6, §6.3, §6.4 — the switch, the page of failed emails, and the way back after signing in.
+- Doc 11 §6.8 — what an email never has.
+- Doc 12 Phase 11 — Part D is built.
+- `README.md` — the settings, and how to try it.
+- `00_changelog.md` — revision 2.49.
