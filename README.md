@@ -179,7 +179,7 @@ Everything that people should know is in the app. The most important news also c
 1. Make an account at [Resend](https://resend.com), add a domain there and verify it. Make a key that can only send.
 2. Set `RESEND_API_KEY`, `EMAIL_FROM` (an address of this domain), `EMAIL_ONLY_TO=["you@your-domain"]` and `EMAIL_SENDER=resend`.
 3. Start the API, the web app, the dispatcher and the worker again. The person who should get the email must have your address in the app.
-4. Do something that sends an email (Doc 08 §14). For example, report a problem as a customer, and refuse it as an admin.
+4. Do something that sends an email (Doc 08 §14). For example, report a problem as a customer, and refuse it as an admin. These must be two people, because nobody gets an email about their own action.
 
 With `EMAIL_ONLY_TO`, nobody else gets an email. In development an empty list means nobody at all, and addresses of example.com never get one. `devtools.try_it` sends none. Admins see emails that failed under “Setup”, “Failed emails”.
 
