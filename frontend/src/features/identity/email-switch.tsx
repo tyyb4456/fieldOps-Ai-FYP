@@ -30,7 +30,9 @@ export function EmailSwitch() {
           }}
         />
         <span>
-          <span id="email-switch-name" className="font-medium">Send me emails</span>
+          <span id="email-switch-name" className="font-medium">
+            Send me emails
+          </span>
           <span id="email-switch-help" className="block text-sm text-muted-foreground">
             Only about the most important news. The list in the app always has everything.
           </span>
