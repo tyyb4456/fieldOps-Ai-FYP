@@ -24,6 +24,7 @@ from app.infrastructure.database.one_at_a_time import SomebodyElseError, alone
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.repositories.evidence import SqlEvidenceDirectory
 from app.infrastructure.retention.by_age import NotSwitchedError
+from app.infrastructure.storage.inventory import expected_files
 from devtools.much_data import fill
 from tests.integration.old_data import OldData, copy_of, made
 from tests.integration.world import World
@@ -397,12 +398,45 @@ def test_files_of_nobody_go_after_a_week(old: OldData) -> None:
         path.write_bytes(b"half")
         _age(path, days)
     known = old.files() - nobodys - {"evidence/0123.part"}
+    # Also those that somebody still needs are old.
+    for key in known - {young, "evidence/4567.part"}:
+        _age(old.folder / key, 90)
     assert old.due() == {Kind.FILES: 4}
     old.on()
 
     assert old.by_age.run()[Kind.FILES] == 4
     assert old.files() == known
     assert {young, "notes/read-me.jpg", "evidence/4567.part"} < known
+
+
+def test_a_file_whose_row_comes_in_this_moment_stays(
+    old: OldData, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The folder is read first, and then the database. Each time that it looks, another file comes
+    at just that moment."""
+    old.on()
+    normal, came = expected_files, list[str]()
+
+    def slow(connection: Any) -> Any:
+        came.append(late := _key())
+        old.save(late, days_old=30)
+        old.sql(
+            "INSERT INTO evidence_items (id, organization_id, complaint_id, status,"
+            " submitted_by_user_id, evidence_type, storage_key, content_type, size_bytes,"
+            " checksum_sha256, original_file_name, submitted_role)"
+            " SELECT gen_random_uuid(), organization_id, id, 'pending', created_by_user_id,"
+            " 'document', :key, 'application/pdf', 7, repeat('0', 64), 'a.pdf', 'customer'"
+            " FROM complaints LIMIT 1",
+            key=late,
+        )
+        # What was there before is what this transaction sees.
+        return {key: file for key, file in normal(connection).items() if key != late}
+
+    monkeypatch.setattr("app.infrastructure.retention.orphans.expected_files", slow)
+    old.save(_key(), days_old=30)
+    assert old.by_age.run()[Kind.FILES] == 1
+    assert len(came) > 1
+    assert set(came) <= old.files()
 
 
 def _age(path: Path, days: float) -> None:
@@ -475,7 +509,7 @@ def test_nobody_switches_it_on_by_mistake(old: OldData, capsys: pytest.CaptureFi
     total = old.by_age.show().total
     with pytest.raises(SystemExit):
         run(["retention", "on"], settings=old.settings)
-    assert run(["retention", "on", "--total", str(total + 1)], settings=old.settings) == 1
+    assert run(["retention", "on", "--total", str(total + 11)], settings=old.settings) == 1
     assert f"The total is {total} now" in capsys.readouterr().err
     assert not old.by_age.show().is_on
 
@@ -564,7 +598,7 @@ def test_a_number_that_is_suddenly_much_larger_deletes_nothing(old: OldData) -> 
 
     total = old.by_age.show().total
     with pytest.raises(NotSwitchedError):
-        old.by_age.approve(total=total - 1)
+        old.by_age.approve(total=total - 60)
     old.by_age.approve(total=total)
     assert old.by_age.run()[Kind.REASONS] == 5002
 

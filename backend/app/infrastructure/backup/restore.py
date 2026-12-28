@@ -17,7 +17,7 @@ from pathlib import Path
 
 import psycopg
 import redis
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
@@ -135,13 +135,12 @@ class Restorer:
                 one.id for one in requests
             }
         eraser.save(requests)
-        with sessions.begin() as session:
-            # All of them, also those that the backup knows as done: doing it twice changes nothing.
+        with sessions() as session:
+            # The backup can know some of them as done, and then their data is not in it.
             ids = session.scalars(
-                update(Erasure)
-                .where(Erasure.id.in_([one.id for one in requests]))
-                .values(finished_at=None)
-                .returning(Erasure.id)
+                select(Erasure.id)
+                .where(Erasure.finished_at.is_(None))
+                .order_by(Erasure.requested_at, Erasure.kind)
             ).all()
         waits_for: list[str] = []
         for erasure_id in ids:

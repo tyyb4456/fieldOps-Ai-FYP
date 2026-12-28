@@ -50,6 +50,7 @@ from app.domain.retention.rules import (
     Kind,
     Stop,
     is_much_more,
+    is_nearly,
     problem_of_the_clock,
 )
 from app.infrastructure.database.base import TenantBase
@@ -586,11 +587,12 @@ class DeletionByAge:
     # --- The switch -----------------------------------------------------------------------
 
     def switch_on(self, *, total: int) -> Look:
-        """``total``: what the person has read. When it is another number now, they look again."""
+        """``total``: what the person has read. When it is quite another number now, they look
+        again."""
         look = self.show()
         if look.is_on:
             raise NotSwitchedError("It is switched on already.")
-        if total != look.total:
+        if not is_nearly(total, look.total):
             raise NotSwitchedError(
                 f"The total is {look.total} now, and not {total}. Look at the numbers again."
             )
@@ -614,7 +616,7 @@ class DeletionByAge:
         look = self.show()
         if not look.is_on:
             raise NotSwitchedError("It is switched off, so nothing has stopped.")
-        if total != look.total:
+        if not is_nearly(total, look.total):
             raise NotSwitchedError(
                 f"The total is {look.total} now, and not {total}. Look at the numbers again."
             )

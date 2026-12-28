@@ -119,6 +119,12 @@ AGES: list[tuple[Callable[[timedelta], Facts], AlertCode, str, Mapping[Level, ti
         "",
         {WARNING: 10 * MINUTE, CRITICAL: 4 * HOUR},
     ),
+    (
+        lambda age: replace(GOOD, erasures=Hanging(count=2, oldest=age)),
+        C.ERASURE_OPEN,
+        "",
+        {WARNING: HOUR, CRITICAL: 3 * DAY},
+    ),
     *(
         (_job(job.name), C.REGULAR_JOB_LATE, job.name, {WARNING: job.late_after})
         for job in REGULAR_JOBS
@@ -129,6 +135,7 @@ NUMBERS: list[tuple[Callable[[int], Facts], AlertCode, Mapping[Level, int]]] = [
     (lambda n: replace(GOOD, failed_workflows=n), C.WORKFLOW_GIVEN_UP, {CRITICAL: 1}),
     (lambda n: replace(GOOD, refused_emails=n), C.EMAILS_REFUSED, {WARNING: 5}),
     (lambda n: replace(GOOD, lost_files=n), C.FILES_MISSING, {WARNING: 1}),
+    (lambda n: replace(GOOD, deletion_stopped=("why",) * n), C.DELETION_STOPPED, {WARNING: 1}),
 ]
 OTHERS = {C.DATABASE_AWAY, C.REDIS_AWAY, C.NOT_KNOWN}
 

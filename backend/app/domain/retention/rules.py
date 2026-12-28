@@ -94,6 +94,12 @@ def is_much_more(due: int, *, usual: int | None) -> bool:
     return due > max(FEW, TIMES_MORE * (usual or 0))
 
 
+def is_nearly(seen: int, now: int) -> bool:
+    """Every minute something gets old, so the number that a person has read a moment ago is not
+    exactly the one of now."""
+    return abs(seen - now) <= max(10, seen // 100)
+
+
 def most_files_without_a_row(expected: int) -> int:
     """With more than this, the folder probably belongs to another database."""
     return 0 if expected == 0 else min(100, max(5, expected // 100))

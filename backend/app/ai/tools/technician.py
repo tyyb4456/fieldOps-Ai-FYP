@@ -16,7 +16,7 @@ from pydantic import BeforeValidator, Field
 
 from app.ai.context import AnswerContext
 from app.ai.investigation.search import search_content
-from app.ai.text import shorten
+from app.ai.text import problem_of, shorten
 from app.ai.tools.admin_words import BLOCKER_REASON
 from app.ai.tools.base import AgentTool, Arguments
 from app.ai.tools.customer import written_reference
@@ -215,7 +215,7 @@ def _listed(found: AssignedJob, *, is_asked: bool) -> dict[str, object]:
             "you_cannot_go_on": _blocker(found.blocker),
             "priority": None if complaint.priority is None else complaint.priority.value,
             "severity": None if complaint.severity is None else SEVERITY[complaint.severity],
-            "problem": shorten(complaint.summary or complaint.description, _IN_A_LIST),
+            "problem": problem_of(complaint, _IN_A_LIST, in_a_list=True),
             "equipment": None if asset is None else asset.type_name,
             **_planned(job.scheduled_start, job.scheduled_end),
             "finished": None if job.completed_at is None else _at(job.completed_at),
@@ -445,7 +445,7 @@ def _details(context: AnswerContext, wanted: AboutJob) -> dict[str, object]:
                 "instructions": None
                 if job.instructions is None
                 else shorten(job.instructions, _DESCRIPTION),
-                "problem": shorten(complaint.description, _DESCRIPTION),
+                "problem": problem_of(complaint, _DESCRIPTION),
                 "symptoms": {name: shorten(str(value), _SYMPTOM) for name, value in symptoms},
                 "equipment": None if view.asset is None else _equipment(view.asset),
                 "skills_needed": [

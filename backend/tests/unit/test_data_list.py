@@ -1,5 +1,8 @@
 """Nobody can add a place for data without a decision about it (ADR 0016, Doc 11 §17)."""
 
+import re
+from pathlib import Path
+
 import pytest
 from sqlalchemy import Column, Enum, Text
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
@@ -37,3 +40,13 @@ def test_nothing_about_people_stays_for_ever() -> None:
 
 def test_the_list_has_no_rule_that_nobody_uses() -> None:
     assert {table.rule for table in TABLES.values()} == set(Rule)
+
+
+def test_the_document_has_the_same_tables() -> None:
+    """Doc 03 §12 is for people. It names every table once."""
+    text = (Path(__file__).parents[3] / ".docs/03_database_design.md").read_text(encoding="utf-8")
+    part = text.split("### How long everything is kept")[1].split("\n## ")[0]
+    rows = [line.split("|")[1] for line in part.splitlines() if line.startswith("| `")]
+    named = re.findall(r"`(\w+)`", " ".join(rows))
+
+    assert sorted(named) == sorted(TABLES)

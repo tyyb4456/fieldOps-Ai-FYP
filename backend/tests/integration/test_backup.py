@@ -30,12 +30,14 @@ from app.commands.__main__ import run
 from app.commands.backup import BackupProgram
 from app.config import Settings
 from app.domain.backups import BackupError, BackupKind, BackupProblem
+from app.domain.retention.requests import ErasureKind
 from app.infrastructure.background_state import look
 from app.infrastructure.backup.check import CannotTryError, count_rows, read_everything
 from app.infrastructure.backup.folder import BackupFolder, Contents
 from app.infrastructure.backup.make import BackupMaker
 from app.infrastructure.backup.postgres import Address, PostgresTools
 from app.infrastructure.backup.sealed import Keys, new_key_file
+from app.infrastructure.backup.written_down import ErasureRequest, WrittenDown
 from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.models import BackgroundSign
@@ -703,6 +705,47 @@ def test_a_file_without_a_row_is_found_and_not_deleted(
     said = capsys.readouterr().out
     assert "1 have no row in the database\n  imports/old.csv" in said
     assert (storage / "imports" / "old.csv").exists()
+
+
+def test_a_file_that_is_deleted_meanwhile_is_not_missing(
+    place: Place, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The regular job deletes a draft while pg_dump runs. Before, this was an alert for 4 hours."""
+    draft, kept, lost = place.add_file(), place.add_file(b"kept"), place.add_file(b"lost")
+    (place.settings.storage_folder / lost).unlink()
+    normal = BackupMaker._save_files
+
+    def later(self: BackupMaker, expected: Any, known: Any) -> Any:
+        with place.source.engine.begin() as connection:
+            connection.execute(
+                text("DELETE FROM evidence_items WHERE storage_key = :key"), {"key": draft}
+            )
+        (place.settings.storage_folder / draft).unlink()
+        return normal(self, expected, known)
+
+    monkeypatch.setattr(BackupMaker, "_save_files", later)
+    made = place.make()
+
+    assert made.files.missing == (lost,)
+    assert kept in place.folder.contents(made.backup.id).files
+
+
+def test_a_request_stays_as_long_as_a_backup_that_is_older(place: Place) -> None:
+    listed = WrittenDown(place.folder.path)
+    old, young = (
+        ErasureRequest(
+            id=uuid4(),
+            organization_id=uuid4(),
+            kind=ErasureKind.PERSON,
+            record_id=uuid4(),
+            requested_at=datetime.now(UTC) - timedelta(days=days),
+        )
+        for days in (366, 364)
+    )
+    listed.add([old, young])
+    assert place.folder.backups() == []
+    place.make()
+    assert listed.all() == [young]
 
 
 @pytest.mark.parametrize(

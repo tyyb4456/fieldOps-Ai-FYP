@@ -11,6 +11,7 @@ import pytest
 
 from app.application.identity.ports import OpenInvitation
 from app.common.exceptions import (
+    AppError,
     IdentityProviderRejectedError,
     PostponedError,
     ServiceUnavailableError,
@@ -143,6 +144,26 @@ def test_revoking_is_done_when_the_invitation_is_not_open_there(status: int) -> 
 
     assert api.requests[0].method == "POST"
     assert api.requests[0].url.raw_path == b"/v1/invitations/inv%2F1/revoke"
+
+
+@pytest.mark.parametrize("status", [200, 404])
+def test_an_account_and_an_invitation_are_deleted(status: int) -> None:
+    """What is not there was deleted before."""
+    api = FakeApi(status, {"errors": [{"code": "resource_not_found"}]})
+
+    _client(api).delete_person("user/1")
+    _client(api).delete_invitation("inv/1")
+
+    assert [(one.method, one.url.raw_path) for one in api.requests] == [
+        ("DELETE", b"/v1/users/user%2F1"),
+        ("DELETE", b"/v1/invitations/inv%2F1"),
+    ]
+
+
+@pytest.mark.parametrize("status", [400, 409, 422, 401, 500])
+def test_an_account_that_was_not_deleted_is_tried_again(status: int) -> None:
+    with pytest.raises(AppError):
+        _client(FakeApi(status, {"errors": []})).delete_person("user_1")
 
 
 @pytest.mark.parametrize(

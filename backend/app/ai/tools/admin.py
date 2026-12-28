@@ -16,7 +16,7 @@ from uuid import UUID
 from pydantic import BeforeValidator, Field
 
 from app.ai.context import AnswerContext
-from app.ai.text import shorten
+from app.ai.text import problem_of, shorten
 from app.ai.tools.admin_words import (
     BLOCKED,
     BLOCKER_REASON,
@@ -780,7 +780,7 @@ def _details(context: AnswerContext, wanted: AboutComplaint) -> dict[str, object
         "reported": _at(complaint.created_at),
         **_without_gaps(
             {
-                "problem": shorten(complaint.description, _DESCRIPTION),
+                "problem": problem_of(complaint, _DESCRIPTION),
                 "symptoms": {name: shorten(str(value), _SYMPTOM) for name, value in symptoms},
                 "equipment": None if view.asset is None else _equipment(view.asset),
                 "job": listed.work_order_reference,

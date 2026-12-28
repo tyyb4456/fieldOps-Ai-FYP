@@ -12,11 +12,12 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import Engine, text
 
 from app.commands.__main__ import run
 from app.commands.erase import _code
 from app.domain.organizations.enums import Role
-from app.domain.retention.requests import ErasureKind
+from app.domain.retention.requests import ErasureKind, Traces
 from app.infrastructure.database.base import Base
 from app.infrastructure.retention.erasing import Eraser
 from app.infrastructure.storage.local import LocalFileStorage
@@ -234,6 +235,66 @@ def erase(server: Server, *arguments: str, capsys: pytest.CaptureFixture[str]) -
     command = shown.rsplit("app.commands erase ", 1)[1].split()
     assert run(["erase", *command], settings=server.settings) == 0
     return shown + capsys.readouterr().out
+
+
+# --- How somebody is found ----------------------------------------------------------------
+
+_SARA = Traces(
+    name="Sara Khan",
+    emails=("s.khan+home@example.test",),
+    phones=("+92 300 5550001",),
+    others=("KHAN-7", "12 Mall Road, Lahore"),
+)
+_FOUND = (
+    "Sara Khan",
+    "sara  khan's pump",
+    "(SARA KHAN)",
+    "Sara\nKhan",
+    "\nSara Khan",
+    "Call\tSara Khan.",
+    "to S.Khan+Home@Example.test, please",
+    "+92 300 5550001",
+    "0092-300-555-0001",
+    "923005550001",
+    "(+92) 300.5550001",
+    "Customer khan-7:",
+    "12 mall road,\nlahore",
+    'She said "Sara Khan"',
+)
+_NOT_FOUND = (
+    "Sarah Khan",
+    "Sara Khanum",
+    "Sara",
+    "Khan",
+    "sXkhan+home@example.test",
+    "92300555000",
+    "1923005550001",
+    "KHAN-70",
+    "112 Mall Road, Lahore",
+)
+
+
+@pytest.mark.parametrize("in_json", [False, True])
+def test_how_somebody_is_found_in_the_words_of_others(db_engine: Engine, in_json: bool) -> None:
+    question = text("SELECT CAST(:value AS text) ~* :pattern")
+    pattern = "|".join(f"(?:{one})" for one in _SARA.patterns(in_json=in_json))
+    with db_engine.connect() as connection:
+        for value in (*_FOUND, *_NOT_FOUND):
+            written = json.dumps({"a": value}, ensure_ascii=False) if in_json else value
+            found = connection.scalar(question, {"value": written, "pattern": pattern})
+            assert found is (value in _FOUND), value
+
+
+@pytest.mark.parametrize(
+    ("name", "phone", "replaced"),
+    [("Khan", None, 0), ("Al Li", None, 0), ("Ali Raza", "12345", 1), ("سارہ خان", None, 1)],
+)
+def test_what_could_be_anybody_is_only_looked_for(
+    name: str, phone: str | None, replaced: int
+) -> None:
+    traces = Traces(name=name, phones=() if phone is None else (phone,))
+    assert len(traces.patterns()) == replaced
+    assert len(traces.patterns(also_unclear=True)) == 1
 
 
 # --- A customer's contact -----------------------------------------------------------------
@@ -539,3 +600,66 @@ def test_what_breaks_off_is_finished_by_the_regular_job(
 
     assert life.places("Sara", *life.of("customer")) == {}
     assert server.sql("SELECT count(*) FROM erasures WHERE provider_done_at IS NULL") == [(0,)]
+
+
+# --- At Clerk -----------------------------------------------------------------------------
+
+
+def test_an_account_that_somebody_uses_again_stays(
+    server: Server, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Invited again before the worker came, and signed in with the same account."""
+    user_id = _name(server, CUSTOMER, "Sara Khan", "+92 300 5550001")
+    clerk_id = server.world.clerk[CUSTOMER]
+    server.clerk.available = False
+    erase(server, "person", str(user_id), capsys=capsys)
+    server.regular_jobs()
+    assert run(["erase", "list"], settings=server.settings) == 0
+    assert "at Clerk: OPEN" in capsys.readouterr().out
+    server.sql(
+        "INSERT INTO users (id, email, display_name, status, clerk_user_id)"
+        " VALUES (gen_random_uuid(), 'sara@example.test', 'Sara Khan', 'active', :clerk)",
+        clerk=clerk_id,
+    )
+    server.clerk.available = True
+
+    server.regular_jobs()
+
+    assert server.clerk.deleted == []
+    assert server.sql("SELECT count(*) FROM erasures WHERE provider_done_at IS NULL") == [(0,)]
+
+
+def test_an_invitation_goes_too(server: Server, capsys: pytest.CaptureFixture[str]) -> None:
+    user_id = UUID(_user(server, TECHNICIAN)["id"])
+    server.sql(
+        "UPDATE user_invitations SET status = 'sent', sent_at = now(), accepted_at = NULL,"
+        " expires_at = now() + interval '5 days', clerk_invitation_id = 'inv_7'"
+        " WHERE user_id = :id",
+        id=user_id,
+    )
+    email = _user(server, TECHNICIAN)["email"]
+    erase(server, "person", str(user_id), capsys=capsys)
+    assert server.sql("SELECT status, email LIKE '%.invalid' FROM user_invitations") == [
+        ("revoked", True)
+    ]
+    assert Life(server).places(email) == {}
+    server.regular_jobs()
+    assert "inv_7" in server.clerk.deleted
+
+
+def test_without_the_list_nothing_is_deleted(
+    server: Server, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The folder of the backups cannot be used. A restore would bring everything back."""
+    user_id = str(_user(server, CUSTOMER)["id"])
+    assert run(["erase", "person", user_id], settings=server.settings) == 0
+    code = capsys.readouterr().out.rsplit("--yes ", 1)[1].strip()
+    folder = server.settings.backup_folder
+    assert folder is not None
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "erasures").write_text("this is a file", encoding="utf-8")
+    before = _snapshot(server)
+
+    assert run(["erase", "person", user_id, "--yes", code], settings=server.settings) == 1
+    assert "a restore would not know it" in capsys.readouterr().err
+    assert _snapshot(server) == before
