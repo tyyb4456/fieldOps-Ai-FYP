@@ -975,6 +975,10 @@ orders by complaint + status; - assignments by technician + status and
 work-order ID; - evidence by work-order + created time; - outbox by
 delivery status + created time; - idempotency key unique within scope.
 
+**A list asks the database once, and not again for each row** (ADR 0016). `test_statements.py` asks every list for 2 rows and
+for 25, and the number of statements must be the same. "One of these" can use an index and "none of those" cannot, so queries for
+open complaints name the open statuses. The list of all complaints has its index since migration 0044.
+
 Avoid indexing every field; indexes add storage and write cost.
 
 ## 11. PostgreSQL and pgvector

@@ -151,6 +151,46 @@ def test_the_app_says_that_it_is_alive_and_not_ready(settings: Settings, proxy: 
     assert not [one for one in threading.enumerate() if one.name.startswith("run-")]
 
 
+def test_the_health_check_answers_although_no_thread_is_free(db_settings: Settings) -> None:
+    app = create_app(db_settings.model_copy(update={"requests_at_once": 100}))
+    may_end = threading.Event()
+
+    @app.get("/takes-long")
+    def takes_long() -> None:
+        may_end.wait(20)
+
+    with TestClient(app) as client, ThreadPoolExecutor(60) as people:
+        busy = [people.submit(client.get, "/takes-long") for _ in range(60)]
+        time.sleep(0.5)
+        started = time.monotonic()
+        assert client.get("/health/ready").status_code == 200
+        assert time.monotonic() - started < 2
+        may_end.set()
+        assert {one.result(20).status_code for one in busy} == {200}
+
+
+def test_with_too_many_people_the_app_says_so(db_settings: Settings) -> None:
+    app = create_app(db_settings.model_copy(update={"requests_at_once": 1}))
+    may_end = threading.Event()
+
+    @app.get("/takes-long")
+    def takes_long() -> None:
+        may_end.wait(20)
+
+    with TestClient(app) as client, ThreadPoolExecutor(1) as other:
+        busy = other.submit(client.get, "/takes-long")
+        time.sleep(0.3)
+        started = time.monotonic()
+        refused = client.get("/api/v1/me")
+        assert 4.5 < time.monotonic() - started < 7
+        assert (refused.status_code, refused.json()["error"]["code"]) == (503, "VERY_BUSY")
+        assert refused.json()["error"]["details"]["retry_after_seconds"] >= 3
+        assert client.get("/health/live").status_code == 200
+        may_end.set()
+        assert busy.result(10).status_code == 200
+        assert client.get("/api/v1/me").status_code == 401
+
+
 # --- It goes away -------------------------------------------------------------------------
 
 

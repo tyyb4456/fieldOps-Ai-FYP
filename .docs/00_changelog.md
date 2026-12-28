@@ -1141,3 +1141,19 @@ Part G of Phase 12 (ADR 0016, decisions 86 to 111). Migrations 0040 to 0043. New
 | Deleting a person or a customer on request, also at Clerk, and again after a restore | 11 §15.5, §17.5, the new guide |
 | Two new alerts: `deletion_stopped` and `erasure_open` | 11 §16.5, the guide |
 | Questions for a lawyer, and smaller photos, are in the list "After development is complete" | 12 |
+
+## Revision 2.58 -- Phase 12, load and failures
+
+Part H of Phase 12 (ADR 0016, decisions 112 to 123). Migration 0044. New setting: `REQUESTS_AT_ONCE`. In the API contract there is `503 VERY_BUSY`. No new package.
+
+| Decision | Where |
+|---|---|
+| The goal: 200 people, 200,000 complaints, 95 of 100 pages within half a second | 11 §14.4, ADR 0016 |
+| A load tool of our own; it runs by hand | 11 §14.4, README |
+| A list asks the database once, and a test counts it | 03 §10 |
+| One process of the API serves about 100 people; several need a port each and a proxy | 11 §14.4, ADR 0016 |
+| 10 requests at the same time, a line for the others, and `VERY_BUSY` after 5 seconds | 09 §7, 10, 11 §14.4 |
+| Every waiting has an end, also for a database that stands still | 11 §14.3 |
+| Tests with a whole server that breaks, and a bad day in CI | 11 §14.4, ADR 0016 |
+| A worker no longer ends itself when Redis is away for a moment | 08 §15 |
+| A guide for a slow app | the guide "When something is wrong" |

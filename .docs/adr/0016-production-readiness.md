@@ -409,6 +409,52 @@ PostgreSQL uses the free space again, but its files do not get smaller.
 - The logs of a server are kept for 30 days only when Part I sets it up so.
 - An organization that leaves cannot be deleted.
 
+### Part H as built
+
+The owner accepted the plan of this part with its defaults on 2026-12-28.
+
+**Load**
+
+112. **The goal is 200 people with the app open, and 200,000 complaints:** 95 of 100 pages within half a second. With three
+     times as many people it may be slow, but nothing is lost.
+113. **A load tool of our own** (`devtools/load.py`), without a new package. The time of a request starts with the click, so
+     waiting in line counts. It runs by hand and not in CI, because the computers there are too different.
+114. **CI counts statements instead of seconds.** Every list is asked for 2 rows and for 25, and needs the same number. This
+     found two lists: the jobs of a technician with 291 statements, and the questions to a customer with 31.
+115. **The made-up data is like the real one:** open jobs and reviews, equipment, and one customer with every tenth complaint.
+     Before, the queues in it were empty, and the measurement was too good.
+116. **Several processes, each with a port of its own, and a proxy in front.** `uvicorn --workers` shares the people out badly:
+     the load was 62%, 19% and 6%. The package for a server (Part I) has to do it like this. It also needs a longer
+     `--timeout-keep-alive` than the proxy: with the 5 seconds of uvicorn, some requests got no answer.
+117. **10 requests at the same time for each process, and a line for the others.** After 5 seconds in it, the answer is
+     `VERY_BUSY`. More at once only makes all of them slower.
+118. **An open answer stays as it is.** It checks the rights five times a second (ADR 0009), and this is its price. The goal is
+     reached with 24 people who chat besides the 200.
+
+**Failures**
+
+119. **Nobody waits for the database without an end.** PostgreSQL stops a slow statement, but not itself. So the app stops
+     waiting 5 seconds later. This uses `Connection.wait` of psycopg 3.3, and a test notices when it changes.
+120. **The health checks have threads of their own,** and `/health/live` needs none.
+121. **A whole server for each test that breaks something,** with real programs and a PostgreSQL container of its own
+     (`pgvector/pgvector:pg17`). Time does not have to pass: everything in the database becomes older instead.
+122. **The bad day runs in CI for two minutes,** with another order each time. The number that repeats it is in the output.
+
+**Repaired on the way**
+
+123. - A worker ended itself in 6 of 120 cases when Redis was away for a moment, while it held messages. It is a fault of
+       kombu 5.7. `app/workers/connection.py` prevents it, without changing the library: 0 of 164. The bad day found it.
+     - An answer that was already read became an error when PostgreSQL ended just after it. The bad day found this too.
+     - A file was not forced onto the disk before its row was saved. After a power cut, it could have been empty.
+     - The list of all complaints read each complaint of the organization (98 milliseconds, now 9).
+
+**What remains**
+
+- The numbers are of one computer with everything on it. A real server is measured when there is one (Doc 12).
+- The search in manuals under load. It needs the model, which is not on the computer of the tests.
+- Nobody has tried the tests of failures on Windows.
+- There is no alert for a slow API yet (Part I).
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -447,6 +493,11 @@ PostgreSQL uses the free space again, but its files do not get smaller.
 | Deleting the row of a person | Nothing is left | The audit points to it, and cannot be changed | Decision 103 |
 | Requests in the database only | One place | A restore does not know the newest ones | Decision 105 |
 | Requests in an encrypted file | Nobody can read or change them | An old key would be needed for ever | Decision 105 |
+| k6 or Locust for the load | Known tools | Another program or package, and signing in would have to be written anyway | Decision 113 |
+| A limit in seconds in CI | Finds every slow page | Fails without a reason on a busy computer | Decision 114 |
+| Letting everybody wait | No error message | With 160 people, some waited 9 seconds and more, and tried again | Decision 117 |
+| Reading an answer less often | Half the work | Words come in larger pieces, and the goal is reached without it | Decision 118 |
+| Another version of kombu | Its fault may be repaired there | No newer one was tried, and it needs its own tests | Decision 123 |
 
 ## Consequences
 
@@ -471,7 +522,10 @@ PostgreSQL uses the free space again, but its files do not get smaller.
 - **Positive:** what is old goes by itself, and a person whose data was deleted stays deleted, also after a restore.
 - **Negative / risks:** what was deleted is gone for good after 30 days. The reason of a decision is no longer beside its
   audit entry after 24 months. The old entries have names until they are 36 months old.
-- **Follow-up work:** Parts H and I, and the list "After development is complete" in Doc 12.
+- **Positive:** we know how many people a server can serve, and that nothing is lost when a part of it breaks.
+- **Negative / risks:** `connection.py` and `limited.py` depend on inner parts of kombu and psycopg. Their tests have to be
+  green after each new version.
+- **Follow-up work:** Part I, and the list "After development is complete" in Doc 12.
 
 ## Documents updated
 
@@ -549,3 +603,14 @@ For Part G:
 - `README.md`, `CLAUDE.md`, `backend/.env.example`, the new `guides/delete-data.md`, `guides/restore-a-backup.md`,
   `guides/when-something-is-wrong.md`.
 - `00_changelog.md` — revision 2.57.
+
+For Part H:
+
+- Doc 03 §10 — a list asks once, and the new index.
+- Doc 08 §15 — a worker survives when Redis is away.
+- Doc 09 §7 — `VERY_BUSY`.
+- Doc 10 — what the web app does then.
+- Doc 11 §14.3, §14.4 — the end of every waiting, the load, and the failures.
+- Doc 12 — the state of the part.
+- `README.md`, `CLAUDE.md`, `backend/.env.example`, `guides/when-something-is-wrong.md`.
+- `00_changelog.md` — revision 2.58.

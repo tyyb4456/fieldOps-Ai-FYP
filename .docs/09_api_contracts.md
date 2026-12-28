@@ -215,6 +215,10 @@ A field of the body is named as it was sent. Others start with `query.` or
 `current_status`, and `STALE_VERSION` has `current_version`. The OpenAPI document
 shows this envelope (`ErrorResponse`) for every operation.
 
+**Too many people.** Every request can get `503 VERY_BUSY`, when it has waited in line for 5 seconds (Doc 11 §14.4). Nothing
+was done then, so the same request can be sent again, with the same `Idempotency-Key`. `details.retry_after_seconds` and the
+header `Retry-After` say when, and not the same to everybody. `/health` never waits.
+
 **Too many requests.** Every signed-in request can get `429 RATE_LIMITED`: one person may send
 300 requests a minute, and some actions have a limit of their own (Doc 11 §10.6). The message says
 when to try again, so it can be shown as it is. `details.retry_after_seconds` and the header

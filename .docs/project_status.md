@@ -7,9 +7,9 @@ Last update: 2026-12-28
 ## Now
 
 - Phases 0 to 11 are complete and merged to `main`.
-- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A (scans and secrets), B (safe files), C (access and audit), D (limits and abuse), E (logs and state) and F (backup and restore) are merged. Part G, how long data is kept and deleting on request, is on `feat/p12g-retention`.
-- **Next: Part H**, load and failures (Doc 12, tasks 15 and 16).
-- Next free numbers: migration `0044`, ADR `0017`, changelog revision `2.58`.
+- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A (scans and secrets), B (safe files), C (access and audit), D (limits and abuse), E (logs and state), F (backup and restore) and G (how long data is kept, and deleting on request) are merged. Part H, load and failures, is on `feat/p12h-load-failures`.
+- **Next: Part I**, the package for a server, release and rollback, runbooks, and the exit check (Doc 12, tasks 10, 18, 19, 20). What Part H needs there: one port for each process of the API and a proxy that shares the requests out, a longer `--timeout-keep-alive` than the proxy, programs that are started again when they end, and an alert for a slow API.
+- Next free numbers: migration `0045`, ADR `0017`, changelog revision `2.59`.
 
 ## Phases
 
@@ -77,6 +77,9 @@ The owner thinks about these only then. The whole list, with what to consider, i
 ## Known traps in tests
 
 - A new field in a log line needs a place in `LOG_FIELDS`, a new event a handler or a place in `WITHOUT_RECEIVER`, and a new alert a part in `guides/when-something-is-wrong.md`. Tests say so.
+- Tests of failures need Docker too. They use the number 9 on the Redis server (`HOUSE_REDIS_NUMBER`), and the load tool uses 10. When a run is stopped with force, its programs and its container `fieldops-house-…` stay.
+- A new list needs a row in `test_statements.py`, and enough rows in `devtools/much_data.py` or in `MORE` there.
+- `app/workers/connection.py` and `app/infrastructure/database/limited.py` use inner parts of kombu and psycopg. Look at them when one of the two gets a new version.
 - Tests of backups need Docker, and fail without it. They use the numbers 11 and 12 on the Redis server.
 - A regular job that can make emails needs `tells_people=True`, so that `restore finish` runs it first.
 - `test_background_state` and scenario 16 of the proof look at a whole server, so they have databases of their own. Scenario 16 uses number 13 on the Redis server.

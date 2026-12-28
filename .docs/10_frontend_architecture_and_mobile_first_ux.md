@@ -449,6 +449,7 @@ Distinguish:
 - **Mutation pending confirmation:** a card of the type `confirmation` (Doc 09 §8.5); clearly show the proposed action and confirm/cancel controls.
 - **Mutation confirmed:** backend success with relevant record/status.
 - **Mutation failed:** show clear failure and retry guidance where safe.
+- **Very busy** (`503 VERY_BUSY`): the app tries twice more by itself, after the time that the server says. It is not the same for everybody, so they do not all come back together. A change is sent with the same `Idempotency-Key`. After that it says "Many people are using the app right now".
 
 Never optimistically label a business mutation as completed before the backend confirms it. For approval, assignment, completion, or destructive actions, show the affected entity and meaningful details. Confirmation UX should be policy-driven, not universal friction.
 

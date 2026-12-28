@@ -918,18 +918,63 @@ answer, 2,000 tokens for one reply of a model, 30 seconds of silence, and for on
 After two tries with a tool that did not work, the agent must answer in words, so a repeated
 mistake costs at most 3 calls of the model.
 
-Configure timeouts for:
+Every waiting has an end (Phase 12, Part H, ADR 0016):
 
-- LLM requests.
-- Embedding calls.
-- External APIs.
-- Database operations.
-- Storage operations.
-- File parsing.
-- SSE connections.
-- Tool execution.
+| Waiting for | Its end |
+|---|---|
+| A statement of the database | 15 seconds, stopped by PostgreSQL (`DB_STATEMENT_TIMEOUT_MS`). When PostgreSQL itself stands still: 5 seconds more, and the app throws the connection away |
+| A connection to the database | 5 seconds (`DB_CONNECT_TIMEOUT_S`) |
+| The turn of a request | 5 seconds, then `503 VERY_BUSY` (§14.4) |
+| Redis | 0.1 seconds for the limits, then the app goes on without them |
+| An answer of the assistant | 2 minutes, and 30 seconds of silence |
+| A file that is opened or scanned | Doc 08 §13.3 |
+| The task of a worker | Doc 08 §12 |
 
-Use bounded concurrency and resource limits to avoid cascading failure.
+### 14.4 Load and failures (Phase 12, Part H, ADR 0016)
+
+**The goal:** 200 people have the app open at the same time, with 200,000 complaints of three years, and 95 of 100 pages
+come within half a second. With three times as many people the app may be slow, but it loses nothing and says so.
+
+**Measured** with `devtools/load.py` on a computer with 4 processors. PostgreSQL and the made-up people ran on it too, so a
+server can do more. Everybody opens a page every 10 seconds, and the app asks twice every 30 seconds by itself. The time
+starts with the click.
+
+LOADTABLE
+
+- **One process of the API serves about 100 people.** It can use one processor only. So start several, each with a port of its
+  own, and a proxy that gives them the requests in turn. With `uvicorn --workers`, one process got ten times as much work as
+  another, and the goal was missed.
+- **An open answer of the assistant needs about 4% of a processor,** because it is read five times a second. Eight are written
+  at the same time in each process, and more wait in line.
+- **Connections:** a process of the API uses at most 20 (`DB_POOL_SIZE` and `DB_MAX_OVERFLOW`), and PostgreSQL allows 100. So
+  with more than three processes, `max_connections` has to grow.
+
+**Too many people.** A process works on 10 requests at the same time (`REQUESTS_AT_ONCE`), and the others wait in line, the first
+one first. Before, all shared the threads, and everybody became slower: with 10 instead of 40 at once, the page in the middle
+needs about half the time. Who has waited for 5 seconds is told so, and the web app tries again after the time that the server says.
+A slow upload and an open stream hold nobody up.
+
+**The health checks** have threads of their own. Before, `/health/live` needed 4 seconds when the database stood still, and a
+watchdog would have restarted a healthy server.
+
+**Failures.** Each test has a whole server with real programs and a PostgreSQL of its own (`tests/integration/failures`), and people
+who send a request again like the web app does:
+
+| What happens | What holds afterwards |
+|---|---|
+| PostgreSQL is killed three times while eight people save | Whoever heard "saved" finds it, once, with its audit entry and its event |
+| PostgreSQL stands still | Everybody gets a 503, and all programs go on |
+| The disk of the database is full | 503 for saving, reading works, and it goes on when there is space |
+| A photo cannot be saved | 503, nothing half, and the same request works later |
+| The API dies after saving a complaint or a photo, or during an answer | The second try finds the first one. The answer says that it was interrupted, and can be repeated |
+| A worker dies during an import, the check of a document, a scan or the deletion of old data | Another one finishes it, once |
+| Redis forgets everything | A regular job sends the events again |
+| Clerk's keys, the scanner and the emails are away together | A complaint goes its whole way with the forms. A file that nobody has checked stays closed |
+| No dispatcher and no worker for 23 hours | Everything is done afterwards, once, and no email goes out twice |
+| **A bad day:** all of them are killed in turn while six people work | Each complaint is there once, with one job, one report and one email |
+
+Not covered: the model of the assistant, because its address is fixed and no test may ask a real one. That it is away is tested
+with made-up models.
 
 ## 15. Backup, disaster recovery, and migrations
 

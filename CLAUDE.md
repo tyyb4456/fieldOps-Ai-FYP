@@ -47,10 +47,11 @@ Run what `.github/workflows/ci.yml` runs, for the side you changed. Easy to forg
 - A new tenant table needs a row in `tests/integration/world.py`.
 - A new table needs a place in `devtools/much_data.py`, and a new migration follows the rules in Doc 03 §13 (`test_migration_rules.py`).
 - A new table, or a new column with text, needs a place in `app/domain/retention/data.py`: what it says about people, how long it stays, and what happens then. Doc 03 §12 has the same list. A new column with words of people must also be emptied (`app/infrastructure/retention/contents.py`).
+- A new list or page needs a place in `tests/integration/test_statements.py`. A list asks the database once, and not again for each row.
 - What a person has typed goes into the audit only as `reason`, never as `code` or in `changes`.
 - A new column `storage_key` needs a source in `app/infrastructure/storage/inventory.py`. Otherwise its files are not in the backup.
 
-Integration tests, in `backend/`: `uv run pytest -m integration <files>`. Without `-m integration` they are skipped. Those of backups need PostgreSQL in a container, because `pg_dump` runs in a second one next to it. Those with the real ClamAV: `docker compose --profile clamav up -d --wait`, then `uv run pytest -m clamav`.
+Integration tests, in `backend/`: `uv run pytest -m integration <files>`. Without `-m integration` they are skipped. Those of backups need PostgreSQL in a container, because `pg_dump` runs in a second one next to it. Those of a whole server that breaks: `uv run pytest -m failures`, which starts containers of its own. Those with the real ClamAV: `docker compose --profile clamav up -d --wait`, then `uv run pytest -m clamav`.
 
 - **In a cloud session:** run the related files while you work, and the full suite before the last push of a part.
 - **On the owner's computer:** only the related files, because it is slow. CI runs the full suite.
