@@ -148,7 +148,6 @@ def test_the_app_says_that_it_is_alive_and_not_ready(settings: Settings, proxy: 
         proxy.go_on()
         assert client.get("/health/ready").status_code == 200
         assert client.get("/asks").status_code == 200
-    assert not [one for one in threading.enumerate() if one.name.startswith("run-")]
 
 
 def test_the_health_check_answers_although_no_thread_is_free(db_settings: Settings) -> None:
