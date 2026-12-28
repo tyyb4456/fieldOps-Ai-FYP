@@ -939,19 +939,30 @@ come within half a second. With three times as many people the app may be slow, 
 server can do more. Everybody opens a page every 10 seconds, and the app asks twice every 30 seconds by itself. The time
 starts with the click.
 
-LOADTABLE
+| People | Processes of the API | Requests a second | Page in the middle | 95 of 100 pages | Goal |
+|---|---|---|---|---|---|
+| 100 | 1 | 19 | 37 ms | 156 ms | Reached |
+| 200 | 1 | 38 | 559 ms | 1.2 s | Missed |
+| **200** | **2** | 38 | 31 ms | **143 ms** | **Reached** |
+| 200, and 24 who only chat | 3 | 31 | 64 ms | 439 ms | Reached |
+| 400 | 3 | 74 | 39 ms | 269 ms | Reached |
+| 600 | 3 | 110 | 0.4 to 1.5 s | 1.7 to 3.2 s | Slow, and no error |
+| 200, all in the same second | 2 | 81 | 2.3 s | 4.6 s | No error |
+| 600, all in the same second | 3 | 160 | 5 s | 7 s | One of four is told "very busy" |
+
+With 600 people all four processors were full. The same run differs a little each time.
 
 - **One process of the API serves about 100 people.** It can use one processor only. So start several, each with a port of its
   own, and a proxy that gives them the requests in turn. With `uvicorn --workers`, one process got ten times as much work as
   another, and the goal was missed.
 - **An open answer of the assistant needs about 4% of a processor,** because it is read five times a second. Eight are written
   at the same time in each process, and more wait in line.
-- **Connections:** a process of the API uses at most 20 (`DB_POOL_SIZE` and `DB_MAX_OVERFLOW`), and PostgreSQL allows 100. So
-  with more than three processes, `max_connections` has to grow.
+- **Connections:** three processes of the API needed 33 at most. Each may use 20 (`DB_POOL_SIZE` and `DB_MAX_OVERFLOW`), and
+  PostgreSQL allows 100. So with more than three processes, `max_connections` has to grow.
 
 **Too many people.** A process works on 10 requests at the same time (`REQUESTS_AT_ONCE`), and the others wait in line, the first
-one first. Before, all shared the threads, and everybody became slower: with 10 instead of 40 at once, the page in the middle
-needs about half the time. Who has waited for 5 seconds is told so, and the web app tries again after the time that the server says.
+one first. Before, all shared 40 threads, and everybody became slower: with 600 people, the page in the middle needed 2.4 seconds,
+and with 10 at the same time 0.4 to 1.5. Who has waited for 5 seconds is told so, and the web app tries again after the time that the server says.
 A slow upload and an open stream hold nobody up.
 
 **The health checks** have threads of their own. Before, `/health/live` needed 4 seconds when the database stood still, and a
