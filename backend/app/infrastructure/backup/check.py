@@ -6,6 +6,7 @@ read does not say that it can be restored, so once a day it is.
 """
 
 from collections.abc import Collection
+from contextlib import suppress
 
 import psycopg
 from psycopg import sql
@@ -75,30 +76,38 @@ def read_everything(
             raise BackupError(BackupProblem.DAMAGED, "A file of the backup is missing.")
 
 
+def _test_database(at: Address) -> Address:
+    return at.other(f"{at.database[:56]}_check")
+
+
+def drop_test_database(at: Address) -> None:
+    """Of a program that was killed. It is as large as the real one. Only for who holds the lock."""
+    drop = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)")
+    with at.connect(autocommit=True) as connection, suppress(psycopg.errors.InsufficientPrivilege):
+        connection.execute(drop.format(sql.Identifier(_test_database(at).database)))
+
+
 def try_to_restore(
     folder: BackupFolder, tools: PostgresTools, at: Address, contents: Contents
 ) -> None:
     """Into a database of its own on the same server, which is deleted afterwards."""
-    check = at.other(f"{at.database[:56]}_check")
-    name = sql.Identifier(check.database)
-    drop = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(name)
-    with at.connect(autocommit=True) as connection:
-        try:
-            # Of one that broke off. Only who holds the lock comes here.
-            connection.execute(drop)
-            connection.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(name))
-        except psycopg.errors.InsufficientPrivilege as error:
+    check = _test_database(at)
+    create = sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(sql.Identifier(check.database))
+    try:
+        with at.connect(autocommit=True) as connection:
+            connection.execute(create)
+    except psycopg.errors.InsufficientPrivilege as error:
+        raise CannotTryError from error
+    try:
+        restore_database(folder, tools, check, contents)
+    except BackupError as error:
+        if "No space left" in error.text:
             raise CannotTryError from error
-        try:
-            restore_database(folder, tools, check, contents)
-        except BackupError as error:
-            if "No space left" in error.text:
-                raise CannotTryError from error
-            if error.problem is BackupProblem.TOOLS:
-                raise BackupError(BackupProblem.CANNOT_BE_RESTORED, error.text) from error
-            raise
-        finally:
-            connection.execute(drop)
+        if error.problem is BackupProblem.TOOLS:
+            raise BackupError(BackupProblem.CANNOT_BE_RESTORED, error.text) from error
+        raise
+    finally:
+        drop_test_database(at)
 
 
 def restore_database(

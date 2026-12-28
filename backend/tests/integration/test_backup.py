@@ -5,7 +5,10 @@ import errno
 import os
 import re
 import shutil
+import subprocess
+import sys
 import threading
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -424,6 +427,60 @@ def test_two_that_start_together_give_one_backup(place: Place) -> None:
     assert "BACKUP_OR_MIGRATION_RUNS" in results
     (made,) = place.ids()
     assert made in results and place.is_clean()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows ends a program at once")
+def test_a_program_that_is_stopped_leaves_nothing_behind(place: Place) -> None:
+    """A server stops it with SIGTERM, also in the middle of the restore as a test."""
+    place.add_file()
+    settings = place.settings
+    test_database = f"{Address.of(settings).database}_check"
+    program = subprocess.Popen(
+        [sys.executable, "-m", "app.commands", "backup"],
+        env={
+            **os.environ,
+            "APP_ENV": "test",
+            "DATABASE_URL": settings.database_url.get_secret_value(),
+            "STORAGE_FOLDER": str(settings.storage_folder),
+            "BACKUP_FOLDER": str(settings.backup_folder),
+            "BACKUP_KEY_FILE": str(settings.backup_key_file),
+            "PG_TOOLS_CONTAINER": pg_container(),
+        },
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+
+    def is_there() -> bool:
+        with place.source.engine.connect() as connection:
+            found = text("SELECT count(*) FROM pg_database WHERE datname = :name")
+            return bool(connection.scalar(found, {"name": test_database}))
+
+    for _ in range(300):
+        if is_there() or program.poll() is not None:
+            break
+        time.sleep(0.05)
+    program.terminate()
+    _, said = program.communicate(timeout=30)
+
+    assert program.returncode == 1 and b"Stopped. There is no new backup." in said
+    assert place.ids() == [] and place.is_clean()
+    assert not is_there()
+
+
+def test_what_a_killed_program_has_left_goes_with_the_next_one(place: Place) -> None:
+    test_database = f"{Address.of(place.settings).database}_check"
+    engine = place.source.engine.execution_options(isolation_level="AUTOCOMMIT")
+    with engine.connect() as connection:
+        connection.execute(text(f'CREATE DATABASE "{test_database}"'))
+        place.folder.make()
+        place.folder.begin("20260101T000000Z-0000")
+
+        place.make()
+
+        assert not connection.scalar(
+            text("SELECT count(*) FROM pg_database WHERE datname = :name"), {"name": test_database}
+        )
+    assert place.is_clean()
 
 
 # --- A backup that was damaged later --------------------------------------------------------

@@ -16,7 +16,9 @@ What to do and when is in ``guides/restore-a-backup.md``.
 
 import argparse
 import logging
+import signal
 import sys
+import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -134,6 +136,7 @@ def run_backup(options: argparse.Namespace, settings: Settings) -> int:
         if options.what == "check":
             return _check(settings, options.id)
         program = BackupProgram(settings)
+        _tidy_up_when_stopped()
         try:
             if options.watch:
                 program.run_forever()
@@ -148,6 +151,18 @@ def run_backup(options: argparse.Namespace, settings: Settings) -> int:
         print(f"There is no new backup. {error}", file=sys.stderr)
         return 1
     return 0
+
+
+def _tidy_up_when_stopped() -> None:
+    """A server stops its programs with SIGTERM. Without this, half a backup, a container and the
+    database of the test would stay."""
+
+    def stop(*_: object) -> NoReturn:
+        raise KeyboardInterrupt
+
+    # Only the main thread of a program may do this, and a test calls it from anywhere.
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, stop)
 
 
 def _new_key(path: Path | None) -> int:

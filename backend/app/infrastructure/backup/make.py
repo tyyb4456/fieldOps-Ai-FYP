@@ -28,6 +28,7 @@ from app.infrastructure.backup.check import (
     CannotTryError,
     DamagedFileError,
     count_rows,
+    drop_test_database,
     read_everything,
     try_to_restore,
 )
@@ -119,6 +120,7 @@ class BackupMaker:
         with _alone(self.at):
             self.folder.make()
             self.folder.tidy_up()
+            drop_test_database(self.at)
             earlier = self.folder.backups()
             self.folder.begin(backup_id := new_id(now))
             try:
