@@ -149,7 +149,7 @@ class Services:
             import_expiry_days=settings.import_expiry_days,
             import_retention_days=settings.import_retention_days,
             unused_file_hours=settings.unused_file_hours,
-            scanner=build_scanner(settings.malware_scanner),
+            scanner=build_scanner(settings),
             inspector=SubprocessPdfInspector(),
             reader=SubprocessTextReader(),
             embedder=build_embedder(settings),

@@ -35,6 +35,7 @@ Use exactly these tags everywhere. Ask before using another version.
 | Postgres | `postgres:17-alpine` |
 | Postgres with vector search | `pgvector/pgvector:pg17` |
 | Redis | `redis:7.4-alpine` |
+| Virus scanner | `clamav/clamav:1.5.5` |
 
 ## Checks before a push
 
@@ -45,7 +46,7 @@ Run what `.github/workflows/ci.yml` runs, for the side you changed. Easy to forg
 - After a change to `allowed_actions` or an endpoint: `tests/integration/test_endpoints.py`.
 - A new tenant table needs a row in `tests/integration/world.py`.
 
-Integration tests, in `backend/`: `uv run pytest -m integration <files>`. Without `-m integration` they are skipped.
+Integration tests, in `backend/`: `uv run pytest -m integration <files>`. Without `-m integration` they are skipped. Those with the real ClamAV: `docker compose --profile clamav up -d --wait`, then `uv run pytest -m clamav`.
 
 - **In a cloud session:** run the related files while you work, and the full suite before the last push of a part.
 - **On the owner's computer:** only the related files, because it is slow. CI runs the full suite.

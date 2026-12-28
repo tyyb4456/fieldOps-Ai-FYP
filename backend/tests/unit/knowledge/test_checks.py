@@ -1,5 +1,7 @@
 """The checks of a file: the virus scanner, and the process that opens a PDF."""
 
+import os
+import socket
 import subprocess
 import sys
 from collections.abc import Callable
@@ -18,7 +20,11 @@ from app.domain.knowledge.documents import (
     each_once,
     version_actions,
 )
-from app.infrastructure.knowledge.inspector import SubprocessPdfInspector
+from app.infrastructure.knowledge.inspector import (
+    PROGRAM,
+    READING_PROGRAM,
+    SubprocessPdfInspector,
+)
 from tests.pdfs import pdf
 
 HOSTILE = "tests.unit.knowledge.hostile_pdf_program"
@@ -111,11 +117,78 @@ def test_a_process_that_goes_wrong_is_no_yes(
     assert failed.value.problem is problem
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Linux needs a sandbox for this (ADR 0014)")
-def test_on_windows_the_process_cannot_start_another(save: Callable[[bytes], Path]) -> None:
+def test_the_process_cannot_start_another_program(save: Callable[[bytes], Path]) -> None:
     inspector = SubprocessPdfInspector(program=HOSTILE)
     with pytest.raises(CheckFailedError):
         inspector.inspect(save(b"child"))
+
+
+only_linux = pytest.mark.skipif(
+    sys.platform != "linux", reason="only Linux has this block (ADR 0016)"
+)
+
+
+@only_linux
+def test_the_process_has_no_network(save: Callable[[bytes], Path]) -> None:
+    """Somebody listens here, so without the block it would get through."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        address = f"network {server.getsockname()[1]}"
+        inspector = SubprocessPdfInspector(program=HOSTILE)
+        # Five ways, and one more for each answer.
+        assert inspector.inspect(save(f"open {address}".encode())) == 6
+        assert inspector.inspect(save(address.encode())) == 1
+
+
+@only_linux
+@pytest.mark.skipif(
+    sys.platform == "linux" and os.geteuid() == 0, reason="root may read every process (ADR 0016)"
+)
+def test_the_process_cannot_look_into_its_worker(save: Callable[[bytes], Path]) -> None:
+    """Neither its settings nor its memory. The answer is one more than what it could open."""
+    assert SubprocessPdfInspector(program=HOSTILE).inspect(save(b"worker")) == 1
+
+
+@only_linux
+@pytest.mark.parametrize("what", ["no filter", "other machine", "filter without effect"])
+@pytest.mark.parametrize("program", [PROGRAM, READING_PROGRAM])
+def test_without_the_block_no_file_is_opened(
+    save: Callable[[bytes], Path], what: str, program: str
+) -> None:
+    """With the real programs: only the call to the system is replaced."""
+    path = save(pdf())
+    code = f"""
+import runpy, sys
+from app.infrastructure.knowledge import process_limits as limits
+
+def fail(option, first, second=0):
+    if option == limits._PR_SET_SECCOMP:
+        raise OSError
+
+if {what!r} == "other machine":
+    limits._MACHINES = {{}}
+else:
+    limits._prctl = fail if {what!r} == "no filter" else lambda *values: None
+sys.argv = ["x", {str(path)!r}, "1", str(4 * 1024**3), "60"]
+try:
+    runpy.run_module({program!r}, run_name="__main__")
+except OSError:
+    sys.exit(7 if "pymupdf" not in sys.modules else 8)
+"""
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, check=False)  # noqa: S603
+    assert (done.returncode, done.stdout) == (7, b""), done.stderr
+    assert [one.name for one in path.parent.iterdir()] == [path.name]
+
+
+@only_linux
+def test_a_worker_that_cannot_protect_itself_opens_no_file(
+    save: Callable[[bytes], Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail() -> None:
+        raise OSError
+
+    monkeypatch.setattr("app.infrastructure.knowledge.inspector.hide_this_process", fail)
+    with pytest.raises(CheckFailedError):
+        SubprocessPdfInspector().inspect(save(pdf()))
 
 
 def test_the_api_never_loads_the_pdf_library() -> None:

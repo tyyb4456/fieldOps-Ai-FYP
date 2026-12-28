@@ -146,6 +146,12 @@ def test_the_fake_virus_scanner_is_only_for_development() -> None:
             _deployed(app_env=env, malware_scanner=MalwareScanner.FAKE)
 
 
+def test_a_server_may_use_clamav() -> None:
+    settings = _deployed(malware_scanner=MalwareScanner.CLAMAV, clamav_host="clamav")
+    assert (settings.clamav_host, settings.clamav_port) == ("clamav", 3310)
+    assert settings.clamav_max_signature_days == 7
+
+
 def test_the_fake_embedder_is_only_for_development() -> None:
     assert Settings(_env_file=None).embedder is EmbedderChoice.OFF
     for env in (AppEnv.STAGING, AppEnv.PRODUCTION):

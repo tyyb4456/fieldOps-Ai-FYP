@@ -37,6 +37,7 @@ from app.infrastructure.repositories.evidence import SqlEvidenceDirectory
 from app.infrastructure.scanners import FAKE_VIRUS, FakeScanner, NoScanner
 from app.infrastructure.storage.local import LocalFileStorage
 from app.workers.jobs import Envelope, Services, check_file, direct_handlers
+from tests.clamav import BAD_ANSWERS, fake_clamav
 from tests.images import pdf
 from tests.integration.signin import FakeClerk, error_code
 from tests.integration.test_closing import Closing
@@ -263,6 +264,24 @@ def test_without_a_scanner_the_file_waits_and_is_checked_later(
     checks.work()
     assert checks.state(Role.CUSTOMER, complaint_id) == [("available", None)]
     assert checks.resume(LONGEST_WAIT * 2) == 0
+
+
+@pytest.mark.parametrize("answer", list(BAD_ANSWERS))
+def test_without_a_clear_answer_of_clamav_the_file_waits(
+    checks: Checks, complaint_id: UUID, answer: str
+) -> None:
+    file_id = checks.upload(complaint_id)
+    with fake_clamav(BAD_ANSWERS[answer]) as scanner:
+        checks.work(scanner)
+
+    assert checks.state(Role.CUSTOMER, complaint_id) == [("checking", None)]
+    for who in (Role.CUSTOMER, Role.ADMIN):
+        assert error_code(checks.files.content(who, str(file_id))) == (409, "FILE_NOT_READY")
+
+    assert checks.resume(3 * FIRST_WAIT) == 1
+    with fake_clamav() as scanner:
+        checks.work(scanner)
+    assert checks.files.content(Role.ADMIN, str(file_id)).content == pdf()
 
 
 def test_a_file_that_always_fails_is_tried_less_and_less(

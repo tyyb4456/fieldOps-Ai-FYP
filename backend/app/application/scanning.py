@@ -22,6 +22,13 @@ class ScanFailedError(Exception):
         self.problem = problem
 
 
+class FileLockedError(ScanFailedError):
+    """The file is encrypted, so the scanner cannot look inside. Scanning again would not help."""
+
+    def __init__(self) -> None:
+        super().__init__(ScanProblem.SCAN_FAILED)
+
+
 class VirusScanner(Protocol):
     def scan(self, path: Path) -> None:
         """Returns only when the scanner has said that nothing was found.

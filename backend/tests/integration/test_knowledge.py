@@ -21,6 +21,7 @@ from app.application.knowledge.documents import Page
 from app.application.knowledge.events import CHECK_DOCUMENT_EVENT
 from app.application.knowledge.search import KnowledgeSearch
 from app.application.knowledge.working import MAX_ATTEMPTS
+from app.application.scanning import FileLockedError
 from app.config import Settings
 from app.domain.knowledge.documents import (
     MAX_FILE_BYTES,
@@ -376,6 +377,18 @@ def test_a_bad_pdf_is_refused_with_its_reason(knowledge: Knowledge, refusal: Ref
     knowledge.work()
     assert knowledge.state(uploaded) == ("succeeded", "rejected", refusal.value, None)
     assert knowledge.files() == set()
+
+
+def test_a_file_that_the_scanner_cannot_look_into_is_refused(knowledge: Knowledge) -> None:
+    class Locked:
+        def scan(self, path: Path) -> None:
+            raise FileLockedError
+
+    knowledge.with_scanner(Locked())
+    uploaded = knowledge.upload()
+    knowledge.work()
+    assert knowledge.state(uploaded) == ("succeeded", "rejected", "password", None)
+    assert knowledge.inspector.calls == 0
 
 
 def test_without_a_scanner_the_file_waits_and_can_be_checked_later(knowledge: Knowledge) -> None:

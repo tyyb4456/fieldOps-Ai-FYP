@@ -67,7 +67,8 @@ export const REFUSALS: Record<Schemas['Refusal'], string> = {
   file_missing:
     'The file is gone. A virus protection on the server may have taken it away. Get the document again from its publisher.',
   unreadable: 'This file is damaged, or it is not a real PDF. Download or export it again.',
-  password: 'This PDF is protected by a password. Upload a version that opens without one.',
+  password:
+    'This PDF is protected. Upload a version without a password and without protection against changes.',
   too_many_pages: 'This PDF has more than 500 pages. Split it into parts and upload each of them.',
   no_text:
     'This PDF is a scan: its pages are pictures without text. Upload a version whose text can be selected.',

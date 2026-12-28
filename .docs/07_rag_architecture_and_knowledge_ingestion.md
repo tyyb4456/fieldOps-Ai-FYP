@@ -276,7 +276,8 @@ Do not trust file extensions alone.
 
 - **During the upload:** at most 50 MB, a real PDF by its first bytes, not cut off, and not yet in this organization. At most 20 uploads per hour and organization (`DOCUMENTS_PER_HOUR`).
 - **In a worker:** the virus scan first (`virus`). Then a process of its own opens the PDF (Doc 11 §7.1): readable (`unreadable`), no password (`password`), at most 500 pages (`too_many_pages`), and text on at least half of the pages (`no_text`). A file that disappeared is `file_missing`.
-- **Postponed to Part D:** attachments and scripts inside a PDF. Nobody can open the original before.
+- **Attachments and scripts** inside a PDF are removed in the copy that people open (Part D, Doc 11 §7.1).
+- **Encrypted files:** ClamAV cannot look inside, so it refuses them with `password`, also those that open without one (Phase 12, Part B).
 
 Decide here whether a PDF is digital or scanned, because extraction needs an
 explicit OCR setting for each file (§6.3).

@@ -640,7 +640,7 @@ For each one it locks the row and checks again, because a form may have used the
 **As built (Phase 11, Part A).** An upload of a PDF ends in the state `checking` and saves the event `EvidenceCheckRequested`. `check_file` (queue `ingestion`) scans the file. Then it is `available`, or `refused` with its content deleted, and the audit log has `evidence.checked` or `evidence.refused`. Photos need no scan (Doc 11 §9.4).
 
 - There is no claim. A scan changes nothing before its end, so it may run twice. The end locks the row and saves only if the file is still `checking`.
-- If the scanner does not give a clear answer, the file stays `checking`, and the task counts as done.
+- If the scanner does not give a clear answer, the file stays `checking`, and the task counts as done. A scan with ClamAV has 240 seconds for everything. While ClamAV loads new signatures, a scan waits, usually once a day for less than half a minute (ADR 0016).
 - `resume_file_checks` (every 10 minutes) asks again for files that no event will start: 15 minutes after the upload, 30 minutes after the first scan, and then each time after twice as long, up to 6 hours.
 
 ## 14. Notifications
