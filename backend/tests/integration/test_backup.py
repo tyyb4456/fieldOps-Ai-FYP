@@ -700,10 +700,14 @@ def test_a_file_without_a_row_is_found_and_not_deleted(
     (storage / ".work" / "x").mkdir(parents=True)
     (storage / ".work" / "x" / "document.pdf").write_bytes(b"x")
     os.utime(storage / ".work" / "x" / "document.pdf", (0, 0))
+    # A program was killed while it saved a file.
+    (storage / "imports" / "killed.part").write_bytes(b"x")
+    os.utime(storage / "imports" / "killed.part", (0, 0))
 
     assert run(["check-files"], settings=place.settings) == 0
     said = capsys.readouterr().out
     assert "1 have no row in the database\n  imports/old.csv" in said
+    assert "1 were only half written\n  killed.part" in said
     assert (storage / "imports" / "old.csv").exists()
 
 

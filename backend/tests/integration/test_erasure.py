@@ -338,6 +338,12 @@ def test_nothing_of_a_person_is_left(server: Server, capsys: pytest.CaptureFixtu
         (True,)
     ]
 
+    # When she comes back, she is somebody new.
+    account = server.sql("SELECT id FROM customer_accounts")[0][0]
+    contact = {"name": "Sara Khan", "email": email}
+    again = ok(server.http(ADMIN, f"/admin/customers/{account}/contacts", contact))
+    assert (again["change"], again["id"] == str(user_id)) == ("created", False)
+
     # Nobody can sign in with it, and the account at Clerk goes too.
     assert server.http(CUSTOMER, "/me").status_code == 403
     assert server.clerk.deleted == []
@@ -600,6 +606,38 @@ def test_what_breaks_off_is_finished_by_the_regular_job(
 
     assert life.places("Sara", *life.of("customer")) == {}
     assert server.sql("SELECT count(*) FROM erasures WHERE provider_done_at IS NULL") == [(0,)]
+
+
+def test_one_that_fails_does_not_hold_up_the_others(
+    server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two people have asked. The first one cannot be deleted at the moment."""
+    first, second = UUID(_user(server, CUSTOMER)["id"]), UUID(_user(server, TECHNICIAN)["id"])
+    for user_id, hours in ((first, 2), (second, 1)):
+        server.sql(
+            "INSERT INTO erasures (id, organization_id, kind, record_id, requested_at)"
+            " VALUES (gen_random_uuid(), :organization, 'person', :user,"
+            " now() - make_interval(hours => :ago))",
+            organization=server.world.organization_id,
+            user=user_id,
+            ago=hours,
+        )
+    broken = server.sql("SELECT id FROM erasures WHERE record_id = :id", id=first)[0][0]
+    still_open = "SELECT record_id FROM erasures WHERE finished_at IS NULL"
+    normal = Eraser.carry_out
+
+    def fail(self: Eraser, erasure_id: UUID) -> Any:
+        if erasure_id == broken:
+            raise RuntimeError("the disk is away")
+        return normal(self, erasure_id)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Eraser, "carry_out", fail)
+        server.regular_jobs()
+    assert server.sql(still_open) == [(first,)]
+
+    server.regular_jobs()
+    assert server.sql(still_open) == []
 
 
 # --- At Clerk -----------------------------------------------------------------------------

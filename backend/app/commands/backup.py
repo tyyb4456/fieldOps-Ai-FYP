@@ -36,6 +36,7 @@ from app.domain.backups import (
     BackupProblem,
     is_due,
 )
+from app.domain.retention.rules import HALF_FILE_HOURS
 from app.infrastructure.backup.check import read_everything
 from app.infrastructure.backup.folder import BackupFolder
 from app.infrastructure.backup.make import BackupMaker, MadeBackup
@@ -61,7 +62,7 @@ from app.infrastructure.execution.signs import (
     seen,
 )
 from app.infrastructure.observability.outages import Outage
-from app.infrastructure.storage.inventory import compare, expected_files
+from app.infrastructure.storage.inventory import compare, expected_files, half_written
 from app.workers.jobs import EVENT_JOBS, REGULAR_JOBS, Services
 from app.workers.workflow import LIFECYCLE_EVENTS
 
@@ -482,6 +483,7 @@ def check_files(settings: Settings, *, read_all: bool) -> int:
         with engine.connect() as connection:
             expected = expected_files(connection)
         found = compare(expected, settings.storage_folder, read_all=read_all)
+        halves = half_written(settings.storage_folder, older_than_s=HALF_FILE_HOURS * 3600)
         Signs(build_session_factory(engine)).set(LOST_FILES, value=found.lost)
     finally:
         engine.dispose()
@@ -490,6 +492,7 @@ def check_files(settings: Settings, *, read_all: bool) -> int:
         ("are missing", found.missing),
         ("have another size or content", found.damaged),
         ("have no row in the database", found.without_row),
+        ("were only half written", tuple(path.name for path in halves)),
     ):
         print(f"{len(keys)} {name}")
         for key in keys[:FEW]:

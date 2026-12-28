@@ -1067,7 +1067,14 @@ def finish_erasures(eraser: Eraser, provider: IdentityProvider) -> None:
         try:
             with alone(engine):
                 for erasure_id in waiting:
-                    eraser.carry_out(erasure_id)
+                    try:
+                        eraser.carry_out(erasure_id)
+                    except Exception:
+                        # The others go on. This one is tried again, and the state says that it
+                        # is still open.
+                        logger.exception(
+                            "a deletion on request failed", extra={"record_id": erasure_id}
+                        )
         except SomebodyElseError:
             logger.info("deletions on request wait for a backup or a migration")
     delete_at_provider(eraser.session_factory, provider)

@@ -33,7 +33,9 @@ class Erasure(CreatedAtMixin, TenantBase):
     __table_args__ = (
         # What the regular job and the state look for.
         Index(
-            "ix_erasures_open", "requested_at", postgresql_where=text("provider_done_at IS NULL")
+            "ix_erasures_open",
+            "requested_at",
+            postgresql_where=text("finished_at IS NULL OR provider_done_at IS NULL"),
         ),
         Index(None, "organization_id", "record_id"),
     )
