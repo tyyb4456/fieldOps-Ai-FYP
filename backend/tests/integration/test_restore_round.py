@@ -27,6 +27,7 @@ from tests.integration.servers import (
     new_server,
     own_redis,
 )
+from tests.integration.test_imports import SKILLS, Imports
 from tests.integration.test_intake import key
 from tests.integration.test_knowledge_text import _path, _published
 
@@ -119,6 +120,11 @@ def test_everything_is_lost_and_comes_back(
         invited = _new_person(before)
         _ok(http(ADMIN, "/admin/invitations", {"user_ids": [str(invited)]}))
 
+        # An import that an admin has just confirmed.
+        imports = Imports(http, before.factory, before.services)
+        confirmed = imports.checked(SKILLS)
+        assert imports.commit(confirmed).status_code == 202
+
         _command(before, "backup")
         sent_until_then = len(before.post.delivered)
 
@@ -133,6 +139,7 @@ def test_everything_is_lost_and_comes_back(
         before.regular_jobs()
         assert _status(before, with_a_worker) == C.PENDING_ASSIGNMENT_APPROVAL
         (invitation,) = before.clerk.sent
+        assert imports.shown(confirmed)["status"] == "completed"
         # The person has used it, so Clerk no longer shows it as open.
         before.clerk.invitations.clear()
         lost = _ok(
@@ -189,6 +196,13 @@ def test_everything_is_lost_and_comes_back(
                 # The one whose event was lost in Redis has gone on by itself.
                 assert _status(after, with_a_worker) == C.PENDING_ASSIGNMENT_APPROVAL
 
+                # The import was applied once in the data that came back.
+                imports = Imports(http, after.factory, after.services)
+                assert imports.shown(confirmed)["status"] == "completed"
+                assert imports.counts(confirmed, "create", "error") == {"create": 3, "error": 0}
+                codes = "SELECT count(*) FROM skill_catalog WHERE code IN ('S-1', 'S-2', 'S-3')"
+                assert after.sql(codes) == [(3,)]
+
                 # No number a second time: the customer has the old one in an email.
                 new = _ok(
                     http(
@@ -200,6 +214,10 @@ def test_everything_is_lost_and_comes_back(
                 assert _number(new) > _number(lost)
 
                 # The admins see what may have been sent, and can send it again.
+                people = _ok(http(ADMIN, "/admin/invitations?status=failed"))["items"]
+                assert [(one["user_id"], one["problem"]) for one in people] == [
+                    (str(invited), "unclear")
+                ]
                 failed = _ok(http(ADMIN, "/admin/emails/failed"))["items"]
                 assert failed and {one["problem"] for one in failed} == {"unclear"}
                 count = len(after.post.delivered)

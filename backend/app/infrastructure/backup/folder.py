@@ -277,6 +277,12 @@ class BackupFolder:
         with _disk():
             os.replace(unfinished, path)
 
+    def forget_file(self, name: str, sha256: str) -> None:
+        path = self.place_of(name, sha256)
+        if path is not None:
+            with _disk():
+                path.unlink()
+
     def file(self, name: str, sha256: str) -> Iterator[bytes]:
         path = self.place_of(name, sha256)
         if path is None:

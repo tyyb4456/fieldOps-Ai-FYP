@@ -290,6 +290,40 @@ def test_a_disk_that_writes_something_else_is_noticed(
     _fails(place, place.make, P.DAMAGED)
 
 
+def test_a_file_that_was_copied_badly_is_not_used_by_the_next_one(
+    place: Place, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The failed try leaves it behind. The next one must not believe that it is good."""
+    key = place.add_file(b"content" * 5_000)
+    write = folder_module._Careful.write
+
+    def wrong(self: Any, content: bytes, /) -> int:
+        return write(self, content[:-1] + b"?" if len(content) == 35_016 else content)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(folder_module._Careful, "write", wrong)
+        _fails(place, place.make, P.DAMAGED)
+
+    made = place.make()
+    sha = place.folder.contents(made.backup.id).files[key].sha256
+    assert b"".join(place.folder.file(key, sha)) == b"content" * 5_000
+
+
+def test_a_file_that_was_damaged_in_the_folder_is_copied_again(place: Place) -> None:
+    """Otherwise no backup would ever be good again."""
+    place.add_file(b"a file")
+    place.make()
+    (path,) = (place.folder.path / "files").rglob("*.sealed")
+    _change(path)
+    # Not every backup reads all files again. The one of each day does.
+    _fails(place, lambda: place.make(tried=False), P.DAMAGED)
+
+    made = place.make(tried=False)
+
+    assert made.copied_files == 1
+    assert run(["backup", "check"], settings=place.settings) == 0
+
+
 def test_a_full_disk_is_noticed_before_and_during(
     place: Place, monkeypatch: pytest.MonkeyPatch
 ) -> None:

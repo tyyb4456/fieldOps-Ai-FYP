@@ -9,6 +9,7 @@ it breaks off before the end, the database is still empty, and the same command 
 """
 
 import shutil
+import time
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime
@@ -126,10 +127,7 @@ class Restorer:
                     "SELECT count(*) FROM pg_tables"
                     " WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
                 ).fetchone()
-                others = connection.execute(
-                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                    " AND pid <> pg_backend_pid() AND backend_type = 'client backend'"
-                ).fetchone()
+                is_alone = _is_alone(connection)
                 roles = {
                     name
                     for (name,) in connection.execute("SELECT rolname FROM pg_roles").fetchall()
@@ -144,7 +142,7 @@ class Restorer:
                 "The database of DATABASE_URL has tables already. A backup goes only into an empty"
                 " one: make a new database, and set DATABASE_URL to it. The old one stays as it is."
             )
-        if others is None or others[0]:
+        if not is_alone:
             raise NotEmptyError(
                 "Another program uses this database. Stop the app, the workers, beat and the"
                 " dispatcher first."
@@ -196,12 +194,16 @@ class Restorer:
 
     # --- Doing ----------------------------------------------------------------------------
 
-    def bring_files(self, contents: Contents, keys: Collection[str]) -> int:
-        """Those that are not there in the right size. How many were written."""
+    def bring_files(
+        self, contents: Contents, keys: Collection[str], *, damaged: Collection[str] = ()
+    ) -> int:
+        """Those that are not there in the right size, and the ``damaged`` ones, whose size can be
+        right. How many were written."""
         storage, there = LocalFileStorage(self._storage), files_in(self._storage)
         written = 0
         for key in keys:
-            if key in there and _is(contents, key, there[key][0]):
+            is_there = key in there and _is(contents, key, there[key][0])
+            if is_there and key not in damaged:
                 continue
             # Its content was compared when its last piece came.
             storage.save(key, b"".join(self.folder.file(key, contents.files[key].sha256)))
@@ -211,6 +213,21 @@ class Restorer:
     def _forget_messages(self) -> None:
         with _redis(self.settings) as client:
             client.flushdb()
+
+
+def _is_alone(connection: psycopg.Connection) -> bool:
+    """Whether nobody else is connected. A check of Docker comes for a moment, so it looks again."""
+    for _ in range(5):
+        others = connection.execute(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+            " AND pid <> pg_backend_pid() AND backend_type = 'client backend'"
+        ).fetchone()
+        # Otherwise the same transaction sees the same list again.
+        connection.rollback()
+        if others is not None and not others[0]:
+            return True
+        time.sleep(0.5)
+    return False
 
 
 def _is(contents: Contents, key: str, size: int) -> bool:

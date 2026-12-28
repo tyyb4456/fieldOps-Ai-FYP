@@ -26,6 +26,7 @@ from app.domain.backups import (
 )
 from app.infrastructure.backup.check import (
     CannotTryError,
+    DamagedFileError,
     count_rows,
     read_everything,
     try_to_restore,
@@ -130,9 +131,7 @@ class BackupMaker:
                 # From here on everything is read from the disk again.
                 contents = self.folder.contents(backup_id)
                 try_it = should_try_restore(kind, last_tried, now=now)
-                read_everything(
-                    self.folder, self.tools, self.at, contents, files=try_it, new=copied
-                )
+                self._read_again(contents, all_files=try_it, copied=copied)
                 was_restored = self._try_restore(contents, size) if try_it else None
                 backup = self.folder.finish(
                     BackupInfo(
@@ -246,6 +245,7 @@ class BackupMaker:
             before = known.get(key)
             if before is not None and not self.folder.has_file(key, before.sha256):
                 before = self._sealed_again(key, before)
+                copied.add(key)
             now = there.get(key)
             if now is None or key in damaged:
                 if before is not None:
@@ -263,11 +263,12 @@ class BackupMaker:
                     if before is not None:
                         stored[key] = before
                     continue
-                if not self.folder.has_file(key, sha256):
-                    if self.folder.free_bytes() < size + STAYS_FREE:
-                        raise BackupError(BackupProblem.DISK_FULL)
-                    self.folder.add_file(key, sha256, _pieces(path))
-                    copied.add(key)
+                if self.folder.free_bytes() < size + STAYS_FREE:
+                    raise BackupError(BackupProblem.DISK_FULL)
+                # Also when it is there. It is in no good backup, so nobody has ever read that one:
+                # it can be from a try that has failed.
+                self.folder.add_file(key, sha256, _pieces(path))
+                copied.add(key)
             except FileNotFoundError:
                 continue  # Deleted meanwhile, on purpose.
             except OSError as error:
@@ -292,6 +293,15 @@ class BackupMaker:
         return file
 
     # --- Checking and deleting ------------------------------------------------------------
+
+    def _read_again(self, contents: Contents, *, all_files: bool, copied: set[str]) -> None:
+        try:
+            read_everything(self.folder, self.tools, self.at, contents, files=all_files, new=copied)
+        except DamagedFileError as error:
+            # Gone from here, so the next try copies it again from the app. Otherwise there would
+            # never be a good backup again.
+            self.folder.forget_file(error.key, error.sha256)
+            raise
 
     def _try_restore(self, contents: Contents, size: int) -> bool | None:
         try:

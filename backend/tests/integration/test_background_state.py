@@ -26,6 +26,7 @@ from app.common.types import OutboxStatus, TaskFailureStatus
 from app.config import AppEnv, EmailSenderChoice, MalwareScanner, Settings
 from app.domain.evidence.enums import EvidenceStatus
 from app.domain.knowledge.documents import JobStatus
+from app.domain.notifications.emails import AFTER_RESTORE
 from app.domain.notifications.enums import EmailStatus
 from app.domain.organizations.enums import InvitationStatus
 from app.domain.setup.imports import ImportProblem, ImportStatus
@@ -360,6 +361,9 @@ def test_refused_emails_of_the_last_hour(state: State) -> None:
     state.set(NotificationEmail, status=EmailStatus.FAILED, reason="refused", sent_at=None)
     assert state.look().refused_emails == 1
     state.set(NotificationEmail, updated_at=_ago(2 * HOUR))
+    assert state.look().refused_emails == 0
+    # After a restore an admin decides about these. The provider has refused none of them.
+    state.set(NotificationEmail, updated_at=_ago(MINUTE), reason=AFTER_RESTORE)
     assert state.look().refused_emails == 0
 
 

@@ -6,6 +6,8 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
     "celery>=5.7.0",
+    # The encryption of the backups. PyJWT needs it too.
+    "cryptography>=51.0.1",
     "fastapi[standard]>=0.165.0",
     "httpx>=0.29.0",
     "langchain==1.6.0",

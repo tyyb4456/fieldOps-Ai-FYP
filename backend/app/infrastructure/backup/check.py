@@ -25,6 +25,15 @@ class CannotTryError(Exception):
     """There is no space for a second database, or no right to make one."""
 
 
+class DamagedFileError(BackupError):
+    """One file of the app in the backups. Everything else can be good."""
+
+    def __init__(self, key: str, sha256: str, text: str) -> None:
+        self.key = key
+        self.sha256 = sha256
+        super().__init__(BackupProblem.DAMAGED, text)
+
+
 def count_rows(connection: psycopg.Connection) -> dict[str, int]:
     """Of every table, with its schema."""
     found = {}
@@ -55,8 +64,13 @@ def read_everything(
     )
     for key, file in contents.files.items():
         if files or key in new:
-            for _ in folder.file(key, file.sha256):
-                pass
+            try:
+                for _ in folder.file(key, file.sha256):
+                    pass
+            except BackupError as error:
+                if error.problem is not BackupProblem.DAMAGED:
+                    raise
+                raise DamagedFileError(key, file.sha256, error.text) from None
         elif folder.place_of(key, file.sha256) is None:
             raise BackupError(BackupProblem.DAMAGED, "A file of the backup is missing.")
 

@@ -27,6 +27,7 @@
 - Every protected use case checks authorization and tenant scope (Doc 04). Actor and organization come from the trusted context, never from request bodies or model output.
 - Ruff and mypy (strict) must pass. Prefer explicit types over `Any`.
 - New tables come with an Alembic migration. Migrations are never edited after they are merged.
+- A migration must not stop people who work, nor the version of the app that is still running (Doc 03 §13).
 
 **Frontend**
 - Layout follows Doc 10 §5. Route modules are thin; logic lives in `src/features/`.

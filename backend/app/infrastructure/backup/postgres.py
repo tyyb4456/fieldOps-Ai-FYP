@@ -27,8 +27,13 @@ from app.domain.backups import BackupError, BackupProblem
 # Inside of the container of the server.
 _PORT_INSIDE = "5432"
 _PIECE = 1024 * 1024
-# What the programs need besides the address of the database.
-_NEEDED = ("PATH", "SYSTEMROOT", "LD_LIBRARY_PATH", "HOME", "USERPROFILE", "DOCKER_HOST")
+# What the programs need besides the address of the database. The last two lines are for Docker,
+# which keeps its own settings in the folder of the person.
+_NEEDED = (
+    *("PATH", "SYSTEMROOT", "LD_LIBRARY_PATH", "TEMP", "TMP", "TMPDIR"),
+    *("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES"),
+    *("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "XDG_RUNTIME_DIR"),
+)
 _VERSION = re.compile(r"\(PostgreSQL\) (\d+)")
 
 

@@ -406,11 +406,8 @@ def _bring_lost_files(settings: Settings, restorer: Restorer) -> int:
     engine.dispose()
     found = compare(expected, settings.storage_folder, read_all=True)
     lost = (*found.missing, *found.damaged)
-    for key in found.damaged:
-        # In the right size, so it would look like the good one.
-        (settings.storage_folder / key).unlink()
     known = [key for key in lost if key in contents.files]
-    written = restorer.bring_files(contents, known)
+    written = restorer.bring_files(contents, known, damaged=found.damaged)
     print(f"{written} files are back. {len(lost) - len(known)} are in no backup.")
     return 0 if len(known) == len(lost) else 1
 
