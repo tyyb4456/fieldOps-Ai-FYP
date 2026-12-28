@@ -64,7 +64,7 @@ The owner thinks about these only then. The whole list, with what to consider, i
 
 ## Known traps in tests
 
-- Audit entries cannot be deleted in a test either. Use `SET LOCAL session_replication_role = replica` before a `TRUNCATE`, as in `test_demo_seed`.
+- Audit entries cannot be changed or deleted in a test either. Use `SET LOCAL session_replication_role = replica` first, as in `test_demo_seed`.
 - A new endpoint needs a row in `test_access_matrix`, a new use case an audit entry or a reason in `test_audit_coverage`.
 - The test that the process cannot look into its worker is skipped as root, so also in a cloud session. CI runs it.
 - Events of one transaction have the same `created_at`, so do not order by it.
