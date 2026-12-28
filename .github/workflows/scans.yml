@@ -1,0 +1,52 @@
+name: Scans
+
+# Known weak points in the packages (ADR 0016). Also every week, because new ones become known
+# without any change here.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: scans-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python packages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      # `uv audit` is still experimental, so its version is fixed here.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.32"
+      # An exception ends by itself when a fixed version exists. Each one needs its reason:
+      # GHSA-rr9w-vmjp-9cg9 (Pillow): only in ImageMath, which the app does not use.
+      - name: Known weak points
+        run: >-
+          uv audit --locked --preview-features audit-command
+          --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
+
+  npm:
+    name: npm packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Only "high" and "critical" stop a merge.
+      - name: Known weak points of the web app
+        run: npm audit --prefix frontend --audit-level=high
+      - name: Known weak points of the generator of the API types
+        run: npm audit --prefix frontend/api-types --audit-level=high

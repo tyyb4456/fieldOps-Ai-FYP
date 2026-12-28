@@ -126,7 +126,8 @@ class Settings(BaseSettings):
     db_statement_timeout_ms: int = Field(default=15_000, ge=100)
     db_connect_timeout_s: int = Field(default=5, ge=1)
 
-    redis_url: str = "redis://localhost:6379/0"
+    # The address of a server has a password in it.
+    redis_url: SecretStr = SecretStr("redis://localhost:6379/0")
 
     # The lifecycle workflow (Doc 06 §8, §13; ADR 0002). Connections for the checkpointer, in
     # each worker process.

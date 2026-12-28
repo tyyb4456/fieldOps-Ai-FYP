@@ -1234,6 +1234,25 @@ Close operational and security gaps before production deployment.
 19. Conduct end-to-end release rehearsal.
 20. Document incident response and ownership.
 
+### Parts (accepted 2026-12-27, ADR 0016)
+
+They need no server, no account and no money.
+
+| Part | Subject | Tasks | State |
+|---|---|---|---|
+| A | Scans of the packages, secrets, and what Resend documents | 5, 17 | Built |
+| B | Safe files: ClamAV, and no network for the processes that open a PDF | 6 | |
+| C | Access and audit: one matrix for all endpoints, the review of the tools, a switch for agents and tools, audit entries that cannot be changed | 1, 2, 3, 7 | |
+| D | Limits and abuse | 4 | |
+| E | Logs, state of the background work, alert rules | 8, 9, 10 | |
+| F | Backup, restore test, migrations with much data | 11 to 14 | |
+| G | How long data is kept | 6 | |
+| H | Load and failures | 15, 16 | |
+| I | Package for a server, release and rollback, runbooks, exit check | 10, 18, 19, 20 | |
+
+LLM tracing stays off, so its gate (§10.3) is not needed in this phase. Task 3 is done here with fake models. Real models
+follow after development.
+
 ### Deliverables
 
 - Production readiness checklist.
@@ -1246,6 +1265,42 @@ Close operational and security gaps before production deployment.
 ### Exit criteria
 
 Critical security, recovery, observability, and operational controls are implemented and verified. Any remaining risk is documented and formally accepted by the responsible owner.
+
+### After development is complete
+
+The owner decided on 2026-12-27 to think about these points only when the app is complete. Until then nothing here is
+built, bought or asked for. **Real customers do not use the app before the points marked with * are done.**
+
+**To decide**
+
+1. **\* The licence.** There is no licence file, so nobody else has the right to use the code. PyMuPDF is AGPL-3.0 or
+   paid (ADR 0014, decision 19). To think about:
+   - Does the university, a teammate or an employer have rights in the code?
+   - Will there be a closed or commercial product? Then the AGPL does not fit. The paid licence or another loader is
+     needed.
+   - `pymupdf_layout` and `pymupdf4llm` come with PyMuPDF and name no licence in their packages. Ask Artifex, or find it
+     in their documentation.
+   - The model file of Xenova names no licence of its own (ADR 0014, decision 41).
+   - If it is the AGPL: a `LICENSE` file, and a link to the source in the app. The recommendation was AGPL-3.0 for the
+     whole repository. What was published once cannot be taken back.
+2. **\* Where the app runs.** The recommendation is one Linux server with about 8 GB of memory. A platform without a disk
+   of its own needs a cloud store for files first.
+3. **\* The provider of the model for real data**, with a contract about the data, and the budget. Without it the app runs
+   with the form and without the chat.
+
+**To build, without money**
+
+4. **The chat only for questions about manuals** (Phase 10, "After the app is complete"). Build it before point 8.
+   Otherwise the evaluation has to be paid twice.
+
+**Costs money, or needs an account**
+
+5. **\* A server for staging**, with secrets, a copy of the backups in another place, a check from outside that warns the
+   owner, a scan of the images, and one release, rollback and restore on it.
+6. **\* Measurements on it:** the time of a search, and time and memory for real manuals on Linux.
+7. **\* Emails:** an account at Resend, a verified domain, and one real email that the owner sends by hand (README).
+8. **The evaluation of all agents with a paid model**, before real customers use the chat. The full evaluations of the
+   Admin and the Technician Agent have never had a real run.
 
 ---
 

@@ -1058,8 +1058,10 @@ immediately.
 
 **Still open** (business or domain decisions, not details to guess in migrations)
 
-1.  Audit data requirements and retention periods.
-2.  A cloud storage provider, how long files are kept, and a virus scanner for servers (Doc 11 §9.4). Today files stay in a local folder until the complaint data is deleted.
+1.  Audit data requirements. The periods are in ADR 0016.
+2.  A virus scanner for servers (Doc 11 §9.4): ClamAV, in Phase 12, Part B.
+
+How long data is kept is decided and built in Phase 12, Part G (ADR 0016). Until then files stay in a local folder. A cloud store is needed only for several machines.
 
 ## 16. Summary
 

@@ -35,6 +35,7 @@ from app.common.exceptions import (
 from app.common.types import OutboxStatus
 from app.config import EmailSenderChoice, Settings
 from app.domain.complaints.enums import ComplaintStatus, Severity
+from app.domain.notifications.emails import KEY_OF_ANOTHER_TEXT
 from app.domain.notifications.enums import EmailSkip, EmailStatus, NotificationType
 from app.domain.organizations.enums import MembershipStatus, OrganizationStatus, Role, UserStatus
 from app.domain.work_orders.enums import CompletionOutcome
@@ -1042,6 +1043,25 @@ def test_send_again_makes_no_second_email_of_an_unclear_one(mail: Mail, http: Ht
 
     assert mail.email(N.COMPLAINT_NOT_ACCEPTED).status is S.SENT
     assert len(mail.post.delivered) == 1
+
+
+def test_send_again_works_when_the_text_has_changed(mail: Mail, http: Http) -> None:
+    """After an update of the app, the provider refuses the old key with the new text."""
+    mail.at(C.REJECTED)
+    mail.post.then = UnclearOutcomeError()
+    mail.work()
+    mail.post.error = EmailRefusedError(details={"error_class": KEY_OF_ANOTHER_TEXT})
+    mail.later()
+    mail.work()
+    mail.post.error = None
+    (shown,) = http(Role.ADMIN, FAILED).json()["items"]
+    assert shown["problem"] == "unclear"
+
+    assert http(Role.ADMIN, _again(shown["email_id"]), {}).status_code == 202
+    mail.work()
+
+    assert mail.email(N.COMPLAINT_NOT_ACCEPTED).status is S.SENT
+    assert mail.post.asked[0] == mail.post.asked[1] != mail.post.asked[2]
 
 
 def test_send_again_after_a_day_uses_a_new_key(mail: Mail, http: Http) -> None:

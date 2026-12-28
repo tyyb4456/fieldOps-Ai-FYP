@@ -67,7 +67,7 @@ def build_celery(
 ) -> Celery:
     """``services`` and ``workflows`` are called in the worker, never when the application is
     built."""
-    app = Celery("fieldops", broker=settings.redis_url, set_as_current=False)
+    app = Celery("fieldops", broker=settings.redis_url.get_secret_value(), set_as_current=False)
     app.conf.update(
         task_default_queue=Queue.GENERAL.value,
         # ``worker`` without ``-Q`` listens to these. Celery makes the others when a message is

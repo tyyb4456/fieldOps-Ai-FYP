@@ -44,6 +44,8 @@ class ComplaintForEmail:
 class EmailRecord:
     id: UUID
     status: EmailStatus
+    # Why it was skipped or has failed.
+    reason: str | None
     # How often an admin asked for it again. A part of the key for the provider.
     send_number: int
     # When it was asked for the last time, by the change or by an admin.

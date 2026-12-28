@@ -5,6 +5,7 @@ import time
 from urllib.parse import urlsplit
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import func, update
 
 from app.common.types import OutboxStatus
@@ -25,7 +26,7 @@ def test_without_redis_the_event_waits_and_is_sent_later(proof: Proof) -> None:
     try:
         app = build_celery(
             proof.settings.model_copy(
-                update={"redis_url": f"redis://127.0.0.1:{proxy.port}{url.path}"}
+                update={"redis_url": SecretStr(f"redis://127.0.0.1:{proxy.port}{url.path}")}
             )
         )
         app.conf.broker_transport_options = {

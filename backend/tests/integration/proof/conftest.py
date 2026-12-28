@@ -19,6 +19,7 @@ from uuid import UUID, uuid4
 import pytest
 import redis
 from celery import Celery
+from pydantic import SecretStr
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -77,7 +78,9 @@ class Proof:
         self.prefix = prefix
         self.folder = folder
         self.processes: list[tuple[str, subprocess.Popen[bytes]]] = []
-        self.client: Celery = build_celery(settings.model_copy(update={"redis_url": REDIS_URL}))
+        self.client: Celery = build_celery(
+            settings.model_copy(update={"redis_url": SecretStr(REDIS_URL)})
+        )
         self.client.conf.broker_transport_options = {
             **self.client.conf.broker_transport_options,
             "global_keyprefix": prefix,

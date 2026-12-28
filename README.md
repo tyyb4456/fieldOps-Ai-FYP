@@ -253,7 +253,7 @@ cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
 
 Integration tests create their own temporary databases and drop them. They never touch your development data. The end-to-end tests start the app and the backend themselves, with an empty database `fieldops_e2e`.
 
-CI (`.github/workflows/ci.yml`) runs all of the above on every pull request.
+CI (`.github/workflows/ci.yml`) runs all of the above on every pull request. `.github/workflows/scans.yml` also looks for known weak points in the packages, and does so every Monday too. To look yourself, run `uv audit` in `backend/` and `npm audit` in `frontend/`.
 
 ## Database migrations
 

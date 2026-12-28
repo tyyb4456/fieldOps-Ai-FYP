@@ -60,7 +60,7 @@ def ready(request: Request, response: Response) -> Readiness:
     state = request.app.state
     checks: dict[str, CheckStatus] = {
         "database": check_database(state.engine),
-        "redis": check_redis(state.settings.redis_url),
+        "redis": check_redis(state.settings.redis_url.get_secret_value()),
     }
     if checks["database"] == "failed":
         response.status_code = 503

@@ -130,7 +130,7 @@ def line(session_factory: Factory, db_settings: Settings) -> Iterator[Line]:
     yield Line(app, session_factory, script, world)
     app.close()
     runtime.checkpoints.close()
-    with redis.Redis.from_url(url) as client:
+    with redis.Redis.from_url(url.get_secret_value()) as client:
         for name in client.scan_iter(f"{prefix}*"):
             client.delete(name)
 

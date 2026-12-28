@@ -153,6 +153,7 @@ def test_allowed_addresses(only_to: list[str], deployed: bool, address: str, all
         ("service_unavailable", False, EmailProblem.SERVICE_UNAVAILABLE),
         ("service_unavailable", True, EmailProblem.UNCLEAR),
         ("no_clear_answer", True, EmailProblem.UNCLEAR),
+        ("key_of_another_text", False, EmailProblem.UNCLEAR),
         ("waited_too_long", False, EmailProblem.TOO_OLD),
         ("invalid_api_key", False, EmailProblem.REFUSED),
     ],
