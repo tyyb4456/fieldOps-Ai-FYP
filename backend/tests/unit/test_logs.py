@@ -113,6 +113,15 @@ def test_ids_times_and_numbers_stay() -> None:
         assert _line(_record("app.x", "m", problem=text))["problem"] == text
 
 
+def test_a_field_for_an_id_holds_only_an_id() -> None:
+    """Events from before this rule can still have the request ID of a client."""
+    good = [str(uuid4()), f"req_{uuid4().hex}"]
+    for text in good:
+        assert _line(_record("app.x", "m", request_id=text))["request_id"] == text
+    line = _line(_record("app.x", "m", request_id="Sara-Khan", chunk_ids=[good[0], "Sara Khan"]))
+    assert (line["request_id"], line["chunk_ids"]) == ("[removed]", [good[0], "[removed]"])
+
+
 def test_only_known_fields_are_written() -> None:
     line = _line(_record("app.x", "m", status=200, note="Sara Khan", token="abc"))
 
@@ -184,9 +193,8 @@ def test_every_field_that_we_log_is_in_the_list() -> None:
                 used = {one.arg for one in node.keywords if one.arg}
             for keyword in node.keywords:
                 if keyword.arg == "extra" and isinstance(keyword.value, ast.Dict):
-                    used = {
-                        one.value for one in keyword.value.keys if isinstance(one, ast.Constant)
-                    }
+                    names = [getattr(one, "value", None) for one in keyword.value.keys]
+                    used = {one for one in names if isinstance(one, str)}
             assert used <= LOG_FIELDS, f"{path.relative_to(APP)}:{node.lineno}"
 
 

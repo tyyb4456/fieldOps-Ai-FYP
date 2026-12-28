@@ -11,19 +11,18 @@ APP = Path(__file__).resolve().parents[2] / "app"
 
 
 def _saved_events() -> set[str]:
-    """Every text that is given as ``event_type``, also through a constant."""
-    constants: dict[str, str] = {}
-    texts: set[str] = set()
+    """Every text that is given as ``event_type``, and every constant for one."""
+    found: set[str] = set()
     for path in APP.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
-                for target in node.targets:
-                    if isinstance(target, ast.Name) and target.id.endswith("_EVENT"):
-                        constants[target.id] = str(node.value.value)
-            elif isinstance(node, ast.keyword) and isinstance(node.value, ast.Constant):
-                if node.arg == "event_type":
-                    texts.add(str(node.value.value))
-    return texts | set(constants.values())
+            value = getattr(node, "value", None)
+            if not isinstance(value, ast.Constant):
+                continue
+            names = [getattr(one, "id", "") for one in getattr(node, "targets", ())]
+            is_constant = any(name.endswith("_EVENT") for name in names)
+            if is_constant or (isinstance(node, ast.keyword) and node.arg == "event_type"):
+                found.add(str(value.value))
+    return found
 
 
 def test_no_event_waits_for_ever() -> None:

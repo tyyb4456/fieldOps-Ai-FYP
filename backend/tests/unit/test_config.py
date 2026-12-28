@@ -167,3 +167,11 @@ def test_emails_are_off_and_need_a_key_and_a_sender() -> None:
         with pytest.raises(ValidationError, match="needs RESEND_API_KEY and EMAIL_FROM") as refused:
             Settings(email_sender=EmailSenderChoice.RESEND, _env_file=None, **values)  # type: ignore[arg-type]
         assert "made-up" not in str(refused.value)
+
+
+def test_a_server_logs_neither_more_nor_less_than_info() -> None:
+    """DEBUG of a library holds whole requests. With WARNING, nobody sees who opened a file."""
+    assert _deployed().log_level == "INFO"
+    for level in ("DEBUG", "WARNING", "ERROR"):
+        with pytest.raises(ValidationError, match="LOG_LEVEL must be INFO"):
+            _deployed(log_level=level)

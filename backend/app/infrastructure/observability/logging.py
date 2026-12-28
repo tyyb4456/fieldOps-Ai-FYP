@@ -117,6 +117,8 @@ _OURS = "app."
 _STANDARD_ATTRS = frozenset(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
 REMOVED = "[removed]"
 _VALUE = "[value]"
+# As ``new_request_id`` makes them.
+_REQUEST_ID = re.compile(r"req_[0-9a-f]{32}")
 
 _PERSONAL: tuple[tuple[re.Pattern[str], str], ...] = (
     # Name and password in an address. First, or the rest looks like an email address.
@@ -140,6 +142,8 @@ def without_personal(text: str) -> str:
 
 
 def _is_id(text: str) -> bool:
+    if _REQUEST_ID.fullmatch(text):
+        return True
     try:
         UUID(text)
     except ValueError:
@@ -147,13 +151,16 @@ def _is_id(text: str) -> bool:
     return True
 
 
-def _written(value: object) -> object:
+def _written(name: str, value: object) -> object:
     if value is None or isinstance(value, bool | int | float):
         return value
     if isinstance(value, list | tuple | set | frozenset):
-        return [_written(item) for item in value]
+        return [_written(name, item) for item in value]
     text = str(value)
-    return text if _is_id(text) else without_personal(text)
+    if _is_id(text):
+        return text
+    # An ID can come from a message or an old event, and then it could be any text.
+    return REMOVED if name.endswith(("_id", "_ids")) else without_personal(text)
 
 
 def _numbers_only(args: object) -> object:
@@ -188,7 +195,7 @@ class JsonFormatter(logging.Formatter):
             given.update(extra)
         for name, value in given.items():
             if name in LOG_FIELDS:
-                entry[name] = _written(value)
+                entry[name] = _written(name, value)
         if left_out := sorted(set(given) - LOG_FIELDS):
             entry["left_out"] = left_out
         if record.exc_info and record.exc_info[1] is not None:
