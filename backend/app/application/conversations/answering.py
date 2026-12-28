@@ -59,6 +59,7 @@ class _Writer:
         self._next_save = 0.0
         self._tools: dict[str, UUID] = {}
         self.has_text = False
+        self.model_calls = self.input_tokens = self.output_tokens = 0
 
     def _save(
         self,
@@ -128,6 +129,9 @@ class _Writer:
             uow.commit()
 
     def model_called(self, call: ModelCalled) -> None:
+        self.model_calls += 1
+        self.input_tokens += call.input_tokens
+        self.output_tokens += call.output_tokens
         with self._open_unit_of_work(self._actor) as uow:
             uow.runs.count_model_call(self._run_id, call)
             uow.commit()
@@ -199,18 +203,29 @@ class AnswerMessage:
             )
         )
         # Closed at once when the run was ended by others, so it does not go on for nobody.
-        with closing(outputs):
-            for output in outputs:
-                if isinstance(output, TextPiece):
-                    writer.text(output.text)
-                elif isinstance(output, Sources):
-                    writer.sources(output)
-                elif isinstance(output, ToolStarted):
-                    writer.tool_started(output)
-                elif isinstance(output, ToolEnded):
-                    writer.tool_ended(output)
-                else:
-                    writer.model_called(output)
+        try:
+            with closing(outputs):
+                for output in outputs:
+                    if isinstance(output, TextPiece):
+                        writer.text(output.text)
+                    elif isinstance(output, Sources):
+                        writer.sources(output)
+                    elif isinstance(output, ToolStarted):
+                        writer.tool_started(output)
+                    elif isinstance(output, ToolEnded):
+                        writer.tool_ended(output)
+                    else:
+                        writer.model_called(output)
+        finally:
+            if writer.model_calls:
+                logger.info(
+                    "a model was used",
+                    extra={
+                        "model_calls": writer.model_calls,
+                        "input_tokens": writer.input_tokens,
+                        "output_tokens": writer.output_tokens,
+                    },
+                )
         writer.flush()
         # An answer without a word is no answer.
         return writer.has_text

@@ -293,7 +293,7 @@ def retry_event(session_factory: sessionmaker[Session], event_id: UUID, reason: 
         from_status = str(event.status)
         event.status = OutboxStatus.PENDING
         event.attempt_count = 0
-        event.available_at = datetime.now(UTC)
+        event.available_at = event.due_at = datetime.now(UTC)
         event.dispatched_at = None
         event.last_error = None
         event.claimed_by = None

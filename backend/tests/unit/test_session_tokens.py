@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from app.common.exceptions import AuthenticationRequiredError, ServiceUnavailableError
 from app.infrastructure.external_services.clerk_tokens import KEY_CACHE_S, ClerkSessionVerifier
+from app.infrastructure.observability.context import current_log_fields, log_fields
 from tests.clerk import ISSUER, FakeKeyServer, SigningKey, build_verifier, claims, key_server, sign
 
 KEY = SigningKey.new()
@@ -118,13 +119,13 @@ def test_small_clock_differences_are_tolerated(verifier: ClerkSessionVerifier) -
 
 
 @pytest.mark.parametrize("case", REFUSED)
-def test_bad_tokens_are_refused(
-    verifier: ClerkSessionVerifier, caplog: pytest.LogCaptureFixture, case: str
-) -> None:
-    with caplog.at_level(logging.INFO), pytest.raises(AuthenticationRequiredError):
-        verifier.verify(REFUSED[case]())
+def test_bad_tokens_are_refused(verifier: ClerkSessionVerifier, case: str) -> None:
+    # The reason goes into the one line of the request.
+    with log_fields():
+        with pytest.raises(AuthenticationRequiredError):
+            verifier.verify(REFUSED[case]())
 
-    assert [vars(record).get("refusal") for record in caplog.records] == [REASONS[case]]
+        assert current_log_fields() == {"refusal": REASONS[case]}
 
 
 def test_keys_named_in_the_token_are_ignored(verifier: ClerkSessionVerifier) -> None:
@@ -140,11 +141,13 @@ def test_refusals_never_log_the_token(
     verifier: ClerkSessionVerifier, caplog: pytest.LogCaptureFixture
 ) -> None:
     token = REFUSED["wrong authorized party"]()
-    with caplog.at_level(logging.DEBUG), pytest.raises(AuthenticationRequiredError):
-        verifier.verify(token)
+    with caplog.at_level(logging.DEBUG), log_fields():
+        with pytest.raises(AuthenticationRequiredError):
+            verifier.verify(token)
+        fields = current_log_fields()
 
-    logged = " ".join(str(vars(record)) for record in caplog.records)
-    assert "authorized_party" in logged
+    logged = " ".join(str(vars(record)) for record in caplog.records) + str(fields)
+    assert fields == {"refusal": "authorized_party"}
     assert token not in logged
     assert "evil.example.test" not in logged
 

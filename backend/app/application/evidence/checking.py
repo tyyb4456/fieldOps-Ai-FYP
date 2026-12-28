@@ -84,7 +84,7 @@ class CheckFile:
             # The file goes on waiting, and ``ResumeFileChecks`` asks for it again.
             logger.warning(
                 "a file was not checked",
-                extra={"evidence_id": str(evidence_id), "problem": error.problem.value},
+                extra={"file_id": str(evidence_id), "problem": error.problem.value},
             )
             with self._open_unit_of_work(worker) as uow:
                 uow.receipts.add(event_id, self.consumer)

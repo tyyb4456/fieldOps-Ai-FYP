@@ -19,8 +19,10 @@ from app.common.exceptions import (
 )
 from app.domain.organizations.rules import normalize_email
 from app.infrastructure.external_services.rate_limits import retry_after
+from app.infrastructure.observability.outages import Outage
 
 logger = logging.getLogger(__name__)
+_OUTAGE = Outage(logger, "clerk request failed", "Clerk answers again", level=logging.ERROR)
 
 API_URL = "https://api.clerk.com/v1"
 API_VERSION = "2025-11-10"
@@ -114,7 +116,7 @@ class ClerkClient:
         try:
             response = self._http.request(method, path, **kwargs)
         except httpx.HTTPError as error:
-            logger.error("clerk request failed", extra={"error_type": type(error).__name__})
+            _OUTAGE.failed(error)
             raise ServiceUnavailableError() from None
         if response.status_code == 429:
             # For example more than 100 invitations in one hour.
@@ -122,8 +124,9 @@ class ClerkClient:
             raise PostponedError(retry_after(response))
         # A wrong secret key (401, 403) is our problem, and it can be fixed and retried.
         if response.status_code in (401, 403) or response.status_code >= 500:
-            logger.error("clerk request failed", extra={"status": response.status_code})
+            _OUTAGE.failed(f"http_{response.status_code}")
             raise ServiceUnavailableError()
+        _OUTAGE.worked()
         return response
 
     @staticmethod

@@ -59,6 +59,46 @@
         }
       }
     },
+    "/health/background": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Background",
+        "description": "How the dispatcher, the workers and beat are. For a check from outside.\n\n`critical` comes with 503. The answer can be 30 seconds old.",
+        "operationId": "background",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Background"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Background"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 503 Background"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -23766,6 +23806,19 @@
         ],
         "title": "AvailabilityPage"
       },
+      "Background": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/Level"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "Background",
+        "description": "One word. The command ``python -m app.commands state`` says why."
+      },
       "BlockedComplaintOut": {
         "properties": {
           "complaint": {
@@ -28894,6 +28947,15 @@
         ],
         "title": "KnowledgeSearchRequest",
         "description": "Whose documents, and which of them this person may find, is never said here."
+      },
+      "Level": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warning",
+          "critical"
+        ],
+        "title": "Level"
       },
       "LinkedComplaint": {
         "properties": {

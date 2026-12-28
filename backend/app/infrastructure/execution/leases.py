@@ -175,12 +175,12 @@ class HeldLease:
                 )
             except Exception:
                 logger.warning(
-                    "workflow lease was not renewed", extra={"run_id": str(self._run_id)}
+                    "workflow lease was not renewed", extra={"workflow_id": self._run_id}
                 )
                 continue
             if not held:
                 self._lost.set()
-                logger.warning("workflow lease was taken over", extra={"run_id": str(self._run_id)})
+                logger.warning("workflow lease was taken over", extra={"workflow_id": self._run_id})
                 return
 
     def __exit__(
@@ -198,5 +198,5 @@ class HeldLease:
             except Exception:
                 # It runs out by itself.
                 logger.warning(
-                    "workflow lease was not released", extra={"run_id": str(self._run_id)}
+                    "workflow lease was not released", extra={"workflow_id": self._run_id}
                 )

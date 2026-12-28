@@ -69,12 +69,12 @@ def client(app: FastAPI) -> TestClient:
 def test_errors_map_to_the_contract(client: TestClient, index: int) -> None:
     _, status, code = CASES[index]
 
-    response = client.get(f"/raise/{index}", headers={"X-Request-ID": "abc-123"})
+    response = client.get(f"/raise/{index}")
 
     assert response.status_code == status
     error = response.json()["error"]
     assert error["code"] == code
-    assert error["request_id"] == "abc-123"
+    assert error["request_id"] == response.headers["X-Request-ID"]
     assert set(error) == {"code", "message", "details", "request_id"}
     assert SECRET_TEXT not in response.text
 
@@ -139,23 +139,27 @@ def test_unknown_route_and_method_use_the_envelope(client: TestClient) -> None:
     assert "GET" in wrong_method.headers["allow"]
 
 
-@pytest.mark.parametrize("bad", ["", "a" * 65, 'x" injected="1', "with space"])
-def test_bad_request_ids_are_replaced(client: TestClient, bad: str) -> None:
-    returned = client.get("/health/live", headers={"X-Request-ID": bad}).headers["X-Request-ID"]
+def test_the_request_id_is_always_our_own(client: TestClient) -> None:
+    """A client could write a name into it, and it is kept in the audit for years (ADR 0016)."""
+    theirs = "sara.khan-03001234567"
+    returned = {
+        client.get("/health/live", headers={"X-Request-ID": theirs}).headers["X-Request-ID"]
+        for _ in range(2)
+    }
 
-    assert returned != bad
-    assert returned.startswith("req_")
+    assert len(returned) == 2
+    assert all(one.startswith("req_") for one in returned)
 
 
 def test_unhandled_errors_keep_cors_and_request_id_headers(client: TestClient) -> None:
     response = client.get(
         f"/raise/{len(CASES) - 1}",
-        headers={"Origin": "http://localhost:5173", "X-Request-ID": "abc"},
+        headers={"Origin": "http://localhost:5173"},
     )
 
     assert response.status_code == 500
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
-    assert response.headers["X-Request-ID"] == "abc"
+    assert response.headers["X-Request-ID"].startswith("req_")
 
 
 def test_request_log_has_route_template_and_request_id(
@@ -165,11 +169,11 @@ def test_request_log_has_route_template_and_request_id(
     handler = next(h for h in logging.getLogger().handlers if h.get_name() == "fieldops-json")
     monkeypatch.setattr(handler, "stream", output)
 
-    client.get("/raise/3?email=person@example.com", headers={"X-Request-ID": "trace-me"})
+    returned = client.get("/raise/3?email=person@example.com").headers["X-Request-ID"]
 
     lines = [json.loads(line) for line in output.getvalue().splitlines()]
     finished = next(line for line in lines if line["message"] == "request finished")
-    assert finished["request_id"] == "trace-me"
+    assert finished["request_id"] == returned
     assert finished["route"] == "/raise/{index}"
     assert finished["status"] == 404
     assert all("person@example.com" not in json.dumps(line) for line in lines)
@@ -180,7 +184,6 @@ def test_request_log_has_route_template_and_request_id(
     [
         ("/api/v1/me", "/api/v1/me"),
         ("/api/v1/admin/members/123", "/api/v1/admin/members/{member_id}"),
-        ("/health/live", "/health/live"),
         ("/nothing-here", "unmatched"),
     ],
 )
@@ -194,25 +197,8 @@ def test_request_log_shows_the_full_route(
     assert vars(finished)["route"] == route
 
 
-def _format(formatter: JsonFormatter, record: logging.LogRecord) -> dict[str, object]:
-    parsed: dict[str, object] = json.loads(formatter.format(record))
-    return parsed
-
-
-def _record(**extra: object) -> logging.LogRecord:
-    return logging.getLogger("t").makeRecord("t", 20, "f", 1, "hello", (), None, extra=extra)
-
-
-def test_sensitive_extra_fields_are_redacted() -> None:
-    formatter = JsonFormatter(env="test", include_exception_messages=True)
-
-    line = _format(
-        formatter,
-        _record(access_token="abc", nested={"password": "abc", "ok": 1}, database_url="abc"),
-    )
-
-    assert "abc" not in json.dumps(line)
-    assert line["nested"] == {"password": "[redacted]", "ok": 1}
+def _record() -> logging.LogRecord:
+    return logging.getLogger("t").makeRecord("t", 20, "f", 1, "hello", (), None)
 
 
 @pytest.mark.parametrize("include", [True, False])

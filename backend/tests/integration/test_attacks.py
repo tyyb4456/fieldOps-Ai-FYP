@@ -59,7 +59,7 @@ CHAT = {
 }
 
 
-_CONTENT = "SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY id), '')) FROM {} t"
+_CONTENT = "SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) FROM {} t"
 
 
 def everything(factory: Factory) -> dict[str, str]:

@@ -487,7 +487,7 @@ MATRIX: dict[str, Row] = {
     "GET /operations/{operation_id}": row(A, whose=ORG),
 }
 
-WITHOUT_SIGN_IN = {"GET /health/live", "GET /health/ready"}
+WITHOUT_SIGN_IN = {"GET /health/live", "GET /health/ready", "GET /health/background"}
 
 _RECORDS: dict[str, type[TenantBase]] = {
     "action_id": PreparedAction,

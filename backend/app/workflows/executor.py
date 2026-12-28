@@ -182,7 +182,6 @@ class WorkflowExecutor:
                 "workflow_id": str(event.run_id),
                 "kind": event.kind,
                 "outcome": outcome,
-                "correlation_id": event.correlation_id,
             },
         )
         return outcome

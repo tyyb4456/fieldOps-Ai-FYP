@@ -954,6 +954,13 @@ prompt contents. Workflow traces in the LLM tracing vendor follow Doc 11
 §16.6: node inputs and outputs are masked, and workflow state should hold
 IDs and short summaries rather than raw complaint text where possible.
 
+**As built (Phase 12, Part E, ADR 0016).** Each line of a workflow task has the request, event,
+task, workflow, complaint and organization. `python -m app.commands state` shows runs that
+stall (a warning after 10 minutes) and runs that were given up (critical, until somebody
+recovers or dismisses them). A run that waits for a person is no problem, however long. The
+checkpointer names the one type of ours that it may read (`Waiting`): LangGraph warned about it
+at each read, and says that a later version will refuse it.
+
 ## 17. Testing strategy
 
 ### Unit tests

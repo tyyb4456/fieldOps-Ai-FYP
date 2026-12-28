@@ -22,6 +22,8 @@ from redis.retry import Retry
 
 from app.application.limits import Limited, Limits, limit_reached
 from app.config import Settings
+from app.infrastructure.observability.context import add_log_fields
+from app.infrastructure.observability.outages import Outage
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +80,11 @@ class RedisLimits:
         )
         self._take = self._client.register_script(_TAKE)
         self._lock = threading.Lock()
+        self._outage = Outage(
+            logger,
+            "no limits, because Redis cannot be reached",
+            "Redis is back, and with it the limits",
+        )
         # Until then nobody asks Redis. 0: it works.
         self._paused_until = 0.0
 
@@ -97,8 +104,8 @@ class RedisLimits:
             return
         self._works()
         if wait > 0:
-            # The person is not in this line: the request has its own.
-            logger.info("limit reached", extra={"limit": what.value})
+            # In the line of the request, which also says who it was.
+            add_log_fields(limit=what.value)
             raise limit_reached(what, retry_after=wait / 1_000_000)
 
     def close(self) -> None:
@@ -116,19 +123,13 @@ class RedisLimits:
 
     def _pause(self, error: redis.RedisError) -> None:
         with self._lock:
-            is_new = self._paused_until == 0
             self._paused_until = time.monotonic() + PAUSE
-        if is_new:
-            logger.warning(
-                "no limits, because Redis cannot be reached",
-                extra={"error_type": type(error).__name__},
-            )
+        self._outage.failed(error)
 
     def _works(self) -> None:
         with self._lock:
-            was_away, self._paused_until = self._paused_until > 0, 0.0
-        if was_away:
-            logger.info("Redis is back, and with it the limits")
+            self._paused_until = 0.0
+        self._outage.worked()
 
 
 def build_limits(settings: Settings) -> Limits:

@@ -1,5 +1,6 @@
 """Documents of the knowledge base, for admins (Doc 09 §14.1, §14.2)."""
 
+import logging
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -52,6 +53,8 @@ from app.domain.knowledge.documents import (
     DocType,
     VersionStatus,
 )
+
+logger = logging.getLogger(__name__)
 
 # The body limit lets only the two upload routes have a file of 50 MB.
 router = APIRouter(prefix="/knowledge/documents", tags=["knowledge"])
@@ -244,7 +247,17 @@ def get_document_version_file(
 ) -> FileResponse:
     """The document as a PDF, without scripts and attachments. Technicians only get what is
     published, admins every version whose file was checked and is still there."""
-    return download(OpenDocument(uow, storage).execute(actor, document_id, version_id))
+    found = OpenDocument(uow, storage).execute(actor, document_id, version_id)
+    logger.info(
+        "file opened",
+        extra={
+            "document_id": document_id,
+            "version_id": version_id,
+            "preview": False,
+            "kind": found.content_type,
+        },
+    )
+    return download(found)
 
 
 @router.post("/{document_id}/versions/{version_id}/publish")

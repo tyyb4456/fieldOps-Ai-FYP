@@ -14,6 +14,7 @@ import threading
 
 import psycopg
 from langgraph.checkpoint.postgres import PostgresSaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 from sqlalchemy.engine import make_url
@@ -27,6 +28,12 @@ def checkpoint_conninfo(settings: Settings) -> str:
     """The same database as the app, in the form that psycopg reads."""
     url = make_url(settings.database_url.get_secret_value()).set(drivername="postgresql")
     return url.render_as_string(hide_password=False)
+
+
+def _serializer() -> JsonPlusSerializer:
+    """Only this type of ours is in a checkpoint. LangGraph reads it with a warning when it is not
+    named, and says that a later version will refuse it. Then no waiting run could go on."""
+    return JsonPlusSerializer(allowed_msgpack_modules=[("app.workflows.executor", "Waiting")])
 
 
 def _options(settings: Settings) -> str:
@@ -85,7 +92,7 @@ class Checkpoints:
                     timeout=self._settings.db_connect_timeout_s,
                     open=True,
                 )
-                self._saver = PostgresSaver(self._pool)
+                self._saver = PostgresSaver(self._pool, serde=_serializer())
                 self._pid = os.getpid()
             return self._saver
 

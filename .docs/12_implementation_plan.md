@@ -1244,12 +1244,13 @@ They need no server, no account and no money.
 | B | Safe files: ClamAV, and no network for the processes that open a PDF | 6 | Built |
 | C | Access and audit: one matrix for all endpoints, the review of the tools, a switch for agents and tools, audit entries that cannot be changed | 1, 2, 3, 7 | Built, with migration 0036 |
 | D | Limits and abuse | 4 | Built |
-| E | Logs, state of the background work, alert rules | 8, 9, 10 | |
+| E | Logs, state of the background work, alert rules | 8, 9, 10 | Built, with migration 0037 |
 | F | Backup, restore test, migrations with much data | 11 to 14 | |
 | G | How long data is kept | 6 | |
 | H | Load and failures | 15, 16 | |
 | I | Package for a server, release and rollback, runbooks, exit check | 10, 18, 19, 20 | |
 
+Instead of dashboards there is a command and a health check, and no infrastructure tracing (ADR 0016, decision 8).
 LLM tracing stays off, so its gate (§10.3) is not needed in this phase. Task 3 is done here with fake models. Real models
 follow after development.
 

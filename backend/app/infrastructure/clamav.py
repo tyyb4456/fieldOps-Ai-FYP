@@ -24,6 +24,7 @@ from app.application.scanning import (
     VirusFoundError,
 )
 from app.domain.knowledge.documents import MAX_FILE_BYTES
+from app.infrastructure.observability.outages import Outage
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,9 @@ class ClamAvScanner:
         self._max_age = timedelta(days=max_signature_days)
         self._seconds = seconds
         self._settings_are_good = False
+        self._outage = Outage(
+            logger, "the virus scanner cannot be reached", "the virus scanner answers again"
+        )
 
     def scan(self, path: Path) -> None:
         # No upload is bigger, and ClamAV takes more than this.
@@ -70,7 +74,11 @@ class ClamAvScanner:
             self._settings_are_good = True
         _judge(self._ask("INSTREAM", deadline, path.read_bytes()))
 
-    def _look_at_signatures(self, deadline: _Deadline) -> None:
+    def signature_age(self) -> timedelta:
+        """For the state of the background work. Raises ``ScanFailedError``."""
+        return self._signature_age(_Deadline(2 * SECONDS_TO_CONNECT))
+
+    def _signature_age(self, deadline: _Deadline) -> timedelta:
         answer = self._ask("VERSION", deadline)
         found = _SIGNATURES.fullmatch(answer)
         try:
@@ -80,7 +88,10 @@ class ClamAvScanner:
         except ValueError:
             logger.error("the virus scanner names no signatures")
             raise ScanFailedError(ScanProblem.SCANNER_UNAVAILABLE) from None
-        age = datetime.now(UTC) - made
+        return datetime.now(UTC) - made
+
+    def _look_at_signatures(self, deadline: _Deadline) -> None:
+        age = self._signature_age(deadline)
         if age > self._max_age:
             logger.error("the virus signatures are too old", extra={"days": age.days})
             raise ScanFailedError(ScanProblem.SCANNER_UNAVAILABLE)
@@ -102,10 +113,9 @@ class ClamAvScanner:
                 self._address, timeout=min(SECONDS_TO_CONNECT, deadline.left())
             )
         except OSError as error:
-            logger.warning(
-                "the virus scanner cannot be reached", extra={"error": type(error).__name__}
-            )
+            self._outage.failed(error)
             raise ScanFailedError(ScanProblem.SCANNER_UNAVAILABLE) from None
+        self._outage.worked()
         with connection:
             try:
                 _send(connection, deadline, command, content)

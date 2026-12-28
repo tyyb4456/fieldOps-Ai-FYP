@@ -165,6 +165,63 @@ The owner accepted the plan of this part with its defaults on 2026-12-28.
 than any person, came to 319. So 300 is far away for a person, also with several tabs. The end-to-end tests run
 with very high limits, and one of them makes up a 429.
 
+### Part E as built
+
+The owner accepted the plan of this part with its defaults on 2026-12-28.
+
+**Logs**
+
+51. **A list of allowed fields, and not a list of forbidden ones.** Before, fields were hidden by their names, so `email`
+    went through, and the number of used tokens would not have. A field for an ID holds only an ID.
+52. **Nothing of a library but its message, without the values.** Celery wrote the text of an error three times, also
+    with the settings of a server: `Key (email)=(...) already exists`. Its lines about tasks are off, and we write our own.
+53. **The text of an error only in development.** Before, also in tests. On a server its kind and place must be enough.
+54. **The server makes every request ID.** A client could write a name into it, and then it was in the log, in the messages
+    to the workers, and in the audit, where nobody can delete it for 36 months.
+55. **Every request line has our IDs of the person and the organization.** Whoever has the database can find the person, so
+    the logs are protected and kept for 30 days. There is no address of the computer, because behind a proxy it would be
+    the one of the proxy.
+56. **Previews of photos count as opened files,** because they show the content. They are marked.
+57. **A server logs with `INFO`,** and does not start otherwise. `DEBUG` shows too much, and with `WARNING` nobody sees who
+    opened a file or was refused.
+58. **The first line of a problem at once, then one every ten minutes, then one at its end.** Health checks have no lines.
+
+**State**
+
+59. **Signs of life in the database.** In Redis, everything would look dead when only Redis is away. Asking Celery took 5.5
+    seconds with the start of the program, needs Redis, and knows nothing about beat and the dispatcher.
+60. **One problem gives one alert.** Without Redis nothing is said about workers and beat, without beat nothing about the
+    workers, and without a dispatcher nothing about events that wait.
+61. **A command for whoever has the server, and one word for everybody.** No endpoint for admins: the state is about all
+    organizations, and an admin can do nothing about a worker. The open check asks at most every 30 seconds.
+62. **`due_at` of an event never moves.** `available_at` moves with each try, so an event that nobody could send for hours
+    looked some seconds old.
+63. **The worker that scans also says how the scanner is.** It is the only one that must reach it (decision 30).
+64. **The limits are constants,** in one file, until real use shows better ones.
+
+**Repaired on the way**
+
+65. - The dispatcher ended at the first error of the database.
+    - Workers and beat ended after 100 tries to reach Redis, about 46 minutes.
+    - Four events had no receiver and waited forever.
+    - A regular job that had failed once stayed failed, with a row for each run.
+    - LangGraph says that it will refuse our type in checkpoints one day. Now the type is named.
+
+**Measured** with the real programs on the cloud machine, 2026-12-28. Before, one hour without the database or Redis would
+have been hundreds of lines for most programs, and the dispatcher ended at once.
+
+| Away | API, besides a line for each request | Worker | Beat | Dispatcher |
+|---|---|---|---|---|
+| Redis, with 40 waiting events | 2 lines | 4 | 1 | 1 |
+| Database | 3 lines | 3 for each of its processes | 1 | 1 |
+
+After that, each of these lines comes again every ten minutes. The state needs 0.03 ms for the stalled runs among 200,000
+with the new index, and 83 ms without it.
+
+**What remains:** a worker can still end when Redis goes away in the moment in which it gets a task. This is a fault of
+kombu, the library under Celery (5.7.0): it happened once, and four other busy workers went on. The task is not lost.
+So Part I starts every program again by itself, and the state notices a queue without a worker.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -181,6 +238,10 @@ with very high limits, and one of them makes up a 429.
 | Limits in PostgreSQL only | No Redis needed | A write for each request | Decision 43 |
 | A fixed window of a minute or an hour | Simpler | Twice as many around its end | Decision 43 |
 | Refusing everything without Redis | Nobody goes around a limit | The app would be away with Redis | Decision 48 |
+| Hiding log fields by their names | Nothing to do for a new field | Finds only what somebody has thought of | Decision 51 |
+| Keeping the client's request ID if its form is right | One ID across several systems | A name has the right form too | Decision 54 |
+| Signs of life in Redis | End by themselves | Everything looks dead without Redis | Decision 59 |
+| An endpoint for admins with the whole state | No access to the server needed | Shows one organization the work of all | Decision 61 |
 | A page in the app for the switch | No restart | A new table, page and permission for something rare | Decision 41 |
 | AGPL-3.0 now | Settled early | Hard to take back, and open questions | Decision 2 |
 
@@ -197,7 +258,11 @@ with very high limits, and one of them makes up a 429.
   person with audit entries cannot be deleted for 36 months. The matrix makes CI about a minute slower.
 - **Positive:** nobody can fill the queues of the admins, or keep the search busy, by themselves.
 - **Negative / risks:** who can stop Redis also stops the limits in it. A person with several accounts has several limits.
-- **Follow-up work:** Parts E to I, and the list "After development is complete" in Doc 12.
+- **Positive:** one complaint can be followed through all programs, and a program that has stopped is noticed.
+- **Negative / risks:** an error on a server has no text in the log, so finding its reason can take longer. Nobody is told
+  of an alert until there is a check from outside. An update of Celery can bring new lines; the test with made-up people
+  would find their data.
+- **Follow-up work:** Parts F to I, and the list "After development is complete" in Doc 12.
 
 ## Documents updated
 
@@ -238,3 +303,14 @@ For Part D:
 - Doc 12 — the state of the part.
 - `README.md` — the settings.
 - `00_changelog.md` — revision 2.54.
+
+For Part E:
+
+- Doc 03 §4.15, §7, §8 — `background_signs`, `due_at`, and the index.
+- Doc 06 §16 — as built.
+- Doc 08 §6.3, §12, §14.1, §15, §19 — signs of life, events without a receiver, and outages.
+- Doc 09 §5 — the request ID, and the health checks.
+- Doc 11 §8.3, §10.4, §16, §23, §26 — as built, and what was decided against.
+- Doc 12 — the state of the part.
+- `README.md`, `guides/when-something-is-wrong.md` — the state, the alerts and the logs.
+- `00_changelog.md` — revision 2.55.

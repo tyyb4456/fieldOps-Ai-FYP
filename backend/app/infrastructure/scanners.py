@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from datetime import timedelta
 from pathlib import Path
 
 from app.application.scanning import ScanFailedError, ScanProblem, VirusFoundError, VirusScanner
@@ -107,6 +108,16 @@ class DefenderScanner:
         if code != 0 or not _NOTHING_FOUND.search(text):
             logger.warning("the virus scan did not work", extra={"exit_code": code})
             raise ScanFailedError(ScanProblem.SCAN_FAILED)
+
+
+def signature_age(scanner: VirusScanner) -> timedelta | None:
+    """None: it does not answer, or it is one that does not say. Never raises."""
+    if not isinstance(scanner, ClamAvScanner):
+        return None
+    try:
+        return scanner.signature_age()
+    except ScanFailedError:
+        return None
 
 
 def build_scanner(settings: Settings) -> VirusScanner:

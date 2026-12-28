@@ -481,7 +481,8 @@ Do not expose:
 - Raw exception content.
 - Sensitive tool outputs.
 
-Detailed exceptions belong in restricted logs with appropriate redaction.
+Detailed exceptions belong in restricted logs with appropriate redaction. As built, the log of a server has the kind of an
+error and its place in the code, and never its text (§16.1).
 
 ### 8.4 Secrets management
 
@@ -670,7 +671,7 @@ Audit entries should include, as appropriate:
 **As built (Phase 12, Part C, ADR 0016).** The database refuses to change or delete entries (Doc 03 §12). A test goes
 through all use cases that change something, and fails when one has no entry and no written reason for that. The
 outcome is `succeeded`, or `failed` for a workflow run that did not come back (`workflow_run.failed`). A refused attempt
-changes nothing and has no entry: it is a matter of the log (Part E), as is opening a file.
+changes nothing and has no entry: it is a matter of the log (§16.1), as is opening a file.
 
 Audit logs must be protected from ordinary modification. Avoid storing secrets, full prompts, or unnecessary sensitive content in audit payloads.
 
@@ -1010,6 +1011,23 @@ Do not log:
 - Full uploaded-file contents.
 - Unredacted tool arguments when they contain sensitive data.
 
+**As built (Phase 12, Part E, ADR 0016).**
+
+- One line of JSON for each thing that happens, to the standard output. Only fields of one list (`LOG_FIELDS`) are written:
+  IDs, codes, numbers, and names of our own things. A field for an ID holds only an ID. A test finds a field that is
+  not in the list, and a message with data in it.
+- Of a library, only the message is written, without its values. The text of an error is only written in development.
+- What looks like an email address, a phone number, a password or a key is removed from every text. This is a net and not
+  the protection, because nobody can recognize a name.
+- One line for each request: who (our ID of the person and the organization), which records (the IDs in the address), the
+  status, and the code of the error. So refused attempts (401, 403, 404, 429) can be counted. There is no address of the
+  computer, no ID of Clerk, no path as it was typed, and no query.
+- "File opened" for photos, PDFs, previews and documents, with the person.
+- One problem is a few lines: the first at once, then one every ten minutes, and one when it is over.
+- Our IDs of people are personal data as long as the database can name them. So the logs are only for whoever looks after
+  the server, and are kept for 30 days (Part G).
+- On a server `LOG_LEVEL` must be `INFO`. PostgreSQL has a log of its own: `log_error_verbosity=terse` keeps values out.
+
 ### 16.2 Correlation identifiers
 
 Propagate a correlation chain across components:
@@ -1018,7 +1036,14 @@ Propagate a correlation chain across components:
 
 Use identifiers to connect events without placing sensitive content in telemetry.
 
+As built: the ID of the request goes with its events and tasks, and with what they cause. Each person who does something
+has a request of their own, and the ID of the complaint joins them. `guides/when-something-is-wrong.md` shows how to follow
+one.
+
 ### 16.3 Metrics
+
+The list is a goal and not a plan: ADR 0016 (decision 8) chose our own command and health check instead of Prometheus and
+Grafana. What they show is in §16.5.
 
 Monitor metrics such as:
 
@@ -1071,6 +1096,8 @@ Monitor metrics such as:
 
 ### 16.4 Distributed tracing
 
+Not built. The IDs of §16.2 do this for one server.
+
 Use distributed tracing across:
 
 - API request.
@@ -1104,6 +1131,11 @@ Alert on actionable conditions, such as:
 - Security event spikes.
 
 Alerts should have owners, severity, runbooks, and escalation paths. Avoid alerting on every individual transient failure.
+
+**As built (Phase 12, Part E, ADR 0016).** `python -m app.commands state` gives 15 alerts, each a warning or critical, with
+its limit in `app/application/background_state.py` and what to do first in `guides/when-something-is-wrong.md`. One problem
+gives one alert. Nobody is told by phone or email yet: that is a check from outside, after development. Still open:
+failed backups (Part F), and the disk and the error rate of the API (Part I).
 
 ### 16.6 LLM trace privacy
 
@@ -1532,6 +1564,9 @@ If an agent or tool behaves unsafely:
 
 ## 23. Operational runbooks
 
+What to do first for each alert of the background work is in `guides/when-something-is-wrong.md`. The rest comes with the
+package for a server (Phase 12, Part I).
+
 Create runbooks for:
 
 - API outage.
@@ -1623,9 +1658,10 @@ FieldOps AI is not production-ready until the following are true:
 - Outbox and background tasks have retry and recovery behavior.
 - Database backup and restore have been tested.
 - Secrets are managed securely.
-- Logs, metrics, traces, dashboards, and actionable alerts exist.
+- Logs, the state of the background work, and actionable alerts exist. (Metrics, traces and dashboards: ADR 0016 decided
+  against them for one server.)
 - Sensitive information is redacted from telemetry.
-- The LLM tracing privacy gate has passed (§16.6; Doc 12 §10.3).
+- LLM tracing is off, or its privacy gate has passed (§16.6; Doc 12 §10.3).
 - Critical user journeys have automated tests.
 - AI agent regressions are evaluated before release.
 - Security vulnerabilities are triaged and resolved or formally accepted.

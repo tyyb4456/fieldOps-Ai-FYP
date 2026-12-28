@@ -246,6 +246,10 @@ class Settings(BaseSettings):
         if self.app_env is AppEnv.PRODUCTION and self.chat_responder is ChatResponder.STAND_IN:
             raise ValueError("CHAT_RESPONDER=stand_in is not allowed in production (ADR 0009)")
         if self.is_deployed:
+            if self.log_level != "INFO":
+                # DEBUG of a library can hold whole messages, and with less than INFO nobody sees
+                # who opened a file or was refused (ADR 0016).
+                raise ValueError("LOG_LEVEL must be INFO in staging and production")
             if self.malware_scanner is MalwareScanner.FAKE:
                 raise ValueError("MALWARE_SCANNER=fake is only for development (ADR 0014)")
             if self.embedder is EmbedderChoice.FAKE:
@@ -321,6 +325,11 @@ class Settings(BaseSettings):
     def is_deployed(self) -> bool:
         """Staging or production: real users or shared data."""
         return self.app_env in (AppEnv.STAGING, AppEnv.PRODUCTION)
+
+    @property
+    def logs_error_texts(self) -> bool:
+        """The text of an error can quote what a person has written."""
+        return self.app_env is AppEnv.DEVELOPMENT
 
     @property
     def is_production(self) -> bool:

@@ -238,13 +238,17 @@ blocking a transaction on broker availability.
 
 Built in Phase 3 (ADR 0006) as the command `dispatch-outbox`. It runs the
 stand-in workflow itself, and publishes the events of invitations to Celery
-(§14.2): - An event without a handler is
+(§14.2): - Four events have no receiver today (`WITHOUT_RECEIVER` in
+`app/workers/publisher.py`), and are marked as sent. A test fails for an
+event that is neither there nor handled (ADR 0016). - An event without a handler is
 never claimed and stays `pending`, so it is not lost before its handler
 exists. - Only the database clock decides what is due and when a claim
 ends. - After eight attempts an event is `failed`. - A broker that does not
 answer is not a failed attempt: the event waits 15 seconds, as often as
 necessary, and the other events go on. - `last_error` holds the kind of
-error, never its text.
+error, never its text. - A database that is away does not end it
+(Phase 12, Part E). - The log has one line for each event that was sent on, with the ID
+of the request that saved it.
 
 Until Phase 7, Part B its handlers were the stand-in workflow
 (`app/commands/workflow.py`). Since Part B every lifecycle event goes to the
@@ -525,6 +529,7 @@ Settings for workflow tasks (Spike A, ADR 0002):
 | `task_reject_on_worker_lost` | on | Same, for the prefork pool |
 | `worker_prefetch_multiplier` | 1 | No long task holds other messages |
 | `visibility_timeout` | above the task's hard time limit | A shorter value re-delivers tasks that still run; the 1-hour default delays recovery |
+| `broker_connection_max_retries` | none | With the normal 100, workers and beat end after about 46 minutes without Redis (Phase 12, Part E) |
 | `unacked_restore_interval` and its throttle | low | The defaults scan only about every 100 seconds |
 
 Phase 4.5 uses the same settings for all tasks, with limits of 9 (soft) and 10
@@ -692,6 +697,9 @@ an assignment review), `AssignmentConfirmed`, `WorkStarted`,
 `InformationRequested`, `InformationRequestAnswered`,
 `InformationRequestCancelled` (Phase 7, Part B), and
 `ComplaintCompleted`, `ComplaintCancelled`, `ComplaintReopened` (§14.3).
+As built, notifications are saved together with the change itself, so
+`ApprovalRequested`, `WorkStarted`, `ComplaintCompleted` and
+`CancellationRejected` have no receiver (§6.3).
 
 Since Phase 7, Part B these events go to the `workflow` queue, and each type has
 one consumer (ADR 0011, decision 30). The notifications in the app therefore use
@@ -834,6 +842,10 @@ the hard time limit.
 
 The commands for people are in Doc 06 §15.
 
+**Built in Phase 12, Part E** (ADR 0016): every minute one small task for each queue
+(`<queue>.give_sign`), as a sign of life of its worker (§19). Beat itself signs too, and at
+its start writes down which regular jobs to expect.
+
 ### Scheduler considerations
 
 -   Run a single authoritative Beat instance per schedule unless a safe
@@ -946,6 +958,26 @@ Every task should include correlation metadata and structured logs: -
 name - attempt number
 
 Avoid logging secrets, tokens, or unrestricted user/document content.
+
+**As built (Phase 12, Part E, ADR 0016).** Celery's own lines about tasks are off, because they
+hold the text of an error. Ours have the task, its ID, the event, the record, the
+organization, the attempt, and the ID of the request that the work goes back to. A regular job
+writes nothing when it works.
+
+`python -m app.commands state` shows how everything is, and `GET /health/background` one word of
+it. The alerts with their numbers are in `app/application/background_state.py`, and what to
+do first is in `guides/when-something-is-wrong.md`. Signs of life are rows in the database (Doc 03
+§4.15), so that a Redis that is away does not make everything look dead:
+
+| Who | How | Too old |
+|---|---|---|
+| Dispatcher, beat | Each writes its row while it works | 2 and 3 minutes |
+| Workers of a queue | At the start and the end of every task, and beat sends one each minute | 5 minutes, `ingestion` 12 and 30 |
+| Virus scanner | The worker of `ingestion` asks it every minute | 12 minutes |
+| A regular job | At the end of a good run | Three missed runs |
+
+Not measured: throughput, percentiles, and whether one of several workers of the same queue has
+stopped. There is no Prometheus and no Grafana.
 
 ## 20. Testing strategy
 
