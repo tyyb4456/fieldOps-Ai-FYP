@@ -31,7 +31,7 @@ from app.infrastructure.database.models import (
 )
 from tests.integration.signin import error_code, invite
 from tests.integration.test_intake import Http, key
-from tests.integration.world import World
+from tests.integration.world import World, typed_reason
 
 pytestmark = pytest.mark.integration
 Factory = sessionmaker[Session]
@@ -426,7 +426,8 @@ def test_the_reason_is_saved_and_warnings_are_shown(http: Http, session_factory:
         (event,) = session.scalars(
             select(AuditEvent).where(AuditEvent.resource_id == technician)
         ).all()
-    assert (event.action, event.reason) == ("technician.deactivated", "Retired")
+    assert event.action == "technician.deactivated"
+    assert typed_reason(session_factory, event) == "Retired"
     assert (event.source, event.actor_id) == ("api", http.world.admin_id)
 
 

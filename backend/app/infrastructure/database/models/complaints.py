@@ -90,6 +90,8 @@ class Complaint(VersionMixin, TimestampMixin, TenantBase):
     relation_kind: Mapped[RelationKind | None] = mapped_column(
         enum_type(RelationKind, "relation_kind")
     )
+    # Since then its words and files are gone, by their age or on request (ADR 0016).
+    content_deleted_at: Mapped[datetime | None]
 
 
 class ComplaintStatusHistory(CreatedAtMixin, TenantBase):

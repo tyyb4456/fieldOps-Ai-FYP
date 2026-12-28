@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from uuid import UUID, uuid4
 
@@ -15,6 +16,7 @@ from app.common.exceptions import IdempotencyKeyReusedError, OperationInProgress
 from app.common.types import AuditOutcome, IdempotencyStatus
 from app.infrastructure.database.models import (
     AuditEvent,
+    AuditReason,
     EventReceipt,
     IdempotencyRecord,
     Restore,
@@ -26,6 +28,10 @@ def _plain_json(value: Mapping[str, object]) -> dict[str, object]:
     """UUIDs and datetimes become strings, as they would in an API response."""
     plain: dict[str, object] = json.loads(json.dumps(dict(value), default=str))
     return plain
+
+
+# Such as "virus", "STALLED" or "invalid_email_address".
+_CODE = re.compile(r"[A-Za-z0-9_.]{1,80}")
 
 
 class SqlAuditLog:
@@ -43,10 +49,15 @@ class SqlAuditLog:
         resource_id: UUID | None,
         outcome: AuditOutcome = AuditOutcome.SUCCEEDED,
         reason: str | None = None,
+        code: str | None = None,
         changes: Mapping[str, object] | None = None,
     ) -> None:
+        if code is not None and _CODE.fullmatch(code) is None:
+            raise ValueError("a code of ours has no words: give what a person typed as the reason")
+        entry_id = uuid4()
         self._session.add(
             AuditEvent(
+                id=entry_id,
                 organization_id=self._actor.organization_id,
                 actor_type=self._actor.actor_type,
                 actor_id=self._actor.user_id,
@@ -55,11 +66,15 @@ class SqlAuditLog:
                 resource_type=resource_type,
                 resource_id=resource_id,
                 outcome=outcome,
-                reason=reason,
+                reason=code,
                 changes=None if changes is None else _plain_json(changes),
                 request_id=self._actor.request_id or current_request_id(),
             )
         )
+        if reason is not None:
+            self._session.add(
+                AuditReason(id=entry_id, organization_id=self._actor.organization_id, text=reason)
+            )
 
 
 class SqlEventReceipts:

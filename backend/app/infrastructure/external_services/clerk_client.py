@@ -4,6 +4,7 @@ Responses hold personal data, so nothing from a response body is logged.
 """
 
 import logging
+import re
 from collections.abc import Sequence
 from typing import Any
 from urllib.parse import quote
@@ -141,7 +142,12 @@ class ClerkClient:
             errors = body.get("errors") if isinstance(body, dict) else None
             code = errors[0].get("code") if errors else None
             raise IdentityProviderRejectedError(
-                details={"error_class": str(code or f"http_{response.status_code}")}
+                # It is saved as a code. Whatever it is, it is no text.
+                details={
+                    "error_class": re.sub(
+                        r"[^A-Za-z0-9_.]", "_", str(code or f"http_{response.status_code}")
+                    )[:80]
+                }
             )
         return body
 

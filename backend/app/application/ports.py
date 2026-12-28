@@ -83,9 +83,15 @@ class AuditLog(Protocol):
         resource_id: UUID | None,
         outcome: AuditOutcome = AuditOutcome.SUCCEEDED,
         reason: str | None = None,
+        code: str | None = None,
         changes: Mapping[str, object] | None = None,
     ) -> None:
-        """Record who did what. Actor, organization, and request ID come from the context."""
+        """Record who did what. Actor, organization, and request ID come from the context.
+
+        ``reason`` is what a person has typed. It is saved beside the entry, because nobody can
+        delete an entry for 36 months (ADR 0016). ``code`` is one of our own, and a part of the
+        entry. ``changes`` never holds words or names of people.
+        """
         ...
 
 

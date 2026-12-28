@@ -156,7 +156,7 @@ class CheckDocument(JobWorker):
             job,
             claim,
             action="knowledge.version_rejected",
-            reason=refusal.value,
+            code=refusal.value,
             write=reject,
         )
         try:

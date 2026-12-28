@@ -210,7 +210,7 @@ def release(session_factory: sessionmaker[Session]) -> Released:
                 resource_type="user_invitation",
                 resource_id=invitation_id,
                 outcome=AuditOutcome.FAILED,
-                reason=INVITATION_AFTER_RESTORE,
+                code=INVITATION_AFTER_RESTORE,
             )
         restore.released_at = now
     return Released(emails=len(emails), invitations=len(invitations))

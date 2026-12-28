@@ -57,7 +57,7 @@ from app.infrastructure.execution.retries import is_transient
 from app.infrastructure.execution.store import SqlWorkflowStore
 from app.workflows.executor import EventKind, Outcome, WorkflowEvent, WorkflowExecutor
 from tests.integration.little_graph import VERSION, LittleGraph, Script
-from tests.integration.world import World, build_world
+from tests.integration.world import World, build_world, typed_reason
 
 pytestmark = pytest.mark.integration
 Factory = sessionmaker[Session]
@@ -369,7 +369,7 @@ def test_a_failed_run_is_recovered_with_a_reason(line: Line) -> None:
     [_failed, audit] = line.audits(run_id)
     assert audit.action == "workflow_run.recovered"
     assert audit.source is ActionSource.COMMAND
-    assert audit.reason == "database was down; fixed"
+    assert typed_reason(line.factory, audit) == "database was down; fixed"
     assert audit.organization_id == world.organization_id
 
     assert line.event(world, run_id, EventKind.RECOVER) is Outcome.RECOVERED
@@ -442,7 +442,8 @@ def test_an_event_is_retried_with_a_reason(line: Line) -> None:
         assert event.attempt_count == 0
         assert event.last_error is None
     [audit] = line.audits(event_id)
-    assert (audit.action, audit.reason) == ("outbox_event.retried", "Redis is back")
+    assert audit.action == "outbox_event.retried"
+    assert typed_reason(line.factory, audit) == "Redis is back"
 
     with pytest.raises(RefusedError, match="still waiting"):
         retry_event(line.factory, event_id, "again")

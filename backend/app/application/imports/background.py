@@ -250,7 +250,7 @@ class _WorksOnImport:
                 action="import.failed",
                 resource_type=IMPORT,
                 resource_id=import_id,
-                reason=problem.value,
+                code=problem.value,
             )
             uow.commit()
 

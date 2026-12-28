@@ -120,6 +120,12 @@ class Message(CreatedAtMixin, TenantBase):
         UniqueConstraint("conversation_id", "status_history_id"),
         UniqueConstraint("conversation_id", "approval_request_id"),
         UniqueConstraint("conversation_id", "prepared_action_id"),
+        # Without it, each card that is deleted reads the whole table (ADR 0016).
+        Index(
+            "ix_messages_prepared_action_id",
+            "prepared_action_id",
+            postgresql_where=text("prepared_action_id IS NOT NULL"),
+        ),
         CheckConstraint("sequence > 0", name="sequence_positive"),
         CheckConstraint(
             "(message_type = 'user') = (sender_user_id IS NOT NULL)", name="user_message_has_sender"
@@ -196,6 +202,8 @@ class AgentRun(CreatedAtMixin, TenantBase):
         Index(None, "organization_id", "created_by_user_id", "created_at"),
         # The limit for one day counts the runs of all organizations.
         Index(None, "created_at"),
+        # Without it, each message that is deleted reads the whole table (ADR 0016).
+        Index(None, "user_message_id"),
         Index(
             "ix_agent_runs_with_events",
             "finished_at",
@@ -332,6 +340,8 @@ class PreparedAction(TimestampMixin, TenantBase):
             postgresql_where=text("status = 'open'"),
         ),
         Index(None, "organization_id", "conversation_id", "created_at"),
+        # For deleting the answers (ADR 0016).
+        Index(None, "run_id"),
     )
 
     conversation_id: Mapped[UUID]
