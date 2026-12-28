@@ -11,6 +11,8 @@ from app.domain.setup.enums import InvitationState
 
 # Our own error class, when the provider gave no answer after several attempts.
 SERVICE_UNAVAILABLE = "service_unavailable"
+# It was waiting when the backup was made, and may have been sent since then (ADR 0016).
+AFTER_RESTORE = "after_restore"
 _ABOUT_THE_ADDRESS = frozenset(
     {"form_param_format_invalid", "form_email_address_blocked", "invalid_email_address"}
 )
@@ -51,6 +53,8 @@ def problem_of(error_class: str | None) -> InvitationProblem | None:
         return None
     if error_class == SERVICE_UNAVAILABLE:
         return InvitationProblem.SERVICE_UNAVAILABLE
+    if error_class == AFTER_RESTORE:
+        return InvitationProblem.UNCLEAR
     if error_class in _ABOUT_THE_ADDRESS:
         return InvitationProblem.ADDRESS_REFUSED
     return InvitationProblem.REFUSED

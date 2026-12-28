@@ -1,0 +1,127 @@
+# Backups, and the way back
+
+This guide is for whoever looks after the server. The first part is for a quiet day. The second part is for the day on which something is lost.
+
+## On a quiet day
+
+### Once: the key
+
+```bash
+uv run python -m app.commands backup new-key --to /srv/fieldops/backup.key
+```
+
+A backup holds everything that the app knows about people, so it is encrypted. **Without this file nobody can ever open a backup.** Copy it to two places that are not this server, for example a password manager and a USB stick in a drawer. Never copy it next to the backups.
+
+Then set these on the server:
+
+| Setting | What |
+|---|---|
+| `BACKUP_FOLDER` | A folder for the backups of this one app |
+| `BACKUP_KEY_FILE` | The key file |
+| `PG_TOOLS_CONTAINER` | The name of the container of PostgreSQL. Leave it out when `pg_dump` of the same version is on the server |
+
+Keep a copy of the other settings too, in the same password manager. They are not in a backup.
+
+### All the time
+
+`uv run python -m app.commands backup --watch` is a program like the workers. It makes a backup every 4 hours, reads it again to its end, and really restores one each day into a database that it deletes afterwards. A backup that fails a check does not count, and never replaces a good one.
+
+All backups of the last 3 days stay, and after that the last one of each day for 30 days. The newest three always stay.
+
+### Before each release
+
+```bash
+uv run python -m app.commands backup --before-release
+uv run python -m app.commands migrate
+```
+
+`migrate` refuses without a backup of the last hour. It never goes back: when a migration fails, the database is complete at the version before it. Put the cause right and do it again, or go on with the old app.
+
+### Twice a year
+
+Do the second part of this guide on another computer, with the key from your password manager. That is the only way to know that you can do it.
+
+## Something is lost
+
+**First stop, and think.** This way back is for a lost or broken **database**. Everything since the backup will be gone. In these cases you do not need it:
+
+| What is wrong | What to do instead |
+|---|---|
+| Redis is empty or gone | Start it. The app sends the lost work again after at most 40 minutes |
+| Only files are gone | `uv run python -m app.commands restore files` brings back those that are missing |
+| Something was deleted or changed by mistake in the app | Restore into a second, empty place, look the data up there, and enter it again |
+
+### 1. Stop everything
+
+Stop the API, the workers, beat, the dispatcher, and the backup program. Write down the time.
+
+Do not delete anything. The old database and the old files may still tell you what was lost.
+
+### 2. Make an empty place
+
+- A new, empty database, on the same main version of PostgreSQL. Set `DATABASE_URL` to it. With Docker, a container with a new volume has one.
+- A new folder. Set `STORAGE_FOLDER` to it.
+- `BACKUP_FOLDER` and `BACKUP_KEY_FILE`, as before.
+- The version of the app that made the backup, or a newer one. When a release has caused the loss, use the old one.
+
+### 3. Bring it back
+
+```bash
+uv run python -m app.commands backup list
+uv run python -m app.commands restore newest --empty-redis
+```
+
+Instead of `newest` you can give an ID from the list. The command checks everything first, and writes nothing when something does not fit. It never writes over a database or a file. When it breaks off before the third step, use the same command again. After that, make another empty database first.
+
+At the end it says until when the data is there, and how many files are missing.
+
+### 4. Look at it
+
+`uv run python -m app.commands check-files` compares the database with the files. Look at the people too: **somebody who was disabled in the lost hours can sign in again.** Ask the admins before the app is open.
+
+### 5. Let it catch up
+
+Start the dispatcher, beat and all workers, but **not the API**. Then:
+
+```bash
+uv run python -m app.commands restore finish
+```
+
+It waits until the old work is done. Until then no email and no invitation is sent, because many of them were sent before the loss. It says what is left when it has to wait for too long. Look at `app.commands state` then.
+
+Afterwards the admins see these emails and invitations in the app as "may have been sent already", and decide about each one.
+
+### 6. Open the app
+
+Start the API and the backup program. Make a backup at once: `uv run python -m app.commands backup`.
+
+### 7. Tell people
+
+These are gone, and somebody has to enter them again:
+
+- complaints, notes, photos and messages of customers since the backup,
+- decisions of admins, and what technicians have reported,
+- people who were added, disabled, or got another role,
+- entries of the audit. The audit itself says that a backup was restored, and until when the data is there.
+
+New complaints get much higher numbers, so that no number is given twice. If a customer calls about a complaint that you cannot find, it is from the lost hours.
+
+**What was deleted comes back.** What the app deletes by its age is deleted again within an hour. If a person has asked for their data to be deleted in the last 30 days, delete it again by hand.
+
+## How long it takes
+
+At most 6 hours of work may be lost, and the app has to be back within 4 hours. The measured times are in ADR 0016. The files take the longest: about 4 minutes for 60 GB on the same computer, and more than an hour when they come over a slow line.
+
+**As long as the backups are on the disk of the server, they do not help when this disk or the server is lost.** A copy in another place comes with the server (Doc 12, "After development is complete").
+
+## If the app does not run any more
+
+A backup can be opened with only Python, the package `cryptography`, and the file `backend/app/infrastructure/backup/sealed.py`. The file explains the format.
+
+```bash
+python sealed.py backup.key 20261228T060000Z-1f3a/database.sealed database.dump
+pg_restore --no-owner --dbname=another_empty_database database.dump
+python sealed.py backup.key 20261228T060000Z-1f3a/contents.sealed contents.json
+```
+
+`contents.json` lists every file with its checksum. After this, the entries of the audit may not be protected, and emails can go out twice. So use it only to look at the data.

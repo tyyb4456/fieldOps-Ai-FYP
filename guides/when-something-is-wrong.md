@@ -23,7 +23,7 @@ The state shows one alert for one problem. For example, without Redis it says no
 
 **No alert** is given for normal waiting: an event for a later time, a workflow that waits for a person, and what is switched off. The command shows these as information.
 
-Nothing is lost while something is away. The work waits in the database and goes on by itself.
+Nothing is lost while something is away. The work waits in the database and goes on by itself. When Redis has lost its messages, a regular job sends them again after at most 40 minutes. Only when the database or the files themselves are lost, `restore-a-backup.md` is the way.
 
 ## The alerts
 
@@ -45,7 +45,7 @@ Critical, at once.
 
 **Do first.** Start Redis, and look at its log and its memory. Workers, beat and dispatcher try again by themselves. Rarely, a worker ends in the moment when Redis goes away. Then start it again.
 
-**It is over when** the alert is gone. Events that waited are sent within a minute. Then look at `queue_without_worker` and `beat_silent` after two minutes.
+**It is over when** the alert is gone. Events that waited are sent within a minute. What was already on its way to a worker is sent again after at most 40 minutes, also when Redis has forgotten everything. Then look at `queue_without_worker` and `beat_silent` after two minutes.
 
 ### `not_known`
 
@@ -185,6 +185,36 @@ Warning after 3 days, critical after 7.
 **Do first.** See whether the server can reach `database.clamav.net`, and read what freshclam says in the log of the container.
 
 **It is over when** the signatures are younger than 3 days.
+
+### `backup_old`
+
+Warning when the data in the newest backup is older than 5 hours, critical after 6 hours or when there is none. With "restore test" a warning when no backup was restored as a test for 2 days.
+
+**What it means.** When something is lost now, more than 6 hours of work are gone. The text says why the last try did not work.
+
+**Do first.** See whether the program `backup --watch` runs. Then make one by hand and read what it says: `uv run python -m app.commands backup`. A full disk: delete what nobody needs, and never a backup by hand. The key: see whether `BACKUP_KEY_FILE` is there. For "restore test": the server needs free space for a second database, and the user of the database the right to make one.
+
+**It is over when** there is a new backup. It is there only after it was checked.
+
+### `files_missing`
+
+Warning from 1.
+
+**What it means.** The database expects files that are gone, or that have another content. People see "This item was not found".
+
+**Do first.** `uv run python -m app.commands check-files --read-all` shows which. The newest backup still has them: `uv run python -m app.commands restore files` brings back only these, and changes nothing else. Then find out who deletes files in `STORAGE_FOLDER`.
+
+**It is over when** `check-files` finds nothing, or after the next backup.
+
+### `restore_open`
+
+Warning after 10 minutes, critical after 4 hours.
+
+**What it means.** The database was brought back from a backup, and nobody has finished it. No email and no invitation is sent.
+
+**Do first.** `guides/restore-a-backup.md`, from step 5 on.
+
+**It is over when** `restore finish` has worked.
 
 ## Look into the logs
 

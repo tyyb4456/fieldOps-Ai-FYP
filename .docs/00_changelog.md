@@ -1107,3 +1107,19 @@ Part E of Phase 12 (ADR 0016, decisions 51 to 65). Migration 0037. In the API co
 | The dispatcher, workers and beat no longer end when the database or Redis is away for long | 08 §6.3, §12 |
 | Four events had no receiver and waited forever | 08 §6.3, §14.1 |
 | No metrics, dashboards or traces: the documents still asked for them | 11 §16.3, §16.4, §26, 12 |
+
+## Revision 2.56 -- Phase 12, backup and restore
+
+Part F of Phase 12 (ADR 0016, decisions 66 to 85). Migrations 0038 and 0039. New settings: `BACKUP_FOLDER`, `BACKUP_KEY_FILE`, `BACKUP_EVERY_HOURS`, `BACKUP_KEEP_DAYS` and `PG_TOOLS_CONTAINER`. New commands: `backup`, `restore`, `check-files` and `migrate`. In the API contract, the `problem` of an invitation can be `unclear`. `cryptography` is named in `pyproject.toml`; it was installed already.
+
+| Decision | Where |
+|---|---|
+| A backup every 4 hours and not every 6, because at most 6 hours may be lost | 11 §15.3, ADR 0016 |
+| What is in a backup, when it counts, how it is encrypted, and which ones stay | 11 §15.5, ADR 0016 |
+| One way back, into an empty place | 11 §15.5, the new guide |
+| After a restore, emails and invitations wait until somebody has finished it, and no number of a complaint is given twice | 11 §15.5, ADR 0016 |
+| Events of the workflow that got lost with Redis are sent again; before, a complaint could stop for ever without an alert | 06 §14, 08 §15 |
+| Rows without files and files without rows are found | 11 §9.4, §15.5 |
+| Three new alerts: `backup_old`, `files_missing`, `restore_open` | 11 §16.5, the guide |
+| A server changes its database only with `migrate`; rules for new migrations, with a test | 03 §13 |
+| Doc 12, Phase 11, still asked for a cloud store before a server is used | 12 |

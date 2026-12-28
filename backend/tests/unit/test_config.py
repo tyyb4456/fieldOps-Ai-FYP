@@ -175,3 +175,20 @@ def test_a_server_logs_neither_more_nor_less_than_info() -> None:
     for level in ("DEBUG", "WARNING", "ERROR"):
         with pytest.raises(ValidationError, match="LOG_LEVEL must be INFO"):
             _deployed(log_level=level)
+
+
+# --- Backups (ADR 0016) ---------------------------------------------------------------------
+
+
+def test_backups_cannot_be_further_apart_than_the_loss_that_is_allowed() -> None:
+    assert Settings(_env_file=None).backup_every_hours == 4
+    with pytest.raises(ValidationError):
+        Settings(backup_every_hours=5, _env_file=None)
+
+
+def test_a_server_must_have_backups_and_a_computer_for_development_need_not(tmp_path: Path) -> None:
+    assert not Settings(_env_file=None).expects_backups
+    assert Settings(backup_folder=tmp_path, _env_file=None).expects_backups
+    # The API and the workers of a server do not know where the backups are, and miss them anyway.
+    server = Settings(_env_file=None).model_copy(update={"app_env": AppEnv.STAGING})
+    assert server.backup_folder is None and server.expects_backups

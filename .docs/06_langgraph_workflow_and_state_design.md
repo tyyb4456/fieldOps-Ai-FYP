@@ -573,7 +573,7 @@ were checked again in Phase 7, `tests/integration/test_checkpointer_facts.py`), 
 
 **Built in Phase 7, Part A (ADR 0011):** the deploy step is the command
 `python -m app.commands setup-checkpointer`, run after `alembic upgrade head`; a
-second run changes nothing. Migration 0021 creates the `langgraph` schema and takes
+second run changes nothing, and repairs an index that broke off (ADR 0016). Migration 0021 creates the `langgraph` schema and takes
 all rights on it from `PUBLIC`. The pool belongs to one worker process, has at most
 `CHECKPOINT_POOL_SIZE` connections (4), and is made the first time a task needs it.
 Only workers and that command import the Postgres saver; the graphs in
@@ -883,6 +883,16 @@ reads or edits a checkpoint: the executor does that when the `recover` event
 arrives (§13.2). Checkpoints of runs that were completed or cancelled 30
 days ago are deleted every hour (`checkpoints_deleted_at`); the business
 records stay, and failed runs keep theirs.
+
+**Events that got lost (Phase 12, Part F, ADR 0016).** A run that waits for a person is not
+stalled, so the reconciler never looks at it. When the message about the decision was lost with
+Redis, the run waited for ever, and no alert spoke. Now every event of the workflow leaves a
+receipt, also when no run waits for it. An event that was sent 30 minutes ago and has none is sent
+again, by the job `resend_lost_events` every 10 minutes.
+
+**After a restore** the checkpoints fit the business data, because one `pg_dump` saves both at the
+same moment. A run that waited goes on with the next decision. One that was at work is
+stalled, and the reconciler sends it on. What was with a worker is sent again at once (Doc 11 §15).
 
 ## 15. Cancellation and manual recovery
 

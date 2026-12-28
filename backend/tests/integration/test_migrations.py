@@ -15,7 +15,7 @@ from tests.integration.databases import alembic_config, temporary_database
 pytestmark = pytest.mark.integration
 
 # A failed task may have no organization (ADR 0011).
-NOT_TENANT_SCOPED = {"background_signs", "organizations", "task_failures", "users"}
+NOT_TENANT_SCOPED = {"background_signs", "organizations", "restores", "task_failures", "users"}
 
 # What PostgreSQL itself says about the schema, including check constraints and
 # partial indexes, which Alembic's autogenerate does not fully compare.

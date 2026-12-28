@@ -1,4 +1,5 @@
-"""Runs that stalled, and checkpoints that are no longer needed (Doc 08 §15, ADR 0011).
+"""Runs that stalled, events that got lost, and checkpoints that are no longer needed (Doc 08 §15,
+ADR 0011, ADR 0016).
 
 - The **reconciler** (every minute) finds runs that are ``pending`` or ``running``, have no
   live lease, and did not change for ``WORKFLOW_STALL_SECONDS``: a worker died, or the message
@@ -10,26 +11,35 @@
   It is then in ``task_failures``, and a person decides (``workflows recover``).
 - The **deletion** (every hour) deletes the checkpoints of runs that were completed or cancelled
   ``CHECKPOINT_RETENTION_DAYS`` ago. Failed runs keep theirs for ``workflows recover``.
+- The **lost events** (every 10 minutes) were sent to a worker, and no worker has ever said that it
+  is done with them. Redis can lose its messages. Then a complaint would stay as it is for ever,
+  because its run waits for a person who has decided already. They are sent again.
 
-All three work across organizations, without a person, and repeating them does no harm.
+All of them work across organizations, without a person, and repeating them does no harm.
 """
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, exists, func, select, update
+from sqlalchemy import ColumnElement, String, and_, cast, exists, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.context import ActorContext
 from app.application.workflow_runs.ports import RECOVER_EVENT
 from app.application.workflow_runs.runs import STAND_IN_VERSION
-from app.common.types import ActionSource, ActorType, AuditOutcome
+from app.common.types import ActionSource, ActorType, AuditOutcome, OutboxStatus
 from app.domain.workflows.enums import WorkflowExecutionStatus
-from app.infrastructure.database.models import WorkflowLease, WorkflowRun
+from app.infrastructure.database.models import (
+    EventReceipt,
+    OutboxEvent,
+    TaskFailure,
+    WorkflowLease,
+    WorkflowRun,
+)
 from app.infrastructure.execution.failures import add_task_failure
 from app.infrastructure.outbox.writer import SqlOutbox
 from app.infrastructure.repositories.reliability import SqlAuditLog
@@ -40,6 +50,11 @@ logger = logging.getLogger(__name__)
 STALLED = "STALLED"
 SWEEP_TASK = "general.sweep_stalled_workflows"
 FOUND_AT_ONCE = 100
+# Longer than a message can be with a worker that died (15 minutes), and than all tries of a task.
+LOST_AFTER = timedelta(minutes=30)
+# Older ones have waited for a person for so long that a person has to look.
+LOOKS_BACK = timedelta(days=7)
+LOST_AT_ONCE = 1000
 
 # Statuses in which a run should move by itself. A run that waits for a person is not stalled.
 MOVING = (WorkflowExecutionStatus.PENDING, WorkflowExecutionStatus.RUNNING)
@@ -168,6 +183,66 @@ def sweep_stalled_workflows(
                 extra={"workflow_id": str(run.id), "complaint_id": str(run.complaint_id)},
             )
     return len(runs)
+
+
+def was_never_handled() -> ColumnElement[bool]:
+    """A handled event has a receipt, and one whose task gave up is among the failures: there a
+    person decides."""
+    return and_(
+        ~exists().where(EventReceipt.event_id == OutboxEvent.id),
+        ~exists().where(TaskFailure.reference["event_id"].astext == cast(OutboxEvent.id, String)),
+    )
+
+
+def send_lost_events(
+    session: Session, event_types: Collection[str], *, sent_before: datetime, since: datetime
+) -> int:
+    """In the caller's transaction. How many are sent again. An event that is only slow comes twice
+    then, which changes nothing (Doc 08 §10)."""
+    event = OutboxEvent
+    lost = session.scalars(
+        select(event.id)
+        .where(
+            event.status == OutboxStatus.DISPATCHED,
+            event.dispatched_at < sent_before,
+            event.dispatched_at >= since,
+            event.event_type.in_(event_types),
+            was_never_handled(),
+        )
+        .order_by(event.dispatched_at)
+        .limit(LOST_AT_ONCE)
+        .with_for_update(skip_locked=True)
+    ).all()
+    now = func.now()
+    session.execute(
+        update(event)
+        .where(event.id.in_(lost))
+        .values(
+            status=OutboxStatus.PENDING,
+            dispatched_at=None,
+            attempt_count=0,
+            available_at=now,
+            due_at=now,
+            last_error=None,
+        )
+    )
+    return len(lost)
+
+
+def resend_lost_events(
+    session_factory: sessionmaker[Session],
+    event_types: Collection[str],
+    *,
+    now: datetime | None = None,
+) -> int:
+    now = now or datetime.now(UTC)
+    with session_factory.begin() as session:
+        count = send_lost_events(
+            session, event_types, sent_before=now - LOST_AFTER, since=now - LOOKS_BACK
+        )
+    if count:
+        logger.warning("events that nobody has handled are sent again", extra={"n": count})
+    return count
 
 
 def _closed_long_ago(days: int) -> ColumnElement[bool]:

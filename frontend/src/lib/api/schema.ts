@@ -4568,7 +4568,7 @@ export interface components {
          * @description Why an invitation was not sent, as far as an admin can do something with it.
          * @enum {string}
          */
-        InvitationProblem: "address_refused" | "service_unavailable" | "refused";
+        InvitationProblem: "address_refused" | "service_unavailable" | "unclear" | "refused";
         /** InvitationSaved */
         InvitationSaved: {
             /**

@@ -31,8 +31,8 @@ and the licence, waits until development is complete.
 7. **Audit entries cannot be changed**, also not in the database. Opening a file is written to the log with the ID of
    the person, and not to the audit. (C, E)
 8. **Our own command and health check** show the state of the background work. No Prometheus and no Grafana. (E)
-9. **At most 6 hours of data may be lost (RPO), and the app is back within 4 hours (RTO).** So there is a backup every
-   6 hours, and one before each release. (F)
+9. **At most 6 hours of data may be lost (RPO), and the app is back within 4 hours (RTO).** So there is a backup
+   before each release, and one every 4 hours. The plan said every 6, which does not reach this (decision 66). (F)
 10. **How long data is kept:** files and the text of chats 24 months after the end of the complaint, audit entries 36
     months, and logs, backups and technical records 30 days. A regular job first only shows what it would delete. (G)
 11. **The pilot can start without a model.** The chat and the investigation by a model stay off for real customers until
@@ -222,6 +222,85 @@ with the new index, and 83 ms without it.
 kombu, the library under Celery (5.7.0): it happened once, and four other busy workers went on. The task is not lost.
 So Part I starts every program again by itself, and the state notices a queue without a worker.
 
+### Part F as built
+
+The owner accepted the plan of this part with its defaults on 2026-12-28.
+
+**Backups**
+
+66. **Every 4 hours, and again 15 minutes after a failure.** With one every 6 hours, up to 6 hours and some minutes are
+    lost, and 12 hours when one fails. The setting takes at most 4.
+67. **pg_dump, and no copy of all changes (WAL).** 6 hours are allowed. pg_dump also works on another system and with
+    another image, and one snapshot has the business data and the checkpoints of the workflow at the same moment.
+68. **First the database, then the files.** A file is saved with its row and never changes. The other way round, the
+    newest rows would have no files.
+69. **Each file is copied once** and shared by all backups. A file that the app has lost stays in them, as long as the
+    database expects it.
+70. **A backup counts when it was read again from the disk to its end.** Once a day and before each release it is also
+    really restored, into a database that is deleted afterwards, and every table must have its rows. pg_restore alone is
+    not enough: it missed 22 of 25 single changed bits, and its list was right although the end was missing.
+71. **A key file, and AES-256-GCM in pieces of 1 MiB.** The server has the key, because it checks its backups. Whoever
+    is on the server can read the database anyway. `cryptography` was installed already; now it is named in
+    `pyproject.toml`. One small file opens a backup without the app.
+72. **A program of its own.** Beat and the workers can be away exactly when a backup matters, and no worker gets the key.
+73. **pg_dump runs in a second container** of the image of the server, next to it, when PostgreSQL runs in one. So the
+    versions are always the same. Docker keeps no log of it, because that would be a readable copy of everything.
+74. **All of 3 days stay, and then the last of each day** and those before a release, for 30 days. All of them would be
+    about 250 GB for a database of 6 GB. The newest three always stay, whatever the clock says.
+75. **The state has three new alerts.** Without a backup for 5 hours a warning, after 6 hours critical. Files that are
+    missing are noticed while older backups still have them.
+
+**The way back**
+
+76. **One way: into an empty database and an empty folder.** It never writes over anything. Files come first, and the
+    database in one transaction, so it can be repeated when it breaks off.
+77. **Redis must be empty.** Its messages belong to a newer moment, and each would be a failed task.
+78. **Emails and invitations wait until somebody finishes the restore.** Then an admin decides about each one, because it
+    may have been sent before the loss. The keys at Resend do not help: a reminder that is made again has another key.
+    `restore finish` first lets the regular jobs do what the lost hours would do again.
+79. **The numbers of complaints jump by 1,000.** Otherwise a customer has a number in an email that later belongs to
+    another complaint.
+80. **The protection of the audit is switched on and tried** after each restore. A trigger that was off when the backup
+    was made would stay off.
+81. **Events that got lost are sent again,** also when only Redis was lost. Before, a complaint whose approval was in
+    a lost message stayed "approved" for ever, and no alert spoke. For this, every event of the workflow leaves a receipt.
+
+**Migrations**
+
+82. **`migrate` is the only way on a server.** It wants a backup of the last hour, except for an empty database, and
+    never goes back. `alembic` itself refuses to work there.
+83. **At most 5 seconds for a lock.** Before there was no limit, and everybody waited behind the migration.
+84. **Rules for new migrations, checked on a filled database** (Doc 03 §13). The older ones do not follow them. A new
+    server runs them on an empty database, where they take 2 seconds together.
+85. **`setup-checkpointer` repairs an index that broke off.** Before, it said that everything was ready.
+
+**Measured** on the cloud machine with 4 cores, 2026-12-28, with 200,000 complaints: 6 GB, 3 million audit entries, 1
+million messages, 75,000 pieces of manuals. This is about three years of a large company. The text is made up and hard to
+compress, so real backups are smaller. The files were 8,000 with 350 KB each.
+
+| What | Result |
+|---|---|
+| A regular backup, with every check but the restore | 42 seconds, 1.4 GB |
+| The one of each day, which is also restored, with all 8,000 files new | 3 minutes 7 seconds |
+| Reading a backup again to its end, with its files | 11 seconds |
+| The whole way back, from the command to a database that is put right | 2 minutes 19 seconds |
+| Files, back or forth | About 250 MB a second, so 60 GB in 4 minutes |
+| 0038 and 0039 | 0.03 and 0.8 seconds. Neither holds a heavy lock at its end |
+
+So the 4 hours are for people, and for bringing the files from another place.
+
+The slowest older migrations with the same data: 0022 74 seconds, 0014 21, 0024 10, 0017 4, 0015 3. All others need
+less than 2 seconds.
+
+**What remains**
+
+- The backups are on the disk of the server. When it is lost, everything is lost, until there is a copy in another place.
+- Photos are kept at their full size, up to 10 MB. So the files will be the largest part of a restore: over a line with
+  100 Mbit/s, 135 GB take 3 hours.
+- After a restore, people who were disabled in the lost hours can sign in again, and deleted data is back. The guide says
+  so. Part G has to write down deletions that somebody asks for.
+- Nobody has tried a backup and a restore on Windows yet.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -242,6 +321,13 @@ So Part I starts every program again by itself, and the state notices a queue wi
 | Keeping the client's request ID if its form is right | One ID across several systems | A name has the right form too | Decision 54 |
 | Signs of life in Redis | End by themselves | Everything looks dead without Redis | Decision 59 |
 | An endpoint for admins with the whole state | No access to the server needed | Shows one organization the work of all | Decision 61 |
+| Copying all changes (WAL) | Loses minutes | Same system and version on both sides, and more parts that can fail | Decision 67 |
+| A key that only the owner has | An attacker on the server cannot read old backups | The server cannot check its backups | Decision 71 |
+| `gpg` or `openssl` | Known tools | Another program on every computer, and gpg keeps an agent | Decision 71 |
+| A task of beat for the backup | No new program | Away together with beat or Redis | Decision 72 |
+| pg_dump in the container of the server | Nothing to start | PostgreSQL is the first process there, and would look after it | Decision 73 |
+| Trusting the keys of Resend after a restore | Nothing to build | They end after 24 hours, and new rows have new keys | Decision 78 |
+| `EMAIL_SENDER=off` after a restore | Exists already | Easy to forget, and the emails would be lost | Decision 78 |
 | A page in the app for the switch | No restart | A new table, page and permission for something rare | Decision 41 |
 | AGPL-3.0 now | Settled early | Hard to take back, and open questions | Decision 2 |
 
@@ -262,7 +348,10 @@ So Part I starts every program again by itself, and the state notices a queue wi
 - **Negative / risks:** an error on a server has no text in the log, so finding its reason can take longer. Nobody is told
   of an alert until there is a check from outside. An update of Celery can bring new lines; the test with made-up people
   would find their data.
-- **Follow-up work:** Parts F to I, and the list "After development is complete" in Doc 12.
+- **Positive:** a loss of the database costs hours and not everything, and the way back was tried from end to end.
+- **Negative / risks:** who loses the key loses all backups. A backup needs the disk space of the database once a day.
+  An admin has to look at some emails after a restore that were never sent.
+- **Follow-up work:** Parts G to I, and the list "After development is complete" in Doc 12.
 
 ## Documents updated
 
@@ -314,3 +403,15 @@ For Part E:
 - Doc 12 — the state of the part.
 - `README.md`, `guides/when-something-is-wrong.md` — the state, the alerts and the logs.
 - `00_changelog.md` — revision 2.55.
+
+For Part F:
+
+- Doc 03 §4.15, §7, §13 — `restores`, the index, and the rules for migrations.
+- Doc 06 §8, §14 — lost events, and the workflow after a restore.
+- Doc 08 §15, §16 — the new job, and why backups are no task.
+- Doc 09 §26.3 — `unclear` for an invitation.
+- Doc 11 §8.4, §9.4, §13, §15, §16.5, §17.2, §23 — the key, rows and files, backup and restore as built.
+- Doc 12 — the state of the part; Phase 11 no longer asks for a cloud store.
+- `README.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `backend/.env.example`, `guides/restore-a-backup.md`,
+  `guides/when-something-is-wrong.md`.
+- `00_changelog.md` — revision 2.56.

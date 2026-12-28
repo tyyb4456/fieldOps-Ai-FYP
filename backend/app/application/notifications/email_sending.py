@@ -19,7 +19,7 @@ from app.application.notifications.email_ports import (
 )
 from app.application.notifications.email_texts import write_email
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
-from app.application.waiting import MAX_ATTEMPTS, spread, wait_after
+from app.application.waiting import HELD_FOR, MAX_ATTEMPTS, spread, wait_after
 from app.common.exceptions import (
     EmailRefusedError,
     PostponedError,
@@ -152,6 +152,10 @@ class SendEmail:
         """None: there is nothing to send now, and what comes of it is saved."""
         email = uow.emails.lock(email_id)
         if email.status is not EmailStatus.PENDING:
+            return None
+        if uow.restores.is_open():
+            # It may have been sent after the backup, and nobody here knows of it.
+            ask_for_email(uow, email_id, attempt=attempt, delay=HELD_FOR)
             return None
         if email.claimed_until is not None and email.claimed_until > now:
             # Another worker is sending it. If that one dies, somebody must look again.

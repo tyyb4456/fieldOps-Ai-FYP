@@ -89,6 +89,15 @@ class AuditLog(Protocol):
         ...
 
 
+class Restores(Protocol):
+    """Whether the database was just brought back from a backup (ADR 0016)."""
+
+    def is_open(self) -> bool:
+        """Then what waits to be sent may have been sent long ago, and nobody sends it by itself.
+        ``restore finish`` ends it."""
+        ...
+
+
 @dataclass(frozen=True, slots=True)
 class StoredResult:
     resource_id: UUID | None
@@ -130,6 +139,8 @@ class UnitOfWork(Protocol):
     def outbox(self) -> Outbox: ...
     @property
     def receipts(self) -> EventReceipts: ...
+    @property
+    def restores(self) -> Restores: ...
     @property
     def audit(self) -> AuditLog: ...
     @property

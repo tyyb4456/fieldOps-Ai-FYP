@@ -809,6 +809,13 @@ answers that ended more than 24 hours ago (Doc 03 §4.4).
 Built in Phase 11: `resume_file_checks` (§13.3) and `resume_emails` (§14.4) every 10 minutes, and
 `delete_old_notifications` (§14) and `send_information_request_reminders` (§14.1) every hour.
 
+Built in Phase 12, Part F: `resend_lost_events` every 10 minutes (Doc 06 §14). It is only for
+the events of the workflow. The others have records that wait, and the jobs `resume_...` look for
+those.
+
+**Backups have no task here.** They have a program of their own, `backup --watch` (ADR 0016).
+Beat and the workers can be away exactly when a backup matters, and no worker needs the key.
+
 **Answers in the chat are not Celery tasks** (ADR 0009). They work in threads of
 the API process, 8 at once, because a person waits for each word. When the API
 stops, its runs become `interrupted`, and the person can try again.
@@ -891,6 +898,16 @@ its start writes down which regular jobs to expect.
 
   Workflow execution lock expires    Safe takeover after checking
                                      checkpoint/current state
+
+  Redis has lost its messages        Events without a receipt are sent
+                                     again after 30 minutes; imports,
+                                     emails, invitations, documents and
+                                     files are found by their records
+
+  Database restored from a backup    Redis must be empty; events that were
+                                     with a worker are sent again; emails
+                                     and invitations are held until
+                                     ``restore finish`` (Doc 11 §15)
 
   Stale event                        Validate against current business
                                      state and ignore/reconcile

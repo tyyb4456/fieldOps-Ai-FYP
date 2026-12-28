@@ -36,6 +36,7 @@ from app.infrastructure.repositories.reliability import (
     SqlAuditLog,
     SqlEventReceipts,
     SqlIdempotencyStore,
+    SqlRestores,
 )
 from app.infrastructure.repositories.reviews import SqlReviewRepository
 from app.infrastructure.repositories.runs import SqlRunRepository
@@ -77,6 +78,7 @@ class SqlUnitOfWork:
         scope_session(self._session, self._actor.organization_id)
         self.outbox = SqlOutbox(self._session, self._actor)
         self.receipts = SqlEventReceipts(self._session, self._actor.organization_id)
+        self.restores = SqlRestores(self._session)
         self.audit = SqlAuditLog(self._session, self._actor)
         self.idempotency = SqlIdempotencyStore(self._session, self._actor)
         self.members = SqlMemberRepository(self._session, self._actor.organization_id)

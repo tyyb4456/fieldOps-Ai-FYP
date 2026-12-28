@@ -1201,7 +1201,7 @@ Checked on 2026-12-27 with Part E. No real email was sent and no real model was 
 - **How emails look** in real email programs, and whether they land in the spam folder.
 - Signed links for files (task 2) are not built, because every file goes through the API (ADR 0015, decision 3).
 
-**Open before a server is used,** besides the list of Phase 10: a verified domain at the provider of the emails, a cloud store for files with a rule for how long they are kept (Doc 03 §15). ClamAV is there since Phase 12, Part B, also for the PDFs of customers and technicians.
+**Open before a server is used,** besides the list of Phase 10: a verified domain at the provider of the emails, and a rule for how long files are kept (Phase 12, Part G). A cloud store is not needed for one server (ADR 0016). ClamAV is there since Phase 12, Part B, also for the PDFs of customers and technicians.
 
 ---
 
@@ -1245,7 +1245,7 @@ They need no server, no account and no money.
 | C | Access and audit: one matrix for all endpoints, the review of the tools, a switch for agents and tools, audit entries that cannot be changed | 1, 2, 3, 7 | Built, with migration 0036 |
 | D | Limits and abuse | 4 | Built |
 | E | Logs, state of the background work, alert rules | 8, 9, 10 | Built, with migration 0037 |
-| F | Backup, restore test, migrations with much data | 11 to 14 | |
+| F | Backup, restore test, migrations with much data | 11 to 14 | Built, with migrations 0038 and 0039 |
 | G | How long data is kept | 6 | |
 | H | Load and failures | 15, 16 | |
 | I | Package for a server, release and rollback, runbooks, exit check | 10, 18, 19, 20 | |
@@ -1296,7 +1296,8 @@ built, bought or asked for. **Real customers do not use the app before the point
 
 **Costs money, or needs an account**
 
-5. **\* A server for staging**, with secrets, a copy of the backups in another place, a check from outside that warns the
+5. **\* A server for staging**, with secrets, a copy of the backups in another place (without it, a lost disk is a lost
+   app: Doc 11 §15.3), a check from outside that warns the
    owner, a scan of the images, and one release, rollback and restore on it.
 6. **\* Measurements on it:** the time of a search, and time and memory for real manuals on Linux.
 7. **\* Emails:** an account at Resend, a verified domain, and one real email that the owner sends by hand (README).

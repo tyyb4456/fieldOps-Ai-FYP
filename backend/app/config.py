@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from pydantic import BeforeValidator, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.domain.backups import MOST_HOURS_BETWEEN
 from app.domain.conversations.runs import MESSAGES_PER_HOUR
 from app.domain.evidence.rules import FILES_PER_HOUR, UNUSED_FILE_HOURS
 from app.domain.knowledge.documents import UPLOADS_PER_HOUR
@@ -181,6 +182,16 @@ class Settings(BaseSettings):
     # Uploaded files. The API and the workers need the same folder.
     storage_folder: Path = _LOCAL_STORAGE
 
+    # Backups (ADR 0016). Only the program that makes them needs the first two.
+    backup_folder: Path | None = None
+    # ``python -m app.commands backup new-key`` makes it.
+    backup_key_file: Path | None = None
+    backup_every_hours: int = Field(default=MOST_HOURS_BETWEEN, ge=1, le=MOST_HOURS_BETWEEN)
+    backup_keep_days: int = Field(default=30, ge=1, le=365)
+    # The name of the container that PostgreSQL runs in. Then pg_dump and pg_restore run in a second
+    # container of the same image. Not set: the ones of this computer.
+    pg_tools_container: str | None = None
+
     # CSV imports, for each organization (ADR 0008).
     imports_per_hour: int = Field(default=IMPORTS_PER_HOUR, ge=1)
     # How long a checked import waits for somebody to confirm it.
@@ -325,6 +336,11 @@ class Settings(BaseSettings):
     def is_deployed(self) -> bool:
         """Staging or production: real users or shared data."""
         return self.app_env in (AppEnv.STAGING, AppEnv.PRODUCTION)
+
+    @property
+    def expects_backups(self) -> bool:
+        """The API and the workers do not know where they are, only that there must be some."""
+        return self.is_deployed or self.backup_folder is not None
 
     @property
     def logs_error_texts(self) -> bool:

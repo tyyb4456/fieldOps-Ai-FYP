@@ -59,6 +59,9 @@ from app.infrastructure.checkpointing.factory import Checkpoints
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.execution.recovery import Housekeeping
+from app.infrastructure.execution.recovery import (
+    resend_lost_events as resend_lost_workflow_events,
+)
 from app.infrastructure.external_services.resend_client import build_email_sender
 from app.infrastructure.knowledge.embedders import build_embedder
 from app.infrastructure.knowledge.inspector import SubprocessPdfInspector, SubprocessTextReader
@@ -73,6 +76,7 @@ from app.infrastructure.repositories.notifications import SqlNotificationDirecto
 from app.infrastructure.repositories.runs import SqlRunDirectory
 from app.infrastructure.scanners import build_scanner
 from app.infrastructure.storage.local import LocalFileStorage, delete_old_folders
+from app.workers.workflow import LIFECYCLE_EVENTS
 
 # 2: ``record_id`` instead of ``invitation_id``, because imports have events too.
 ENVELOPE_VERSION = 2
@@ -449,6 +453,10 @@ def reconcile_workflows(services: Services) -> None:
     services.housekeeping.reconcile()
 
 
+def resend_lost_events(services: Services) -> None:
+    resend_lost_workflow_events(services.session_factory, LIFECYCLE_EVENTS)
+
+
 def sweep_stalled_workflows(services: Services) -> None:
     services.housekeeping.sweep()
 
@@ -466,6 +474,9 @@ class RegularJob:
     minutes: str
     # A worker that was away does not need to catch up.
     expires_s: int
+    # It can make emails. After a restore it would do what was done in the lost hours, so
+    # ``restore finish`` runs it first (ADR 0016).
+    tells_people: bool = False
 
     @property
     def name(self) -> str:
@@ -483,7 +494,7 @@ class RegularJob:
 
 
 REGULAR_JOBS = (
-    RegularJob(close_unconfirmed_complaints, "5", 3000),
+    RegularJob(close_unconfirmed_complaints, "5", 3000, tells_people=True),
     RegularJob(expire_invitations, "20", 3000),
     RegularJob(resume_invitations, "*/10", 500),
     RegularJob(expire_imports, "35", 3000),
@@ -495,12 +506,14 @@ REGULAR_JOBS = (
     RegularJob(delete_rejected_documents, "55", 3000),
     RegularJob(delete_old_run_events, "25", 3000),
     RegularJob(delete_old_notifications, "45", 3000),
-    RegularJob(send_information_request_reminders, "10", 3000),
+    RegularJob(send_information_request_reminders, "10", 3000, tells_people=True),
     RegularJob(resume_emails, "*/10", 500),
     # The workflow (Doc 08 §15, ADR 0011 recommendations 14 and 16).
     RegularJob(reconcile_workflows, "*", 50),
     RegularJob(sweep_stalled_workflows, "*/10", 500),
     RegularJob(delete_old_checkpoints, "15", 3000),
+    # The other events have jobs of their own, which look for their records (``resume_...``).
+    RegularJob(resend_lost_events, "*/10", 500),
 )
 
 

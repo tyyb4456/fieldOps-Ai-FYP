@@ -103,6 +103,7 @@ export const invitationStatus = (state: Schemas['InvitationState']): StatusWords
 export const PROBLEMS: Record<Schemas['InvitationProblem'], string> = {
   address_refused: 'The sign-in service did not accept this email address.',
   service_unavailable: 'The sign-in service did not answer for a long time. Send it again later.',
+  unclear: 'It may have been sent already. Ask the person before you send it again.',
   refused: 'The sign-in service refused it. Send it again, or ask the people who run it.',
 }
 

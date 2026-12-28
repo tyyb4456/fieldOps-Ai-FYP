@@ -320,6 +320,8 @@ class WorkflowRuntime:
     def run(self, envelope: WorkflowEnvelope) -> Outcome | None:
         event = self.router.route(envelope)
         if event is None:
+            # Nothing to do. That is said too, or it would look like an event that got lost.
+            self.executor.nothing_to_do(envelope.organization_id, envelope.event_id)
             return None
         add_log_fields(workflow_id=event.run_id)
         if event.organization_id != envelope.organization_id:

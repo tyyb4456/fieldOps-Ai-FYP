@@ -642,7 +642,14 @@ open row, however often it fails, and its next good run resolves it (ADR 0016).
 `scanner`, `queue:<name>`, or `job:<task name>`), `seen_at`, `value` (only of the
 scanner: how many days old its signatures are). When something in the background was last
 seen at work, or a regular job had its last good run. One row each, for the whole server,
-so it is not a tenant table.
+so it is not a tenant table. For the backups it has four more: `backup` (`seen_at` is how old the
+data in the newest good one is, and not when it was made), `backup:failed` (`value` is the
+reason, gone after a good one), `backup:tried` (when one was restored as a test), and `files`
+(how many files are lost).
+
+**restores** (migration 0038, ADR 0016) - `backup` (its name), `data_until`, `restored_at`, and
+`released_at`. One row for each time that the database was brought back from a backup. As long as
+`released_at` is empty, nobody sends emails and invitations by themselves. Not a tenant table.
 
 ### 4.16 Information requests
 
@@ -840,7 +847,8 @@ type and ID, small versioned payload (IDs only), status (`pending`,
 `dispatched`, `failed`), attempt count, `available_at` (when the dispatcher looks at it next;
 each try moves it), `due_at` (when it should have been sent; it never moves, so an old event is
 seen as old; migration 0037), `claimed_by`,
-`claimed_until`, `dispatched_at`, last error, correlation ID, created at. The
+`claimed_until`, `dispatched_at`, last error, correlation ID, created at. A partial index on
+`dispatched_at` (migration 0039) finds events that were sent and never handled (Doc 08 §15). The
 claim columns let several dispatchers work safely and let a crashed
 dispatcher's claim expire (Doc 08 §6.3).
 
@@ -997,6 +1005,30 @@ repeatable controlled seed data; - test upgrade paths.
 Data rollback may require a forward corrective migration rather than
 destructive rollback.
 
+**On a server (Phase 12, Part F, ADR 0016).** Only `python -m app.commands migrate` changes the
+database. It wants a backup of the last hour, never runs next to a backup or another migration,
+and never goes back: a downgrade deletes data, for example all checkpoints (0021) or the
+protection of the audit (0036). Each migration is a transaction of its own. When one fails, the
+database is complete at the version before it.
+
+**Rules for a new migration.** The old version of the app still runs when the new version of the
+database is there already, and people go on working. `test_migration_rules` runs every migration
+after 0037 on a filled database and finds what breaks a rule. An exception needs a reason in
+that test.
+
+| Rule | Why, with an example from before |
+|---|---|
+| Never write a big table anew: no change of a type, and no default that differs for each row | Nobody can use the table meanwhile. 0015 did it with `conversations` |
+| An index on a big table only with `create_index` of `migrations/steps.py`, in a migration of its own. Also for a unique rule: first the index, and then `ADD CONSTRAINT ... USING INDEX` | Nobody can save anything while it is built. 0017 built four on `messages` |
+| A new check or foreign key on a big table first as `NOT VALID`, and `VALIDATE` in the next migration | All rows are read under a heavy lock |
+| Never change all rows in one step. Give a new column a default, or fill it from a command in small steps | 0022 took 74 seconds and 0014 21 seconds with 200,000 complaints, and nobody could save meanwhile |
+| A new required column keeps its default until the next release | After 0006, 0007, 0008, 0014, 0015, 0018 and 0030 the old app could not save any more |
+| A column or table goes only in the release after the one that no longer uses it | The old app still reads it |
+
+A lock is waited for at most 5 seconds. Whoever waits for a heavy lock makes everybody wait who
+comes after: before, one long read held up a migration without end, and all people behind it.
+`migrate` tries again five times.
+
 ## 14. Candidate Table Inventory
 
 This is a starting inventory, not a commitment to create every table
@@ -1051,6 +1083,8 @@ immediately.
   knowledge_doc_versions     Knowledge document versions
   ingestion_jobs             Ingestion progress and errors
   task_failures              Durable failed-task records
+  background_signs           Signs of life of the background work
+  restores                   When the database came back from a backup
   workflow_runs              Business-linked workflow metadata
   workflow_leases            Execution lock per workflow run
   idempotency_records        Duplicate request protection
@@ -1078,7 +1112,7 @@ immediately.
 
 1.  Audit data requirements. The periods are in ADR 0016.
 
-How long data is kept is decided and built in Phase 12, Part G (ADR 0016). Until then files stay in a local folder. A cloud store is needed only for several machines.
+Backups are in Doc 11 §15. How long data is kept is decided and built in Phase 12, Part G (ADR 0016). Until then files stay in a local folder. A cloud store is needed only for several machines.
 
 ## 16. Summary
 

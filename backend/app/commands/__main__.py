@@ -12,6 +12,10 @@
     uv run python -m app.commands prepare-knowledge       # after another EMBEDDER
     uv run python -m app.commands state                   # is everything alive? also: --json
     uv run python -m app.commands workflows status        # also: stalled, recover, retry-event
+    uv run python -m app.commands backup --watch          # also: list, check, new-key
+    uv run python -m app.commands restore newest          # also: finish, files
+    uv run python -m app.commands check-files             # rows without files, and the other way
+    uv run python -m app.commands migrate                 # on a server, instead of alembic
 """
 
 import argparse
@@ -28,9 +32,12 @@ from app.application.knowledge.background import PrepareForNewModel
 from app.application.knowledge.checks import CheckFailedError
 from app.application.organizations.create import CreateOrganization
 from app.application.setup.common import Change
+from app.commands.backup import add_parsers as add_backup_parsers
+from app.commands.backup import check_files, run_backup, run_restore
 from app.commands.closing import close_unconfirmed
 from app.commands.demo import DEMO_ORGANIZATION, seed_demo
 from app.commands.demo_lifecycle import STORIES, play_stories
+from app.commands.migrate import migrate
 from app.commands.state import show_state
 from app.commands.workflows import add_parser as add_workflows_parser
 from app.commands.workflows import run_workflows
@@ -125,6 +132,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     state.add_argument("--json", action="store_true", help="for programs")
 
+    commands.add_parser(
+        "migrate",
+        help="change the database for this version of the app; needs a backup of the last hour",
+    )
+
+    add_backup_parsers(commands)
     add_workflows_parser(commands)
     return parser
 
@@ -138,8 +151,8 @@ def run(
     """Returns the exit code."""
     options = _parser().parse_args(arguments)
     settings = settings or get_settings()
-    # The dispatcher is a program of the server. The others talk to the person who started them.
-    is_program = options.command == "dispatch-outbox" and options.watch
+    # These are programs of the server. The others talk to the person who started them.
+    is_program = options.command in ("dispatch-outbox", "backup") and options.watch
     configure_logging(
         level=settings.log_level if is_program else "WARNING",
         env=settings.app_env.value,
@@ -147,6 +160,14 @@ def run(
     )
     if options.command == "state":
         return show_state(settings, for_programs=options.json)
+    if options.command == "backup":
+        return run_backup(options, settings)
+    if options.command == "restore":
+        return run_restore(options, settings)
+    if options.command == "check-files":
+        return check_files(settings, read_all=options.read_all)
+    if options.command == "migrate":
+        return migrate(settings)
     if options.command == "setup-checkpointer":
         return _setup_checkpointer(settings)
     if options.command == "fetch-embedding-model":

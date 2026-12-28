@@ -7,9 +7,9 @@ Last update: 2026-12-28
 ## Now
 
 - Phases 0 to 11 are complete and merged to `main`.
-- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A (scans and secrets), B (safe files), C (access and audit) and D (limits and abuse) are merged. Part E, logs and the state of the background work, is on `feat/p12e-logs-and-state`.
-- **Next: Part F**, backup, restore test, and migrations with much data.
-- Next free numbers: migration `0038`, ADR `0017`, changelog revision `2.56`.
+- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A (scans and secrets), B (safe files), C (access and audit), D (limits and abuse) and E (logs and state) are merged. Part F, backup, restore and migrations with much data, is on `feat/p12f-backup`.
+- **Next: Part G**, how long data is kept. A restore brings back what was deleted, so deletions that somebody asks for must be written down outside of the database too (Doc 11 §17.2). Files without a row are found by `check-files`, and nobody deletes them yet.
+- Next free numbers: migration `0040`, ADR `0017`, changelog revision `2.57`.
 
 ## Phases
 
@@ -59,15 +59,20 @@ The owner thinks about these only then. The whole list, with what to consider, i
 - **Before a server is used:** the list in Doc 12, Phase 10, "Open before a server is used".
 - **A server must start each program again when it ends** (Part I). Rarely, a worker ends in the moment when Redis goes away: a fault of kombu 5.7.0 (ADR 0016, Part E).
 - **A server needs ClamAV** (`MALWARE_SCANNER=clamav`), workers that do not run as root, and the API in a container of its own (ADR 0016, for Part I).
+- **The backups are on the disk of the server** until there is a copy in another place (after development). When that disk is lost, everything is lost.
+- **Nobody has tried a backup and a restore on Windows.** The owner can do it once with a throwaway database (README, "Backups").
+- **The package for the server (Part I)** needs `pg_dump` 17 in the image of the app or access to a second container, the program `backup --watch`, and `migrate` instead of `alembic`. The database user of the backups needs the right to read everything and to make a database for the test.
 - **The password of the database is enough to switch off the protection of the audit.** A second database user comes with Part I (ADR 0016, decision 34).
 - Nobody hears of an email that bounced (ADR 0015).
-- **Nobody is told of an alert.** The state has to be asked (`app.commands state`, `/health/background`) until there is a check from outside, after development. Failed backups (Part F), and the disk and the error rate of the API (Part I), are not in it yet.
+- **Nobody is told of an alert.** The state has to be asked (`app.commands state`, `/health/background`) until there is a check from outside, after development. The disk and the error rate of the API (Part I) are not in it yet.
 - One of several workers for the same queue can stop without being noticed.
 - **Searches from Urdu questions** are weak when the model writes the search itself: 56 of 80 find the right page (ADR 0014).
 
 ## Known traps in tests
 
 - A new field in a log line needs a place in `LOG_FIELDS`, a new event a handler or a place in `WITHOUT_RECEIVER`, and a new alert a part in `guides/when-something-is-wrong.md`. Tests say so.
+- Tests of backups need Docker, and fail without it. They use the numbers 11 and 12 on the Redis server.
+- A regular job that can make emails needs `tells_people=True`, so that `restore finish` runs it first.
 - `test_background_state` and scenario 16 of the proof look at a whole server, so they have databases of their own. Scenario 16 uses number 13 on the Redis server.
 - The integration tests have no Redis (`db_settings`), so there are no limits for one person. `test_limits` uses the real one. The end-to-end tests have very high limits (`try_it --fresh`).
 - Audit entries cannot be changed or deleted in a test either. Use `SET LOCAL session_replication_role = replica` first, as in `test_demo_seed`.

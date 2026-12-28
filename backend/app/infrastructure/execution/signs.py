@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable, Collection
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -23,6 +23,14 @@ logger = logging.getLogger(__name__)
 DISPATCHER = "dispatcher"
 BEAT = "beat"
 SCANNER = "scanner"
+# How old the data in the newest good backup is, and not when it was made (ADR 0016).
+BACKUP = "backup"
+# The last try that did not work, with its reason. Gone after a good one.
+BACKUP_FAILED = "backup:failed"
+# When a backup was really restored, as a test.
+BACKUP_TRIED = "backup:tried"
+# How many files the database expects and nobody can open.
+LOST_FILES = "files"
 EVERY_S = 15.0
 
 
@@ -34,11 +42,14 @@ def job_sign(task_name: str) -> str:
     return f"job:{task_name}"
 
 
-def _write(session: Session, name: str, value: int | None = None) -> None:
-    statement = insert(BackgroundSign).values(name=name, value=value)
+def _write(
+    session: Session, name: str, value: int | None = None, at: datetime | None = None
+) -> None:
+    seen_at = func.now() if at is None else at
+    statement = insert(BackgroundSign).values(name=name, value=value, seen_at=seen_at)
     session.execute(
         statement.on_conflict_do_update(
-            index_elements=[BackgroundSign.name], set_={"seen_at": func.now(), "value": value}
+            index_elements=[BackgroundSign.name], set_={"seen_at": seen_at, "value": value}
         )
     )
 
@@ -73,6 +84,17 @@ class Signs:
             self._last[name] = now
         self._save(lambda session: _write(session, name, value))
 
+    def set(self, name: str, *, value: int | None = None, at: datetime | None = None) -> None:
+        """Always, and also for another time than now."""
+        self._save(lambda session: _write(session, name, value, at))
+
+    def remove(self, name: str) -> None:
+        self._save(
+            lambda session: session.execute(
+                delete(BackgroundSign).where(BackgroundSign.name == name)
+            )
+        )
+
     def good_run(self, task_name: str) -> None:
         """Of a regular job. What failed before it is over: each run does all that is left."""
 
@@ -102,7 +124,7 @@ class Signs:
 
         return self._save(save)
 
-    def _save(self, write: Callable[[Session], None]) -> bool:
+    def _save(self, write: Callable[[Session], object]) -> bool:
         try:
             with self._session_factory.begin() as session:
                 write(session)

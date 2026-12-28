@@ -160,7 +160,7 @@ uv run celery -A app.workers.celery_app worker -Q ingestion --concurrency 1   # 
 uv run celery -A app.workers.celery_app worker --pool=threads
 ```
 
-Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits in the database. `devtools.try_it` needs none of them.
+Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits in the database. When Redis has lost its messages, a regular job sends them again. `devtools.try_it` needs none of them.
 
 | Program | What it does | Without it |
 |---|---|---|
@@ -184,6 +184,22 @@ uv run python -m app.commands state --json   # for programs
 It shows who is at work, what waits, and what is a problem. It ends with 0 (`ok`), 3 (`warning`) or 4 (`critical`). On your own computer it is `critical` while you do not run all of the programs above. [guides/when-something-is-wrong.md](guides/when-something-is-wrong.md) says what each alert means, what to do first, and how to follow one complaint through the logs.
 
 The logs hold no names, texts or file names, only IDs. The text of an error is only shown in development.
+
+### Backups
+
+On your own computer you need none. To try it:
+
+```bash
+uv run python -m app.commands backup new-key --to ../backup.key   # once. Git ignores *.key
+uv run python -m app.commands backup            # one now; also: list, check, --watch, --before-release
+uv run python -m app.commands restore newest    # into an empty database and an empty folder
+uv run python -m app.commands restore finish    # after the workers have started
+uv run python -m app.commands check-files       # rows without their files, and files without a row
+```
+
+Set `BACKUP_FOLDER`, `BACKUP_KEY_FILE` and `PG_TOOLS_CONTAINER=fieldops-postgres-1` in `backend/.env` first. `pg_dump` then runs in a second container of the same image, so it always has the right version. The commands are also written for Windows, in PowerShell and Git Bash, but nobody has tried them there yet. A restore never writes over anything: it refuses a database that has tables.
+
+A backup has the database, with the checkpoints of the workflow, and the uploaded files. It is encrypted, and useless without the key file. What to do on a server, and when something is lost, is in [guides/restore-a-backup.md](guides/restore-a-backup.md).
 
 ### Emails about notifications
 
@@ -282,6 +298,8 @@ cd backend && uv run pre-commit install --config ../.pre-commit-config.yaml
 
 Integration tests create their own temporary databases and drop them. They never touch your development data. The end-to-end tests start the app and the backend themselves, with an empty database `fieldops_e2e`.
 
+The tests of backups need PostgreSQL in a container of this computer (`docker compose up -d`), because they use `pg_dump` in a second one.
+
 CI (`.github/workflows/ci.yml`) runs all of the above on every pull request. `.github/workflows/scans.yml` also looks for known weak points in the packages, and does so every Monday too. To look yourself, run `uv audit` in `backend/` and `npm audit` in `frontend/`.
 
 ## Database migrations
@@ -294,6 +312,12 @@ uv run python -m app.commands setup-checkpointer                     # after eac
 uv run alembic revision --autogenerate --rev-id 0008 -m "short name" # draft a new one from the models
 uv run alembic check                                                 # do models and migrations agree?
 ```
+
+**On a server use only `uv run python -m app.commands migrate`.** It wants a backup of the last hour, waits at most 5 seconds for a lock, and does both steps. `alembic` itself refuses to work there.
+
+To see what a migration does to a full database, `uv run python -m devtools.much_data --complaints 200000 --back-to 0037` makes one of its own, measures every later migration, and deletes it. It needs about 8 GB of disk. Use fewer complaints for a quick look.
+
+The rules for a new migration are in Doc 03 §13, and `test_migration_rules.py` checks them. An index on a table with many rows is made with `create_index` of `migrations/steps.py`, in a migration of its own.
 
 Always review a drafted migration: autogenerate misses changes to check constraints, but the integration tests catch them. A new table extends `TenantBase`, and its links to other tenant tables use `tenant_fk` (ADR 0004). Never edit a migration after it is merged.
 

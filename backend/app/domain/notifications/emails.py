@@ -27,6 +27,8 @@ WAITED_TOO_LONG = "waited_too_long"
 # The provider knows the key from an earlier attempt, and the text was another one then, for
 # example before an update of the app. So that attempt may have arrived.
 KEY_OF_ANOTHER_TEXT = "key_of_another_text"
+# It was waiting when the backup was made, or was made again after the restore (ADR 0016).
+AFTER_RESTORE = "after_restore"
 
 # Customers get an email when they have to act or when it is over, technicians when a job comes,
 # goes or comes back. Admins only for a safety risk.
@@ -122,7 +124,7 @@ def _is_still_true(facts: EmailFacts, has_the_job: bool, now: datetime) -> bool:
 
 
 def problem_of(error_class: str | None, *, may_have_arrived: bool) -> EmailProblem:
-    if may_have_arrived or error_class in (NO_CLEAR_ANSWER, KEY_OF_ANOTHER_TEXT):
+    if may_have_arrived or error_class in (NO_CLEAR_ANSWER, KEY_OF_ANOTHER_TEXT, AFTER_RESTORE):
         return EmailProblem.UNCLEAR
     if error_class == SERVICE_UNAVAILABLE:
         return EmailProblem.SERVICE_UNAVAILABLE

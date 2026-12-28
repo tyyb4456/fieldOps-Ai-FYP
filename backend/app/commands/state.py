@@ -57,6 +57,9 @@ def as_text(facts: Facts, found: tuple[Alert, ...]) -> str:
     seen |= {f"worker for {queue}": age for queue, age in facts.queues.items()}
     if facts.has_scanner:
         seen["virus scanner"] = facts.scanner
+    if facts.has_backups:
+        seen["data in a backup"] = facts.backup
+        seen["restore as a test"] = facts.restore_test
     lines += [
         f"  {name:<27}{spoken(age)}{'' if age is None else ' ago'}" for name, age in seen.items()
     ]

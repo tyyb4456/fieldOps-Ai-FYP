@@ -24,6 +24,11 @@ coverage/
 /backend/storage/
 /backend/storage-local/
 
+# Backups hold all personal data, and the key opens them (ADR 0016)
+/backend/backups/
+*.sealed
+*.dump
+
 # Editors / OS
 .vscode/*
 !.vscode/extensions.json
