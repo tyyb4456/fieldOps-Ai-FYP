@@ -302,7 +302,9 @@ def test_a_database_that_breaks_off_in_the_middle_stays_empty(
 
     def half(self: Any, one: str) -> Iterator[bytes]:
         content = b"".join(whole(self, one))
-        yield content[: len(content) * 3 // 4]
+        # At its start are the commands for all tables, and in such a small one the rows are only
+        # the last part.
+        yield content[:-2000]
 
     # The check before it reads the good one.
     monkeypatch.setattr("app.infrastructure.backup.restore.read_everything", lambda *_, **__: None)

@@ -246,6 +246,10 @@ def test_a_row_that_comes_later_is_not_in_it(place: Place) -> None:
 # --- What goes wrong while it is made -------------------------------------------------------
 
 
+def _no_space(*_: object) -> None:
+    raise BackupError(P.DISK_FULL)
+
+
 def _fails(place: Place, make: Callable[[], object], problem: BackupProblem) -> None:
     """Nothing half stays, and the good one is still there."""
     before = place.ids()
@@ -293,7 +297,8 @@ def test_a_disk_that_writes_something_else_is_noticed(
 def test_a_file_that_was_copied_badly_is_not_used_by_the_next_one(
     place: Place, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The failed try leaves it behind. The next one must not believe that it is good."""
+    """The first try fails before it has read the file again, and leaves it behind. The next one
+    must not believe that it is good."""
     key = place.add_file(b"content" * 5_000)
     write = folder_module._Careful.write
 
@@ -302,7 +307,8 @@ def test_a_file_that_was_copied_badly_is_not_used_by_the_next_one(
 
     with monkeypatch.context() as patch:
         patch.setattr(folder_module._Careful, "write", wrong)
-        _fails(place, place.make, P.DAMAGED)
+        patch.setattr(BackupFolder, "seal_contents", _no_space)
+        _fails(place, place.make, P.DISK_FULL)
 
     made = place.make()
     sha = place.folder.contents(made.backup.id).files[key].sha256
@@ -369,9 +375,14 @@ def test_without_space_for_a_test_it_counts_and_says_so(
 
 
 def test_another_version_of_pg_dump_is_refused(place: Place) -> None:
+    """Also when it would work: nobody knows whether this server can read its backup."""
+    tools = place.tools
+
     class Old(PostgresTools):
-        def output(self, *_: object, **__: Any) -> Iterator[bytes]:
-            yield b"pg_dump (PostgreSQL) 16.4"
+        def output(self, *arguments: str, **options: Any) -> Iterator[bytes]:  # type: ignore[override]
+            if "--version" in arguments:
+                return iter((b"pg_dump (PostgreSQL) 16.4",))
+            return tools.output(*arguments, **options)  # type: ignore[arg-type]
 
     maker = replace(place.maker, tools=Old(pg_container()))
     _fails(place, lambda: maker.make(BackupKind.REGULAR, last_tried=None), P.TOOLS)
@@ -662,6 +673,8 @@ def test_the_program_makes_one_when_it_is_time(place: Place) -> None:
         assert BACKUP_TRIED in place.signs()
         now[0] = first.info.data_until + 4 * HOUR - timedelta(seconds=1)
         assert program.look() is False
+        # It gets no younger because somebody has looked at it.
+        assert place.signs()[BACKUP][0] == first.info.data_until
         now[0] += timedelta(seconds=1)
         assert program.look() is True
         assert len(place.ids()) == 2

@@ -71,7 +71,7 @@ The owner thinks about these only then. The whole list, with what to consider, i
 ## Known traps in tests
 
 - A new field in a log line needs a place in `LOG_FIELDS`, a new event a handler or a place in `WITHOUT_RECEIVER`, and a new alert a part in `guides/when-something-is-wrong.md`. Tests say so.
-- Tests of backups need Docker, and fail without it. They use number 12 on the Redis server.
+- Tests of backups need Docker, and fail without it. They use the numbers 11 and 12 on the Redis server.
 - A regular job that can make emails needs `tells_people=True`, so that `restore finish` runs it first.
 - `test_background_state` and scenario 16 of the proof look at a whole server, so they have databases of their own. Scenario 16 uses number 13 on the Redis server.
 - The integration tests have no Redis (`db_settings`), so there are no limits for one person. `test_limits` uses the real one. The end-to-end tests have very high limits (`try_it --fresh`).

@@ -50,6 +50,8 @@ from tests.integration.world import World, build_world
 
 # Nobody else uses this number. 13 and 14 are for the proof.
 REDIS_NUMBER = 12
+# Two groups of tests can run at the same time. Whoever has the lock here has number 12.
+_LOCKS_NUMBER = 11
 
 
 @cache
@@ -74,10 +76,10 @@ def pg_container() -> str:
     return found[0]
 
 
-def redis_url() -> str:
+def redis_url(number: int = REDIS_NUMBER) -> str:
     return (
         make_url(Settings().redis_url.get_secret_value())
-        .set(database=str(REDIS_NUMBER))
+        .set(database=str(number))
         .render_as_string(hide_password=False)
     )
 
@@ -248,7 +250,11 @@ def empty_place(old: Server) -> Iterator[Settings]:
 
 @contextmanager
 def own_redis() -> Iterator["Redis"]:
-    with Redis.from_url(redis_url()) as client:
+    with (
+        Redis.from_url(redis_url(_LOCKS_NUMBER)) as locks,
+        locks.lock("tests of backups", timeout=300, blocking_timeout=300),
+        Redis.from_url(redis_url()) as client,
+    ):
         client.flushdb()
         yield client
         client.flushdb()

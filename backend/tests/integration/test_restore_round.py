@@ -101,6 +101,9 @@ def test_everything_is_lost_and_comes_back(
         before.work()
         mail.asked_ago(asked, timedelta(days=4))
         content = before.files.content(ADMIN, picture).content
+        # An import that was checked.
+        imports = Imports(http, before.factory, before.services)
+        confirmed = imports.checked(SKILLS)
         # The approval is with a worker, which has not begun.
         with_a_worker = mail.intake.create(confirm_not_duplicate=True).complaint_id
         before.work()
@@ -120,12 +123,11 @@ def test_everything_is_lost_and_comes_back(
         invited = _new_person(before)
         _ok(http(ADMIN, "/admin/invitations", {"user_ids": [str(invited)]}))
 
-        # An import that an admin has just confirmed.
-        imports = Imports(http, before.factory, before.services)
-        confirmed = imports.checked(SKILLS)
+        # From here on no worker does anything. An admin has just confirmed the import.
         assert imports.commit(confirmed).status_code == 202
 
         _command(before, "backup")
+        assert before.clerk.sent == []
         sent_until_then = len(before.post.delivered)
 
         # --- The hours that will be lost ---
@@ -167,8 +169,8 @@ def test_everything_is_lost_and_comes_back(
 
             with another_server(before, settings) as after:
                 http = after.http
+                # The hourly jobs have not come yet: ``finish`` has to think of them.
                 after.work()
-                after.regular_jobs()
                 # What waits, waits. Nobody hears anything twice.
                 assert _subjects(after) == heard
                 with after.working():
