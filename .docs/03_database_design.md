@@ -473,7 +473,7 @@ accepted) - storage key made by the server - file size, content type,
 SHA-256 checksum of the original, description, original file name (1 to 200
 characters, cleaned) - status (`pending`, `checking`, `available`,
 `refused`, `rejected`), why it was refused (`refusal`: `virus`,
-`file_missing`), number and time of its virus scans - what
+`file_missing`, `encrypted`), number and time of its virus scans - what
 uses it (`used_for`: `complaint`, `job`, `note`, `answer`, `not_fixed`,
 `reopen`, `report`, and `used_by_id`; both empty for a draft) - timestamps.
 
@@ -967,6 +967,13 @@ Define retention/deletion rules for conversation messages, attachments,
 audit events, and customer data. Preserve records required by
 legal/business policy. Deletion should be controlled and auditable, not
 an accidental cascade.
+
+**Audit entries stay as they are (Phase 12, Part C, ADR 0016).** Two triggers on `audit_events` refuse every
+`UPDATE` and `TRUNCATE`, and every `DELETE` of an entry that is younger than 36 months. This also holds for direct
+SQL and for the owner of the table. So the regular deletion (Part G) needs no way around them. Its own cascades
+cannot reach the entries either: the foreign keys of `audit_events` have no `ON DELETE`, so an organization or a person
+with entries cannot be deleted. Whoever owns the table can still switch a trigger off. Only a second database user
+prevents that (Part I). A migration that has to correct entries switches the trigger off, and says so in its text.
 
 ## 13. Migrations
 

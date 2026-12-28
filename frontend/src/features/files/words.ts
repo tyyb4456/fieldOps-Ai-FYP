@@ -28,9 +28,14 @@ export const BY: Record<Schemas['FileOut']['by'], string> = {
 export function whyClosed({ state, refusal }: Pick<Schemas['FileOut'], 'state' | 'refusal'>) {
   if (state === 'checking') return 'Being checked for viruses. It can be opened after that.'
   if (state !== 'refused') return null
-  return refusal === 'virus'
-    ? 'Refused: the virus check found something. The file was deleted.'
-    : 'Refused: the file could not be checked and is gone. Send it again if it is needed.'
+  switch (refusal) {
+    case 'virus':
+      return 'Refused: the virus check found something. The file was deleted.'
+    case 'encrypted':
+      return 'Refused: this PDF is protected, so it could not be checked. Send it again without protection.'
+    default:
+      return 'Refused: the file could not be checked and is gone. Send it again if it is needed.'
+  }
 }
 
 export function size(bytes: number) {

@@ -20,7 +20,7 @@ from app.application.evidence.checking import (
 )
 from app.application.evidence.cleanup import DiscardUnusedFiles
 from app.application.files import FileMissingError
-from app.application.scanning import VirusScanner
+from app.application.scanning import FileLockedError, VirusScanner
 from app.common.exceptions import InvalidInputError, ServiceUnavailableError
 from app.config import Settings
 from app.domain.complaints.enums import ComplaintStatus
@@ -266,7 +266,8 @@ def test_without_a_scanner_the_file_waits_and_is_checked_later(
     assert checks.resume(LONGEST_WAIT * 2) == 0
 
 
-@pytest.mark.parametrize("answer", list(BAD_ANSWERS))
+# An encrypted file does not wait: it is refused, see below.
+@pytest.mark.parametrize("answer", sorted(set(BAD_ANSWERS) - {"encrypted"}))
 def test_without_a_clear_answer_of_clamav_the_file_waits(
     checks: Checks, complaint_id: UUID, answer: str
 ) -> None:
@@ -355,6 +356,30 @@ def test_a_file_that_was_taken_away_is_refused(
     for file_id in (before, during):
         row = checks.files.row(file_id)
         assert (row.status, row.refusal) == (S.REFUSED, FileRefusal.FILE_MISSING)
+
+
+def test_a_protected_pdf_is_refused_and_says_why(
+    checks: Checks, storage: LocalFileStorage, complaint_id: UUID
+) -> None:
+    """No later scan can look into it, so it would wait for ever and nobody would know why."""
+    file_id = checks.upload(complaint_id)
+
+    class Locked:
+        def scan(self, _: Path) -> None:
+            raise FileLockedError()
+
+    # It was waiting already, as the files from before this reason existed.
+    checks.work(NoScanner())
+    assert checks.state(Role.CUSTOMER, complaint_id) == [("checking", None)]
+    checks.resume(LONGEST_WAIT)
+    checks.work(Locked())
+
+    for who in (Role.CUSTOMER, Role.ADMIN):
+        assert checks.state(who, complaint_id) == [("refused", "encrypted")]
+    assert checks.audit(file_id) == [("evidence.refused", "encrypted")]
+    with pytest.raises(FileMissingError):
+        storage.read(checks.files.row(file_id).storage_key)
+    assert checks.resume(LONGEST_WAIT) == 0
 
 
 def test_a_virus_that_cannot_be_deleted_yet_is_never_shown(

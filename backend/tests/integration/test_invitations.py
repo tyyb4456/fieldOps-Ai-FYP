@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.invitations.events import INVITATION, REVOKE_EVENT, SEND_EVENT
@@ -346,6 +346,8 @@ def test_the_limit_per_hour(invitations: Invitations, signed_in_app: FastAPI) ->
     assert invitations.outcomes(people[1]) == ["already_pending"]
     assert invitations.act("revoke", invitations.row(people[0]).id).status_code == 200
     with invitations.session_factory.begin() as session:
+        # The limit counts audit entries, and the database lets nobody change those.
+        session.execute(text("SET LOCAL session_replication_role = replica"))
         session.execute(
             update(AuditEvent)
             .where(AuditEvent.organization_id == invitations.world.organization_id)

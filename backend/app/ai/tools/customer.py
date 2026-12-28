@@ -259,20 +259,13 @@ def complaint_of(context: AnswerContext, wanted: AboutComplaint) -> UUID:
 
 def find_complaint(context: AnswerContext, written: str) -> UUID:
     reference = written_reference(written)
-    complaints = ListComplaints(context.open_unit_of_work)
-    last: UUID | None = None
-    while True:
-        # "FO-3" is also in "FO-30", so the right one can be on a later page.
-        page = complaints.execute(
-            context.question.actor, text=reference, mine=True, after_id=last, limit=_AT_ONCE
-        )
-        for one in page:
-            if one.reference.upper() == reference:
-                return one.id
-        if len(page) < _AT_ONCE:
-            # The same answer for one that does not exist and one of somebody else.
-            raise NotFoundError()
-        last = page[-1].id
+    found = ListComplaints(context.open_unit_of_work).execute(
+        context.question.actor, reference=reference, mine=True, limit=1
+    )
+    if not found:
+        # The same answer for one that does not exist and one of somebody else.
+        raise NotFoundError()
+    return found[0].id
 
 
 def _last_changes(context: AnswerContext, complaint_id: UUID) -> Sequence[TimelineEntry]:
@@ -418,12 +411,14 @@ GET_MY_COMPLAINTS = AgentTool(
     " customer asks what is open or was done, or does not say which complaint they mean.",
     arguments=ListMyComplaints,
     run=_my_complaints,
+    permissions=frozenset({Permission.COMPLAINT_READ_OWN}),
 )
 GET_COMPLAINT_STATUS = AgentTool(
     name="get_complaint_status",
     description="Only the current status of one of the customer's complaints.",
     arguments=AboutComplaint,
     run=_complaint_status,
+    permissions=frozenset({Permission.COMPLAINT_READ_OWN}),
 )
 GET_COMPLAINT_DETAILS = AgentTool(
     name="get_complaint_details",
@@ -432,6 +427,7 @@ GET_COMPLAINT_DETAILS = AgentTool(
     " customer can do on its page.",
     arguments=AboutComplaint,
     run=_complaint_details,
+    permissions=frozenset({Permission.COMPLAINT_READ_OWN}),
 )
 GET_OPEN_INFORMATION_REQUESTS = AgentTool(
     name="get_open_information_requests",
@@ -439,6 +435,7 @@ GET_OPEN_INFORMATION_REQUESTS = AgentTool(
     " their complaints.",
     arguments=NoArguments,
     run=_open_requests,
+    permissions=frozenset({Permission.INFORMATION_REQUEST_READ}),
 )
 GET_CUSTOMER_ASSETS = AgentTool(
     name="get_customer_assets",
@@ -446,6 +443,8 @@ GET_CUSTOMER_ASSETS = AgentTool(
     " problem with it.",
     arguments=FindAssets,
     run=_my_assets,
+    private=frozenset({"search"}),
+    permissions=frozenset({Permission.COMPLAINT_CREATE}),
 )
 CHECK_SIMILAR_COMPLAINTS = AgentTool(
     name="check_similar_complaints",
@@ -453,6 +452,7 @@ CHECK_SIMILAR_COMPLAINTS = AgentTool(
     " ago. create_complaint looks for them too, so use this only if the customer asks about them.",
     arguments=AboutAsset,
     run=_similar,
+    permissions=frozenset({Permission.COMPLAINT_CREATE}),
 )
 
 

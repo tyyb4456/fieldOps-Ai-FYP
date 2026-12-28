@@ -586,6 +586,7 @@ SEARCH_TECHNICAL_KNOWLEDGE = AgentTool(
     " complete is true, no approved document has an answer.",
     arguments=Search,
     run=_search,
+    private=frozenset({"query"}),
     permissions=frozenset({Permission.KNOWLEDGE_READ, Permission.WORK_ORDER_READ_ASSIGNED}),
     at_most=SEARCHES,
 )

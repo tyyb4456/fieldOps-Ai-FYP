@@ -9,11 +9,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.ai.agents.admin import ADMIN
-from app.ai.agents.customer import CUSTOMER
-from app.ai.agents.technician import TECHNICIAN
 from app.ai.ports import TokenLimits
 from app.ai.services.responder import AgentResponder
+from app.ai.switches import Switches
 from app.api import health
 from app.api.auth import build_auth, build_identity_provider, build_session_verifier
 from app.api.errors import register_error_handlers
@@ -52,6 +50,8 @@ def _build_responder(
     session_factory: sessionmaker[Session],
     knowledge: KnowledgeRetrieval,
 ) -> Responder | None:
+    # Also when nobody answers: a wrong name should not wait until the chat is switched on.
+    profiles = Switches(settings.agents_off, settings.tools_off).profiles()
     if settings.chat_responder is ChatResponder.OFF:
         return None
     open_unit_of_work = unit_of_work_factory(session_factory)
@@ -65,7 +65,7 @@ def _build_responder(
         open_unit_of_work,
         SqlRunDirectory(session_factory),
         models,
-        [CUSTOMER, ADMIN, TECHNICIAN],
+        profiles,
         TokenLimits(
             per_day=settings.llm_tokens_per_day,
             per_person_per_day=settings.llm_tokens_per_person_per_day,

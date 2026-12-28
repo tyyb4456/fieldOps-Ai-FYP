@@ -7,9 +7,9 @@ Last update: 2026-12-28
 ## Now
 
 - Phases 0 to 11 are complete and merged to `main`.
-- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Part A, scans and secrets, is merged. Part B, safe files, is on `feat/p12b-safe-files`.
-- **Next: Part C**, access and audit.
-- Next free numbers: migration `0036`, ADR `0017`, changelog revision `2.53`.
+- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Part A, scans and secrets, and Part B, safe files, are merged. Part C, access and audit, is on `feat/p12c-access-and-audit`.
+- **Next: Part D**, limits and abuse. Its plan is accepted.
+- Next free numbers: migration `0037`, ADR `0017`, changelog revision `2.54`.
 
 ## Phases
 
@@ -58,12 +58,14 @@ The owner thinks about these only then. The whole list, with what to consider, i
 - **Switches on GitHub that only the owner can turn on:** protection of `main` (CONTRIBUTING says that it is protected, but on 2026-12-27 it was not), secret scanning, and Dependabot alerts.
 - **Before a server is used:** the list in Doc 12, Phase 10, "Open before a server is used".
 - **A server needs ClamAV** (`MALWARE_SCANNER=clamav`), workers that do not run as root, and the API in a container of its own (ADR 0016, for Part I).
-- **An encrypted PDF of a complaint or job** stays on "checking" and nobody is told why. A reason of its own needs a small migration (ADR 0016, decision 21).
+- **The password of the database is enough to switch off the protection of the audit.** A second database user comes with Part I (ADR 0016, decision 34).
 - Nobody hears of an email that bounced (ADR 0015).
 - **Searches from Urdu questions** are weak when the model writes the search itself: 56 of 80 find the right page (ADR 0014).
 
 ## Known traps in tests
 
+- Audit entries cannot be changed or deleted in a test either. Use `SET LOCAL session_replication_role = replica` first, as in `test_demo_seed`.
+- A new endpoint needs a row in `test_access_matrix`, a new use case an audit entry or a reason in `test_audit_coverage`.
 - The test that the process cannot look into its worker is skipped as root, so also in a cloud session. CI runs it.
 - Events of one transaction have the same `created_at`, so do not order by it.
 - `app/infrastructure` may not import `langgraph`, except `checkpointing/factory.py` (`test_architecture`).

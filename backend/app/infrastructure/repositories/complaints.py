@@ -381,6 +381,8 @@ class SqlComplaintLifecycleRepository:
             statement = statement.where(Complaint.customer_account_id.in_(wanted.account_ids))
         if wanted.exclude_id is not None:
             statement = statement.where(Complaint.id != wanted.exclude_id)
+        if wanted.reference is not None:
+            statement = statement.where(Complaint.reference == wanted.reference)
         if wanted.text is not None:
             searched = (Complaint.reference, Complaint.description, CustomerAccount.name)
             statement = statement.where(

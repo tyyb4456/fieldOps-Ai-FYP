@@ -26594,7 +26594,8 @@
         "type": "string",
         "enum": [
           "virus",
-          "file_missing"
+          "file_missing",
+          "encrypted"
         ],
         "title": "FileRefusal"
       },

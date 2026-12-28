@@ -69,7 +69,7 @@ The owner accepted the plan of this part with its defaults on 2026-12-28.
     deleted, so such a file counts as "not scanned" instead.
 21. **Encrypted PDFs do not pass** (`AlertEncryptedDoc`). ClamAV cannot look inside: it did not find the EICAR test file
     there, also when the PDF opens without a password and only forbids changes. A document is refused with the reason
-    `password`. A file of a complaint or job stays `checking`, because a reason of its own needs a migration.
+    `password`. For files of complaints and jobs see decision 42.
 22. **The settings are tried.** Without these two, ClamAV says "OK" about files that it has not looked into. So each
     worker first sends two harmless files that must not pass. If one does, the scanner counts as unavailable.
 23. **Signatures older than 7 days** (`CLAMAV_MAX_SIGNATURE_DAYS`) count as no scanner, and the log warns after 3. ClamAV
@@ -105,6 +105,41 @@ The owner accepted the plan of this part with its defaults on 2026-12-28.
 | A PDF of 49 MB | 7 seconds |
 | A real update, from signatures of 13 December to those of 27 December | Worked, and was in use within 84 seconds after the start |
 
+### Part C as built
+
+The owner accepted the plan of this part with its defaults on 2026-12-28.
+
+**Audit entries**
+
+32. **Triggers, not rights.** The app is the owner of its tables, and on the development machine even a superuser. So
+    `REVOKE` does not stop it. Two triggers (migration 0036) refuse `UPDATE`, `TRUNCATE`, and `DELETE` of young
+    entries, for everybody.
+33. **The way for the regular deletion is the age itself.** An entry older than 36 months can be deleted (decision 10).
+    There is no secret setting that switches the protection off, because an attacker could use it too.
+34. **What remains:** the owner of a table can disable its triggers. A second database user for the app, who owns
+    nothing, comes with the server (Part I).
+35. **A use case without an entry needs a written reason.** A test reads the code of all use cases. It found one gap: a
+    workflow run that was given up had no entry. Now it has one (`workflow_run.failed`).
+36. **Refused attempts are not in the audit,** because nothing has changed. They belong to the log (Part E).
+
+**Access and tools**
+
+37. **One matrix for all endpoints.** A new endpoint without a row fails the test. It found no wrong access.
+38. **Every tool names its permission.** The tools of the customer had none. That was no hole, because the use cases check
+    it, but they were offered to people without the right.
+39. **Words of people are not in the record of the tools.** The search texts of six tools were kept there. Now only the
+    fact that something was searched.
+40. **A complaint is looked up by its exact reference.** Before, the tools read page after page of all complaints until
+    they found it.
+41. **`AGENTS_OFF` and `TOOLS_OFF`** are read at the start. A name that does not exist stops the start, or a typing mistake
+    would leave a tool on while everybody believes that it is off. Cards that are in a chat already can still be
+    confirmed: no model takes part in that, and the click checks everything again.
+
+**Files**
+
+42. **An encrypted PDF of a complaint or job is refused** with the reason `encrypted`, and people read what to do. This
+    replaces the second half of decision 21.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -116,18 +151,23 @@ The owner accepted the plan of this part with its defaults on 2026-12-28.
 | A container or `unshare` for each PDF | Also hides files | Needs more rights for the worker, or Docker in it | Decision 28 |
 | Only a warning for a weak point | Never stops work | Nobody reads it | Decision 13 |
 | Prometheus and Grafana | Better pictures | Several more programs on one server | Too much for a pilot |
+| Only `REVOKE` on the audit | No trigger | The app owns the table, so it does nothing | Decision 32 |
+| A setting in the session that allows deleting | Any age can be deleted | Everybody with the password can set it | Decision 33 |
+| A page in the app for the switch | No restart | A new table, page and permission for something rare | Decision 41 |
 | AGPL-3.0 now | Settled early | Hard to take back, and open questions | Decision 2 |
 
 ## Consequences
 
 - **Positive:** a known weak point in a package is seen within a week, and before each merge.
 - **Positive:** a server can accept PDFs. A bad PDF that takes over its process has no network to send something out.
-- **Negative / risks:** if `database.clamav.net` cannot be reached for 7 days, all new PDFs stay closed. A customer who
-  sends an encrypted PDF is not told why it stays closed. ClamAV knows an encrypted PDF only when the file is built as
+- **Negative / risks:** if `database.clamav.net` cannot be reached for 7 days, all new PDFs stay closed. ClamAV knows an encrypted PDF only when the file is built as
   usual. The process can still read files that the worker can read.
 - **Negative / risks:** a new weak point can stop a pull request that did not cause it. One server means that the app is
   away when the server is.
-- **Follow-up work:** a reason of its own for encrypted files of complaints (needs a migration). Parts C to I, and the list "After development is complete" in Doc 12.
+- **Positive:** whoever gets into the app cannot remove their traces from the audit with ordinary SQL.
+- **Negative / risks:** until Part I, the password of the database is enough to disable the triggers. An organization or a
+  person with audit entries cannot be deleted for 36 months. The matrix makes CI about a minute slower.
+- **Follow-up work:** Parts D to I, and the list "After development is complete" in Doc 12.
 
 ## Documents updated
 
@@ -150,3 +190,13 @@ For Part B:
 - Doc 12 — Part B is built, and what is left before a server is used.
 - `README.md`, `CLAUDE.md` — how to start ClamAV and its tests.
 - `00_changelog.md` — revision 2.52.
+
+For Part C:
+
+- Doc 03 §12 and the files — the protection of the audit, and the new reason.
+- Doc 04 §9 — permissions of the tools; a tool that does not exist is no longer named; cancelling by an admin.
+- Doc 05 — the switch.
+- Doc 09 §12.4 — the new reason.
+- Doc 11 §6.2, §9.4, §10.4, §19.1, §19.2 — as built.
+- Doc 12 — the state of the part.
+- `00_changelog.md` — revision 2.53.

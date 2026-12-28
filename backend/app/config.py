@@ -8,16 +8,26 @@ committed; ``.env`` is gitignored.
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BeforeValidator, Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.domain.conversations.runs import MESSAGES_PER_HOUR
 from app.domain.evidence.rules import FILES_PER_HOUR, UNUSED_FILE_HOURS
 from app.domain.knowledge.documents import UPLOADS_PER_HOUR
 from app.domain.organizations.rules import INVITATIONS_PER_HOUR
 from app.domain.setup.imports import IMPORTS_PER_HOUR
+
+
+def _names(value: object) -> object:
+    if isinstance(value, str):
+        return {name.strip().lower() for name in value.split(",") if name.strip()}
+    return value
+
+
+# "admin, investigation": simple to write in a hurry, so it is no JSON.
+Names = Annotated[frozenset[str], NoDecode, BeforeValidator(_names)]
 
 
 class AppEnv(StrEnum):
@@ -199,6 +209,11 @@ class Settings(BaseSettings):
     messages_per_hour: int = Field(default=MESSAGES_PER_HOUR, ge=1)
 
     investigation_model: InvestigationModel = InvestigationModel.OFF
+
+    # Single agents and tools that are off (ADR 0016). ``app.ai.switches`` knows the names, and the
+    # API and the workers do not start with a wrong one.
+    agents_off: Names = frozenset()
+    tools_off: Names = frozenset()
 
     # Only for CHAT_RESPONDER=agent and INVESTIGATION_MODEL=agent.
     llm_provider: LlmProvider = LlmProvider.XKIRO

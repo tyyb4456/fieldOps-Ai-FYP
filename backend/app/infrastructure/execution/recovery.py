@@ -27,11 +27,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.application.context import ActorContext
 from app.application.workflow_runs.ports import RECOVER_EVENT
 from app.application.workflow_runs.runs import STAND_IN_VERSION
-from app.common.types import ActionSource, ActorType
+from app.common.types import ActionSource, ActorType, AuditOutcome
 from app.domain.workflows.enums import WorkflowExecutionStatus
 from app.infrastructure.database.models import WorkflowLease, WorkflowRun
 from app.infrastructure.execution.failures import add_task_failure
 from app.infrastructure.outbox.writer import SqlOutbox
+from app.infrastructure.repositories.reliability import SqlAuditLog
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +138,7 @@ def sweep_stalled_workflows(
             .with_for_update(skip_locked=True)
         ).all()
         for run in runs:
+            from_status = str(run.execution_status)
             run.execution_status = WorkflowExecutionStatus.FAILED
             run.last_error_code = STALLED
             run.waiting_for = None
@@ -147,6 +149,18 @@ def sweep_stalled_workflows(
                 organization_id=run.organization_id,
                 reference={"run_id": str(run.id), "complaint_id": str(run.complaint_id)},
                 error_class=STALLED,
+            )
+            SqlAuditLog(session, system_actor(run.organization_id, ActionSource.WORKER)).record(
+                action="workflow_run.failed",
+                resource_type="workflow_run",
+                resource_id=run.id,
+                outcome=AuditOutcome.FAILED,
+                reason=STALLED,
+                changes={
+                    "from_status": from_status,
+                    "complaint_id": str(run.complaint_id),
+                    "recover_count": run.recover_count,
+                },
             )
             logger.error("stalled workflow run failed", extra={"workflow_id": str(run.id)})
     return len(runs)

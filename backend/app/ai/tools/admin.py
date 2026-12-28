@@ -513,22 +513,12 @@ def _investigation(report: InvestigationRecord | None) -> dict[str, object] | No
 def find_complaint(context: AnswerContext, written: str) -> UUID:
     """Of the whole organization, by its reference."""
     reference = written_reference(written)
-    complaints = ListOperationalComplaints(context.open_unit_of_work)
-    last: UUID | None = None
-    while True:
-        # "FO-3" is also in "FO-30", so the right one can be on a later page.
-        page = complaints.execute(
-            context.question.actor,
-            OperationsFilter(text=reference),
-            after_id=last,
-            limit=_AT_ONCE,
-        )
-        for one in page:
-            if one.reference.upper() == reference:
-                return one.id
-        if len(page) < _AT_ONCE:
-            raise NotFoundError()
-        last = page[-1].id
+    found = ListOperationalComplaints(context.open_unit_of_work).execute(
+        context.question.actor, OperationsFilter(reference=reference), limit=1
+    )
+    if not found:
+        raise NotFoundError()
+    return found[0].id
 
 
 def complaint_of(context: AnswerContext, wanted: AboutComplaint) -> UUID:
@@ -1042,9 +1032,15 @@ def _tool(
     arguments: type[Any],
     run: Callable[[AnswerContext, Any], dict[str, object]],
     permissions: frozenset[Permission] = _READ_ALL,
+    private: frozenset[str] = frozenset(),
 ) -> AgentTool[Any]:
     return AgentTool(
-        name=name, description=description, arguments=arguments, run=run, permissions=permissions
+        name=name,
+        description=description,
+        arguments=arguments,
+        run=run,
+        permissions=permissions,
+        private=private,
     )
 
 
@@ -1073,6 +1069,7 @@ LIST_COMPLAINTS = _tool(
     "Complaints of the whole organization, filtered by status, priority, severity or a word.",
     FindComplaints,
     _complaints,
+    private=frozenset({"search"}),
 )
 LIST_UNASSIGNED_COMPLAINTS = _tool(
     "list_unassigned_complaints",
@@ -1108,6 +1105,7 @@ LIST_TECHNICIANS = _tool(
     FindTechnicians,
     _technicians,
     frozenset({Permission.SETUP_READ}),
+    private=frozenset({"search"}),
 )
 GET_TECHNICIAN_AVAILABILITY = _tool(
     "get_technician_availability",
@@ -1116,6 +1114,7 @@ GET_TECHNICIAN_AVAILABILITY = _tool(
     FindTechnicians,
     _availability,
     frozenset({Permission.SETUP_READ}),
+    private=frozenset({"search"}),
 )
 GET_COMPLAINT_DETAILS = _tool(
     "get_complaint_details",
@@ -1146,6 +1145,7 @@ LIST_CUSTOMER_EQUIPMENT = _tool(
     FindEquipment,
     _equipment_of_customer,
     frozenset({Permission.COMPLAINT_READ_ALL, Permission.SETUP_READ}),
+    private=frozenset({"search"}),
 )
 
 RECORD_REVIEW_DECISION = AgentTool(

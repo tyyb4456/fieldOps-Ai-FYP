@@ -109,12 +109,20 @@ def test_the_whole_way_of_a_file_of_a_complaint(
     complaint_id = checks.files.closing.at(ComplaintStatus.PENDING_ADMIN_REVIEW)
     good = checks.upload(complaint_id, pdf())
     bad = checks.upload(complaint_id, _with_attachment(EICAR))
+    # It opens without a password, but the scanner cannot look into it.
+    locked = checks.upload(
+        complaint_id,
+        _with_attachment(
+            b"x", encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="", owner_pw="owner"
+        ),
+    )
     checks.work(scanner)
 
     states = {checks.files.row(one).status.value for one in (good, bad)}
     assert states == {"available", "refused"}
     assert checks.files.content(Role.ADMIN, str(good)).status_code == 200
     assert checks.audit(bad) == [("evidence.refused", "virus")]
+    assert checks.audit(locked) == [("evidence.refused", "encrypted")]
 
 
 def test_the_whole_way_of_a_document(
