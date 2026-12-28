@@ -21,6 +21,7 @@ const item = {
   display_reference: 'FO-7',
   status: 'pending_admin_review' as const,
   description: 'Water is leaking.',
+  content_deleted_at: null,
   severity: 'not_working' as const,
   priority: null,
   asset_id: 'asset-1',

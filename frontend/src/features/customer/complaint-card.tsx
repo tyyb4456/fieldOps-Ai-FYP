@@ -23,7 +23,11 @@ export function ComplaintCards({ complaints }: { complaints: ListedComplaint[] }
             </Link>
             <StatusBadge {...STATUS[complaint.status]} />
           </div>
-          <p className="mt-1 line-clamp-2 wrap-anywhere">{complaint.description}</p>
+          {complaint.content_deleted_at ? (
+            <p className="mt-1 text-muted-foreground">The details were deleted.</p>
+          ) : (
+            <p className="mt-1 line-clamp-2 wrap-anywhere">{complaint.description}</p>
+          )}
           <p className="mt-2 text-sm wrap-anywhere text-muted-foreground">
             {complaint.asset_type && `${complaint.asset_type} · `}
             <DateOnly at={complaint.created_at} />

@@ -224,3 +224,37 @@ test('says that it is not fixed, and reports it again after the team disagrees',
   await expect(together.getByRole('link', { name: reference })).toBeVisible()
   await others.decide(complaintId(page), 'complaint', 'reject', 'This was only a test.')
 })
+
+/** No complaint here is two years old. So the page gets the answer that the backend gives then. */
+for (const [who, address] of [
+  ['Farah Malik', '/customer/complaints'],
+  ['Demo Admin', '/admin/complaints'],
+] as const) {
+  test(`${who} reads that the details of an old complaint were deleted`, async ({
+    page,
+    request,
+  }) => {
+    const others = new Others(request)
+    const { complaint_id: id } = await others.report('The words of this one are gone.')
+    const old = {
+      description: '',
+      symptoms: {},
+      notes: [],
+      content_deleted_at: '2029-01-03T09:00:00Z',
+    }
+    await page.route(`**/api/v1/complaints/${id}`, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), ...old } })
+    })
+    await signInAs(page, who)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.goto(`${address}/${id}`)
+
+    await expect(page.getByText(/^What was written here, and the photos/)).toContainText(
+      '3 Jan 2029',
+    )
+    await expect(page.getByText('The words of this one are gone.')).toHaveCount(0)
+    await expectGood(page)
+    await others.cancel(id)
+  })
+}

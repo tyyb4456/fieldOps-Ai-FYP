@@ -44,6 +44,17 @@ describe('home', () => {
     expect(parameters(complaints[0])).toEqual({ mine: 'true', limit: '5' })
   })
 
+  it('says that the details of an old complaint were deleted', async () => {
+    answerGet('/complaints', () =>
+      page([listed({ description: '', content_deleted_at: '2029-01-03T09:00:00Z' })]),
+    )
+    openAs('/customer')
+
+    const recent = within(await region('Recent complaints'))
+    expect(await recent.findByText('The details were deleted.')).toBeInTheDocument()
+    expect(recent.getByRole('link', { name: 'FO-7' })).toBeInTheDocument()
+  })
+
   it('says when there is nothing, and how to begin', async () => {
     openAs('/customer')
 

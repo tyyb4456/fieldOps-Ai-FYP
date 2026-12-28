@@ -2997,6 +2997,11 @@ export interface components {
             status: components["schemas"]["ComplaintStatus"];
             /** Description */
             description: string;
+            /**
+             * Content Deleted At
+             * @description Since then its words and files are gone. Then `description` is empty.
+             */
+            content_deleted_at: string | null;
             severity: components["schemas"]["Severity"] | null;
             /** @description Not shown to customers. */
             priority: components["schemas"]["Priority"] | null;
@@ -3080,6 +3085,11 @@ export interface components {
             status: components["schemas"]["ComplaintStatus"];
             /** Description */
             description: string;
+            /**
+             * Content Deleted At
+             * @description Since then its words and files are gone. Then `description` is empty.
+             */
+            content_deleted_at: string | null;
             severity: components["schemas"]["Severity"] | null;
             /** @description Not shown to customers. */
             priority: components["schemas"]["Priority"] | null;
@@ -3141,6 +3151,11 @@ export interface components {
             status: components["schemas"]["ComplaintStatus"];
             /** Description */
             description: string;
+            /**
+             * Content Deleted At
+             * @description Since then its words and files are gone. Then `description` is empty.
+             */
+            content_deleted_at: string | null;
             severity: components["schemas"]["Severity"] | null;
             /** @description Not shown to customers. */
             priority: components["schemas"]["Priority"] | null;
@@ -4782,6 +4797,11 @@ export interface components {
             status: components["schemas"]["ComplaintStatus"];
             /** Description */
             description: string;
+            /**
+             * Content Deleted At
+             * @description Since then its words and files are gone. Then `description` is empty.
+             */
+            content_deleted_at: string | null;
             severity: components["schemas"]["Severity"] | null;
             /** @description Not shown to customers. */
             priority: components["schemas"]["Priority"] | null;

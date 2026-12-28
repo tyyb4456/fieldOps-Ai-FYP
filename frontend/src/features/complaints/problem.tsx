@@ -1,4 +1,4 @@
-import { DateTime } from '@/components/date-time'
+import { DateOnly, DateTime } from '@/components/date-time'
 import { Facts, type Fact } from '@/components/facts'
 import { Section } from '@/components/section'
 import type { Schemas } from '@/lib/api/client'
@@ -33,7 +33,14 @@ export function Problem({ complaint, more = [] }: ProblemProps) {
   ]
   return (
     <Section title="The problem">
-      <p className="mb-4 wrap-anywhere whitespace-pre-wrap">{complaint.description}</p>
+      {complaint.content_deleted_at ? (
+        <p className="mb-4 text-muted-foreground">
+          What was written here, and the photos and files, were deleted on{' '}
+          <DateOnly at={complaint.content_deleted_at} />.
+        </p>
+      ) : (
+        <p className="mb-4 wrap-anywhere whitespace-pre-wrap">{complaint.description}</p>
+      )}
       <Facts facts={facts} />
     </Section>
   )
