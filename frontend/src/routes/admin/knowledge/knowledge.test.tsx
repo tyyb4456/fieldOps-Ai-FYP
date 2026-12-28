@@ -171,7 +171,7 @@ describe('one document', () => {
     })
     const versions = await open()
     expect(versions).toHaveTextContent('Refused')
-    expect(versions).toHaveTextContent('protected by a password')
+    expect(versions).toHaveTextContent('This PDF is protected')
     expect(screen.queryByRole('button', { name: /^Check again/ })).not.toBeInTheDocument()
   })
 

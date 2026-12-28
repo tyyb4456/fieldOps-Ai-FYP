@@ -1057,7 +1057,7 @@ Provide grounded technical assistance using approved knowledge sources.
 ### Parts (ADR 0014)
 
 - **A. Measure and decide** (tasks 2 and 15, and the loader and chunk comparison of 13): built. No endpoint, screen or migration. One target is missed: 9 of 15 English searches from questions in Urdu find the answer, instead of 12. The project owner accepts this until Part F. The reranker of task 15 stayed off until Part F.
-- **B. Registry, upload and checks** (tasks 1, 3, 4, and the first half of 11): built, with migration 0029. Of task 4, ClamAV and a process without network follow before a server is used, and attachments and scripts inside a PDF were removed in Part D. Of task 11, editing and publishing followed in Part C.
+- **B. Registry, upload and checks** (tasks 1, 3, 4, and the first half of 11): built, with migration 0029. Of task 4, ClamAV and a process without network followed in Phase 12, Part B, and attachments and scripts inside a PDF were removed in Part D. Of task 11, editing and publishing followed in Part C.
 - **C. Ingestion, publishing, revoking, indexing again** (tasks 4, 5, 6, 12, and the second half of 11): built, with migration 0030. Tasks 5 and 6 without `PGVectorStore`, `index()` and `SQLRecordManager` (ADR 0014, decision 37).
 - **D. Search service, `POST /knowledge/search`, Knowledge screens, and opening the original** (task 7 and the first half of 8): built, without a migration.
 - **E. Agents and citations** (the second half of 8, tasks 9, 10, 14): built, with migration 0031 and fake models. The behaviour of a real model with documents is measured in Part F.
@@ -1117,8 +1117,8 @@ Technician assistance can retrieve relevant approved documents, cite or identify
 
 ### Open before a server is used
 
-- **ClamAV** or another scanner for servers. Until then a server accepts no document.
-- **No network for the processes that open a PDF.** Their limits do not block it.
+- Done in Phase 12, Part B: ClamAV, and no network for the processes that open a PDF.
+- **The workers must not run as root,** and the API needs a container of its own (Phase 12, Part I; ADR 0016).
 - **A measurement of real manuals on Linux:** time and memory for reading, and the limit of 4 GB of addresses. Only the CI has run it there, with small files.
 - **A licence file that fits the AGPL-3.0** of PyMuPDF, and a link to the source in the app, before other people use it over a network.
 - **A model provider for real data.** xKiro is for made-up data only, and parts of published documents go to the provider.
@@ -1201,7 +1201,7 @@ Checked on 2026-12-27 with Part E. No real email was sent and no real model was 
 - **How emails look** in real email programs, and whether they land in the spam folder.
 - Signed links for files (task 2) are not built, because every file goes through the API (ADR 0015, decision 3).
 
-**Open before a server is used,** besides the list of Phase 10: a verified domain at the provider of the emails, a cloud store for files with a rule for how long they are kept (Doc 03 §15), and ClamAV also for the PDFs of customers and technicians.
+**Open before a server is used,** besides the list of Phase 10: a verified domain at the provider of the emails, a cloud store for files with a rule for how long they are kept (Doc 03 §15). ClamAV is there since Phase 12, Part B, also for the PDFs of customers and technicians.
 
 ---
 
@@ -1241,7 +1241,7 @@ They need no server, no account and no money.
 | Part | Subject | Tasks | State |
 |---|---|---|---|
 | A | Scans of the packages, secrets, and what Resend documents | 5, 17 | Built |
-| B | Safe files: ClamAV, and no network for the processes that open a PDF | 6 | |
+| B | Safe files: ClamAV, and no network for the processes that open a PDF | 6 | Built |
 | C | Access and audit: one matrix for all endpoints, the review of the tools, a switch for agents and tools, audit entries that cannot be changed | 1, 2, 3, 7 | |
 | D | Limits and abuse | 4 | |
 | E | Logs, state of the background work, alert rules | 8, 9, 10 | |

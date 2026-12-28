@@ -23,7 +23,12 @@ from app.application.knowledge.originals import delete_files, save_original
 from app.application.knowledge.registry import JobRecord, KnowledgeDirectory, KnowledgeRef
 from app.application.knowledge.working import JobWorker
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
-from app.application.scanning import ScanFailedError, VirusFoundError, VirusScanner
+from app.application.scanning import (
+    FileLockedError,
+    ScanFailedError,
+    VirusFoundError,
+    VirusScanner,
+)
 from app.common.exceptions import AppError
 from app.domain.knowledge.documents import (
     OPEN_JOBS,
@@ -106,6 +111,8 @@ class CheckDocument(JobWorker):
                 self._scanner.scan(path)
             except VirusFoundError:
                 raise FileRefusedError(Refusal.VIRUS) from None
+            except FileLockedError:
+                raise FileRefusedError(Refusal.PASSWORD) from None
             except ScanFailedError as error:
                 raise CheckFailedError(JobProblem(error.problem.value)) from None
             if not path.exists():

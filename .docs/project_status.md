@@ -2,14 +2,14 @@
 
 Where the project stands, for whoever continues it. Update it at the end of each part. Keep it short: the design is in Documents 01 to 12, decisions are in the ADRs, and history is in the changelog.
 
-Last update: 2026-12-27
+Last update: 2026-12-28
 
 ## Now
 
 - Phases 0 to 11 are complete and merged to `main`.
-- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Part A, scans and secrets, is on `feat/p12a-scans-and-secrets`.
-- **Next: Part B**, safe files: ClamAV, and no network for the processes that open a PDF.
-- Next free numbers: migration `0036`, ADR `0017`, changelog revision `2.52`.
+- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Part A, scans and secrets, is merged. Part B, safe files, is on `feat/p12b-safe-files`.
+- **Next: Part C**, access and audit.
+- Next free numbers: migration `0036`, ADR `0017`, changelog revision `2.53`.
 
 ## Phases
 
@@ -57,12 +57,14 @@ The owner thinks about these only then. The whole list, with what to consider, i
 
 - **Switches on GitHub that only the owner can turn on:** protection of `main` (CONTRIBUTING says that it is protected, but on 2026-12-27 it was not), secret scanning, and Dependabot alerts.
 - **Before a server is used:** the list in Doc 12, Phase 10, "Open before a server is used".
-- **A server needs a virus scanner (ClamAV).** Without one, every PDF of customers and technicians stays closed there, and no document can be published (ADR 0015).
+- **A server needs ClamAV** (`MALWARE_SCANNER=clamav`), workers that do not run as root, and the API in a container of its own (ADR 0016, for Part I).
+- **An encrypted PDF of a complaint or job** stays on "checking" and nobody is told why. A reason of its own needs a small migration (ADR 0016, decision 21).
 - Nobody hears of an email that bounced (ADR 0015).
 - **Searches from Urdu questions** are weak when the model writes the search itself: 56 of 80 find the right page (ADR 0014).
 
 ## Known traps in tests
 
+- The test that the process cannot look into its worker is skipped as root, so also in a cloud session. CI runs it.
 - Events of one transaction have the same `created_at`, so do not order by it.
 - `app/infrastructure` may not import `langgraph`, except `checkpointing/factory.py` (`test_architecture`).
 - Celery tasks stay `shared=False`. Otherwise a test can run jobs with the developer's `.env`.

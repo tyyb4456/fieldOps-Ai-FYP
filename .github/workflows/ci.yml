@@ -113,6 +113,35 @@ jobs:
       - name: Proof scenarios
         run: uv run pytest -m proof -rA
 
+  # The real virus scanner, with the settings of docker-compose.yml (ADR 0016). A job of its own,
+  # so that it runs next to the long one.
+  clamav:
+    name: Virus scanner (ClamAV)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://fieldops:fieldops@localhost:5432/fieldops
+      # The signatures of the image are enough here.
+      CLAMAV_NO_FRESHCLAMD: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: PostgreSQL and ClamAV
+        run: docker compose --profile clamav up -d --wait postgres clamav
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Tests with the real ClamAV
+        run: uv run pytest -m clamav -rA
+      - name: What ClamAV said
+        if: failure()
+        run: docker compose --profile clamav logs clamav
+
   frontend:
     name: Frontend (lint, types, tests, build)
     runs-on: ubuntu-latest

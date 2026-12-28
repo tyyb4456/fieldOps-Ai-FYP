@@ -57,12 +57,63 @@ and the licence, waits until development is complete.
     [errors](https://resend.com/docs/api-reference/errors)). A key works for 24 hours, and the name of the error for a
     request that is still being sent is right. It does not say whether an error is remembered for a key.
 
+### Part B as built
+
+The owner accepted the plan of this part with its defaults on 2026-12-28.
+
+**The scanner**
+
+19. **ClamAV is asked over a socket** with the standard library. Only the whole answer `stream: OK` is a yes. A scan has
+    240 seconds for everything.
+20. **`FOUND` is not always a virus.** With `AlertExceedsMax`, ClamAV also says it about a file over its limits. A virus is
+    deleted, so such a file counts as "not scanned" instead.
+21. **Encrypted PDFs do not pass** (`AlertEncryptedDoc`). ClamAV cannot look inside: it did not find the EICAR test file
+    there, also when the PDF opens without a password and only forbids changes. A document is refused with the reason
+    `password`. A file of a complaint or job stays `checking`, because a reason of its own needs a migration.
+22. **The settings are tried.** Without these two, ClamAV says "OK" about files that it has not looked into. So each
+    worker first sends two harmless files that must not pass. If one does, the scanner counts as unavailable.
+23. **Signatures older than 7 days** (`CLAMAV_MAX_SIGNATURE_DAYS`) count as no scanner, and the log warns after 3. ClamAV
+    has a setting for this too, but then it does not start at all.
+24. **Less memory instead of no waiting** (`ConcurrentDatabaseReload no`). See "Measured".
+25. **ClamAV looks for new signature files every minute** (`SelfCheck`). At the first start they arrive while it is
+    loading the old ones, and with the normal 10 minutes it would work with old ones for so long.
+26. **Its port is open only to the same machine.** It has no password, and reads its own files for everybody who asks.
+27. **Documents are not checked again by themselves** when the scanner was away. An admin asks for it, as before (ADR
+    0014, decision 27). Files of complaints and jobs come again by themselves (ADR 0015, decision 25).
+
+**The processes that open a PDF**
+
+28. **A seccomp filter without a package,** for x86_64 and aarch64. It refuses new sockets, other programs, and calls that
+    reach into other processes. The process then tries to make a socket. If that works, or if anything fails, the file is
+    not opened. The same is true on other systems, except Windows.
+29. **The worker hides itself** (`PR_SET_DUMPABLE`). Otherwise the process could read the settings of the worker in
+    `/proc`, although it gets none (ADR 0014, decision 30, was not the whole truth on Linux), and use the network of the
+    worker through its memory.
+30. **That does not help as root,** and not for other programs of the same user. So Part I runs the workers as an ordinary
+    user, and the API in a container of its own.
+31. **The tests with the real ClamAV** have the marker `clamav` and a job of their own in CI, next to the long one. The
+    EICAR file is in the repository only in pieces.
+
+**Measured** on the cloud machine with 4 cores, 2026-12-28:
+
+| What | Result |
+|---|---|
+| Memory of ClamAV | 1.0 GB; 1.1 GB while it loads new signatures, instead of 2.0 GB without decision 24 |
+| Memory of the whole container during an update | 2.0 GB, because freshclam tries the new signatures first. The limit is 3 GB |
+| Waiting while signatures are loaded | 12 to 21 seconds, and 33 with another ClamAV loading at the same time |
+| Start | 13 seconds |
+| A PDF of 49 MB | 7 seconds |
+| A real update, from signatures of 13 December to those of 27 December | Worked, and was in use within 84 seconds after the start |
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
 |---|---|---|---|
 | `pip-audit` | Not experimental | One more package | `uv audit` is already there |
 | Scans as a part of `ci.yml` | One file | The weekly run would repeat all tests | Decision 12 |
+| ClamAV with its standard settings | Nothing to set | "OK" about files that it has not looked into | Decisions 20 to 22 |
+| Encrypted PDFs pass | More files can be used | Nobody has looked inside | Decision 21 |
+| A container or `unshare` for each PDF | Also hides files | Needs more rights for the worker, or Docker in it | Decision 28 |
 | Only a warning for a weak point | Never stops work | Nobody reads it | Decision 13 |
 | Prometheus and Grafana | Better pictures | Several more programs on one server | Too much for a pilot |
 | AGPL-3.0 now | Settled early | Hard to take back, and open questions | Decision 2 |
@@ -70,9 +121,13 @@ and the licence, waits until development is complete.
 ## Consequences
 
 - **Positive:** a known weak point in a package is seen within a week, and before each merge.
+- **Positive:** a server can accept PDFs. A bad PDF that takes over its process has no network to send something out.
+- **Negative / risks:** if `database.clamav.net` cannot be reached for 7 days, all new PDFs stay closed. A customer who
+  sends an encrypted PDF is not told why it stays closed. ClamAV knows an encrypted PDF only when the file is built as
+  usual. The process can still read files that the worker can read.
 - **Negative / risks:** a new weak point can stop a pull request that did not cause it. One server means that the app is
   away when the server is.
-- **Follow-up work:** Parts B to I, and the list "After development is complete" in Doc 12.
+- **Follow-up work:** a reason of its own for encrypted files of complaints (needs a migration). Parts C to I, and the list "After development is complete" in Doc 12.
 
 ## Documents updated
 
@@ -85,3 +140,13 @@ For Part A:
 - ADR 0015 — what the documentation of Resend says.
 - `README.md` — the scans.
 - `00_changelog.md` — revision 2.51.
+
+For Part B:
+
+- Doc 03 §15 — the scanner is no longer open.
+- Doc 07 §6.2 — encrypted files; attachments and scripts are removed since Part D of Phase 10.
+- Doc 08 §13.3 — the time of a scan.
+- Doc 11 §7.1, §9.4 — the scanner, and the block for the network.
+- Doc 12 — Part B is built, and what is left before a server is used.
+- `README.md`, `CLAUDE.md` — how to start ClamAV and its tests.
+- `00_changelog.md` — revision 2.52.

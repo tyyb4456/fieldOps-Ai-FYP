@@ -14,6 +14,7 @@ from app.application.knowledge.checks import CheckFailedError, FileRefusedError
 from app.application.knowledge.documents import Page
 from app.config import BACKEND
 from app.domain.knowledge.documents import MAX_PAGE_CHARACTERS, MAX_PAGES, JobProblem, Refusal
+from app.infrastructure.knowledge.process_limits import hide_this_process
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +132,11 @@ def _ask(
     folder = str(path.parent)
     environment = {name: os.environ[name] for name in _NEEDED if name in os.environ}
     arguments = (str(path), what, str(memory_bytes), str(max(1, int(cpu_seconds))))
+    try:
+        hide_this_process()
+    except OSError:
+        logger.exception("the worker cannot protect itself, so no PDF is opened")
+        raise CheckFailedError(JobProblem.READING_FAILED) from None
     try:
         done = subprocess.run(  # noqa: S603 - our own program, and no shell
             [sys.executable, "-m", program, *arguments],

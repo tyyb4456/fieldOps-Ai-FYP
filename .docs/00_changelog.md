@@ -1051,3 +1051,15 @@ The plan of Phase 12 and its Part A (ADR 0016). A new workflow on GitHub, `scans
 | How each secret is replaced; `REDIS_URL` counts as a secret | 11 §8.4 |
 | An email whose text has changed since the first attempt may have arrived, and can be sent again | 08 §14.4 |
 | The documentation of Resend was compared with the code | ADR 0015, ADR 0016 |
+
+## Revision 2.52 -- Phase 12, safe files
+
+Part B of Phase 12 (ADR 0016, decisions 19 to 31). `MALWARE_SCANNER=clamav` with the settings `CLAMAV_HOST`, `CLAMAV_PORT` and `CLAMAV_MAX_SIGNATURE_DAYS`, a service in `docker-compose.yml`, and a job in CI. New image: `clamav/clamav:1.5.5`. No migration and no new package.
+
+| Decision | Where |
+|---|---|
+| ClamAV scans files on a server; what counts as "not scanned" | 11 §7.1, §9.4, ADR 0016 |
+| Encrypted PDFs do not pass; a document is refused with `password` | 07 §6.2, ADR 0016 |
+| Old signatures and wrong settings of the scanner are noticed | ADR 0016 |
+| The processes that open a PDF have no network on Linux, and cannot reach into other processes | 11 §7.1, ADR 0016 |
+| What Part I must do: no root, and the API in a container of its own | 11 §7.1, 12 Phase 10 |

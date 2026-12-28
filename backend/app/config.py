@@ -56,12 +56,15 @@ class InvestigationModel(StrEnum):
 
 
 class MalwareScanner(StrEnum):
-    """Who looks for viruses in new documents (ADR 0014). ClamAV for servers follows."""
+    """Who looks for viruses in new documents and in the PDFs of complaints and jobs
+    (ADR 0014, 0015)."""
 
     # No document passes the checks.
     OFF = "off"
     # Windows Defender, for development on Windows.
     DEFENDER = "defender"
+    # ClamAV, in a container of its own (ADR 0016).
+    CLAMAV = "clamav"
     # Knows only a virus made for tests. Staging and production refuse it.
     FAKE = "fake"
 
@@ -183,6 +186,11 @@ class Settings(BaseSettings):
     # Documents of the knowledge base, for each organization (ADR 0014).
     documents_per_hour: int = Field(default=UPLOADS_PER_HOUR, ge=1)
     malware_scanner: MalwareScanner = MalwareScanner.OFF
+    # Only for MALWARE_SCANNER=clamav. It knows no password, so only this server may reach it.
+    clamav_host: str = "localhost"
+    clamav_port: int = Field(default=3310, ge=1, le=65_535)
+    # With older signatures no file passes.
+    clamav_max_signature_days: int = Field(default=7, ge=1, le=365)
     embedder: EmbedderChoice = EmbedderChoice.OFF
     embedding_models_folder: Path = BACKEND / "knowledge-local" / "models"
 

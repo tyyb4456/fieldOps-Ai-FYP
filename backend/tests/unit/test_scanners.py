@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from app.application.scanning import ScanFailedError, ScanProblem, VirusFoundError
-from app.config import MalwareScanner
+from app.application.scanning import ScanFailedError, ScanProblem, VirusFoundError, VirusScanner
+from app.config import MalwareScanner, Settings
 from app.domain.knowledge.documents import JobProblem
 from app.infrastructure.scanners import FAKE_VIRUS, DefenderScanner, build_scanner
 from tests.pdfs import pdf
@@ -23,6 +23,10 @@ def save(tmp_path: Path) -> Callable[[bytes], Path]:
     return write
 
 
+def _chosen(choice: MalwareScanner) -> VirusScanner:
+    return build_scanner(Settings(malware_scanner=choice, _env_file=None))
+
+
 def test_the_knowledge_base_knows_every_problem_of_a_scan() -> None:
     for problem in ScanProblem:
         assert JobProblem(problem.value)
@@ -30,12 +34,12 @@ def test_the_knowledge_base_knows_every_problem_of_a_scan() -> None:
 
 def test_without_a_scanner_no_file_passes(save: Callable[[bytes], Path]) -> None:
     with pytest.raises(ScanFailedError) as failed:
-        build_scanner(MalwareScanner.OFF).scan(save(pdf()))
+        _chosen(MalwareScanner.OFF).scan(save(pdf()))
     assert failed.value.problem is ScanProblem.SCANNER_UNAVAILABLE
 
 
 def test_the_fake_scanner_knows_one_virus(save: Callable[[bytes], Path]) -> None:
-    scanner = build_scanner(MalwareScanner.FAKE)
+    scanner = _chosen(MalwareScanner.FAKE)
     scanner.scan(save(pdf()))
     with pytest.raises(VirusFoundError):
         scanner.scan(save(pdf() + FAKE_VIRUS))

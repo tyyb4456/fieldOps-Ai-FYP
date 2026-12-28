@@ -13,7 +13,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from app.application.scanning import ScanFailedError, ScanProblem, VirusFoundError, VirusScanner
-from app.config import MalwareScanner
+from app.config import MalwareScanner, Settings
+from app.infrastructure.clamav import ClamAvScanner
 
 logger = logging.getLogger(__name__)
 
@@ -108,11 +109,18 @@ class DefenderScanner:
             raise ScanFailedError(ScanProblem.SCAN_FAILED)
 
 
-def build_scanner(choice: MalwareScanner) -> VirusScanner:
-    match choice:
+def build_scanner(settings: Settings) -> VirusScanner:
+    match settings.malware_scanner:
         case MalwareScanner.OFF:
             return NoScanner()
         case MalwareScanner.DEFENDER:
             return DefenderScanner()
+        case MalwareScanner.CLAMAV:
+            return ClamAvScanner(
+                settings.clamav_host,
+                settings.clamav_port,
+                max_signature_days=settings.clamav_max_signature_days,
+                seconds=SCAN_SECONDS,
+            )
         case MalwareScanner.FAKE:
             return FakeScanner()

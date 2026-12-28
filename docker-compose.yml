@@ -1,5 +1,6 @@
 # Local development services for FieldOps AI.
 #   docker compose up -d        start
+#   docker compose --profile clamav up -d --wait   also the virus scanner (about 1 GB of memory)
 #   docker compose down         stop (data kept in named volumes)
 #   docker compose down -v      stop and DELETE local data
 # Credentials below are for local development only.
@@ -37,6 +38,37 @@ services:
       timeout: 3s
       retries: 20
 
+  # The virus scanner of a server (ADR 0016), for MALWARE_SCANNER=clamav. The image brings
+  # signatures, and freshclam in it gets new ones. They stay in the volume.
+  clamav:
+    image: clamav/clamav:1.5.5
+    profiles: ["clamav"]
+    environment:
+      # Otherwise it says "OK" about files that it has not looked into. The app checks these two.
+      CLAMD_CONF_AlertExceedsMax: "yes"
+      CLAMD_CONF_AlertEncryptedDoc: "yes"
+      # Half the memory while it loads new signatures. Scans wait that long.
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+      # So often, in seconds, it looks for signatures that came while it was starting. The normal
+      # 600 would leave a new server without a scanner for ten minutes.
+      CLAMD_CONF_SelfCheck: "60"
+      CLAMD_CONF_EnableShutdownCommand: "no"
+      CLAMD_CONF_EnableStatsCommand: "no"
+      # CI does not ask for new signatures.
+      CLAMAV_NO_FRESHCLAMD: "${CLAMAV_NO_FRESHCLAMD:-false}"
+    mem_limit: 3g
+    # It has no password and reads its own files for everybody who asks. Never open it further.
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamav-data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
 volumes:
   postgres-data:
   redis-data:
+  clamav-data:

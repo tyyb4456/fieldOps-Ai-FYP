@@ -199,7 +199,20 @@ How admins import their data is in [Set up your organization](guides/set-up-your
 
 Admins add manuals and parts lists as PDF files under “Knowledge”: up to 50 MB and 500 pages, and 20 files an hour (`DOCUMENTS_PER_HOUR`). Each file stays in quarantine until a virus scan and a look into the PDF have passed. Then its text is read, cut and embedded in the background, which can take half an hour for a long manual. The admin compares the text with the original and publishes it. From then on, technicians find it under “Knowledge” and can open it at the right page. The search is in English. Without `EMBEDDER`, it only finds exact codes.
 
-`MALWARE_SCANNER` in `backend/.env` says who looks for viruses. With `off` (the default) **no document passes**, and no PDF of a complaint or job can be opened. On Windows use `defender`, the scanner of Windows with English messages. `fake` is only for made-up files, and staging and production refuse it. A scanner for servers (ClamAV) follows, so a server cannot accept documents or show these PDFs yet. `devtools.try_it` uses the fake one.
+`MALWARE_SCANNER` in `backend/.env` says who looks for viruses. With `off` (the default) **no document passes**, and no PDF of a complaint or job can be opened. On Windows use `defender`, the scanner of Windows with English messages. `fake` is only for made-up files, and staging and production refuse it. `devtools.try_it` uses the fake one.
+
+On a server use `clamav`. It runs in a container of its own and needs about 1 GB of memory:
+
+```bash
+docker compose --profile clamav up -d --wait
+```
+
+- **It gets new signatures by itself** from `database.clamav.net`, so the server must reach this host. With signatures older than 7 days (`CLAMAV_MAX_SIGNATURE_DAYS`) no PDF passes. The log warns after 3 days.
+- **Keep its settings** from `docker-compose.yml`. With the standard ones, ClamAV says “OK” about files that it has not looked into. The app tries this with two harmless files, and uses no scanner with wrong settings.
+- **Never open its port to others.** It has no password. `CLAMAV_HOST` and `CLAMAV_PORT` say where it is.
+- **Encrypted PDFs do not pass,** also those that open without a password and only forbid changes. A document is refused with “password”. A PDF of a complaint or job stays closed.
+
+**PDFs are opened only by processes without a network.** That works on Linux with Intel, AMD or ARM processors. On Windows there is no such block, so use Windows only for development. On other systems no PDF is opened. Do not run the worker as root: then the block has a way around it.
 
 `EMBEDDER` says who prepares the text for the search. With `off` (the default) **no document can be published**. Use `local`, two small models on this computer: no text leaves it. One finds the nearest pieces, and the other reads them with the question and puts them in order, which takes about 2 seconds more for a question without a known code. Get both once, 60 MB, into `backend/knowledge-local/models` (or `EMBEDDING_MODELS_FOLDER`):
 
@@ -242,6 +255,7 @@ This closes complaints whose customer did not say within 7 days whether the prob
 | Types | `uv run mypy` | `npm run typecheck` |
 | Unit tests | `uv run pytest` | `npm test` |
 | Integration tests | `uv run pytest -m integration` (needs Docker services) | — |
+| Tests with the real ClamAV | `uv run pytest -m clamav` (needs `docker compose --profile clamav up -d --wait`) | — |
 | Build | — | `npm run build` |
 | End-to-end tests | — | `npm run test:e2e` (needs Docker services; once: `npx playwright install chromium`) |
 
