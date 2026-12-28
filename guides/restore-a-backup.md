@@ -28,6 +28,8 @@ Keep a copy of the other settings too, in the same password manager. They are no
 
 All backups of the last 3 days stay, and after that the last one of each day for 30 days. The newest three always stay.
 
+The folder `erasures` next to the backups has the requests of people whose data was deleted. **When you copy the backups to another place, copy it too.** Without it, a restore would bring this data back.
+
 ### Before each release
 
 ```bash
@@ -73,7 +75,7 @@ uv run python -m app.commands restore newest --empty-redis
 
 Instead of `newest` you can give an ID from the list. The command checks everything first, and writes nothing when something does not fit. It never writes over a database or a file. When it breaks off before the third step, use the same command again. After that, make another empty database first.
 
-At the end it says until when the data is there, and how many files are missing.
+At the end it says until when the data is there, how many files are missing, and how many deletions on request were done again. For these it needs `BACKUP_FOLDER/erasures`. When a complaint of such a person is open again, it is named there: an admin has to cancel it after step 6.
 
 ### 4. Look at it
 
@@ -87,7 +89,7 @@ Start the dispatcher, beat and all workers, but **not the API**. Then:
 uv run python -m app.commands restore finish
 ```
 
-It waits until the old work is done. Until then no email and no invitation is sent, because many of them were sent before the loss. It says what is left when it has to wait for too long. Look at `app.commands state` then.
+It refuses when a deletion that somebody has asked for was not done again. Then it waits until the old work is done. Until then no email and no invitation is sent, because many of them were sent before the loss. It says what is left when it has to wait for too long. Look at `app.commands state` then.
 
 Afterwards the admins see these emails and invitations in the app as "may have been sent already", and decide about each one.
 
@@ -106,7 +108,7 @@ These are gone, and somebody has to enter them again:
 
 New complaints get much higher numbers, so that no number is given twice. If a customer calls about a complaint that you cannot find, it is from the lost hours.
 
-**What was deleted comes back.** What the app deletes by its age is deleted again within an hour. If a person has asked for their data to be deleted in the last 30 days, delete it again by hand.
+**What was deleted.** What the app deletes by its age is deleted again within an hour. When the backup is older than two days, the deletion stops, because it takes the gap for a wrong clock. The state then says `deletion_stopped`: read `delete-data.md`, "When it has stopped". What people have asked for was deleted again in step 3, before any program could use it.
 
 ## How long it takes
 

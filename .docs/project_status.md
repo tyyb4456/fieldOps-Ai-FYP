@@ -7,9 +7,9 @@ Last update: 2026-12-28
 ## Now
 
 - Phases 0 to 11 are complete and merged to `main`.
-- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A (scans and secrets), B (safe files), C (access and audit), D (limits and abuse) and E (logs and state) are merged. Part F, backup, restore and migrations with much data, is on `feat/p12f-backup`.
-- **Next: Part G**, how long data is kept. A restore brings back what was deleted, so deletions that somebody asks for must be written down outside of the database too (Doc 11 §17.2). Files without a row are found by `check-files`, and nobody deletes them yet.
-- Next free numbers: migration `0040`, ADR `0017`, changelog revision `2.57`.
+- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A (scans and secrets), B (safe files), C (access and audit), D (limits and abuse), E (logs and state) and F (backup and restore) are merged. Part G, how long data is kept and deleting on request, is on `feat/p12g-retention`.
+- **Next: Part H**, load and failures (Doc 12, tasks 15 and 16).
+- Next free numbers: migration `0044`, ADR `0017`, changelog revision `2.58`.
 
 ## Phases
 
@@ -36,6 +36,8 @@ The owner thinks about these only then. The whole list, with what to consider, i
 
 - The licence.
 - Where the app runs, and the provider of the model for real data.
+- Questions about the law, for a lawyer: how long data is kept, and what may stay when somebody asks for its deletion.
+- Smaller photos.
 - The chat only for questions about manuals.
 - What costs money or needs an account: a server, a domain, one real email, and the evaluation with a paid model.
 
@@ -60,6 +62,10 @@ The owner thinks about these only then. The whole list, with what to consider, i
 - **A server must start each program again when it ends** (Part I). Rarely, a worker ends in the moment when Redis goes away: a fault of kombu 5.7.0 (ADR 0016, Part E).
 - **A server needs ClamAV** (`MALWARE_SCANNER=clamav`), workers that do not run as root, and the API in a container of its own (ADR 0016, for Part I).
 - **The backups are on the disk of the server** until there is a copy in another place (after development). When that disk is lost, everything is lost.
+- **Old data is only counted** until somebody switches the deletion on (`guides/delete-data.md`). On a server this belongs to the first setup.
+- **Audit entries from before migration 0040 can have names and typed reasons,** and nobody can delete them for 36 months. So real customers must not come before it.
+- A name in other words, or a person in a photo, is not found by a deletion on request.
+- An organization that leaves cannot be deleted.
 - **Nobody has tried a backup and a restore on Windows.** The owner can do it once with a throwaway database (README, "Backups").
 - **The package for the server (Part I)** needs `pg_dump` 17 in the image of the app or access to a second container, the program `backup --watch`, and `migrate` instead of `alembic`. The database user of the backups needs the right to read everything and to make a database for the test.
 - **The password of the database is enough to switch off the protection of the audit.** A second database user comes with Part I (ADR 0016, decision 34).
@@ -75,6 +81,9 @@ The owner thinks about these only then. The whole list, with what to consider, i
 - A regular job that can make emails needs `tells_people=True`, so that `restore finish` runs it first.
 - `test_background_state` and scenario 16 of the proof look at a whole server, so they have databases of their own. Scenario 16 uses number 13 on the Redis server.
 - The integration tests have no Redis (`db_settings`), so there are no limits for one person. `test_limits` uses the real one. The end-to-end tests have very high limits (`try_it --fresh`).
+- A new table or column with text needs a place in `app/domain/retention/data.py` and in Doc 03 §12. A column with words of people must also be emptied: `test_no_word_of_a_complaint_is_forgotten` finds it.
+- Tests that delete old data need a database of their own (`tests/integration/old_data.py`): the deletion looks at all organizations.
+- What a person typed as the reason of an audit entry is in `audit_reasons` (`typed_reason` in `world.py`).
 - Audit entries cannot be changed or deleted in a test either. Use `SET LOCAL session_replication_role = replica` first, as in `test_demo_seed`.
 - A new endpoint needs a row in `test_access_matrix`, a new use case an audit entry or a reason in `test_audit_coverage`.
 - The test that the process cannot look into its worker is skipped as root, so also in a cloud session. CI runs it.

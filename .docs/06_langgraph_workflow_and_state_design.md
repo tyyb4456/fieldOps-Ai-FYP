@@ -579,6 +579,11 @@ all rights on it from `PUBLIC`. The pool belongs to one worker process, has at m
 Only workers and that command import the Postgres saver; the graphs in
 `app/workflows` see only LangGraph.
 
+**How long.** The checkpoints of a run go 30 days after its end, and those of a failed run stay (§14). They hold only IDs, so
+a deletion on request does not touch them. The records against repeated steps (`idempotency_records` with `wf-…`) stay until
+the run has ended, however long it waits: without them, a run that was woken after 31 days failed with `DUPLICATE_RESOURCE`
+(ADR 0016, decision 94).
+
 Important requirements: - Stable workflow/thread identity. - Durable
 checkpoints. - Access controls for checkpoint storage. - Retention and
 cleanup policy. - Monitoring for stale or failed workflows. -
@@ -1104,7 +1109,6 @@ duplicate domain transition rules in graph nodes.
 -   Whether report review is always required or conditionally required.
 -   Final lease and task timeout values (starting values: §13).
 -   Workflow retry limits and retry schedules.
--   Checkpoint retention and archival.
 -   Recovery/admin tooling.
 -   Exact Celery task boundaries and event payloads, finalized in
     Document 08.

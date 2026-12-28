@@ -553,7 +553,7 @@ How §9.1 and §9.2 are met today. The contract is Doc 09 §12.4, the decisions 
 | Download | Only `GET /files/{id}/content`, after the same visibility rule as the list. Real type, `attachment`, `nosniff`, `sandbox` CSP, `no-store`. No signed links, so §9.1 "short-lived signed URLs" is not needed |
 | Other organizations and roles | A file of another organization, another account, or the other side is `404`. Customers see a technician's file only when an admin shared it with the report of a finished job (ADR 0015) |
 | Repeats and crashes | The row is written as `pending` with the idempotency record, then the file is stored, then the row becomes `available`. A repeat with the same key finishes it |
-| Rows and files | `check-files` compares them (§15). A photo or file of a complaint has its row first. An import and a manual save the file first, so a file without a row can stay when the database goes away in that moment. It is found, and not deleted |
+| Rows and files | `check-files` compares them (§15). A photo or file of a complaint has its row first. An import and a manual save the file first, so a file without a row can stay when the database goes away in that moment. It is deleted after 7 days, and a file that was only half written after 24 hours (Part G). Many of them stop the deletion, because then the folder belongs to another database |
 | Orphans | Drafts unused for 24 hours, uploads unfinished after an hour, and refused rows are deleted with their files by the hourly job (Doc 08 §13.2) |
 | Audit | `evidence.uploaded`, `evidence.checked`, `evidence.refused` and `evidence.discarded`, without the file name. `report.accepted` has the files that were shared with the customer |
 
@@ -674,7 +674,8 @@ Audit entries should include, as appropriate:
 through all use cases that change something, and fails when one has no entry and no written reason for that. The
 outcome is `succeeded`, or `failed` for a workflow run that did not come back (`workflow_run.failed`). A refused attempt
 changes nothing and has no entry: it is a matter of the log (§16.1), as is opening a file. A restore from a backup has
-an entry in each organization (`backup.restored`), because the entries of the lost hours are gone (Part F).
+an entry in each organization (`backup.restored`), because the entries of the lost hours are gone (Part F). Words and names
+of people are not in an entry: what somebody types as a reason is beside it, and can be deleted (Part G, Doc 03 §12).
 
 Audit logs must be protected from ordinary modification. Avoid storing secrets, full prompts, or unnecessary sensitive content in audit payloads.
 
@@ -1002,6 +1003,7 @@ The rules as built, and the command for a server, are in Doc 03 §13.
 | What stays | All of 3 days, then the last of each day and those before a release for 30 days. The newest three always. Old ones go only after a new good one |
 | A full disk | The program does not begin when less than 1 GB would be left, because PostgreSQL stops when the disk is full |
 | The way back | One: into an empty database and an empty folder. Everything is checked before anything is written |
+| Deletions on request | Written next to the backups first, and done again by `restore`, before any program can use the data (§17.5) |
 | After it | The protection of the audit is switched on and tried. Lost events are sent again. The numbers of complaints jump by 1,000. Emails and invitations wait for `restore finish`, and then an admin decides |
 
 What a person does is in `guides/restore-a-backup.md`.
@@ -1163,10 +1165,10 @@ Alert on actionable conditions, such as:
 
 Alerts should have owners, severity, runbooks, and escalation paths. Avoid alerting on every individual transient failure.
 
-**As built (Phase 12, Part E, ADR 0016).** `python -m app.commands state` gives 15 alerts, each a warning or critical, with
+**As built (Phase 12, Part E, ADR 0016).** `python -m app.commands state` gives 20 alerts, each a warning or critical, with
 its limit in `app/application/background_state.py` and what to do first in `guides/when-something-is-wrong.md`. One problem
 gives one alert. Nobody is told by phone or email yet: that is a check from outside, after development. Part F added
-`backup_old`, `files_missing` and `restore_open`. Still open: the disk and the error rate of the API (Part I).
+`backup_old`, `files_missing` and `restore_open`, and Part G `deletion_stopped` and `erasure_open`. Still open: the disk and the error rate of the API (Part I).
 
 ### 16.6 LLM trace privacy
 
@@ -1250,33 +1252,23 @@ Separate operational records from analytics where practical.
 
 ### 17.2 Retention
 
-Define retention periods for:
+How long each table and file is kept, and what happens then, is in Doc 03 §12. The list for programs is
+`app/domain/retention/data.py`, and a test fails when something is missing there. In short (ADR 0016):
 
-- Conversations.
-- Agent traces.
-- Tool-call metadata.
-- Audit records.
-- Uploaded evidence.
-- Generated reports.
-- Logs.
-- Metrics and traces.
-- Knowledge source versions.
-- Workflow checkpoints.
-- Setup import files and all their rows (deleted 30 days after the import ends; counts and audit events stay).
-- Invitation records (keep status history; do not keep invitation tokens).
-- Events of chat answers: 24 hours after the end of the answer. The messages stay.
-- Notifications: 90 days, read or not (ADR 0015).
+- Everything that was typed about a complaint, its files, and the chats about it: 24 months after its end. Other chats: 24
+  months after the last message. The complaint itself stays.
+- Audit entries: 36 months. What people typed beside them: 24 months.
+- Leave and sick leave: 12 months after the last day.
+- Our own records, import files, checkpoints of ended workflows, backups and logs: 30 days. Notifications: 90 days. Events of
+  chat answers: 24 hours.
+- People and customers: until somebody asks. Manuals: an admin decides.
 - LLM traces in the tracing vendor: base tier (14 days) for production and staging, extended retention not used.
 
-- Backups: 30 days (ADR 0016). So what the app deletes is still in them for up to 30 days, encrypted. People who ask
-  for their data to be deleted must be told that.
+**At first it only counts.** Somebody switches the deletion on with a command, and types the total that they have read. It stops
+by itself when the clock looks wrong or when much more is due than usual. What a person does is in `guides/delete-data.md`.
 
-**Deleting and restoring.** A restore brings back what was deleted after the backup. What the app deletes by its age
-goes again by itself within an hour. A deletion that a person has asked for does not. So Part G has to write such
-deletions down outside of the database too, only with IDs, and they are repeated after a restore. The table `restores`
-says when that is necessary.
-
-Retention should reflect legal, contractual, and operational requirements. Do not assume that every conversation or trace should be retained indefinitely.
+**These times are a decision of the project and no legal advice.** A lawyer has to look at them before real customers use the
+app: how long a service company must keep its records, and what may stay after a request.
 
 ### 17.3 Redaction
 
@@ -1296,6 +1288,20 @@ Redact or mask sensitive values in:
 - Respect role-based access when showing conversation history.
 - Restrict conversation exports.
 - Treat generated reports as potentially sensitive.
+
+### 17.5 Deleting on request (Phase 12, Part G, ADR 0016)
+
+| Question | Answer |
+|---|---|
+| Who does it | A person asks the company. An admin tells whoever looks after the server. `python -m app.commands erase` does it. There is no page for it in the app |
+| What goes | Name, address, number, account, invitations, chats, files and words. Of a contact person also everything that others wrote about the complaints that they have reported |
+| What stays | The complaint with number, dates and status; audit entries with an ID; what a technician or an admin wrote about jobs, without the name, until the complaint is old |
+| The row | It stays, because the audit points to it. The name becomes "Deleted person 3f2a91" |
+| What stops it | Open complaints and jobs, the last admin, an open import, an answer that is being written |
+| In the words of others | The exact name, address and number are replaced. Then every text column is searched again, and what is left is shown |
+| A restore | The request is written next to the backups before anything is deleted, only with IDs. `restore` does it again, and `restore finish` refuses when one is missing |
+| Clerk and Resend | A worker deletes the account and the invitations at Clerk. Resend keeps emails for 30 days, and one cannot be deleted |
+| What the person is told | A text in `guides/delete-data.md`, with what stays and for how long |
 
 ## 18. Testing strategy
 
@@ -1604,7 +1610,7 @@ If an agent or tool behaves unsafely:
 ## 23. Operational runbooks
 
 What to do first for each alert of the background work is in `guides/when-something-is-wrong.md`, and how to bring
-everything back in `guides/restore-a-backup.md`. The rest comes with the package for a server (Phase 12, Part I).
+everything back in `guides/restore-a-backup.md`. How to delete data is in `guides/delete-data.md`. The rest comes with the package for a server (Phase 12, Part I).
 
 Create runbooks for:
 
@@ -1766,8 +1772,8 @@ Sequencing follows Document 12 §10: Phases A--B land in Doc 12 Phases 1--3 (the
 These decisions may evolve during development, but they must be explicit before production:
 
 - Whether PostgreSQL RLS is added after the MVP (it is deferred for now; Doc 03 §4.0).
-- Audit retention and immutability strategy.
-- Conversation and evidence retention (LLM trace retention is set in §16.6).
+- Audit retention and immutability strategy. (Decided: ADR 0016.)
+- Conversation and evidence retention (LLM trace retention is set in §16.6). (Decided: ADR 0016. A lawyer has to look at it.)
 - LLM tracing region (US, EU, or APAC) and vendor contract terms (§16.6).
 - Model provider data-handling terms.
 - Evidence malware scanning and processing architecture.

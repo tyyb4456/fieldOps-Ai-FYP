@@ -196,6 +196,11 @@ technician with open assignments cannot be deactivated until the work is
 reassigned; the error lists the work orders. Deactivation is reversible,
 and history is kept.
 
+**Deleted on request** (Phase 12, Part G, ADR 0016). `python -m app.commands erase` is the only thing that sets `disabled`. It
+removes the link to Clerk, empties the name, the address and the number, and revokes open invitations, so nobody can sign
+in with this record again. A worker then deletes the account at Clerk. An invitation to the same address makes a new person.
+When another organization knows the person too, only the memberships of the one that was asked end.
+
 ## 6. Authorization Model
 
 Use a combination of:

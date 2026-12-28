@@ -349,6 +349,7 @@ Backend: Doc 09 §27. Rules: Doc 03 §4.18.
 - **What we did** (Phase 11, ADR 0015): from the moment the customer is asked, the result, the date, the work, the parts, and what the admin added, with the shared photos and files. After a second visit there are two, the newest first. "Open to print or save" opens a page for one report, without the navigation on paper; the browser prints it or saves it as a PDF.
 - **Add details** (notes and photos) while the complaint is open.
 - **Cancel complaint.** Before work starts, a confirm dialog ("Cancel this complaint? We'll tell the technician and our team.") and then the complaint is cancelled. After work starts the button reads **Ask to cancel**, and the dialog says our team will decide. The result message follows the API result (`cancelled` or `cancellation_requested`).
+- **An old complaint** whose words and files were deleted (`content_deleted_at`, Doc 03 §12) says so in "The problem", with the date, and in lists. Its status, equipment, dates and report stay. A person whose data was deleted on request is "Deleted person 3f2a91" everywhere.
 - **Reopen** on a completed complaint, with "You can reopen until {date}" (from `reopen_deadline`). After that date the button changes to **Report it again**, which starts a new linked complaint (`follow_up_of_complaint_id`).
 - A cancelled complaint shows the reason and, for a duplicate, a link to the original ("Merged into FO-1042").
 
@@ -423,7 +424,7 @@ Each item can show:
 - Short preview of last message
 - Unread or pending-action indicator where supported
 
-Allow users to search and rename conversations. Archive and delete are deferred until a retention policy exists (Doc 09 §24). Do not implement local-only deletion that falsely implies server data is deleted.
+Allow users to search and rename conversations. Chats go by their age (Doc 03 §12). Nobody can archive or delete one by hand. Do not implement local-only deletion that falsely implies server data is deleted.
 
 ### 7.3 Chat screen
 
@@ -862,7 +863,6 @@ Resolve during implementation:
 - When to enable the PWA (manifest, service worker) and how far Web Push covers iOS users.
 - Whether a native wrapper (Capacitor) is ever needed for technicians.
 - Exact offline draft/evidence scope.
-- Conversation archive/rename/delete policies.
 - Push notification strategy and supported notification actions.
 - Attachment type/size constraints and upload mechanism.
 - Voice input and speech-to-text requirements.

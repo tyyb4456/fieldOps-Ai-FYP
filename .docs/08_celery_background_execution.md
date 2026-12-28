@@ -626,7 +626,7 @@ CSV imports of setup data (Doc 03 §4.17) run as two background tasks on the `ge
 - When the database is away, Celery tries again. After five starts without any progress the import fails with `gave_up`. The problem is saved on the import, not in `task_failures`.
 - `resume_imports` (every 10 minutes) finds imports that have waited for more than 15 minutes without any event, and asks for them again.
 
-**Expiry and purge.** `expire_imports` (hourly) marks checked imports that nobody committed within 7 days (`IMPORT_EXPIRY_DAYS`) as `expired`. The API says so even before. `purge_import_data` (hourly) deletes the uploaded file and the rows 30 days after the end (`IMPORT_RETENTION_DAYS`). Counts and audit events stay (Doc 11 §17.2). Imports never send invitations.
+**Expiry and purge.** `expire_imports` (hourly) marks checked imports that nobody committed within 7 days (`IMPORT_EXPIRY_DAYS`) as `expired`. The API says so even before. `purge_import_data` (hourly) deletes the uploaded file, its name and the rows 30 days after the end (`IMPORT_RETENTION_DAYS`). Counts and audit events stay (Doc 11 §17.2). Imports never send invitations.
 
 ### 13.2 Unused photos and files
 
@@ -812,6 +812,14 @@ Built in Phase 11: `resume_file_checks` (§13.3) and `resume_emails` (§14.4) ev
 Built in Phase 12, Part F: `resend_lost_events` every 10 minutes (Doc 06 §14). It is only for
 the events of the workflow. The others have records that wait, and the jobs `resume_...` look for
 those.
+
+Built in Phase 12, Part G (ADR 0016), on `general`:
+
+- `delete_old_data` every hour, for at most 4 minutes. It counts what is older than it may be (Doc 03 §12), and deletes it when
+  somebody has switched it on. It takes the lock of backups and migrations, so it never runs next to one of them. It stops
+  when the clock looks wrong or when much more is due than usual, and the state says so (`deletion_stopped`).
+- `finish_erasures` every 10 minutes. It goes on with deletions on request that broke off, and deletes the account and the
+  invitations at Clerk, until it has worked (`erasure_open`).
 
 **Backups have no task here.** They have a program of their own, `backup --watch` (ADR 0016).
 Beat and the workers can be away exactly when a backup matters, and no worker needs the key.
