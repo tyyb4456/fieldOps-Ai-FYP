@@ -1078,3 +1078,15 @@ Part C of Phase 12 (ADR 0016, decisions 32 to 42). Migration 0036 and the settin
 | Attacks with a fake model that obeys everything | 11 §19.2 |
 | An encrypted PDF of a complaint or job is refused, and says why | 09 §12.4, 11 §9.4, ADR 0016 |
 | Doc 04 named a tool that does not exist, and did not mention that a card can approve a request to cancel | 04 §9 |
+
+## Revision 2.54 -- Phase 12, limits and abuse
+
+Part D of Phase 12 (ADR 0016, decisions 43 to 50). New settings: `REQUESTS_PER_MINUTE`, `SEARCHES_PER_MINUTE`, `COMPLAINTS_PER_HOUR`, `NOTES_PER_HOUR` and `CANCELLATIONS_PER_HOUR`. In the API contract, a 429 has `retry_after_seconds` and the header `Retry-After`. No migration and no new package.
+
+| Decision | Where |
+|---|---|
+| Limits for each person, counted in Redis; without Redis the app goes on without them | 11 §10.6, ADR 0016 |
+| They are for each person, and not also for each complaint, as §10.5 said before | 11 §10.5 |
+| Every 429 says when to try again | 09 §7 |
+| Two messages or files at the same moment cannot go over the older limits | 11 §10.6, ADR 0016 |
+| Uploads are refused without a sign-in before the file is read | 11 §10.6, ADR 0016 |

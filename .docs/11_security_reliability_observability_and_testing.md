@@ -457,7 +457,7 @@ Use validated request schemas and enforce:
 - HTTPS for all client and service traffic.
 - Authentication on protected endpoints.
 - Authorization on every resource operation.
-- Rate limiting by actor, tenant, IP, endpoint, and risk where appropriate.
+- Rate limiting by actor, tenant, IP, endpoint, and risk where appropriate (as built: §10.6).
 - Abuse controls for chat, model calls, file uploads, and expensive searches.
 - Request IDs and trace IDs.
 - Idempotency for retryable mutations.
@@ -699,7 +699,7 @@ These actions end or restart a complaint, and customers can trigger them, so the
 
 **Abuse limits.**
 
-- Rate-limit reopen, cancel, and note submissions per customer and per complaint.
+- Rate-limit new complaints, reopen, cancel, and note submissions for each person (§10.6).
 - A reopen always goes through an admin review, so repeated reopening cannot loop on its own. The admin sees `reopen_count`.
 - A rejected reopen does not extend the window.
 - Notes, reasons, and "not fixed" comments are untrusted text. They are shown to admins and technicians as plain text, never rendered as markup, and treated as data (not instructions) by the admin and investigation agents (§6.5).
@@ -707,6 +707,33 @@ These actions end or restart a complaint, and customers can trigger them, so the
 **Automatic close fairness.** The customer gets a reminder before the automatic close, and the closing notice states the reopen deadline. The close uses the due date stored on the request, not a computed guess. Both are audited.
 
 **Privacy.** Cancel reasons and notes can hold personal data. They follow the complaint's retention. A duplicate link reveals only that the two complaints are related, never the other complaint's content to someone without access.
+
+### 10.6 Limits for each person
+
+As built in Phase 12, Part D (ADR 0016). All numbers are settings.
+
+| What | How many | Where it is counted |
+|---|---|---|
+| Requests, all together | 300 a minute | Redis |
+| Searches in the knowledge base, on the page and by the assistant together | 20 a minute | Redis |
+| New complaints | 10 an hour | Redis |
+| Notes of a customer | 20 an hour | Redis |
+| Cancellations and reopenings of a customer, together | 10 an hour | Redis |
+| Messages, files | 60 an hour each | PostgreSQL |
+| Documents, imports, invitations | 20, 20 and 500 an hour, for the organization | PostgreSQL |
+| Tokens of a model | §14.3 | PostgreSQL |
+
+- **The form and the chat count together.** A card counts when it is clicked, not when it is prepared.
+- **What does not count:** a request that was refused, the same request again with its `Idempotency-Key` (it counts as a
+  request, but creates nothing), the work of admins, technicians and the workflow, and "not fixed" as the answer to our own
+  question.
+- **The window slides.** One script in Redis counts and adds, so two requests at the same moment cannot both take the last
+  place. In PostgreSQL, a lock for the person or the organization does the same.
+- **Redis is away or slow:** the app goes on without the limits in Redis. A request waits 0.1 seconds for a connection
+  and for an answer. Then nobody asks Redis for 5 seconds. The log has one warning.
+- **Without a sign-in there is no person to count.** These requests get `401` before anything asks the database, and before
+  a file is read. A limit for each address belongs to the proxy in front of the app (Part I): behind a proxy, the app
+  sees only the address of the proxy.
 
 ## 11. Workflow reliability
 
@@ -814,7 +841,7 @@ Celery is an execution mechanism, not the authoritative workflow state store.
 
 Redis may support task queues, caching, rate limiting, and ephemeral coordination.
 
-- Do not store irreplaceable business state only in Redis.
+- Do not store irreplaceable business state only in Redis. The counters of §10.6 may be lost.
 - Configure persistence and availability according to its responsibilities.
 - Separate logical workloads or instances where contention warrants it.
 - Set memory limits and eviction policy intentionally.

@@ -186,7 +186,7 @@ Recommended status mapping:
 
   `422`                               Validation failure
 
-  `429`                               Rate limit
+  `429`                               Rate limit (`RATE_LIMITED`)
 
   `500`                               Unexpected server failure
 
@@ -208,6 +208,14 @@ A field of the body is named as it was sent. Others start with `query.` or
 `header.`. `MISSING_FIELDS` also has `missing_fields`. State errors have
 `current_status`, and `STALE_VERSION` has `current_version`. The OpenAPI document
 shows this envelope (`ErrorResponse`) for every operation.
+
+**Too many requests.** Every signed-in request can get `429 RATE_LIMITED`: one person may send
+300 requests a minute, and some actions have a limit of their own (Doc 11 §10.6). The message says
+when to try again, so it can be shown as it is. `details.retry_after_seconds` and the header
+`Retry-After` have the same time in seconds, and `details.remaining` says how many are still
+possible now. Without a time, waiting does not help, because more were wanted at once than an hour
+allows. A refused request does not count, except where a table says so. The web app does not repeat
+it by itself. Only an answer that is being streamed is read further after this time.
 
 ## 8. Conversation API
 
@@ -1873,7 +1881,7 @@ authoritative. - Idempotency and concurrency controls for mutations.
 Still to finalize: - Exact endpoint inventory based on frontend screens
 and use cases. - Conversation lifecycle (archive/delete deferred until a retention policy exists). - Upload provider and direct-upload mechanism. -
 Confirmation UX. - DTOs and exact pagination
-strategy. - Rate limits and request-size limits. - Internal tool schemas
+strategy. - Internal tool schemas
 and error mapping. - API versioning policy for future breaking changes.
 
 ## 25. Operational query contracts
@@ -1951,7 +1959,7 @@ These endpoints let admins put the data that technician ranking depends on into 
 | `IMPORT_NOT_VALIDATED` | 409 | Commit requested before validation finished, after it expired or was cancelled, or when no row would change anything. `details.current_status` says which. |
 | `IMPORT_IN_PROGRESS` | 409 | Another commit of the same type is running. |
 | `INVITATION_NOT_OPEN` | 409 | The invitation is in a state in which it cannot be resent or revoked (§26.5). `details.current_status` says which. |
-| `RATE_LIMITED` | 429 | Too many of these in one hour. `details.remaining` says how many are still possible now. |
+| `RATE_LIMITED` | 429 | Too many of these in one hour. `details.remaining` says how many are still possible now, and `details.retry_after_seconds` when to try again (§7). |
 
 ### 26.2 Catalogs
 

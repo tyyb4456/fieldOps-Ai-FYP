@@ -140,6 +140,31 @@ The owner accepted the plan of this part with its defaults on 2026-12-28.
 42. **An encrypted PDF of a complaint or job is refused** with the reason `encrypted`, and people read what to do. This
     replaces the second half of decision 21.
 
+### Part D as built
+
+The owner accepted the plan of this part with its defaults on 2026-12-28.
+
+43. **Five limits in Redis**, with the numbers of decision 6, and one Lua script for a sliding window. The time comes from
+    Redis, because several servers have several clocks.
+44. **The older limits stay in PostgreSQL** (messages, files, documents, imports, invitations, tokens). They count what was
+    saved, so they also hold without Redis. Messages and files now lock the person first: before, two chats or two
+    complaints at the same moment could go over the limit.
+45. **Requests are counted right after the sign-in is checked,** and before the database is asked. So `/me` counts too.
+46. **An hourly limit is taken last,** just before the commit. What fails for another reason does not count. If the commit
+    itself fails, one is counted too many.
+47. **The limit is a part of the unit of work,** so the form and the card in a chat cannot forget it. Commands and workers
+    have none. The person of a search is in its scope, and the investigation has none.
+48. **Without Redis there are no limits.** One try, 0.1 seconds for each step, then a pause of 5 seconds. A limit is a
+    protection, and no reason to refuse work.
+49. **Every 429 says when to try again,** in its text, its details and `Retry-After`. The web app keeps what it shows and
+    does not repeat the request.
+50. **The uploads of photos, files and imports look who is calling before they read the file,** as those of documents do.
+    Limits for each address belong to the proxy (Part I).
+
+**Measured** before the build: a page that is open sends 2 to 9 requests a minute. The end-to-end tests, which are quicker
+than any person, came to 319. So 300 is far away for a person, also with several tabs. The end-to-end tests run
+with very high limits, and one of them makes up a 429.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -153,6 +178,9 @@ The owner accepted the plan of this part with its defaults on 2026-12-28.
 | Prometheus and Grafana | Better pictures | Several more programs on one server | Too much for a pilot |
 | Only `REVOKE` on the audit | No trigger | The app owns the table, so it does nothing | Decision 32 |
 | A setting in the session that allows deleting | Any age can be deleted | Everybody with the password can set it | Decision 33 |
+| Limits in PostgreSQL only | No Redis needed | A write for each request | Decision 43 |
+| A fixed window of a minute or an hour | Simpler | Twice as many around its end | Decision 43 |
+| Refusing everything without Redis | Nobody goes around a limit | The app would be away with Redis | Decision 48 |
 | A page in the app for the switch | No restart | A new table, page and permission for something rare | Decision 41 |
 | AGPL-3.0 now | Settled early | Hard to take back, and open questions | Decision 2 |
 
@@ -167,7 +195,9 @@ The owner accepted the plan of this part with its defaults on 2026-12-28.
 - **Positive:** whoever gets into the app cannot remove their traces from the audit with ordinary SQL.
 - **Negative / risks:** until Part I, the password of the database is enough to disable the triggers. An organization or a
   person with audit entries cannot be deleted for 36 months. The matrix makes CI about a minute slower.
-- **Follow-up work:** Parts D to I, and the list "After development is complete" in Doc 12.
+- **Positive:** nobody can fill the queues of the admins, or keep the search busy, by themselves.
+- **Negative / risks:** who can stop Redis also stops the limits in it. A person with several accounts has several limits.
+- **Follow-up work:** Parts E to I, and the list "After development is complete" in Doc 12.
 
 ## Documents updated
 
@@ -200,3 +230,11 @@ For Part C:
 - Doc 11 §6.2, §9.4, §10.4, §19.1, §19.2 — as built.
 - Doc 12 — the state of the part.
 - `00_changelog.md` — revision 2.53.
+
+For Part D:
+
+- Doc 09 §7, §26 — what a 429 says.
+- Doc 11 §8.2, §10.5, §10.6, §13 — the limits. Before, §10.5 asked for a limit for each complaint too.
+- Doc 12 — the state of the part.
+- `README.md` — the settings.
+- `00_changelog.md` — revision 2.54.

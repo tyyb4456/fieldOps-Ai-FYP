@@ -1243,7 +1243,7 @@ They need no server, no account and no money.
 | A | Scans of the packages, secrets, and what Resend documents | 5, 17 | Built |
 | B | Safe files: ClamAV, and no network for the processes that open a PDF | 6 | Built |
 | C | Access and audit: one matrix for all endpoints, the review of the tools, a switch for agents and tools, audit entries that cannot be changed | 1, 2, 3, 7 | Built, with migration 0036 |
-| D | Limits and abuse | 4 | |
+| D | Limits and abuse | 4 | Built |
 | E | Logs, state of the background work, alert rules | 8, 9, 10 | |
 | F | Backup, restore test, migrations with much data | 11 to 14 | |
 | G | How long data is kept | 6 | |
@@ -1616,7 +1616,7 @@ Where the confirm, reopen, cancel, and duplicate work lands (design: Doc 03 §4.
 - **Phase 8:** the decision flows for reopen reviews and cancellation requests in the chat. Phase 5 shows both as pinned cards with a link.
 - **Phase 9:** the technician's "job cancelled" notice.
 - **Phase 11:** notification wording for automatic close and reopen (built for the app in Part C).
-- **Phase 12:** security tests and abuse limits (Doc 11 §10.5).
+- **Phase 12:** security tests and abuse limits (Doc 11 §10.6).
 
 Exit check: a customer can report a problem, see it fixed, confirm it, reopen it, cancel another before work starts, and be stopped from filing the same problem twice, all through chat and through the screens.
 
