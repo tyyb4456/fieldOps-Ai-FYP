@@ -136,7 +136,7 @@ def test_every_route_except_health_needs_a_session() -> None:
         if get_verified_session not in set(_dependency_calls(route.dependant))
     }
 
-    assert open_routes == {"/health/live", "/health/ready"}
+    assert open_routes == {"/health/live", "/health/ready", "/health/background"}
 
 
 def test_routes_that_use_the_database_are_not_async() -> None:

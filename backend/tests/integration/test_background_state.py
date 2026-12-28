@@ -454,6 +454,9 @@ def test_a_sign_of_life_does_not_end_a_problem_of_the_regular_jobs(
     for _ in range(3):
         app.tasks[sign_task(Queue.GENERAL)].apply()
     assert "work again" not in caplog.text
+    # Nothing would ever close its failure, and nothing is lost with it.
+    app.tasks[sign_task(Queue.GENERAL)].on_failure(ValueError(), "some-id", (), {}, None)
+    assert state.look().failed_tasks == {"general.expire_imports": 1}
     job.apply()
     assert caplog.text.count("work again") == 1
 

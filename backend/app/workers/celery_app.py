@@ -210,6 +210,8 @@ def build_celery(
                     _REGULAR.failed(exc, task=self.name)
                 else:
                     logger.error("task failed", exc_info=exc)
+            if self.is_sign:
+                return  # The next one comes in a minute, and nothing was left undone.
             record_task_failure(
                 services().session_factory,
                 task_name=self.name,

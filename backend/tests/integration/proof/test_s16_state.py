@@ -92,6 +92,8 @@ class Server:
 
     def stop(self, name: str) -> None:
         program = self.programs.pop(name)
+        if program.poll() is not None:
+            return  # It has ended by itself, and the test says so.
         if sys.platform == "win32":
             program.kill()
         else:

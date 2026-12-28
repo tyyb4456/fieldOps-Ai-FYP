@@ -11,6 +11,7 @@ import json
 import logging
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -19,7 +20,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.ai.agents.customer import CUSTOMER
@@ -27,8 +28,12 @@ from app.ai.ports import ChatModels
 from app.ai.services.responder import AgentResponder
 from app.application.imports.events import CHECK_EVENT
 from app.application.limits import Limited, limit_reached
+from app.application.notifications.email_events import EMAIL_EVENT
+from app.common.exceptions import ServiceUnavailableError
+from app.common.types import ActionSource
 from app.config import Settings
 from app.domain.organizations.enums import Role
+from app.infrastructure.checkpointing.factory import Checkpoints
 from app.infrastructure.database.models import (
     AuditEvent,
     Complaint,
@@ -42,11 +47,12 @@ from app.infrastructure.observability.logging import configure_logging, log_cras
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
 from app.infrastructure.repositories.runs import SqlRunDirectory
 from app.infrastructure.runs import RunPool
-from app.infrastructure.scanners import FakeScanner
+from app.infrastructure.scanners import FAKE_VIRUS, FakeScanner
 from app.workers.celery_app import build_celery
 from app.workers.jobs import EVENT_JOBS, Services
 from app.workers.publisher import celery_handlers
 from app.workers.workflow import WorkflowRuntime
+from app.workflows.executor import Waiting
 from devtools.fake_model import Call, FakeChatModel
 from tests.images import pdf, photo
 from tests.integration.signin import FakeClerk, call
@@ -364,8 +370,6 @@ def test_a_complaint_can_be_followed_from_the_click_to_the_end(
     tasks = [line for line in log.lines() if "task" in line]
     assert {line["task"] for line in tasks} >= {"workflow.run_event", "notifications.send_email"}
     assert {line.get("request_id") for line in tasks} <= set(clicks)
-    # LangGraph warns when it reads a type that it does not know, and will refuse it one day.
-    assert not [line for line in log.lines() if line["logger"].startswith("langgraph")]
 
 
 def test_who_opened_a_file_and_who_was_refused(log: Log, plant: Plant, org_a: World) -> None:
@@ -390,6 +394,58 @@ def test_who_opened_a_file_and_who_was_refused(log: Log, plant: Plant, org_a: Wo
     ]
     assert refused[0]["file_id"] == file_id
     assert len([line for line in log.lines() if line["message"] == "file opened"]) == 2
+
+
+def test_what_a_worker_causes_goes_back_to_the_same_request(
+    plant: Plant, session_factory: Factory, org_a: World
+) -> None:
+    """A worker has no request of its own: neither for its next event, nor for the audit."""
+    complaint_id = plant.mail.intake.create(confirm_not_duplicate=True).complaint_id
+    sent = plant.files.to_complaint(complaint_id, content=pdf() + FAKE_VIRUS, name="bad.pdf")
+    file_id = UUID(_ok(sent)["id"])
+    plant.mail.allow(everybody=True)
+    plant.services = replace(
+        plant.services, allowed_addresses=plant.mail.services.allowed_addresses
+    )
+    plant.post.error = ServiceUnavailableError()
+    reported = plant.http(
+        Role.CUSTOMER,
+        "/complaints",
+        {"description": "It smells of gas.", "severity": "safety_risk"},
+    )
+    _ok(reported)
+    plant.work()
+
+    with session_factory() as session:
+        refused = session.scalars(
+            select(AuditEvent.request_id).where(
+                AuditEvent.resource_id == file_id, AuditEvent.source == ActionSource.WORKER
+            )
+        ).all()
+        emails = session.execute(
+            select(OutboxEvent.correlation_id, OutboxEvent.payload["attempt"].astext).where(
+                OutboxEvent.organization_id == org_a.organization_id,
+                OutboxEvent.event_type == EMAIL_EVENT,
+                OutboxEvent.available_at > func.now(),
+            )
+        ).all()
+    assert refused == [sent.headers["X-Request-ID"]]
+    # The first try did not work, and the worker has asked for the second one.
+    assert {tuple(one) for one in emails} == {(reported.headers["X-Request-ID"], "2")}
+
+
+class _Stranger(StrEnum):
+    X = "x"
+
+
+def test_a_checkpoint_gives_back_our_type_and_no_other(db_settings: Settings) -> None:
+    """LangGraph takes every type today, with a warning, and none that is not named later."""
+    checkpoints = Checkpoints(db_settings)
+    serde = checkpoints.saver().serde
+
+    assert type(serde.loads_typed(serde.dumps_typed(Waiting.HUMAN))) is Waiting
+    assert not isinstance(serde.loads_typed(serde.dumps_typed(_Stranger.X)), _Stranger)
+    checkpoints.close()
 
 
 class _Full:
