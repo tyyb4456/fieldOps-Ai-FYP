@@ -35,7 +35,7 @@ def _actions(
     actor: ActorContext,
     work_order: WorkOrderRecord,
     assignment: AssignmentRecord | None,
-    reports: Sequence[SubmissionRecord],
+    last_report: SubmissionRecord | None,
     blocker: BlockerRecord | None,
 ) -> list[WorkOrderAction]:
     """A person can be an admin and the technician of this job at the same time."""
@@ -52,7 +52,7 @@ def _actions(
     ):
         actions += technician_actions(work_order.status, is_blocked=blocker is not None)
     if Permission.ASSIGNMENT_REJECT in actor.permissions:
-        last = reports[-1].content.outcome if reports else None
+        last = None if last_report is None else last_report.content.outcome
         actions += admin_actions(work_order.status, not_fixed=last is CompletionOutcome.NOT_FIXED)
     return actions
 
@@ -83,26 +83,30 @@ class ListAssignedWorkOrders:
     ) -> Sequence[AssignedJob]:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
-            jobs = []
-            for work_order in uow.work.assigned_page(
+            page = uow.work.assigned_page(
                 statuses=statuses, reference=reference, after_id=after_id, limit=limit
-            ):
-                blocker = uow.work.open_blocker(work_order.id)
-                jobs.append(
-                    AssignedJob(
-                        work_order=work_order,
-                        complaint=uow.lifecycle.view(work_order.complaint_id),
-                        blocker=blocker,
-                        allowed_actions=_actions(
-                            actor,
-                            work_order,
-                            uow.work.open_assignment(work_order.id),
-                            uow.work.submissions(work_order.id),
-                            blocker,
-                        ),
-                    )
+            )
+            # Never one by one: a page would ask the database more than 300 times (ADR 0016).
+            ids = [work_order.id for work_order in page]
+            complaints = uow.lifecycle.views({one.complaint_id for one in page})
+            blockers = uow.work.open_blockers(ids)
+            assignments = uow.work.open_assignments(ids)
+            reports = uow.work.latest_submissions(ids)
+            return [
+                AssignedJob(
+                    work_order=one,
+                    complaint=complaints[one.complaint_id],
+                    blocker=blockers.get(one.id),
+                    allowed_actions=_actions(
+                        actor,
+                        one,
+                        assignments.get(one.id),
+                        reports.get(one.id),
+                        blockers.get(one.id),
+                    ),
                 )
-            return jobs
+                for one in page
+            ]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -145,7 +149,8 @@ class GetWorkOrder:
             updates = uow.work.updates(work_order_id)
             blockers = uow.work.blockers(work_order_id)
             open_blocker = next((one for one in blockers if one.ended_at is None), None)
-            actions = _actions(actor, work_order, assignment, reports, open_blocker)
+            last_report = reports[-1] if reports else None
+            actions = _actions(actor, work_order, assignment, last_report, open_blocker)
             return WorkOrderDetails(
                 work_order=work_order,
                 complaint=uow.lifecycle.view(work_order.complaint_id),

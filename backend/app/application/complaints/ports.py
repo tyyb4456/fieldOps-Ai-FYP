@@ -256,6 +256,11 @@ class ComplaintLifecycleRepository(Protocol):
 
     def view(self, complaint_id: UUID) -> ComplaintView: ...
 
+    def views(self, complaint_ids: Collection[UUID]) -> Mapping[UUID, ComplaintView]:
+        """All at once, so a list does not ask the database for each of its rows. What the actor
+        may not see is left out."""
+        ...
+
     def page(
         self, wanted: ComplaintFilter, *, after_id: UUID | None, limit: int
     ) -> Sequence[ListedComplaint]:

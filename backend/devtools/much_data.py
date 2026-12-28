@@ -41,18 +41,11 @@ BIG = 1000
 SMALL = frozenset(
     {
         "agent_run_events",  # Deleted after a day.
-        "asset_type_skills",
-        "asset_types",
-        "assets",
         "audit_reasons",
         "background_signs",
-        "complaint_notes",
-        "customer_account_members",
         "erasures",
         "import_jobs",
         "import_rows",  # Deleted after 30 days.
-        "information_requests",
-        "information_responses",
         "investigation_reports",
         "knowledge_document_models",
         "prepared_actions",
@@ -60,17 +53,7 @@ SMALL = frozenset(
         "restores",
         "retention_days",
         "retention_switch",
-        "service_regions",
-        "skill_catalog",
         "task_failures",
-        "technician_recommendations",
-        "technician_regions",
-        "technician_skills",
-        "technician_time_off",
-        "technician_work_hours",
-        "user_invitations",
-        "work_order_blockers",
-        "work_order_required_skills",
     }
 )
 
@@ -84,8 +67,22 @@ CREATE FUNCTION pg_temp.words(i bigint, n int) RETURNS text LANGUAGE sql
 CREATE FUNCTION pg_temp.vec(s bigint) RETURNS vector LANGUAGE sql VOLATILE
     AS $$ SELECT array_agg((random() - 0.5)::real + 0 * s)::vector(384)
           FROM generate_series(1, 384) $$;
+CREATE FUNCTION pg_temp.mix(i bigint) RETURNS int LANGUAGE sql IMMUTABLE
+    AS $$ SELECT ('x' || substr(md5('mix' || i), 1, 6))::bit(24)::int $$;
+-- How far a complaint is. 9: completed. The others are open: 1 waits for the first review, 2 is
+-- assigned, 3 is being worked on, 4 waits for the review of the report, 5 for the customer.
+CREATE FUNCTION pg_temp.stage(i bigint) RETURNS int LANGUAGE sql IMMUTABLE
+    AS $$ SELECT CASE WHEN pg_temp.mix(i) % ONE_OPEN_OF = 0
+        THEN 1 + pg_temp.mix(i) / ONE_OPEN_OF % 5 ELSE 9 END $$;
 CREATE FUNCTION pg_temp.day(i bigint) RETURNS timestamptz LANGUAGE sql STABLE
-    AS $$ SELECT now() - (i % 1090) * interval '1 day' $$;
+    AS $$ SELECT now() - interval '1 day'
+        * (CASE WHEN pg_temp.stage(i) = 9 THEN i % 1090 ELSE i % 45 END) $$;
+-- The number of the customer. Each organization has a big one with every tenth complaint.
+CREATE FUNCTION pg_temp.cust(i bigint) RETURNS bigint LANGUAGE sql IMMUTABLE
+    AS $$ SELECT CASE WHEN i / 4 % 10 = 0 THEN i % 4 ELSE i % 4000 END $$;
+-- The number of the technician, of the same organization.
+CREATE FUNCTION pg_temp.tech(i bigint) RETURNS bigint LANGUAGE sql IMMUTABLE
+    AS $$ SELECT 100 + 4 * (pg_temp.mix(i) / 250 % 25) + i % 4 $$;
 """
 
 # ``:n`` complaints, ``:d`` documents.
@@ -100,27 +97,80 @@ _ROWS: dict[str, str] = {
         SELECT pg_temp.u('m', i), pg_temp.u('o', i % 4), pg_temp.u('usr', i),
             CASE WHEN i < 100 THEN 'admin' ELSE 'technician' END, 'active', 1
         FROM generate_series(0, 199) i""",
-    "technician_profiles": """(id, organization_id, user_id, status, version)
-        SELECT pg_temp.u('t', i), pg_temp.u('o', i % 4), pg_temp.u('usr', i), 'active', 1
+    "technician_profiles": """(id, organization_id, user_id, status, version, time_zone)
+        SELECT pg_temp.u('t', i), pg_temp.u('o', i % 4), pg_temp.u('usr', i), 'active', 1, 'UTC'
         FROM generate_series(100, 199) i""",
+    "skill_catalog": """(id, organization_id, code, name, active, version)
+        SELECT pg_temp.u('sk', i), pg_temp.u('o', i % 4), 'SKILL_' || i, 'Skill ' || i, true, 1
+        FROM generate_series(0, 47) i""",
+    "service_regions": """(id, organization_id, code, name, active, version)
+        SELECT pg_temp.u('sr', i), pg_temp.u('o', i % 4), 'REGION_' || i, 'Region ' || i, true, 1
+        FROM generate_series(0, 159) i""",
+    "asset_types": """(id, organization_id, code, name, active, version)
+        SELECT pg_temp.u('at', i), pg_temp.u('o', i % 4), 'TYPE_' || i, 'Type ' || i, true, 1
+        FROM generate_series(0, 159) i""",
+    "asset_type_skills": """(id, organization_id, asset_type_id, skill_id, requirement)
+        SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('at', i),
+            pg_temp.u('sk', (i + 4 * g) % 48), (ARRAY['required', 'preferred'])[g]
+        FROM generate_series(0, 159) i, generate_series(1, 2) g""",
+    "technician_skills": """(id, organization_id, technician_profile_id, skill_id, proficiency)
+        SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('t', i),
+            pg_temp.u('sk', (i + 4 * g) % 48), 'qualified'
+        FROM generate_series(100, 199) i, generate_series(1, 6) g""",
+    "technician_regions": """(id, organization_id, technician_profile_id, service_region_id)
+        SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('t', i),
+            pg_temp.u('sr', (i + 4 * g) % 20)
+        FROM generate_series(100, 199) i, generate_series(1, 3) g""",
+    "technician_work_hours": """(id, organization_id, technician_profile_id, weekday, start_time,
+            end_time)
+        SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('t', i), g, '08:00', '17:00'
+        FROM generate_series(100, 199) i, generate_series(1, 5) g""",
+    "technician_time_off": """(id, organization_id, technician_profile_id, starts_at, ends_at, kind,
+            source)
+        SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('t', i),
+            now() + (30 * g + i % 20) * interval '1 day',
+            now() + (30 * g + i % 20 + 3) * interval '1 day', 'leave', 'technician'
+        FROM generate_series(100, 199) i, generate_series(1, 30) g""",
     "customer_accounts": """(id, organization_id, account_ref, name, status, version)
         SELECT pg_temp.u('ca', i), pg_temp.u('o', i % 4), 'C' || i, 'Customer ' || i, 'active', 1
         FROM generate_series(0, 3999) i""",
+    "customer_account_members": """(id, organization_id, customer_account_id, user_id, status,
+            version)
+        SELECT pg_temp.u('cm', i), pg_temp.u('o', i % 4), pg_temp.u('ca', i),
+            pg_temp.u('usr', 200 + i), 'active', 1
+        FROM generate_series(0, 3999) i""",
+    "user_invitations": """(id, organization_id, email, role, user_id, customer_account_id, status,
+            resend_count, sent_at, accepted_at)
+        SELECT pg_temp.u('ui', i), pg_temp.u('o', i % 4), 'u' || (200 + i) || '@example.com',
+            'customer', pg_temp.u('usr', 200 + i), pg_temp.u('ca', i), 'accepted', 0,
+            now() - interval '9 days', now() - interval '8 days'
+        FROM generate_series(0, 3999) i""",
+    "assets": """(id, organization_id, customer_account_id, asset_type_id, external_ref,
+            manufacturer, model, serial_number, status, version)
+        SELECT pg_temp.u('as', i), pg_temp.u('o', i % 4), pg_temp.u('ca', i % 4000),
+            pg_temp.u('at', i % 160), 'EQ-' || i, 'Acme', 'M-' || i % 50, md5(i::text), 'active', 1
+        FROM generate_series(0, 39999) i""",
     "conversations": """(id, organization_id, scope, role_context, created_by_user_id, channel,
             status, version, linked_complaint_id, purpose, created_at, last_activity_at)
         SELECT pg_temp.u('conv', i), pg_temp.u('o', i % 4), 'complaint', 'customer',
-            pg_temp.u('usr', 200 + i % 4000), 'web', 'closed', 1, pg_temp.u('c', i), 'intake',
+            pg_temp.u('usr', 200 + pg_temp.cust(i)), 'web', 'closed', 1, pg_temp.u('c', i),
+            'intake',
             pg_temp.day(i), pg_temp.day(i)
         FROM generate_series(0, :n / 2 - 1) i""",
     "complaints": """(id, organization_id, reference, customer_account_id, created_by_user_id,
-            conversation_id, description, symptoms, status, version, priority, reopen_count,
-            created_at, updated_at, completed_at, closed_by, status_changed_at)
-        SELECT pg_temp.u('c', i), pg_temp.u('o', i % 4), 'CMP-' || i, pg_temp.u('ca', i % 4000),
-            pg_temp.u('usr', 200 + i % 4000), CASE WHEN i < :n / 2 THEN pg_temp.u('conv', i) END,
+            conversation_id, asset_id, description, symptoms, status, version, priority,
+            reopen_count, created_at, updated_at, completed_at, closed_by, status_changed_at)
+        SELECT pg_temp.u('c', i), pg_temp.u('o', i % 4), 'CMP-' || i,
+            pg_temp.u('ca', pg_temp.cust(i)), pg_temp.u('usr', 200 + pg_temp.cust(i)),
+            CASE WHEN i < :n / 2 THEN pg_temp.u('conv', i) END,
+            pg_temp.u('as', pg_temp.cust(i) + 4000 * (pg_temp.mix(i) % 10)),
             pg_temp.words(i, 8), '{}',
-            CASE WHEN i % 50 = 0 THEN 'pending_admin_review' ELSE 'completed' END, 5, 'normal', 0,
-            pg_temp.day(i), pg_temp.day(i), CASE WHEN i % 50 <> 0 THEN pg_temp.day(i) END,
-            CASE WHEN i % 50 <> 0 THEN 'customer' END, pg_temp.day(i)
+            CASE pg_temp.stage(i) WHEN 1 THEN 'pending_admin_review' WHEN 2 THEN 'assigned'
+                WHEN 3 THEN 'in_progress' WHEN 4 THEN 'pending_report_review'
+                WHEN 5 THEN 'awaiting_customer_confirmation' ELSE 'completed' END,
+            5, 'normal', 0, pg_temp.day(i), pg_temp.day(i),
+            CASE WHEN pg_temp.stage(i) = 9 THEN pg_temp.day(i) END,
+            CASE WHEN pg_temp.stage(i) = 9 THEN 'customer' END, pg_temp.day(i)
         FROM generate_series(0, :n - 1) i""",
     "complaint_status_history": """(id, organization_id, complaint_id, previous_status, new_status,
             actor_type, created_at)
@@ -129,14 +179,40 @@ _ROWS: dict[str, str] = {
         FROM generate_series(0, :n - 1) i, generate_series(1, 7) g""",
     "work_orders": """(id, organization_id, complaint_id, reference, status, version, created_at)
         SELECT pg_temp.u('w', i), pg_temp.u('o', i % 4), pg_temp.u('c', i), 'WO-' || i,
-            'completed', 3, pg_temp.day(i)
-        FROM generate_series(0, :n - 1) i""",
+            CASE pg_temp.stage(i) WHEN 2 THEN 'assigned' WHEN 3 THEN 'in_progress'
+                WHEN 4 THEN 'pending_report_review' ELSE 'completed' END, 3, pg_temp.day(i)
+        FROM generate_series(0, :n - 1) i WHERE pg_temp.stage(i) > 1""",
+    "work_order_required_skills": """(id, organization_id, work_order_id, skill_id, requirement)
+        SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('w', i),
+            pg_temp.u('sk', i % 48), 'required'
+        FROM generate_series(0, :n - 1) i WHERE pg_temp.stage(i) > 1""",
+    "work_order_blockers": """(id, organization_id, work_order_id, reason, description,
+            reported_by_user_id, ended_at, ended_how, ended_by_user_id, created_at)
+        SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('w', i), 'part_missing',
+            pg_temp.words(i, 3), pg_temp.u('usr', pg_temp.tech(i)),
+            CASE WHEN pg_temp.stage(i) > 3 THEN pg_temp.day(i) END,
+            CASE WHEN pg_temp.stage(i) > 3 THEN 'by_technician' END,
+            CASE WHEN pg_temp.stage(i) > 3 THEN pg_temp.u('usr', pg_temp.tech(i)) END,
+            pg_temp.day(i)
+        FROM generate_series(0, :n - 1) i
+        WHERE pg_temp.stage(i) = 3 OR pg_temp.stage(i) > 3 AND i % 20 = 0""",
+    "technician_recommendations": """(id, organization_id, complaint_id, work_order_id, version,
+            ranking_version, candidates, ineligible_counts, warnings, feedback, created_at)
+        SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('c', i), pg_temp.u('w', i), 1,
+            'v1', jsonb_build_array(jsonb_build_object('rank', 1, 'technician_id',
+                pg_temp.u('t', pg_temp.tech(i)), 'reasons', '[]'::jsonb, 'snapshot',
+                jsonb_build_object('open_jobs', 0, 'max_active_jobs', 3,
+                    'matched_skills', '{}'::jsonb, 'preferred_skills', '{}'::jsonb))),
+            '{}', '[]', '[]', pg_temp.day(i)
+        FROM generate_series(0, :n - 1) i WHERE pg_temp.stage(i) > 1""",
     "workflow_runs": """(id, organization_id, complaint_id, run_number, run_kind, graph_version,
             execution_status, finished_at, created_at, updated_at, checkpoints_deleted_at)
         SELECT pg_temp.u('r', i), pg_temp.u('o', i % 4), pg_temp.u('c', i), 1, 'initial',
-            'lifecycle-3', CASE WHEN i % 50 = 0 THEN 'waiting_for_human' ELSE 'completed' END,
-            CASE WHEN i % 50 <> 0 THEN pg_temp.day(i) END, pg_temp.day(i), pg_temp.day(i),
-            CASE WHEN i % 50 <> 0 AND i % 1090 > 30 THEN now() END
+            'lifecycle-3', CASE pg_temp.stage(i) WHEN 1 THEN 'waiting_for_human'
+                WHEN 4 THEN 'waiting_for_human' WHEN 9 THEN 'completed'
+                ELSE 'waiting_for_external_input' END,
+            CASE WHEN pg_temp.stage(i) = 9 THEN pg_temp.day(i) END, pg_temp.day(i), pg_temp.day(i),
+            CASE WHEN pg_temp.stage(i) = 9 AND i % 1090 > 30 THEN now() END
         FROM generate_series(0, :n - 1) i""",
     "workflow_leases": """(id, organization_id, fencing_token, heartbeat_at)
         SELECT pg_temp.u('r', i), pg_temp.u('o', i % 4), 3, now()
@@ -144,56 +220,91 @@ _ROWS: dict[str, str] = {
     "technician_assignments": """(id, organization_id, work_order_id, technician_profile_id,
             status, proposed_by_type, version)
         SELECT pg_temp.u('ta', i), pg_temp.u('o', i % 4), pg_temp.u('w', i),
-            pg_temp.u('t', 100 + i % 100), 'completed', 'system', 2
-        FROM generate_series(0, :n - 1) i""",
+            pg_temp.u('t', pg_temp.tech(i)),
+            CASE pg_temp.stage(i) WHEN 2 THEN 'approved' WHEN 3 THEN 'active' WHEN 4 THEN 'active'
+                ELSE 'completed' END, 'system', 2
+        FROM generate_series(0, :n - 1) i WHERE pg_temp.stage(i) > 1""",
     "completion_submissions": """(id, organization_id, work_order_id, version,
             submitted_by_user_id, work_performed, observations, parts_used, evidence_item_ids,
             validation_result, missing_fields, outcome)
         SELECT pg_temp.u('cs', i), pg_temp.u('o', i % 4), pg_temp.u('w', i), 1,
-            pg_temp.u('usr', 100 + i % 100), to_jsonb(pg_temp.words(i, 6)), '[]', '[]', '[]',
-            'complete', '[]', 'fixed'
-        FROM generate_series(0, :n - 1) i""",
+            pg_temp.u('usr', pg_temp.tech(i)), jsonb_build_array(pg_temp.words(i, 6)), '[]', '[]',
+            '[]', 'complete', '[]', 'fixed'
+        FROM generate_series(0, :n - 1) i WHERE pg_temp.stage(i) > 3""",
+    # Whether the work helped. The customer has a week for the answer.
+    "information_requests": """(id, organization_id, complaint_id, work_order_id, kind,
+            addressee_user_id, addressee_role, requested_by_type, source, completion_submission_id,
+            prompt, fields, status, version, reminder_count, due_at, created_at)
+        SELECT pg_temp.u('ir', i), pg_temp.u('o', i % 4), pg_temp.u('c', i), pg_temp.u('w', i),
+            'resolution_confirmation', pg_temp.u('usr', 200 + pg_temp.cust(i)), 'customer',
+            'workflow', 'report_accepted', pg_temp.u('cs', i), 'Is the problem fixed?', '[]',
+            CASE WHEN pg_temp.stage(i) = 5 THEN 'open' ELSE 'answered' END, 1, 0,
+            now() + interval '7 days', pg_temp.day(i)
+        FROM generate_series(0, :n - 1) i WHERE pg_temp.stage(i) > 4""",
+    "information_responses": """(id, organization_id, information_request_id, request_version,
+            submitted_by_user_id, submitted_via, answers, evidence_item_ids, created_at)
+        SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('ir', i), 1,
+            pg_temp.u('usr', 200 + pg_temp.cust(i)), 'form', '{"outcome": "fixed"}', '[]',
+            pg_temp.day(i)
+        FROM generate_series(0, :n - 1) i WHERE pg_temp.stage(i) = 9""",
+    "complaint_notes": """(id, organization_id, complaint_id, author_user_id, author_role, body,
+            evidence_item_ids, created_at)
+        SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('c', i),
+            pg_temp.u('usr', 200 + pg_temp.cust(i)), 'customer', pg_temp.words(i, 5), '[]',
+            pg_temp.day(i)
+        FROM generate_series(0, :n - 1) i WHERE i / 4 % 5 = 0""",
     "approval_requests": """(id, organization_id, approval_type, kind, complaint_id, work_order_id,
             completion_submission_id, version, status, requested_by_type, attempt, created_at)
         SELECT pg_temp.u('a' || g, i), pg_temp.u('o', i % 4),
             (ARRAY['complaint_review', 'assignment_review', 'report_review'])[g],
             CASE WHEN g = 1 THEN 'initial' END, pg_temp.u('c', i),
             CASE WHEN g > 1 THEN pg_temp.u('w', i) END,
-            CASE WHEN g = 3 THEN pg_temp.u('cs', i) END, 1, 'approved', 'workflow',
-            CASE WHEN g = 2 THEN 1 END, pg_temp.day(i) + g * interval '1 hour'
-        FROM generate_series(0, :n - 1) i, generate_series(1, 3) g""",
+            CASE WHEN g = 3 THEN pg_temp.u('cs', i) END, 1,
+            CASE WHEN pg_temp.stage(i) = (ARRAY[1, 0, 4])[g] THEN 'pending' ELSE 'approved' END,
+            'workflow', CASE WHEN g = 2 THEN 1 END, pg_temp.day(i) + g * interval '1 hour'
+        FROM generate_series(0, :n - 1) i, generate_series(1, 3) g
+        WHERE pg_temp.stage(i) >= (ARRAY[1, 2, 4])[g]""",
     "approval_decisions": """(id, organization_id, approval_request_id, outcome,
             decided_by_user_id)
         SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('a' || g, i), 'approved',
             pg_temp.u('usr', i % 100)
-        FROM generate_series(0, :n - 1) i, generate_series(1, 3) g""",
+        FROM generate_series(0, :n - 1) i, generate_series(1, 3) g
+        WHERE pg_temp.stage(i) > (ARRAY[1, 1, 4])[g]""",
     "completion_reports": """(id, organization_id, complaint_id, work_order_id,
             completion_submission_id, approval_request_id, generator, content, choices,
             evidence_item_ids)
         SELECT pg_temp.u('cr', i), pg_temp.u('o', i % 4), pg_temp.u('c', i), pg_temp.u('w', i),
-            pg_temp.u('cs', i), pg_temp.u('a3', i), 'plain', to_jsonb(pg_temp.words(i, 20)), '{}',
-            '[]'
-        FROM generate_series(0, :n - 1) i""",
+            pg_temp.u('cs', i), pg_temp.u('a3', i), 'plain',
+            jsonb_build_object('reference', 'CMP-' || i, 'equipment', NULL, 'parts_used',
+                '[]'::jsonb, 'observations', '[]'::jsonb, 'work_performed',
+                jsonb_build_array(pg_temp.words(i, 20))),
+            '{"hidden_work": [], "hidden_parts": [], "shown_observations": []}', '[]'
+        FROM generate_series(0, :n - 1) i WHERE pg_temp.stage(i) > 4""",
     "work_order_updates": """(id, organization_id, work_order_id, author_user_id, update_type,
             description)
         SELECT gen_random_uuid(), pg_temp.u('o', i % 4), pg_temp.u('w', i),
-            pg_temp.u('usr', 100 + i % 100), 'note', pg_temp.words(i, 3)
-        FROM generate_series(0, :n - 1) i, generate_series(1, 4) g""",
+            pg_temp.u('usr', pg_temp.tech(i)), 'note', pg_temp.words(i, 3)
+        FROM generate_series(0, :n - 1) i, generate_series(1, 4) g WHERE pg_temp.stage(i) > 2""",
+    # One photo of the customer, and one of the technician.
     "evidence_items": """(id, organization_id, complaint_id, work_order_id, submitted_by_user_id,
             evidence_type, storage_key, content_type, size_bytes, checksum_sha256, status,
             original_file_name, submitted_role, used_for, used_by_id, created_at)
         SELECT pg_temp.u('e' || g, i), pg_temp.u('o', i % 4), pg_temp.u('c', i),
-            CASE WHEN g = 2 THEN pg_temp.u('w', i) END, pg_temp.u('usr', 100 + i % 100), 'photo',
+            CASE WHEN g = 2 THEN pg_temp.u('w', i) END,
+            pg_temp.u('usr', CASE WHEN g = 1 THEN 200 + pg_temp.cust(i) ELSE pg_temp.tech(i) END),
+            'photo',
             'evidence/' || pg_temp.u('o', i % 4) || '/' || pg_temp.u('e' || g, i) || '.jpg',
             'image/jpeg', 300000, md5(i::text) || md5(g::text), 'available', 'photo.jpg',
-            CASE WHEN g = 1 THEN 'customer' ELSE 'technician' END, 'complaint', pg_temp.u('c', i),
-            pg_temp.day(i)
-        FROM generate_series(0, :n - 1) i, generate_series(1, 2) g""",
+            CASE WHEN g = 1 THEN 'customer' ELSE 'technician' END,
+            CASE WHEN g = 1 THEN 'complaint' ELSE 'job' END,
+            CASE WHEN g = 1 THEN pg_temp.u('c', i) ELSE pg_temp.u('w', i) END, pg_temp.day(i)
+        FROM generate_series(0, :n - 1) i, generate_series(1, 2) g
+        WHERE pg_temp.stage(i) >= (ARRAY[1, 4])[g]""",
     "messages": """(id, organization_id, conversation_id, sequence, message_type, content,
             sender_user_id, run_id, outcome, created_at)
         SELECT pg_temp.u('msg' || g, i), pg_temp.u('o', i % 4), pg_temp.u('conv', i), g,
             CASE WHEN g % 2 = 1 THEN 'user' ELSE 'assistant' END, pg_temp.words(i * 10 + g, 8),
-            CASE WHEN g % 2 = 1 THEN pg_temp.u('usr', 200 + i % 4000) END,
+            CASE WHEN g % 2 = 1 THEN pg_temp.u('usr', 200 + pg_temp.cust(i)) END,
             CASE WHEN g % 2 = 0 THEN pg_temp.u('ar' || g, i) END,
             CASE WHEN g % 2 = 0 THEN 'completed' END, pg_temp.day(i)
         FROM generate_series(0, :n / 2 - 1) i, generate_series(1, 10) g""",
@@ -202,7 +313,8 @@ _ROWS: dict[str, str] = {
             model_calls, input_tokens, output_tokens, created_at)
         SELECT pg_temp.u('ar' || g, i), pg_temp.u('o', i % 4), pg_temp.u('conv', i),
             pg_temp.u('msg' || (g - 1), i), pg_temp.u('msg' || g, i),
-            pg_temp.u('usr', 200 + i % 4000), 'agent', 'completed', 5, now(), now(), 2, 1000, 100,
+            pg_temp.u('usr', 200 + pg_temp.cust(i)), 'agent', 'completed', 5, now(), now(), 2,
+            1000, 100,
             pg_temp.day(i)
         FROM generate_series(0, :n / 2 - 1) i, unnest(ARRAY[2, 4, 6, 8, 10]) g""",
     "tool_executions": """(id, organization_id, run_id, tool_name, arguments, status, finished_at)
@@ -294,17 +406,19 @@ def _script(url: str) -> Config:
     return config
 
 
-def fill(url: str, *, complaints: int) -> None:
-    """The database has the newest version, and is empty."""
+def fill(url: str, *, complaints: int, one_open_of: int = 50) -> None:
+    """The database has the newest version, and is empty. ``one_open_of``: so many complaints have
+    one that is not completed."""
     engine = create_engine(url, poolclass=NullPool)
     numbers = {"n": complaints, "d": max(4, complaints * 3 // 2000)}
+    functions = _FUNCTIONS.replace("ONE_OPEN_OF", str(one_open_of))
 
     def add(name: str) -> None:
         with engine.begin() as connection:
             # No foreign keys are checked, so the order does not matter. A test looks at them.
             connection.execute(text("SET LOCAL session_replication_role = replica"))
             connection.execute(text("SET LOCAL synchronous_commit = off"))
-            connection.execute(text(_FUNCTIONS))
+            connection.execute(text(functions))
             connection.execute(text(f"INSERT INTO {name} {_ROWS[name]}"), numbers)
 
     names = sorted(_ROWS, key=lambda name: name not in _SLOW)
@@ -312,6 +426,24 @@ def fill(url: str, *, complaints: int) -> None:
         list(together.map(add, names))
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
         connection.execute(text("VACUUM ANALYZE"))
+    engine.dispose()
+
+
+def clerk_id(number: int) -> str:
+    """How the made-up person signs in, after ``sign_everybody_in``. The first 100 are admins, the
+    next 100 technicians, and then come 4,000 customers. The organization is the rest of four."""
+    return f"made_up_{number}"
+
+
+def sign_everybody_in(url: str) -> None:
+    engine = create_engine(url, poolclass=NullPool)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE users SET clerk_user_id = 'made_up_' || substring(email from '^u([0-9]+)@')"
+                " WHERE email ~ '^u[0-9]+@example.com$'"
+            )
+        )
     engine.dispose()
 
 
