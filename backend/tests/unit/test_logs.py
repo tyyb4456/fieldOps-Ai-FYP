@@ -425,6 +425,7 @@ def test_celery_does_not_write_about_every_try_to_reach_redis() -> None:
     assert passes("Connection error: %s")
     assert not any(passes("Connection error: %s") for _ in range(100))
     assert passes("Something else") and passes("Starting", logging.INFO)
+    assert not passes("Scheduler: Sending due task %s (%s)", logging.INFO)
     assert passes("Starting", logging.INFO)
     clock.now += 601
     assert passes("Connection error: %s")

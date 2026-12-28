@@ -1090,3 +1090,20 @@ Part D of Phase 12 (ADR 0016, decisions 43 to 50). New settings: `REQUESTS_PER_M
 | Every 429 says when to try again | 09 §7 |
 | Two messages or files at the same moment cannot go over the older limits | 11 §10.6, ADR 0016 |
 | Uploads are refused without a sign-in before the file is read | 11 §10.6, ADR 0016 |
+
+## Revision 2.55 -- Phase 12, logs and state of the background work
+
+Part E of Phase 12 (ADR 0016, decisions 51 to 65). Migration 0037. In the API contract, `GET /health/background` is new, and an `X-Request-ID` of the client is ignored. `LOG_LEVEL` must be `INFO` on a server. No new setting and no new package.
+
+| Decision | Where |
+|---|---|
+| Only known fields are in the log, and no text of an error or of a library | 11 §16.1, ADR 0016 |
+| The server makes every request ID itself; before, the documents let the client send one | 09 §5 |
+| Each request, event, task and workflow can be followed | 08 §19, 11 §16.2 |
+| Who opened a file, and who was refused, is in the log | 11 §16.1 |
+| One problem is a few lines in the log | 11 §16.1 |
+| A command and an open health check show the state; 15 alerts with their limits | 08 §19, 11 §16.5, the new guide |
+| Signs of life are rows in the database | 03 §4.15, 08 §19 |
+| The dispatcher, workers and beat no longer end when the database or Redis is away for long | 08 §6.3, §12 |
+| Four events had no receiver and waited forever | 08 §6.3, §14.1 |
+| No metrics, dashboards or traces: the documents still asked for them | 11 §16.3, §16.4, §26, 12 |

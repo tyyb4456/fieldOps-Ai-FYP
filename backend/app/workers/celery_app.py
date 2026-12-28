@@ -166,6 +166,8 @@ def build_celery(
         served: Queue = Queue.GENERAL
         # Runs again soon by itself, so its lines would only be many.
         is_regular = False
+        # Needs no database, so its success does not mean that the regular jobs work.
+        is_sign = False
 
         def __call__(self, *args: Any, **kwargs: Any) -> Any:
             attempt = self.request.retries + 1
@@ -187,7 +189,8 @@ def build_celery(
                     # Also after a long one, which was a sign of life all the time.
                     signs().give(queue_sign(self.served))
                 if self.is_regular:
-                    _REGULAR.worked()
+                    if not self.is_sign:
+                        _REGULAR.worked()
                 else:
                     took = round((time.perf_counter() - started) * 1000, 1)
                     logger.info("task finished", extra={"duration_ms": took})
@@ -243,7 +246,7 @@ def build_celery(
         """Does nothing: that it runs is the sign (``RecordedTask``). Who looks for viruses is
         asked too, by the only worker that can reach the scanner."""
 
-        @app.task(name=sign_task(queue), served=queue, is_regular=True, **repeated)
+        @app.task(name=sign_task(queue), served=queue, is_regular=True, is_sign=True, **repeated)
         def task() -> None:
             if queue is Queue.INGESTION:
                 age = signature_age(services().scanner)

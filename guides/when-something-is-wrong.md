@@ -43,7 +43,7 @@ Critical, at once.
 
 **What it means.** People can go on working, and their changes are saved. But no worker gets a task: no complaint goes on after a decision, and no email or invitation is sent. The limits for one person in Redis do not count.
 
-**Do first.** Start Redis, and look at its log and its memory. Workers, beat and dispatcher try again by themselves.
+**Do first.** Start Redis, and look at its log and its memory. Workers, beat and dispatcher try again by themselves. Rarely, a worker ends in the moment when Redis goes away. Then start it again.
 
 **It is over when** the alert is gone. Events that waited are sent within a minute. Then look at `queue_without_worker` and `beat_silent` after two minutes.
 

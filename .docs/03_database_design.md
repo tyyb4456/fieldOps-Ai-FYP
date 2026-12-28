@@ -635,7 +635,14 @@ index on the open rows, so a repeat counts up `attempts`. The status is `open`,
 `resolved`, or `ignored`, and `resolved_at` is set exactly when it is not
 `open`. It is not a tenant table, because a failure may belong to no
 organization. Since Part D, the `workflows` commands show the rows and
-resolve or ignore them (Doc 06 §15).
+resolve or ignore them (Doc 06 §15). A regular job has an empty reference, so it has one
+open row, however often it fails, and its next good run resolves it (ADR 0016).
+
+**background_signs** (migration 0037, ADR 0016) - `name` (PK: `dispatcher`, `beat`,
+`scanner`, `queue:<name>`, or `job:<task name>`), `seen_at`, `value` (only of the
+scanner: how many days old its signatures are). When something in the background was last
+seen at work, or a regular job had its last good run. One row each, for the whole server,
+so it is not a tenant table.
 
 ### 4.16 Information requests
 
@@ -830,7 +837,9 @@ external delivery.
 
 **outbox_events** - event ID (PK), organization ID, event type, aggregate
 type and ID, small versioned payload (IDs only), status (`pending`,
-`dispatched`, `failed`), attempt count, `available_at`, `claimed_by`,
+`dispatched`, `failed`), attempt count, `available_at` (when the dispatcher looks at it next;
+each try moves it), `due_at` (when it should have been sent; it never moves, so an old event is
+seen as old; migration 0037), `claimed_by`,
 `claimed_until`, `dispatched_at`, last error, correlation ID, created at. The
 claim columns let several dispatchers work safely and let a crashed
 dispatcher's claim expire (Doc 08 §6.3).
@@ -858,7 +867,9 @@ metadata
 `workflow_id` used in Docs 06 and 08), organization ID, complaint ID,
 `run_number`, `run_kind` (§4.18), `graph_version` (the graph version the run
 started with, Doc 06 §14), execution status (Doc 06 §7), current stage, last error code,
-started, finished, created, and updated timestamps.
+started, finished, created, and updated timestamps. A partial index on the execution status and
+the update time holds only runs that have not ended well, for the reconciler and the state of the
+background work (migration 0037).
 
 **workflow_leases** - workflow run ID (PK), organization ID, owner, fencing
 token (plus one on each takeover), `lease_until`. One row per run; only the

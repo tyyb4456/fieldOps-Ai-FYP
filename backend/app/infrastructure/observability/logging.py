@@ -252,9 +252,10 @@ class _NotAgainAndAgain(logging.Filter):
 
     @override
     def filter(self, record: logging.LogRecord) -> bool:
-        if record.levelno not in (logging.WARNING, logging.ERROR):
-            return True
         pattern, now = str(record.msg), self._clock()
+        if record.levelno not in (logging.WARNING, logging.ERROR):
+            # Beat writes a line for each task that it sends, five in a minute.
+            return "Sending due task" not in pattern
         last = self._last.get(pattern)
         if last is not None and now - last < self._seconds:
             return False

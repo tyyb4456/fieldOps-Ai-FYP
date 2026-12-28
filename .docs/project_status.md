@@ -7,9 +7,9 @@ Last update: 2026-12-28
 ## Now
 
 - Phases 0 to 11 are complete and merged to `main`.
-- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A (scans and secrets), B (safe files) and C (access and audit) are merged. Part D, limits and abuse, is on `feat/p12d-limits`.
-- **Next: Part E**, logs, state of the background work, and alert rules.
-- Next free numbers: migration `0037`, ADR `0017`, changelog revision `2.55`.
+- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A (scans and secrets), B (safe files), C (access and audit) and D (limits and abuse) are merged. Part E, logs and the state of the background work, is on `feat/p12e-logs-and-state`.
+- **Next: Part F**, backup, restore test, and migrations with much data.
+- Next free numbers: migration `0038`, ADR `0017`, changelog revision `2.56`.
 
 ## Phases
 
@@ -57,13 +57,18 @@ The owner thinks about these only then. The whole list, with what to consider, i
 
 - **Switches on GitHub that only the owner can turn on:** protection of `main` (CONTRIBUTING says that it is protected, but on 2026-12-27 it was not), secret scanning, and Dependabot alerts.
 - **Before a server is used:** the list in Doc 12, Phase 10, "Open before a server is used".
+- **A server must start each program again when it ends** (Part I). Rarely, a worker ends in the moment when Redis goes away: a fault of kombu 5.7.0 (ADR 0016, Part E).
 - **A server needs ClamAV** (`MALWARE_SCANNER=clamav`), workers that do not run as root, and the API in a container of its own (ADR 0016, for Part I).
 - **The password of the database is enough to switch off the protection of the audit.** A second database user comes with Part I (ADR 0016, decision 34).
 - Nobody hears of an email that bounced (ADR 0015).
+- **Nobody is told of an alert.** The state has to be asked (`app.commands state`, `/health/background`) until there is a check from outside, after development. Failed backups (Part F), and the disk and the error rate of the API (Part I), are not in it yet.
+- One of several workers for the same queue can stop without being noticed.
 - **Searches from Urdu questions** are weak when the model writes the search itself: 56 of 80 find the right page (ADR 0014).
 
 ## Known traps in tests
 
+- A new field in a log line needs a place in `LOG_FIELDS`, a new event a handler or a place in `WITHOUT_RECEIVER`, and a new alert a part in `guides/when-something-is-wrong.md`. Tests say so.
+- `test_background_state` and scenario 16 of the proof look at a whole server, so they have databases of their own. Scenario 16 uses number 13 on the Redis server.
 - The integration tests have no Redis (`db_settings`), so there are no limits for one person. `test_limits` uses the real one. The end-to-end tests have very high limits (`try_it --fresh`).
 - Audit entries cannot be changed or deleted in a test either. Use `SET LOCAL session_replication_role = replica` first, as in `test_demo_seed`.
 - A new endpoint needs a row in `test_access_matrix`, a new use case an audit entry or a reason in `test_audit_coverage`.

@@ -59,7 +59,7 @@ npm run dev                   # http://localhost:5173  (proxies /api and /health
 
 **Redis on Windows:** use `localhost`, not `127.0.0.1`, in `REDIS_URL`. An older Redis installed as a Windows service can own `127.0.0.1:6379` while Docker's Redis answers on `localhost`. Docker's Redis reports version 7.4.
 
-`http://localhost:8000/health/live` should answer `{"status":"ok","env":"development"}`. `/health/ready` also checks PostgreSQL and Redis. http://localhost:5173 shows the sign-in page.
+`http://localhost:8000/health/live` should answer `{"status":"ok","env":"development"}`. `/health/ready` also checks PostgreSQL and Redis, and `/health/background` says how the background work is (below). http://localhost:5173 shows the sign-in page.
 
 ## Sign-in with Clerk
 
@@ -171,6 +171,19 @@ Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits 
 | Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, deletes the saved stream of old chat answers, deletes the files of refused documents, and reminds customers once of an open question, and every 10 minutes it looks for forgotten invitations, emails, imports, jobs of documents, and files that wait for their virus scan | These jobs do not run |
 
 Several dispatchers and workers can run at the same time, but only one beat. The worker sends **real emails** if `.env` has a Clerk key. Clerk sends at most 100 invitations per hour for the whole application. The others wait and go out later.
+
+The programs wait when the database or Redis is away, and go on by themselves.
+
+### Is everything alive?
+
+```bash
+uv run python -m app.commands state          # for people
+uv run python -m app.commands state --json   # for programs
+```
+
+It shows who is at work, what waits, and what is a problem. It ends with 0 (`ok`), 3 (`warning`) or 4 (`critical`). On your own computer it is `critical` while you do not run all of the programs above. [guides/when-something-is-wrong.md](guides/when-something-is-wrong.md) says what each alert means, what to do first, and how to follow one complaint through the logs.
+
+The logs hold no names, texts or file names, only IDs. The text of an error is only shown in development.
 
 ### Emails about notifications
 

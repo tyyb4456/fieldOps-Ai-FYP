@@ -105,14 +105,20 @@ Recommended headers:
 ``` http
 Authorization: Bearer <token>
 Content-Type: application/json
-X-Request-ID: <optional-client-request-id>
 Idempotency-Key: <required-for-sensitive-mutations>
 X-Organization-Id: <active organization; optional if the user has one membership, otherwise required except for /me>
 ```
 
-The server should create a correlation/request ID when one is not
-supplied, validate supplied IDs, and include the resulting ID in
-responses and structured logs.
+The server makes the request ID itself, for every request, and returns it
+in the header `X-Request-ID` and in errors. It is also in the logs, the
+audit, and the events and tasks that follow. An `X-Request-ID` that a
+client sends is ignored and not saved (ADR 0016): it could hold a name,
+and two requests could share it.
+
+**Health.** `GET /health/live`, `/health/ready` and `/health/background`
+need no sign-in. The last one says how the background work is, in one
+word: `{"status": "ok"}`, `"warning"`, or `"critical"` with 503. It can
+be 30 seconds old.
 
 Idempotency keys are required or strongly recommended for operations
 that create records, make decisions, upload/submit evidence, or may be

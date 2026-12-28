@@ -4,6 +4,7 @@ It looks at all organizations, so these tests have a database of their own.
 """
 
 import json
+import logging
 import threading
 import time
 from collections.abc import Iterator
@@ -439,6 +440,22 @@ def test_every_task_is_a_sign_of_life_of_its_queue(state: State) -> None:
         if queue is not Queue.INGESTION:
             app.tasks[sign_task(queue)].apply()
     assert set(_signs(state)) == {"queue:general", "queue:notifications", "queue:workflow"}
+
+
+def test_a_sign_of_life_does_not_end_a_problem_of_the_regular_jobs(
+    state: State, caplog: pytest.LogCaptureFixture
+) -> None:
+    """It needs no database. Otherwise there are two lines every minute while that is away."""
+    caplog.set_level(logging.INFO, logger="app.workers.celery_app")
+    services = Services.build(state.settings, session_factory=state.factory)
+    app = build_celery(state.settings, lambda: services)
+    job = app.tasks["general.expire_imports"]
+    job.on_failure(ServiceUnavailableError(), "some-id", (), {}, None)
+    for _ in range(3):
+        app.tasks[sign_task(Queue.GENERAL)].apply()
+    assert "work again" not in caplog.text
+    job.apply()
+    assert caplog.text.count("work again") == 1
 
 
 def test_the_worker_for_documents_looks_after_the_scanner(state: State) -> None:
