@@ -30,19 +30,22 @@ from app.infrastructure.knowledge.embedders import build_embedder
 from app.infrastructure.knowledge.rerankers import build_reranker
 from app.infrastructure.limits import build_limits
 from app.infrastructure.llm.models import build_chat_models
-from app.infrastructure.observability.logging import configure_logging
+from app.infrastructure.observability.logging import configure_logging, log_crashes
 from app.infrastructure.observability.tracing import turn_tracing_off
 from app.infrastructure.repositories.runs import SqlRunDirectory
 from app.infrastructure.runs import RunPool
 from app.infrastructure.storage.local import LocalFileStorage
+from app.workers.watched import expected_work
 
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    stop_logging_crashes = log_crashes()
     app.state.runs.start()
     yield
+    stop_logging_crashes()
     app.state.runs.stop()
     app.state.limits.close()
     app.state.engine.dispose()
@@ -88,7 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging(
         level=settings.log_level,
         env=settings.app_env.value,
-        include_exception_messages=not settings.is_deployed,
+        include_exception_messages=settings.logs_error_texts,
     )
     turn_tracing_off()
 
@@ -104,6 +107,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Creating the engine opens no connection, so the app starts without a database.
     app.state.settings = settings
+    app.state.known_people = {}
+    app.state.background = health.background_check(settings, expected_work())
     app.state.engine = build_engine(settings)
     app.state.session_factory = build_session_factory(app.state.engine)
     # Neither does this open one, and without Redis there are no limits.

@@ -25,7 +25,7 @@ from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.outbox.dispatcher import DispatchCounts, OutboxDispatcher
 from app.infrastructure.storage.local import LocalFileStorage
 from app.workers.celery_app import app, build_celery
-from app.workers.jobs import EVENT_JOBS, REGULAR_JOBS, Envelope, Queue, Services
+from app.workers.jobs import EVENT_JOBS, REGULAR_JOBS, Envelope, Queue, Services, sign_task
 from app.workers.publisher import BROKER_WAIT, celery_handlers
 from tests.integration.signin import FakeClerk, invite
 from tests.integration.world import World
@@ -216,8 +216,10 @@ def test_every_job_is_a_task_on_a_queue_that_exists(line: Line) -> None:
     # The application of the command line has tasks of its own, with the settings of the developer.
     assert all(line.app.tasks[name] is not app.tasks[name] for name in names)
     assert all(line.app.tasks[name].run is not app.tasks[name].run for name in names)
+    # And one a minute for each queue, as a sign of life of its worker.
     assert {entry["task"] for entry in line.app.conf.beat_schedule.values()} == {
-        job.name for job in REGULAR_JOBS
+        *(job.name for job in REGULAR_JOBS),
+        *(sign_task(queue) for queue in Queue),
     }
     # A worker without ``-Q`` leaves the workflow and the documents to workers of their own.
     assert set(line.app.conf.task_queues) == {"general", "notifications"}

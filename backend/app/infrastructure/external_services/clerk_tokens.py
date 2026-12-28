@@ -12,6 +12,8 @@ from jwt.exceptions import InvalidTokenError, PyJWKClientConnectionError, PyJWKC
 
 from app.application.identity.ports import VerifiedSession
 from app.common.exceptions import AuthenticationRequiredError, ServiceUnavailableError
+from app.infrastructure.observability.context import add_log_fields
+from app.infrastructure.observability.outages import Outage
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +46,9 @@ class ClerkSessionVerifier:
         key_refresh_cooldown_s: float = KEY_REFRESH_COOLDOWN_S,
     ) -> None:
         self._issuer = issuer
+        self._outage = Outage(
+            logger, "signing keys unavailable", "signing keys are back", level=logging.ERROR
+        )
         self._authorized_parties = frozenset(authorized_parties)
         self._keys = PyJWKClient(
             jwks_url,
@@ -54,15 +59,17 @@ class ClerkSessionVerifier:
 
     def verify(self, token: str) -> VerifiedSession:
         try:
-            return self._verify(token)
+            session = self._verify(token)
+            self._outage.worked()
+            return session
         except _Refused as refused:
-            logger.info("session refused", extra={"refusal": refused.reason})
+            add_log_fields(refusal=refused.reason)  # In the line of the request.
         except PyJWKClientConnectionError as error:
             # Fail closed, but do not tell the browser that its session is bad.
-            logger.error("signing keys unavailable", extra={"error_type": type(error).__name__})
+            self._outage.failed(error)
             raise ServiceUnavailableError() from None
         except (InvalidTokenError, PyJWKClientError) as error:
-            logger.info("session refused", extra={"refusal": type(error).__name__})
+            add_log_fields(refusal=type(error).__name__)
         raise AuthenticationRequiredError() from None
 
     def _verify(self, token: str) -> VerifiedSession:

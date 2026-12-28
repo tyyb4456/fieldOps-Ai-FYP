@@ -29,8 +29,11 @@ from app.infrastructure.database.base import JsonObject
 from app.infrastructure.database.models import OutboxEvent
 from app.infrastructure.execution.failures import add_task_failure
 from app.infrastructure.execution.retries import jittered
+from app.infrastructure.observability.context import log_fields
+from app.infrastructure.observability.outages import Outage
 
 logger = logging.getLogger(__name__)
+_BROKER = Outage(logger, "events wait, because Redis cannot be reached", "events are sent again")
 
 MAX_ATTEMPTS = 8
 # In ``task_failures``.
@@ -166,6 +169,19 @@ class OutboxDispatcher:
     def _handle(self, claim: _Claim, counts: DispatchCounts) -> bool:
         """True when it was postponed."""
         event = claim.event
+        with log_fields(
+            event_id=event.id,
+            event_type=event.event_type,
+            record_id=event.aggregate_id,
+            organization_id=event.organization_id,
+            complaint_id=event.payload.get("complaint_id"),
+            # Of the request that saved the event.
+            request_id=event.correlation_id,
+        ):
+            return self._give(claim, counts)
+
+    def _give(self, claim: _Claim, counts: DispatchCounts) -> bool:
+        event = claim.event
         if claim.attempt > MAX_ATTEMPTS:
             self._finish(event, status=OutboxStatus.FAILED)
             counts.failed += 1
@@ -173,10 +189,8 @@ class OutboxDispatcher:
         try:
             self.handlers[event.event_type](event)
         except PostponedError as error:
-            logger.warning(
-                "outbox event was postponed",
-                extra={"event_id": str(event.id), "event_type": event.event_type},
-            )
+            # One problem, and not one for each event that waits.
+            _BROKER.failed(error.code)
             self._finish(
                 event,
                 attempt_count=OutboxEvent.attempt_count - 1,
@@ -190,12 +204,7 @@ class OutboxDispatcher:
             reason = error.code if isinstance(error, AppError) else type(error).__name__
             logger.warning(
                 "outbox event was not handled",
-                extra={
-                    "event_id": str(event.id),
-                    "event_type": event.event_type,
-                    "attempt": claim.attempt,
-                    "error": reason,
-                },
+                extra={"attempt": claim.attempt, "error": reason},
             )
             if claim.attempt >= MAX_ATTEMPTS:
                 self._finish(event, status=OutboxStatus.FAILED, last_error=reason)
@@ -210,7 +219,9 @@ class OutboxDispatcher:
                 self._finish(event, last_error=reason, available_at=func.now() + wait)
                 counts.to_retry += 1
         else:
+            _BROKER.worked()
             self._finish(event, status=OutboxStatus.DISPATCHED, dispatched_at=func.now())
+            logger.info("outbox event sent on")
             counts.dispatched += 1
         return False
 

@@ -101,7 +101,10 @@ def test_only_these_places_know_the_ai_libraries() -> None:
         "app/infrastructure/llm/models.py": {"langchain_openai", "openai"},
         "app/infrastructure/observability/tracing.py": {"langsmith"},
         # The checkpointer of the lifecycle workflow (Doc 06 §8).
-        "app/infrastructure/checkpointing/factory.py": {"langgraph.checkpoint.postgres"},
+        "app/infrastructure/checkpointing/factory.py": {
+            "langgraph.checkpoint.postgres",
+            "langgraph.checkpoint.serde.jsonplus",
+        },
         # It only cuts text (ADR 0014).
         "app/infrastructure/knowledge/splitting.py": {"langchain_text_splitters"},
     }

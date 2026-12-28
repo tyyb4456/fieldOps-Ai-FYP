@@ -36,6 +36,7 @@ from app.infrastructure.execution.store import SqlWorkflowStore
 from app.infrastructure.knowledge.embedders import build_embedder
 from app.infrastructure.knowledge.rerankers import build_reranker
 from app.infrastructure.llm.models import build_chat_models
+from app.infrastructure.observability.context import add_log_fields
 from app.infrastructure.outbox.dispatcher import EventHandler, SavedEvent
 from app.infrastructure.repositories.runs import SqlRunDirectory
 from app.workflows.executor import (
@@ -320,6 +321,7 @@ class WorkflowRuntime:
         event = self.router.route(envelope)
         if event is None:
             return None
+        add_log_fields(workflow_id=event.run_id)
         if event.organization_id != envelope.organization_id:
             # Never tried again (Doc 08 §7).
             raise ValueError("the event belongs to another organization than its run")

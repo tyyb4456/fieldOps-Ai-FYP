@@ -117,6 +117,7 @@ def reconcile_workflows(
                 "stalled workflow run sent on",
                 extra={
                     "workflow_id": str(run.id),
+                    "complaint_id": str(run.complaint_id),
                     "status": run.execution_status,
                     "recover_count": run.recover_count,
                 },
@@ -162,7 +163,10 @@ def sweep_stalled_workflows(
                     "recover_count": run.recover_count,
                 },
             )
-            logger.error("stalled workflow run failed", extra={"workflow_id": str(run.id)})
+            logger.error(
+                "stalled workflow run failed",
+                extra={"workflow_id": str(run.id), "complaint_id": str(run.complaint_id)},
+            )
     return len(runs)
 
 

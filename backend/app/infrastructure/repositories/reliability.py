@@ -14,6 +14,7 @@ from app.application.ports import StoredResult
 from app.common.exceptions import IdempotencyKeyReusedError, OperationInProgressError
 from app.common.types import AuditOutcome, IdempotencyStatus
 from app.infrastructure.database.models import AuditEvent, EventReceipt, IdempotencyRecord
+from app.infrastructure.observability.context import current_request_id
 
 
 def _plain_json(value: Mapping[str, object]) -> dict[str, object]:
@@ -51,7 +52,7 @@ class SqlAuditLog:
                 outcome=outcome,
                 reason=reason,
                 changes=None if changes is None else _plain_json(changes),
-                request_id=self._actor.request_id,
+                request_id=self._actor.request_id or current_request_id(),
             )
         )
 

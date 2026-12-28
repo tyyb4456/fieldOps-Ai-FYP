@@ -45,6 +45,7 @@ from app.infrastructure.database.models.knowledge import (
 from app.infrastructure.database.models.notifications import Notification, NotificationEmail
 from app.infrastructure.database.models.reliability import (
     AuditEvent,
+    BackgroundSign,
     EventReceipt,
     IdempotencyRecord,
     OutboxEvent,
@@ -80,6 +81,7 @@ __all__ = [
     "AssetType",
     "AssetTypeSkill",
     "AuditEvent",
+    "BackgroundSign",
     "Complaint",
     "ComplaintNote",
     "ComplaintStatusHistory",

@@ -10,6 +10,8 @@ name: fieldops
 services:
   postgres:
     image: pgvector/pgvector:pg17
+    # Otherwise the log of PostgreSQL has the values that broke a rule, for example an email.
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_USER: fieldops
       POSTGRES_PASSWORD: fieldops

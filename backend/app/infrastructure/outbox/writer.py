@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.application.context import ActorContext
 from app.application.ports import EventPayload
 from app.infrastructure.database.models import OutboxEvent
+from app.infrastructure.observability.context import current_request_id
 
 
 class SqlOutbox:
@@ -38,7 +39,9 @@ class SqlOutbox:
                 aggregate_id=aggregate_id,
                 payload=dict(payload),
                 available_at=func.now() + delay,
-                correlation_id=self._actor.request_id,
+                due_at=func.now() + delay,
+                # A worker has no request of its own, but its task goes back to one.
+                correlation_id=self._actor.request_id or current_request_id(),
             )
         )
         return event_id

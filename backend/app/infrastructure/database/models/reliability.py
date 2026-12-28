@@ -45,6 +45,16 @@ class WorkflowRun(TimestampMixin, TenantBase):
             name="started_run_has_graph_version",
         ),
         Index(None, "organization_id", "execution_status", "updated_at"),
+        # What the reconciler and the state look for, in every organization (ADR 0016).
+        Index(
+            "ix_workflow_runs_open",
+            "execution_status",
+            "updated_at",
+            postgresql_where=text(
+                "execution_status IN ('pending', 'running', 'waiting_for_human',"
+                " 'waiting_for_external_input', 'failed')"
+            ),
+        ),
         # Runs whose checkpoints are still to be deleted (ADR 0011, recommendation 16).
         Index(
             "ix_workflow_runs_with_checkpoints",
@@ -134,6 +144,21 @@ class TaskFailure(IdMixin, Base):
     resolved_at: Mapped[datetime | None]
 
 
+class BackgroundSign(Base):
+    """When something in the background was last seen at work (ADR 0016): the dispatcher, beat,
+    the workers of a queue, the virus scanner, or a regular job at its last good run.
+
+    A row for each of them, for the whole server. So this is not a tenant table.
+    """
+
+    __tablename__ = "background_signs"
+
+    name: Mapped[str] = mapped_column(primary_key=True)
+    seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Of the scanner: how many days old its signatures are.
+    value: Mapped[int | None]
+
+
 class OutboxEvent(CreatedAtMixin, TenantBase):
     """``id`` is the event ID. The dispatcher (Phase 3) uses the claim columns."""
 
@@ -162,7 +187,10 @@ class OutboxEvent(CreatedAtMixin, TenantBase):
         enum_type(OutboxStatus, "status"), default=OutboxStatus.PENDING
     )
     attempt_count: Mapped[int] = mapped_column(default=0)
+    # When the dispatcher looks at it next. Each try that does not work moves it.
     available_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # When it should have been sent. It stays, so an old event is seen as old.
+    due_at: Mapped[datetime] = mapped_column(server_default=func.now())
     claimed_by: Mapped[str | None]
     claimed_until: Mapped[datetime | None]
     dispatched_at: Mapped[datetime | None]

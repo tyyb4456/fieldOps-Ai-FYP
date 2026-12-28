@@ -19,11 +19,13 @@ from app.application.context import ActorContext
 from app.application.conversations.answering import AnswerMessage
 from app.application.conversations.ending import InterruptLostRuns, give_up
 from app.application.conversations.run_ports import Responder, StartedRun
+from app.common.exceptions import ServiceUnavailableError
 from app.domain.conversations.enums import RunError, RunOutcome
 from app.domain.conversations.runs import HEARTBEAT_EVERY, RUNS_AT_ONCE, TIME_LIMIT
 from app.domain.organizations.enums import Role
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.observability.context import log_fields
+from app.infrastructure.observability.outages import Outage
 from app.infrastructure.repositories.runs import SqlRunDirectory
 
 logger = logging.getLogger(__name__)
@@ -58,6 +60,9 @@ class RunPool:
         self._time_limit_s = time_limit.total_seconds()
         self._heartbeat_s = heartbeat_every.total_seconds()
         self._lock = threading.Lock()
+        self._outage = Outage(
+            logger, "nobody can look after the runs", "somebody looks after the runs again"
+        )
         self._own: dict[UUID, _Own] = {}
         self._threads: ThreadPoolExecutor | None = None
         self._stopped = threading.Event()
@@ -101,7 +106,7 @@ class RunPool:
     def launch(self, actor: ActorContext, run: StartedRun) -> None:
         threads = self._threads
         if threads is None:
-            logger.warning("a run was not started", extra={"run_id": str(run.run_id)})
+            logger.warning("a run was not started", extra={"chat_run_id": run.run_id})
             return
         own = _Own(run, actor.organization_id)
         with self._lock:
@@ -114,10 +119,13 @@ class RunPool:
     def _work(self, actor: ActorContext, own: _Own) -> None:
         assert self._responder is not None  # noqa: S101 - otherwise no run is ever saved
         own.started = time.monotonic()
-        fields = {"run_id": str(own.run.run_id)}
-        if actor.request_id is not None:
-            fields["request_id"] = actor.request_id
-        with log_fields(**fields):
+        with log_fields(
+            request_id=actor.request_id,
+            organization_id=actor.organization_id,
+            person_id=actor.user_id,
+            chat_run_id=own.run.run_id,
+            conversation_id=own.run.conversation_id,
+        ):
             try:
                 AnswerMessage(self._open_unit_of_work, self._responder).execute(actor, own.run)
                 logger.info(
@@ -138,7 +146,7 @@ class RunPool:
         try:
             give_up(self._open_unit_of_work, own.organization_id, own.run, outcome, error)
         except Exception:
-            logger.exception("a run could not be ended", extra={"run_id": str(own.run.run_id)})
+            logger.exception("a run could not be ended", extra={"chat_run_id": own.run.run_id})
 
     # --- All of them ----------------------------------------------------------------------
 
@@ -146,8 +154,12 @@ class RunPool:
         while not stopped.wait(self._heartbeat_s):
             try:
                 self._look_after()
+            except ServiceUnavailableError as error:
+                self._outage.failed(error.__cause__ or error)
             except Exception:
                 logger.exception("looking after the runs failed")
+            else:
+                self._outage.worked()
 
     def _look_after(self) -> None:
         now = time.monotonic()

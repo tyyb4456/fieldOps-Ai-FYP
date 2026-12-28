@@ -47,6 +47,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/health/background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Background
+         * @description How the dispatcher, the workers and beat are. For a check from outside.
+         *
+         *     `critical` comes with 503. The answer can be 30 seconds old.
+         */
+        get: operations["background"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -2721,6 +2743,13 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /**
+         * Background
+         * @description One word. The command ``python -m app.commands state`` says why.
+         */
+        Background: {
+            status: components["schemas"]["Level"];
+        };
         /** BlockedComplaintOut */
         BlockedComplaintOut: {
             complaint: components["schemas"]["OperationalComplaintOut"];
@@ -4714,6 +4743,11 @@ export interface components {
              */
             limit: number;
         };
+        /**
+         * Level
+         * @enum {string}
+         */
+        Level: "ok" | "warning" | "critical";
         /** LinkedComplaint */
         LinkedComplaint: {
             /**
@@ -7010,6 +7044,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Readiness"];
+                };
+            };
+        };
+    };
+    background: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Background"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Background"] | components["schemas"]["ErrorResponse"];
                 };
             };
         };

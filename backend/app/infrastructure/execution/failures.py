@@ -14,8 +14,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.common.types import TaskFailureStatus
 from app.infrastructure.database.models import TaskFailure
+from app.infrastructure.observability.outages import Outage
 
 logger = logging.getLogger(__name__)
+_NOT_SAVED = Outage(
+    logger, "task failures cannot be saved", "task failures are saved again", level=logging.ERROR
+)
 
 # What a reference may hold.
 _ID_NAMES = frozenset(
@@ -80,6 +84,8 @@ def record_task_failure(
                 reference=reference,
                 error_class=error_class,
             )
-    except Exception:
+    except Exception as error:
         # The database itself may be the problem.
-        logger.exception("task failure was not saved", extra={"task_name": task_name})
+        _NOT_SAVED.failed(error, task=task_name)
+    else:
+        _NOT_SAVED.worked()

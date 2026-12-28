@@ -20,8 +20,10 @@ from app.common.exceptions import (
 from app.config import EmailSenderChoice, Settings
 from app.domain.notifications.emails import KEY_OF_ANOTHER_TEXT
 from app.infrastructure.external_services.rate_limits import retry_after
+from app.infrastructure.observability.outages import Outage
 
 logger = logging.getLogger(__name__)
+_OUTAGE = Outage(logger, "resend request failed", "Resend answers again", level=logging.ERROR)
 
 API_URL = "https://api.resend.com"
 TIMEOUT_S = 10
@@ -63,10 +65,11 @@ class ResendClient:
                 },
             )
         except httpx.HTTPError as error:
-            logger.error("resend request failed", extra={"error_type": type(error).__name__})
+            _OUTAGE.failed(error)
             if isinstance(error, _NOT_SENT):
                 raise ServiceUnavailableError() from None
             raise UnclearOutcomeError() from None
+        _OUTAGE.worked()
         body = _object(response)
         if response.is_success:
             # Accepted, also if the ID cannot be read.

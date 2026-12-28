@@ -6,6 +6,7 @@ database and sometimes wait for Clerk (ADR 0003).
 
 from collections.abc import Callable, Coroutine
 from typing import Annotated, Any, cast, override
+from uuid import UUID
 
 from fastapi import Depends, Header, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -13,15 +14,22 @@ from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.auth import AuthServices
+from app.api.errors import DATABASE
 from app.application.context import ActorContext
 from app.application.conversations.run_ports import RunLauncher
 from app.application.identity.ports import Person, VerifiedSession
 from app.application.identity.sign_in import build_actor
 from app.application.limits import Limited, Limits
 from app.application.ports import UnitOfWorkFactory
-from app.common.exceptions import AuthenticationRequiredError, ServiceUnavailableError
+from app.common.exceptions import (
+    AuthenticationRequiredError,
+    RateLimitedError,
+    ServiceUnavailableError,
+)
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
-from app.infrastructure.observability.context import current_request_id
+from app.infrastructure.observability.context import add_log_fields, current_request_id
+
+_MOST_KNOWN = 10_000
 
 _bearer = HTTPBearer(
     auto_error=False, scheme_name="Clerk session", description="A Clerk session token."
@@ -50,9 +58,30 @@ def get_verified_session(
         raise ServiceUnavailableError()  # Clerk is not configured on this server.
     session = auth.session_verifier.verify(credentials.credentials)
     limits: Limits = request.app.state.limits
-    limits.take(Limited.REQUESTS, session.clerk_user_id)
+    try:
+        limits.take(Limited.REQUESTS, session.clerk_user_id)
+    except RateLimitedError:
+        # The database is not asked any more, but an earlier request knew who it is.
+        add_log_fields(person_id=_known_people(request).get(session.clerk_user_id))
+        raise
     request.state.verified_session = session
     return session
+
+
+def _known_people(request: Request) -> dict[str, UUID]:
+    """Our IDs of people who were here since the start of this process. Only for the log."""
+    known: dict[str, UUID] = request.app.state.known_people
+    return known
+
+
+def _identified(request: Request, session: VerifiedSession, person: Person) -> Person:
+    known = _known_people(request)
+    if len(known) >= _MOST_KNOWN:
+        known.clear()
+    known[session.clerk_user_id] = person.user_id
+    add_log_fields(person_id=person.user_id)
+    DATABASE.worked()
+    return person
 
 
 class SignedInFirst(APIRoute):
@@ -76,15 +105,17 @@ class SignedInFirst(APIRoute):
 SessionDep = Annotated[VerifiedSession, Depends(get_verified_session)]
 
 
-def get_current_person(auth: AuthDep, session: SessionDep) -> Person:
-    return auth.identify_person.execute(session, request_id=current_request_id())
+def get_current_person(request: Request, auth: AuthDep, session: SessionDep) -> Person:
+    person = auth.identify_person.execute(session, request_id=current_request_id())
+    return _identified(request, session, person)
 
 
-def get_person_at_sign_in(auth: AuthDep, session: SessionDep) -> Person:
+def get_person_at_sign_in(request: Request, auth: AuthDep, session: SessionDep) -> Person:
     """For ``GET /me``: a person who already has an account also joins new organizations."""
-    return auth.identify_person.execute(
+    person = auth.identify_person.execute(
         session, request_id=current_request_id(), accept_new_invitations=True
     )
+    return _identified(request, session, person)
 
 
 # The client chooses with this header, and only among its own memberships (Doc 04 §6).
@@ -101,7 +132,9 @@ def get_actor_context(
     person: Annotated[Person, Depends(get_current_person)],
     organization_id: OrganizationHeader = None,
 ) -> ActorContext:
-    return build_actor(person, organization_id, request_id=current_request_id())
+    actor = build_actor(person, organization_id, request_id=current_request_id())
+    add_log_fields(organization_id=actor.organization_id)
+    return actor
 
 
 def get_unit_of_work_factory(request: Request) -> UnitOfWorkFactory:

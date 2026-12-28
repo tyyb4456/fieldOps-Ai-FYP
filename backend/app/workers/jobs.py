@@ -6,6 +6,7 @@ Celery calls these functions (``tasks.py``). The demo and the browser tests call
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from enum import StrEnum
 from functools import partial
 from pathlib import Path
@@ -91,6 +92,11 @@ class Queue(StrEnum):
     WORKFLOW = "workflow"
     # Opens documents of strangers (Doc 08 §13). It needs time and memory.
     INGESTION = "ingestion"
+
+
+def sign_task(queue: Queue) -> str:
+    """Beat sends it every minute, and a worker that runs it is alive (ADR 0016)."""
+    return f"{queue}.give_sign"
 
 
 # What a worker without ``-Q`` listens to. The others get workers of their own.
@@ -185,6 +191,8 @@ class Envelope:
     # An invitation, an email, an import, a file, or a job for a document. The job knows which.
     record_id: UUID
     attempt: int
+    # Of the request that this work goes back to. Only for the log, the audit and later events.
+    correlation_id: str | None = None
 
     @classmethod
     def of(cls, event: SavedEvent) -> Self:
@@ -193,6 +201,7 @@ class Envelope:
             organization_id=event.organization_id,
             record_id=event.aggregate_id,
             attempt=int(event.payload.get("attempt", 1)),
+            correlation_id=event.correlation_id,
         )
 
     def to_message(self) -> dict[str, Any]:
@@ -202,6 +211,7 @@ class Envelope:
             "organization_id": str(self.organization_id),
             "record_id": str(self.record_id),
             "attempt": self.attempt,
+            "correlation_id": self.correlation_id,
         }
 
     @classmethod
@@ -213,6 +223,7 @@ class Envelope:
             organization_id=UUID(message["organization_id"]),
             record_id=UUID(message["record_id"]),
             attempt=int(message["attempt"]),
+            correlation_id=message.get("correlation_id"),
         )
 
 
@@ -459,6 +470,16 @@ class RegularJob:
     @property
     def name(self) -> str:
         return f"{Queue.GENERAL}.{self.run.__name__}"
+
+    @property
+    def late_after(self) -> timedelta:
+        """Three runs in a row were missed, or did not work. ``minutes`` has one of three forms:
+        every minute, every so many minutes, or once in an hour."""
+        if self.minutes == "*":
+            return timedelta(minutes=5)
+        if self.minutes.startswith("*/"):
+            return 3 * timedelta(minutes=int(self.minutes.removeprefix("*/")))
+        return 3 * timedelta(hours=1)
 
 
 REGULAR_JOBS = (

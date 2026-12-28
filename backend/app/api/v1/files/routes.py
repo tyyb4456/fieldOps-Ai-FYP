@@ -1,5 +1,6 @@
 """Photos and files: upload in one request, list, and download (ADR 0008, Doc 09 §12.4)."""
 
+import logging
 from typing import Annotated, Any
 from urllib.parse import quote
 from uuid import UUID
@@ -18,6 +19,8 @@ from app.application.evidence.read import FileContent, GetFileContent, ListCompl
 from app.application.evidence.upload import FileUpload, UploadComplaintFile, UploadJobFile
 from app.application.files import FileStorage
 from app.domain.evidence.rules import MAX_FILE_BYTES, ascii_name
+
+logger = logging.getLogger(__name__)
 
 # The body limit lets only the two upload routes be larger than a CSV file.
 router = APIRouter(tags=["files"], route_class=SignedInFirst)
@@ -133,6 +136,10 @@ def get_file_content(
     """Only through this route, after the same check as the list. There is no public link.
     A file that has not passed the virus check gives `409 FILE_NOT_READY`."""
     found = GetFileContent(uow, storage).execute(actor, file_id, preview=preview)
+    # Who it was is in the line already (ADR 0016). It is no matter of the audit.
+    logger.info(
+        "file opened", extra={"file_id": file_id, "preview": preview, "kind": found.content_type}
+    )
     return download(found)
 
 

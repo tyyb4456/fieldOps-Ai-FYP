@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 
 from app.common.exceptions import (
@@ -21,9 +22,13 @@ from app.common.exceptions import (
     RateLimitedError,
     ServiceUnavailableError,
 )
-from app.infrastructure.observability.context import current_request_id
+from app.infrastructure.observability.context import add_log_fields, current_request_id
+from app.infrastructure.observability.outages import Outage
 
 logger = logging.getLogger(__name__)
+
+# Every request has its line with the 503 besides. Other services have lines of their own.
+DATABASE = Outage(logger, "requests get no answer from the database", "the database is back")
 
 # First match wins; subclasses inherit their parent's status.
 _STATUS_BY_ERROR: tuple[tuple[type[AppError], int], ...] = (
@@ -65,6 +70,8 @@ def error_response(
     details: Mapping[str, object] | None = None,
     headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
+    # For the line of the request. So refused attempts can be counted by their code.
+    add_log_fields(error_code=code)
     return JSONResponse(
         status_code=status,
         content={
@@ -97,10 +104,11 @@ def _details(error: AppError) -> dict[str, object]:
 async def _handle_app_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)  # noqa: S101 - registered for AppError only
     status = status_for(exc)
-    if status >= 500:
+    if status == 503:
+        if isinstance(exc.__cause__, SQLAlchemyError):
+            DATABASE.failed(exc.__cause__)
+    elif status >= 500:
         logger.error("request failed", extra={"error_code": exc.code}, exc_info=exc)
-    else:
-        logger.info("request refused", extra={"error_code": exc.code, "status": status})
     if status == 500:
         return unexpected_error_response()
     details = _details(exc)

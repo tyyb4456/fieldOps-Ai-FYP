@@ -10,13 +10,16 @@
     uv run python -m app.commands setup-checkpointer      # after every alembic upgrade
     uv run python -m app.commands fetch-embedding-model   # 60 MB, once for each server
     uv run python -m app.commands prepare-knowledge       # after another EMBEDDER
+    uv run python -m app.commands state                   # is everything alive? also: --json
     uv run python -m app.commands workflows status        # also: stalled, recover, retry-event
 """
 
 import argparse
+import logging
 import sys
 import time
 from collections.abc import Sequence
+from typing import NoReturn
 from uuid import UUID
 
 from app.api.auth import build_identity_provider
@@ -28,6 +31,7 @@ from app.application.setup.common import Change
 from app.commands.closing import close_unconfirmed
 from app.commands.demo import DEMO_ORGANIZATION, seed_demo
 from app.commands.demo_lifecycle import STORIES, play_stories
+from app.commands.state import show_state
 from app.commands.workflows import add_parser as add_workflows_parser
 from app.commands.workflows import run_workflows
 from app.common.exceptions import AppError, IdentityProviderRejectedError
@@ -36,9 +40,12 @@ from app.config import Settings, get_settings
 from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
+from app.infrastructure.execution.retries import is_transient
+from app.infrastructure.execution.signs import DISPATCHER, Signs
 from app.infrastructure.knowledge.embedders import build_embedder
 from app.infrastructure.knowledge.model_files import EMBEDDING, RERANKING
-from app.infrastructure.observability.logging import configure_logging
+from app.infrastructure.observability.logging import configure_logging, log_crashes
+from app.infrastructure.observability.outages import Outage
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
 from app.infrastructure.repositories.knowledge import SqlKnowledgeDirectory
 from app.workers.celery_app import build_celery
@@ -47,6 +54,9 @@ from app.workers.publisher import celery_handlers
 from app.workers.workflow import WorkflowRuntime, direct_workflow_handlers
 
 WATCH_SECONDS = 2
+
+# Not ``__name__``: that is ``__main__`` here, and only names of the app are trusted in the log.
+logger = logging.getLogger("app.commands")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -109,6 +119,12 @@ def _parser() -> argparse.ArgumentParser:
         "--pause", action="store_true", help="wait for Enter before every step, to look around"
     )
 
+    state = commands.add_parser(
+        "state",
+        help="how the background work is; ends with 0 (ok), 3 (warning) or 4 (critical)",
+    )
+    state.add_argument("--json", action="store_true", help="for programs")
+
     add_workflows_parser(commands)
     return parser
 
@@ -122,11 +138,15 @@ def run(
     """Returns the exit code."""
     options = _parser().parse_args(arguments)
     settings = settings or get_settings()
+    # The dispatcher is a program of the server. The others talk to the person who started them.
+    is_program = options.command == "dispatch-outbox" and options.watch
     configure_logging(
-        level="WARNING",
+        level=settings.log_level if is_program else "WARNING",
         env=settings.app_env.value,
-        include_exception_messages=not settings.is_deployed,
+        include_exception_messages=settings.logs_error_texts,
     )
+    if options.command == "state":
+        return show_state(settings, for_programs=options.json)
     if options.command == "setup-checkpointer":
         return _setup_checkpointer(settings)
     if options.command == "fetch-embedding-model":
@@ -296,29 +316,45 @@ def _setup_checkpointer(settings: Settings) -> int:
 
 def _dispatch_outbox(settings: Settings, *, watch: bool) -> int:
     engine = build_engine(settings)
+    session_factory = build_session_factory(engine)
+    dispatcher = OutboxDispatcher(session_factory, celery_handlers(build_celery(settings)))
     try:
-        session_factory = build_session_factory(engine)
-        handlers = celery_handlers(build_celery(settings))
-        dispatcher = OutboxDispatcher(session_factory, handlers)
-        while True:
-            counts = dispatcher.run_once()
-            handled = counts.dispatched + counts.to_retry + counts.failed
-            if handled or counts.postponed or not watch:
-                print(
-                    f"{counts.dispatched} dispatched, {counts.to_retry} to retry,"
-                    f" {counts.failed} failed,"
-                    f" {counts.postponed} postponed because Redis cannot be reached,"
-                    f" {dispatcher.waiting_without_handler()} waiting without a handler"
-                )
-            if not watch:
-                return 1 if counts.failed else 0
-            if not handled:
-                time.sleep(WATCH_SECONDS)
+        if watch:
+            _dispatch_forever(dispatcher, Signs(session_factory))
+        counts = dispatcher.run_once()
+        print(
+            f"{counts.dispatched} dispatched, {counts.to_retry} to retry, {counts.failed} failed,"
+            f" {counts.postponed} postponed because Redis cannot be reached,"
+            f" {dispatcher.waiting_without_handler()} waiting without a handler"
+        )
+        return 1 if counts.failed else 0
     except KeyboardInterrupt:
         return 0
     finally:
         engine.dispose()
 
 
+def _dispatch_forever(dispatcher: OutboxDispatcher, signs: Signs) -> NoReturn:
+    """Until Ctrl+C. A database that is away for some time does not end it (ADR 0016)."""
+    database = Outage(
+        logger, "the dispatcher cannot reach the database", "the dispatcher works again"
+    )
+    logger.info("the dispatcher has started")
+    while True:
+        try:
+            counts = dispatcher.run_once()
+        except Exception as error:
+            if not is_transient(error):
+                raise
+            database.failed(error)
+            time.sleep(WATCH_SECONDS)
+            continue
+        database.worked()
+        signs.give(DISPATCHER)
+        if not (counts.dispatched or counts.to_retry or counts.failed):
+            time.sleep(WATCH_SECONDS)
+
+
 if __name__ == "__main__":
+    log_crashes()
     raise SystemExit(run(sys.argv[1:]))

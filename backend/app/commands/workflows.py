@@ -128,10 +128,10 @@ def run_workflows(
         else:
             organization_id = dismiss_failure(session_factory, options.failure_id, options.reason)
             if organization_id is None:
-                # No organization, so no audit event: the log keeps it.
+                # No organization, so no audit event. The reason is text of a person, and stays out.
                 logger.warning(
                     "task failure dismissed",
-                    extra={"failure_id": str(options.failure_id), "reason": options.reason},
+                    extra={"failure_id": options.failure_id},
                 )
             print(f"Task failure {options.failure_id} is ignored now.")
     except RefusedError as error:
