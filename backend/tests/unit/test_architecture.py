@@ -145,6 +145,8 @@ ASYNC_FUNCTIONS = {
         "_handle_validation_error",
         "_handle_http_exception",
     },
+    # Who is calling is checked before a form is read. The check itself runs in a thread.
+    "app/api/dependencies/context.py": {"handle_signed_in"},
     "app/api/middleware/body_limit.py": {"__call__", "receive_within_limit"},
     "app/api/middleware/request_context.py": {"__call__", "send_with_request_id"},
     # A form of 50 MB, read only after the person was checked (ADR 0014).

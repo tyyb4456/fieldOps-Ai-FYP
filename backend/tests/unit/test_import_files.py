@@ -17,7 +17,6 @@ from app.common.exceptions import (
     ImportFileInvalidError,
     ServiceUnavailableError,
 )
-from app.config import AppEnv, Settings
 from app.domain.setup.imports import (
     MAX_FILE_BYTES,
     MAX_ROWS,
@@ -30,7 +29,7 @@ from app.domain.setup.imports import (
 from app.domain.technicians.availability import WorkShift
 from app.domain.technicians.enums import Proficiency
 from app.infrastructure.storage.local import LocalFileStorage
-from app.main import create_app
+from tests.signed_in import SIGNED_IN, app_for_everybody
 
 COLUMNS = ("code", "name", "active")
 
@@ -265,14 +264,16 @@ def test_a_folder_that_cannot_be_used_is_a_problem_of_the_service(tmp_path: Path
 # --- The size of a request ----------------------------------------------------------------
 
 
-def test_a_large_request_is_refused_before_anybody_signs_in() -> None:
+def test_a_large_request_is_refused() -> None:
     piece = b"x" * 1024 * 1024
     pieces = MAX_BODY_BYTES // len(piece) + 1
     form = {"Content-Type": "multipart/form-data; boundary=b"}
-    with TestClient(create_app(Settings(app_env=AppEnv.TEST, _env_file=None))) as client:
+    with TestClient(app_for_everybody()) as client:
         announced = client.post("/api/v1/admin/imports", content=piece * pieces, headers=form)
         streamed = client.post(
-            "/api/v1/admin/imports", content=(piece for _ in range(pieces)), headers=form
+            "/api/v1/admin/imports",
+            content=(piece for _ in range(pieces)),
+            headers={**form, **SIGNED_IN},
         )
 
     for response in (announced, streamed):
