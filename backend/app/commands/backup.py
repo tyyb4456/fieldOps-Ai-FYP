@@ -340,6 +340,14 @@ def run_restore(options: argparse.Namespace, settings: Settings) -> int:
     except (BackupError, NotEmptyError, NotSettledError) as error:
         print(error, file=sys.stderr)
         return 1
+    except Exception as error:  # The operator needs a clear line and an exit code.
+        logger.exception("a restore did not work")
+        print(
+            f"It broke off ({type(error).__name__}). Do NOT start the app with this database. Make"
+            " a new, empty one, and use the same command again.",
+            file=sys.stderr,
+        )
+        return 1
 
 
 def _restore(restorer: Restorer, wanted: str, *, empty_redis: bool) -> int:

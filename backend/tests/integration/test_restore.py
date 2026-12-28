@@ -294,6 +294,23 @@ def test_a_restore_that_broke_off_can_be_repeated(
     assert "has tables already" in capsys.readouterr().err
 
 
+def test_when_it_breaks_off_near_its_end_it_says_that_nobody_may_use_it(
+    into: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The rows are there, but emails would go out twice, and the audit may be open."""
+
+    def dies(*_: object, **__: object) -> None:
+        raise RuntimeError("made up")
+
+    monkeypatch.setattr("app.infrastructure.backup.restore.settle", dies)
+    assert run(["restore", "newest"], settings=into) == 1
+    said = capsys.readouterr().err
+    assert "Do NOT start the app with this database" in said
+    # And the same command does not go on as if nothing had happened.
+    assert run(["restore", "newest"], settings=into) == 1
+    assert "has tables already" in capsys.readouterr().err
+
+
 def test_a_database_that_breaks_off_in_the_middle_stays_empty(
     into: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
