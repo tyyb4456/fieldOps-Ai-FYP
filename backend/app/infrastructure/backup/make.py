@@ -40,6 +40,7 @@ from app.infrastructure.backup.folder import (
     new_id,
 )
 from app.infrastructure.backup.postgres import Address, PostgresTools
+from app.infrastructure.backup.written_down import WrittenDown
 from app.infrastructure.database.one_at_a_time import TAKE, SomebodyElseError
 from app.infrastructure.storage.inventory import (
     ExpectedFile,
@@ -278,11 +279,22 @@ class BackupMaker:
             stored[key] = StoredFile(size=size, sha256=sha256, at_ns=at_ns)
         found = FoundFiles(
             expected=found.expected,
-            missing=found.missing,
+            missing=self._still_missed(found.missing),
             damaged=tuple(sorted(damaged)),
             without_row=found.without_row,
         )
         return found, stored, copied
+
+    def _still_missed(self, missing: tuple[str, ...]) -> tuple[str, ...]:
+        """The list is as old as this backup. A file that was deleted on purpose since then is
+        missed by nobody."""
+        if not missing:
+            return ()
+        engine = create_engine("postgresql+psycopg://", creator=self.at.connect, poolclass=NullPool)
+        with engine.connect() as connection:
+            now = expected_files(connection)
+        engine.dispose()
+        return tuple(key for key in missing if key in now and now[key].is_needed)
 
     def _sealed_again(self, key: str, file: StoredFile) -> StoredFile | None:
         """With the key of today, so that the old key is not needed for ever. None: it is gone."""
@@ -324,6 +336,10 @@ class BackupMaker:
             for backup_id in old:
                 self.folder.delete(backups[backup_id])
             self.folder.delete_files_of_nobody()
+            left = self.folder.backups()
+            WrittenDown(self.folder.path).delete_old(
+                now=now, oldest_backup=left[-1].info.data_until if left else None
+            )
         except BackupError as error:
             logger.warning("old backups were not deleted", extra={"problem": error.problem.name})
         return old

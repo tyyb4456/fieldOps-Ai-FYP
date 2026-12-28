@@ -43,6 +43,8 @@ class FakeClerk:
     # The open ones, for each of our invitations.
     invitations: dict[UUID, list[OpenInvitation]] = field(default_factory=dict)
     revoked: list[str] = field(default_factory=list)
+    # Accounts and invitations.
+    deleted: list[str] = field(default_factory=list)
     sent: list[dict[str, object]] = field(default_factory=list)
     lookups: int = 0
     available: bool = True
@@ -74,6 +76,15 @@ class FakeClerk:
         self.revoked.append(provider_id)
         for reference, found in self.invitations.items():
             self.invitations[reference] = [one for one in found if one.id != provider_id]
+
+    def delete_invitation(self, provider_id: str) -> None:
+        self._called()
+        self.deleted.append(provider_id)
+
+    def delete_person(self, clerk_user_id: str) -> None:
+        self._called()
+        self.deleted.append(clerk_user_id)
+        self.emails.pop(clerk_user_id, None)
 
     def create_invitation(
         self,

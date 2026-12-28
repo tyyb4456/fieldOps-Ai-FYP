@@ -58,6 +58,7 @@ from app.domain.organizations.enums import UserStatus
 from app.domain.setup.imports import (
     AT_WORK,
     BEING_CHECKED,
+    FILE_NAME_GONE,
     ImportProblem,
     ImportStatus,
     ImportType,
@@ -539,7 +540,7 @@ class PurgeImports(_LooksAtImports):
             # Before the commit: if this fails, the next run finds the import again.
             self._storage.delete(job.storage_key)
             uow.imports.delete_rows(job.id)
-            uow.imports.change(job.id, purged_at=now)
+            uow.imports.change(job.id, purged_at=now, file_name=FILE_NAME_GONE)
             uow.audit.record(action="import.purged", resource_type=IMPORT, resource_id=job.id)
             return True
 

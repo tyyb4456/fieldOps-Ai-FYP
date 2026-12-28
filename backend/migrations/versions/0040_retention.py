@@ -57,10 +57,6 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("organization_id", sa.Uuid(), nullable=False),
         sa.CheckConstraint("kind IN ('person', 'customer')", name=op.f("ck_erasures_kind")),
-        sa.CheckConstraint(
-            "provider_done_at IS NULL OR finished_at IS NOT NULL",
-            name=op.f("ck_erasures_ours_goes_first"),
-        ),
         sa.ForeignKeyConstraint(
             ["organization_id"], ["organizations.id"], name=op.f("fk_erasures_organization_id")
         ),
@@ -70,7 +66,7 @@ def upgrade() -> None:
         "ix_erasures_open",
         "erasures",
         ["requested_at"],
-        postgresql_where=sa.text("provider_done_at IS NULL"),
+        postgresql_where=sa.text("finished_at IS NULL OR provider_done_at IS NULL"),
     )
     op.create_index(
         op.f("ix_erasures_organization_id_record_id"), "erasures", ["organization_id", "record_id"]

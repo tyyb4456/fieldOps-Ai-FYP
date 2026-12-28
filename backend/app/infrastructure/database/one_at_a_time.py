@@ -1,10 +1,17 @@
-"""A backup and a migration never run at the same time, and never two of them (ADR 0016).
+"""A backup, a migration and the deletion of old data never run at the same time, and never two of
+them (ADR 0016).
 
 pg_dump holds a light lock on every table until its end. A migration that needs a heavy one would
-wait for it, and everybody who uses the app would wait behind the migration.
+wait for it, and everybody who uses the app would wait behind the migration. And a file that is
+deleted while a backup is made looks as if it were lost.
 
 The lock belongs to a connection to the database. When its program dies, it is gone.
 """
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from sqlalchemy import Engine, text
 
 from app.common.exceptions import AppError
 
@@ -17,4 +24,21 @@ TAKE = f"SELECT pg_try_advisory_lock({LOCK})"
 
 class SomebodyElseError(AppError):
     default_code = "BACKUP_OR_MIGRATION_RUNS"
-    default_message = "A backup or a migration of this database is running. Try again later."
+    default_message = (
+        "A backup, a migration or a deletion of old data is running on this database. Try again"
+        " in some minutes."
+    )
+
+
+@contextmanager
+def alone(engine: Engine) -> Iterator[None]:
+    """Raises ``SomebodyElseError``, and never waits."""
+    connection = engine.connect().execution_options(isolation_level="AUTOCOMMIT")
+    try:
+        if not connection.scalar(text(TAKE)):
+            raise SomebodyElseError()
+        yield
+    finally:
+        # Really closed, and not given back to the pool: the lock belongs to the connection.
+        connection.detach()
+        connection.close()

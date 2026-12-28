@@ -16,6 +16,8 @@
     uv run python -m app.commands restore newest          # also: finish, files
     uv run python -m app.commands check-files             # rows without files, and the other way
     uv run python -m app.commands migrate                 # on a server, instead of alembic
+    uv run python -m app.commands retention show          # old data; also: list, on, off, approve
+    uv run python -m app.commands erase find NAME         # on request; also: person, customer, list
 """
 
 import argparse
@@ -37,7 +39,11 @@ from app.commands.backup import check_files, run_backup, run_restore
 from app.commands.closing import close_unconfirmed
 from app.commands.demo import DEMO_ORGANIZATION, seed_demo
 from app.commands.demo_lifecycle import STORIES, play_stories
+from app.commands.erase import add_parser as add_erase_parser
+from app.commands.erase import run_erase
 from app.commands.migrate import migrate
+from app.commands.retention import add_parser as add_retention_parser
+from app.commands.retention import run_retention
 from app.commands.state import show_state
 from app.commands.workflows import add_parser as add_workflows_parser
 from app.commands.workflows import run_workflows
@@ -139,6 +145,8 @@ def _parser() -> argparse.ArgumentParser:
 
     add_backup_parsers(commands)
     add_workflows_parser(commands)
+    add_retention_parser(commands)
+    add_erase_parser(commands)
     return parser
 
 
@@ -168,6 +176,10 @@ def run(
         return check_files(settings, read_all=options.read_all)
     if options.command == "migrate":
         return migrate(settings)
+    if options.command == "retention":
+        return run_retention(options, settings)
+    if options.command == "erase":
+        return run_erase(options, settings)
     if options.command == "setup-checkpointer":
         return _setup_checkpointer(settings)
     if options.command == "fetch-embedding-model":

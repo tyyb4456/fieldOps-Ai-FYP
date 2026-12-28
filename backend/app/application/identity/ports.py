@@ -68,6 +68,14 @@ class IdentityProvider(Protocol):
         """Its link stops working. Does nothing if it was used or revoked already."""
         ...
 
+    def delete_invitation(self, provider_id: str) -> None:
+        """With the address and the copies of the email. Does nothing if it is not there."""
+        ...
+
+    def delete_person(self, clerk_user_id: str) -> None:
+        """The whole account, for every organization. Does nothing if it is not there."""
+        ...
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CustomerAccountRef:

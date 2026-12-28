@@ -59,6 +59,9 @@ class ImportProblem(StrEnum):
     UNEXPECTED = "unexpected"
 
 
+# What is shown when the file is deleted. The name of a file can be the one of a person.
+FILE_NAME_GONE = "(deleted)"
+
 BEING_CHECKED = frozenset({ImportStatus.UPLOADED, ImportStatus.VALIDATING})
 # A worker has something to do.
 AT_WORK = BEING_CHECKED | {ImportStatus.COMMITTING}

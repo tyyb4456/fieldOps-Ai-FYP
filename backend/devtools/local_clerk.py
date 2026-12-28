@@ -57,6 +57,12 @@ class LocalClerk:
         for reference, found in self._open.items():
             self._open[reference] = [one for one in found if one.id != provider_id]
 
+    def delete_invitation(self, provider_id: str) -> None:
+        self.revoke_invitation(provider_id)
+
+    def delete_person(self, clerk_user_id: str) -> None:
+        """It has no accounts of its own: ``people`` reads the database."""
+
     def people(self) -> list[User]:
         """Who could sign in with the real Clerk: those who have done it, and those who have an
         invitation."""

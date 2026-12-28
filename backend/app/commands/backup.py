@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NoReturn
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
@@ -40,7 +40,7 @@ from app.infrastructure.backup.check import read_everything
 from app.infrastructure.backup.folder import BackupFolder
 from app.infrastructure.backup.make import BackupMaker, MadeBackup
 from app.infrastructure.backup.postgres import Address, PostgresTools
-from app.infrastructure.backup.restore import NotEmptyError, Restorer
+from app.infrastructure.backup.restore import ErasedAgain, NotEmptyError, Restorer
 from app.infrastructure.backup.sealed import KeyFileError, Keys, new_key_file
 from app.infrastructure.backup.settle import (
     NotSettledError,
@@ -48,7 +48,9 @@ from app.infrastructure.backup.settle import (
     release,
     still_to_do,
 )
+from app.infrastructure.backup.written_down import WrittenDown
 from app.infrastructure.database.engine import build_engine, build_session_factory
+from app.infrastructure.database.models import Erasure
 from app.infrastructure.database.one_at_a_time import SomebodyElseError
 from app.infrastructure.execution.signs import (
     BACKUP,
@@ -373,7 +375,9 @@ def _restore(restorer: Restorer, wanted: str, *, empty_redis: bool) -> int:
         f"\nDone in {time.perf_counter() - started:.0f} seconds. What was saved after"
         f" {done.data_until:%Y-%m-%d %H:%M} UTC is lost: {hours:.1f} hours.\n"
         f"{done.files} files are back, and {done.found.lost} are missing.\n"
-        f"{done.settled.lost_events} events that were with a worker are sent again.\n\n"
+        f"{done.settled.lost_events} events that were with a worker are sent again.\n"
+        f"{done.erased.count} deletions that people have asked for were done again.\n"
+        f"{_about_erasures(done.erased)}\n"
         "Next:\n"
         " 1. Start the dispatcher, beat and all workers. NOT the API yet.\n"
         " 2. python -m app.commands restore finish\n"
@@ -381,6 +385,35 @@ def _restore(restorer: Restorer, wanted: str, *, empty_redis: bool) -> int:
         "Until step 2 is done, no email and no invitation is sent."
     )
     return 0
+
+
+def _about_erasures(erased: ErasedAgain) -> str:
+    said = ""
+    if erased.waits_for:
+        said += (
+            f"These complaints are open again: {', '.join(erased.waits_for)}. An admin has to"
+            " cancel them, and then their words are deleted too.\n"
+        )
+    if erased.not_written_down:
+        said += (
+            f"The database knows {erased.not_written_down} deletions that BACKUP_FOLDER does not."
+            " Newer ones can be missing too. Is it the right folder?\n"
+        )
+    return said
+
+
+def _erasures_that_are_missing(settings: Settings, sessions: sessionmaker[Session]) -> int:
+    """Asked for, and not done in this database. What only waits for an open complaint was done."""
+    if settings.backup_folder is None:
+        raise BackupError(
+            BackupProblem.FILES,
+            "BACKUP_FOLDER must be set for this: it has the list of the people whose data must be"
+            " deleted again.",
+        )
+    wanted = {one.id for one in WrittenDown(settings.backup_folder).all()}
+    with sessions() as session:
+        known = set(session.scalars(select(Erasure.id)))
+    return len(wanted - known)
 
 
 def _finish(settings: Settings, *, wait_s: int) -> int:
@@ -392,6 +425,11 @@ def _finish(settings: Settings, *, wait_s: int) -> int:
         with sessions() as session:
             if open_restore(session) is None:
                 raise NotSettledError("No restore is open, so there is nothing to finish.")
+        if missing := _erasures_that_are_missing(settings, sessions):
+            raise NotSettledError(
+                f"{missing} deletions that people have asked for were not done again. Do NOT open"
+                " the app. Make a new, empty database, and use 'restore' again."
+            )
         services = Services.build(settings, session_factory=sessions)
         for job in REGULAR_JOBS:
             if job.tells_people:

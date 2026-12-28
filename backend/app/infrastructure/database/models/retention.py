@@ -31,9 +31,6 @@ class Erasure(CreatedAtMixin, TenantBase):
 
     __tablename__ = "erasures"
     __table_args__ = (
-        CheckConstraint(
-            "provider_done_at IS NULL OR finished_at IS NOT NULL", name="ours_goes_first"
-        ),
         # What the regular job and the state look for.
         Index(
             "ix_erasures_open", "requested_at", postgresql_where=text("provider_done_at IS NULL")
@@ -45,7 +42,8 @@ class Erasure(CreatedAtMixin, TenantBase):
     # The person or the customer account. The row itself stays, and is empty.
     record_id: Mapped[UUID]
     requested_at: Mapped[datetime]
-    # Everything that is ours is gone.
+    # Everything that is ours is gone. Empty also while a complaint of theirs is open again, after a
+    # restore: its words go when it has ended.
     finished_at: Mapped[datetime | None]
     # What is still to be deleted at Clerk. Empty when it is done.
     clerk_user_id: Mapped[str | None]

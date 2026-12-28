@@ -17,6 +17,8 @@ from pathlib import Path
 
 import psycopg
 import redis
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
 from app.domain.backups import BackupError, BackupProblem
@@ -25,15 +27,29 @@ from app.infrastructure.backup.folder import BackupFolder, Contents, SavedBackup
 from app.infrastructure.backup.make import STAYS_FREE
 from app.infrastructure.backup.postgres import Address, PostgresTools
 from app.infrastructure.backup.settle import Settled, protect_the_audit, settle
+from app.infrastructure.backup.written_down import WrittenDown
 from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.migrations import knows, upgrade
+from app.infrastructure.database.models import Erasure
+from app.infrastructure.retention.erasing import Eraser
 from app.infrastructure.storage.inventory import FoundFiles, compare, expected_files, files_in
 from app.infrastructure.storage.local import LocalFileStorage
 
 
 class NotEmptyError(Exception):
     """There is something where the backup should go. ``text`` says what."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ErasedAgain:
+    """Deletions on request, after a restore (ADR 0016)."""
+
+    count: int
+    # Complaints that are open again. Their words go when somebody has ended them.
+    waits_for: tuple[str, ...] = ()
+    # The database knows them, and the folder does not. So the folder may miss newer ones too.
+    not_written_down: int = 0
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -44,6 +60,7 @@ class Restored:
     # Compared with the database, after everything.
     found: FoundFiles
     settled: Settled
+    erased: ErasedAgain
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -94,6 +111,8 @@ class Restorer:
                 data_until=contents.data_until,
                 workflow_events=self.workflow_events,
             )
+            # Before any program of the app can use it.
+            erased = self._erase_again(build_session_factory(engine))
             with engine.connect() as connected:
                 found = compare(expected_files(connected), self._storage)
         finally:
@@ -104,6 +123,31 @@ class Restorer:
             files=len(contents.files),
             found=found,
             settled=settled,
+            erased=erased,
+        )
+
+    def _erase_again(self, sessions: sessionmaker[Session]) -> ErasedAgain:
+        """The backup has the data of people who have asked for its deletion since then."""
+        requests = WrittenDown(self.folder.path).all()
+        eraser = Eraser(sessions, LocalFileStorage(self._storage))
+        with sessions() as session:
+            not_written_down = set(session.scalars(select(Erasure.id))) - {
+                one.id for one in requests
+            }
+        eraser.save(requests)
+        with sessions.begin() as session:
+            # All of them, also those that the backup knows as done: doing it twice changes nothing.
+            ids = session.scalars(
+                update(Erasure)
+                .where(Erasure.id.in_([one.id for one in requests]))
+                .values(finished_at=None)
+                .returning(Erasure.id)
+            ).all()
+        waits_for: list[str] = []
+        for erasure_id in ids:
+            waits_for += eraser.carry_out(erasure_id).waits_for
+        return ErasedAgain(
+            count=len(ids), waits_for=tuple(waits_for), not_written_down=len(not_written_down)
         )
 
     # --- Before ---------------------------------------------------------------------------

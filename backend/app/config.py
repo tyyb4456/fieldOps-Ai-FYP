@@ -18,6 +18,7 @@ from app.domain.conversations.runs import MESSAGES_PER_HOUR
 from app.domain.evidence.rules import FILES_PER_HOUR, UNUSED_FILE_HOURS
 from app.domain.knowledge.documents import UPLOADS_PER_HOUR
 from app.domain.organizations.rules import INVITATIONS_PER_HOUR
+from app.domain.retention.rules import CONTENT_MONTHS
 from app.domain.setup.imports import IMPORTS_PER_HOUR
 
 
@@ -191,6 +192,10 @@ class Settings(BaseSettings):
     # The name of the container that PostgreSQL runs in. Then pg_dump and pg_restore run in a second
     # container of the same image. Not set: the ones of this computer.
     pg_tools_container: str | None = None
+
+    # How long the words and the files of a complaint are kept after its end, and chats after their
+    # last message (ADR 0016). Not less than a year: a typing mistake must not delete everything.
+    content_retention_months: int = Field(default=CONTENT_MONTHS, ge=12, le=120)
 
     # CSV imports, for each organization (ADR 0008).
     imports_per_hour: int = Field(default=IMPORTS_PER_HOUR, ge=1)
