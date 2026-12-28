@@ -52,7 +52,8 @@ class ErrorDetails(BaseModel):
     )
     retry_after_seconds: int | None = Field(
         default=None,
-        description="With `RATE_LIMITED`: when to try again. Also in the header `Retry-After`.",
+        description="With `RATE_LIMITED` and `VERY_BUSY`: when to try again. Also in the header"
+        " `Retry-After`.",
     )
     run_id: UUID | None = Field(
         default=None, description="With `RUN_IN_PROGRESS`: the answer that is being written."
@@ -82,13 +83,15 @@ _MEANINGS = {
     409: "The record has changed, or its status does not allow this.",
     422: "Some of the information is not valid.",
     429: "Too many requests in a short time. Try again later.",
-    503: "Something that is needed cannot be reached. Try again.",
+    503: "Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people"
+    " use the app right now, and nothing was done.",
 }
 
 ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     status: {"model": ErrorResponse, "description": meaning}
     for status, meaning in _MEANINGS.items()
 }
-ERROR_RESPONSES[429]["headers"] = {
-    "Retry-After": {"description": "In seconds.", "schema": {"type": "integer"}}
-}
+for _status in (429, 503):
+    ERROR_RESPONSES[_status]["headers"] = {
+        "Retry-After": {"description": "In seconds.", "schema": {"type": "integer"}}
+    }

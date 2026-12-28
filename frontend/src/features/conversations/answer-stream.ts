@@ -121,7 +121,7 @@ export async function readAnswer(
     }
     if (failures >= (position.runId ? WAITS.length : TRIES_TO_START)) throw problem
     onBroken()
-    const wait = (problem.isTooMany && problem.details.retry_after_seconds) || 0
+    const wait = problem.details.retry_after_seconds || 0
     await pause(Math.max(WAITS[failures++]!, wait * 1_000), signal)
   }
 }

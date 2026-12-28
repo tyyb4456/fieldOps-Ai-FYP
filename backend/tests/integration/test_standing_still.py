@@ -5,6 +5,7 @@ import threading
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,11 +16,15 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.application.context import ActorContext
+from app.common.exceptions import NotFoundError, ServiceUnavailableError
+from app.common.types import ActionSource, ActorType
 from app.config import Settings
 from app.infrastructure.checkpointing.factory import Checkpoints, setup_checkpointer
 from app.infrastructure.database import limited
-from app.infrastructure.database.engine import build_engine
+from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.limited import LimitedConnection, allow_longer
+from app.infrastructure.database.unit_of_work import SqlUnitOfWork
 from app.main import create_app
 from tests.integration.proof.proxy import TcpProxy
 
@@ -144,3 +149,41 @@ def test_the_app_says_that_it_is_alive_and_not_ready(settings: Settings, proxy: 
         assert client.get("/health/ready").status_code == 200
         assert client.get("/asks").status_code == 200
     assert not [one for one in threading.enumerate() if one.name.startswith("run-")]
+
+
+# --- It goes away -------------------------------------------------------------------------
+
+
+def _open(settings: Settings, engine: Engine) -> SqlUnitOfWork:
+    actor = ActorContext(
+        actor_type=ActorType.SYSTEM, organization_id=uuid4(), source=ActionSource.WORKER
+    )
+    return SqlUnitOfWork(build_session_factory(engine), actor)
+
+
+def test_what_was_read_is_right_although_the_database_is_gone(
+    settings: Settings, engine: Engine, proxy: TcpProxy
+) -> None:
+    """Only the end of the transaction failed. Before, a finished answer became an error."""
+    with _open(settings, engine) as uow:
+        assert uow.session.scalar(text("SELECT 1")) == 1
+        proxy.cut()
+    proxy.restore()
+    with _open(settings, engine) as uow:
+        assert uow.session.scalar(text("SELECT 2")) == 2
+    assert engine.pool.checkedout() == 0  # type: ignore[attr-defined]
+
+
+def test_an_error_stays_the_same_when_the_database_is_gone_too(
+    settings: Settings, engine: Engine, proxy: TcpProxy
+) -> None:
+    with pytest.raises(NotFoundError), _open(settings, engine) as uow:
+        uow.session.execute(text("SELECT 1"))
+        proxy.cut()
+        raise NotFoundError
+    # The statement itself: the app knows that it cannot reach it.
+    proxy.restore()
+    with pytest.raises(ServiceUnavailableError), _open(settings, engine) as uow:
+        uow.session.execute(text("SELECT 1"))
+        proxy.cut()
+        uow.session.execute(text("SELECT 2"))

@@ -93,9 +93,10 @@ disallow_untyped_decorators = false
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers -m \"not integration and not proof and not clamav\""
+addopts = "-ra --strict-markers -m \"not integration and not proof and not failures and not clamav\""
 markers = [
     "integration: needs PostgreSQL/Redis (docker compose up -d)",
     "clamav: needs the real scanner (docker compose --profile clamav up -d --wait) and PostgreSQL",
+    "failures: a whole server with real programs that break; needs Docker and Redis",
     "proof: Spike A's scenarios with real worker processes; needs PostgreSQL and Redis",
 ]

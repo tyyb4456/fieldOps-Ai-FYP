@@ -26,6 +26,7 @@ from app.infrastructure.observability.context import log_fields
 from app.infrastructure.observability.logging import configure_logging, log_crashes
 from app.infrastructure.observability.outages import Outage
 from app.infrastructure.scanners import signature_age
+from app.workers.connection import KeepsGoingAmqp
 from app.workers.jobs import (
     DEFAULT_QUEUES,
     EVENT_JOBS,
@@ -95,7 +96,12 @@ def build_celery(
 ) -> Celery:
     """``services`` and ``workflows`` are called in the worker, never when the application is
     built."""
-    app = Celery("fieldops", broker=settings.redis_url.get_secret_value(), set_as_current=False)
+    app = Celery(
+        "fieldops",
+        broker=settings.redis_url.get_secret_value(),
+        set_as_current=False,
+        amqp=KeepsGoingAmqp,
+    )
     app.conf.update(
         task_default_queue=Queue.GENERAL.value,
         # ``worker`` without ``-Q`` listens to these. Celery makes the others when a message is

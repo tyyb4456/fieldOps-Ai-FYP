@@ -140,6 +140,7 @@ def test_every_route_except_health_needs_a_session() -> None:
 
 
 def test_routes_that_use_the_database_are_not_async() -> None:
-    """An ``async def`` route would stop the whole server while it waits (ADR 0003)."""
-    for route in _routes():
-        assert not inspect.iscoroutinefunction(route.endpoint), route.path
+    """An ``async def`` route would stop the whole server while it waits (ADR 0003). The health
+    checks wait in threads of their own, because all others can be busy (ADR 0016)."""
+    found = {route.path for route in _routes() if inspect.iscoroutinefunction(route.endpoint)}
+    assert found == {"/health/live", "/health/ready", "/health/background"}

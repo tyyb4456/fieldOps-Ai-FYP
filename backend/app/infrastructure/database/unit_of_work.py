@@ -3,6 +3,7 @@
 from types import TracebackType
 from typing import Self
 
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.context import ActorContext
@@ -122,8 +123,12 @@ class SqlUnitOfWork:
         traceback: TracebackType | None,
     ) -> None:
         session, self._session = self.session, None
-        # close() rolls back whatever was not committed.
-        session.close()
+        # close() rolls back whatever was not committed. When PostgreSQL has gone away meanwhile,
+        # it has done that itself. What was read or committed before is still right.
+        try:
+            session.close()
+        except DBAPIError:
+            session.invalidate()
         if exc is not None and (translated := translate_database_error(exc)) is not None:
             raise translated from exc
 

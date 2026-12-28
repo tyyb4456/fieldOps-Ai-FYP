@@ -16,6 +16,7 @@ environment that the test gives the process, and with:
 - ``PROOF_POST_URL``: emails go to the stand-in for the provider that the test runs there.
 - ``PROOF_FAULT=exit_before_sending`` and ``exit_after_sending``: the process ends right before
   the provider is asked, or after it has accepted the email and before that is saved. Only once.
+- ``PROOF_FAULT=exit_after:<table>``: see ``exit_after_saving``.
 """
 
 import os
@@ -39,13 +40,19 @@ from app.workers.celery_app import build_celery
 from app.workers.jobs import Services
 from app.workers.workflow import WorkflowRuntime, lifecycle_definitions, lifecycle_router
 from app.workflows.executor import WorkflowExecutor
-from tests.integration.proof.faults import PAUSE_SECONDS, WORKER_EXIT_CODE, fire_once
+from tests.integration.proof.faults import (
+    PAUSE_SECONDS,
+    WORKER_EXIT_CODE,
+    exit_after_saving,
+    fire_once,
+)
 from tests.integration.proof.post_office import Detour
 from tests.integration.signin import FakeClerk
 
 
 def _install_faults(session_factory: sessionmaker[Session]) -> None:
-    fault = os.environ.get("PROOF_FAULT")
+    fault = os.environ.get("PROOF_FAULT", "")
+    exit_after_saving(session_factory, fault, WORKER_EXIT_CODE)
     if fault not in ("exit_after_work_order", "pause_after_work_order"):
         return
 

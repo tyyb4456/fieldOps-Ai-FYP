@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Live
-         * @description The process is up. Does not touch dependencies.
+         * @description The process is up. Does not touch dependencies, and needs no thread.
          */
         get: operations["live"];
         put?: never;
@@ -4055,7 +4055,7 @@ export interface components {
             remaining?: number | null;
             /**
              * Retry After Seconds
-             * @description With `RATE_LIMITED`: when to try again. Also in the header `Retry-After`.
+             * @description With `RATE_LIMITED` and `VERY_BUSY`: when to try again. Also in the header `Retry-After`.
              */
             retry_after_seconds?: number | null;
             /**
@@ -7183,9 +7183,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7284,9 +7286,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7385,9 +7389,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7485,9 +7491,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7588,9 +7596,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7695,9 +7705,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7795,9 +7807,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7897,9 +7911,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7998,9 +8014,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8097,9 +8115,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8199,9 +8219,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8298,9 +8320,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8401,9 +8425,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8506,9 +8532,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8609,9 +8637,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8706,9 +8736,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8811,9 +8843,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8914,9 +8948,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9013,9 +9049,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9112,9 +9150,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9214,9 +9254,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9313,9 +9355,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9418,9 +9462,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9523,9 +9569,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9628,9 +9676,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9733,9 +9783,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9834,9 +9886,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9933,9 +9987,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10038,9 +10094,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10143,9 +10201,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10244,9 +10304,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10343,9 +10405,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10448,9 +10512,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10553,9 +10619,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10658,9 +10726,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10760,9 +10830,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10865,9 +10937,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10970,9 +11044,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11069,9 +11145,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11172,9 +11250,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11269,9 +11349,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11371,9 +11453,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11470,9 +11554,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11575,9 +11661,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11680,9 +11768,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11779,9 +11869,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11902,9 +11994,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12025,9 +12119,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12129,9 +12225,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12230,9 +12328,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12327,9 +12427,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12428,9 +12530,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12527,9 +12631,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12627,9 +12733,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12728,9 +12836,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12831,9 +12941,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12943,9 +13055,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13042,9 +13156,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13145,9 +13261,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13249,9 +13367,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13503,9 +13623,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13754,9 +13876,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13856,9 +13980,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14107,9 +14233,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14213,9 +14341,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14315,9 +14445,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14412,9 +14544,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14514,9 +14648,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14617,9 +14753,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14720,9 +14858,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14822,9 +14962,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14925,9 +15067,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15028,9 +15172,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15130,9 +15276,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15233,9 +15381,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15336,9 +15486,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15439,9 +15591,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15545,9 +15699,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15648,9 +15804,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15749,9 +15907,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15848,9 +16008,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15951,9 +16113,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16054,9 +16218,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16157,9 +16323,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16260,9 +16428,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16362,9 +16532,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16467,9 +16639,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16565,9 +16739,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16665,9 +16841,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16768,9 +16946,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16865,9 +17045,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16968,9 +17150,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17071,9 +17255,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17170,9 +17356,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17273,9 +17461,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17375,9 +17565,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17480,9 +17672,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17584,9 +17778,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17689,9 +17885,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17792,9 +17990,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17891,9 +18091,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17994,9 +18196,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18098,9 +18302,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18201,9 +18407,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18302,9 +18510,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18403,9 +18613,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18502,9 +18714,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18603,9 +18817,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18724,9 +18940,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18823,9 +19041,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18926,9 +19146,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19025,9 +19247,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19130,9 +19354,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19231,9 +19457,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19337,9 +19565,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19493,9 +19723,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19592,9 +19824,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19695,9 +19929,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19835,9 +20071,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19937,9 +20175,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20039,9 +20279,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20141,9 +20383,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20244,9 +20488,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20342,9 +20588,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20448,9 +20696,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20554,9 +20804,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20655,9 +20907,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20754,9 +21008,11 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Something that is needed cannot be reached. Try again. */
+            /** @description Something that is needed cannot be reached. Try again. With `VERY_BUSY`, too many people use the app right now, and nothing was done. */
             503: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

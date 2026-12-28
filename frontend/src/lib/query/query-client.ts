@@ -13,12 +13,21 @@ export function worthRetrying(failures: number, error: Error) {
   )
 }
 
+/**
+ * The server can say when another try makes sense, and it does not say the same to everybody. So
+ * they do not all come back together (ADR 0016). Otherwise 1 second, and then 2.
+ */
+export function waitBefore(failures: number, error: Error) {
+  const seconds = error instanceof ApiError ? error.details.retry_after_seconds : null
+  return seconds ? seconds * 1_000 : 1_000 * 2 ** failures
+}
+
 export function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
-      queries: { staleTime: 30_000, retry: worthRetrying },
+      queries: { staleTime: 30_000, retry: worthRetrying, retryDelay: waitBefore },
       // A change is never kept for later without the person knowing (Doc 10 §13).
-      mutations: { networkMode: 'always', retry: worthRetrying },
+      mutations: { networkMode: 'always', retry: worthRetrying, retryDelay: waitBefore },
     },
   })
 }

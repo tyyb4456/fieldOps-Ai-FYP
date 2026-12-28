@@ -51,6 +51,7 @@ const MESSAGES: Record<string, string> = {
     'Someone else changed this in the meantime. You now see the latest state. Check it, and send yours again if it still fits.',
   CHAT_UNAVAILABLE: 'The chat is not available now. Try again later.',
   OPERATION_IN_PROGRESS: 'This is still being saved. Try again in a moment.',
+  VERY_BUSY: 'Many people are using the app right now. Try again in a moment.',
 }
 
 const STATE_CONFLICTS = new Set([
