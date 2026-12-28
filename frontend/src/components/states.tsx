@@ -90,7 +90,10 @@ export function QueryState<T>({ query, loading, empty, isEmpty, children }: Quer
           role="status"
           className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-attention px-4 py-2 text-attention-foreground"
         >
-          <span>This may be out of date. It could not be loaded again.</span>
+          <span>
+            This may be out of date.{' '}
+            {error.isTooMany ? messageOf(error) : 'It could not be loaded again.'}
+          </span>
           <Button type="button" variant="outline" onClick={retry}>
             Try again
           </Button>

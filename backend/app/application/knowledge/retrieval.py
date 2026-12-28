@@ -43,6 +43,8 @@ class SearchScope:
     asset_manufacturer: str | None = None
     asset_model: str | None = None
     stage: str | None = None
+    # The person who asks: their searches are limited. None for our own work.
+    asked_by: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

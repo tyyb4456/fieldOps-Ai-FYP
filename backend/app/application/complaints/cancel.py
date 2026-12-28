@@ -14,6 +14,7 @@ from app.application.complaints.closing import (
 from app.application.complaints.ports import ComplaintRecord
 from app.application.context import ActorContext
 from app.application.lifecycle import open_review
+from app.application.limits import Limited
 from app.application.permissions import Permission
 from app.application.ports import EventPayload, StoredResult, UnitOfWork, UnitOfWorkFactory
 from app.application.reviews.decisions import clean_comment
@@ -88,6 +89,7 @@ def cancel_as_customer(
         # Not refused for an old version: the technician may have started while the customer was
         # writing, and asking overwrites nothing (Doc 03 §9).
         review_id = _ask(uow, complaint, None if work_order is None else work_order.id, reason)
+        uow.limits.take(Limited.CANCELLATIONS, actor.user_id)
         return CancelResult(
             complaint_id=complaint_id,
             result=CancelOutcome.CANCELLATION_REQUESTED,
@@ -105,7 +107,9 @@ def cancel_as_customer(
         reason_text=reason,
         conditions=(Condition.WORK_NOT_STARTED,),
     )
-    return _record(uow, effects, reason)
+    result = _record(uow, effects, reason)
+    uow.limits.take(Limited.CANCELLATIONS, actor.user_id)
+    return result
 
 
 def _ask(

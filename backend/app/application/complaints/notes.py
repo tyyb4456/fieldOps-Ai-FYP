@@ -8,6 +8,7 @@ from app.application.complaints.closing import lock_own_complaint
 from app.application.complaints.ports import NoteRecord
 from app.application.context import ActorContext
 from app.application.evidence.attach import unique_ids, use_files
+from app.application.limits import Limited
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWorkFactory
 from app.common.exceptions import ComplaintStateError
@@ -72,5 +73,6 @@ class AddComplaintNote:
             uow.idempotency.complete(
                 operation=self._operation, key=idempotency_key, resource_id=note.id, result={}
             )
+            uow.limits.take(Limited.NOTES, actor.user_id)
             uow.commit()
             return note

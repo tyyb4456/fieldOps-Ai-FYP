@@ -26,7 +26,17 @@ export class ApiError extends Error {
 
   /** Trying again can help: a problem with the connection or the server, not a refusal. */
   get isTemporary() {
-    return this.status === 0 || this.status >= 500 || this.code === 'OPERATION_IN_PROGRESS'
+    return (
+      this.status === 0 ||
+      this.status >= 500 ||
+      this.code === 'OPERATION_IN_PROGRESS' ||
+      this.isTooMany
+    )
+  }
+
+  /** Too much in a short time. Trying again at once does not help, but it does later. */
+  get isTooMany() {
+    return this.status === 429
   }
 
   /** What the screen shows is no longer true, so it must be loaded again. */
@@ -60,7 +70,8 @@ export function messageOf(error: ApiError): string {
   if (known) return known
   if (STATE_CONFLICTS.has(error.code)) return `${error.message} You now see the latest state.`
   const { remaining } = error.details
-  if (error.code === 'RATE_LIMITED' && remaining) {
+  // The backend's text says when to try again.
+  if (error.isTooMany && remaining) {
     return `${error.message} ${remaining} more ${remaining === 1 ? 'is' : 'are'} possible now.`
   }
   if (error.status === 0 || error.status >= 500) {

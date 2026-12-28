@@ -4,9 +4,12 @@ These are plain ``def`` functions, so FastAPI runs them in its thread pool: they
 database and sometimes wait for Clerk (ADR 0003).
 """
 
-from typing import Annotated
+from collections.abc import Callable, Coroutine
+from typing import Annotated, Any, cast, override
 
-from fastapi import Depends, Header, Request
+from fastapi import Depends, Header, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.auth import AuthServices
@@ -14,6 +17,7 @@ from app.application.context import ActorContext
 from app.application.conversations.run_ports import RunLauncher
 from app.application.identity.ports import Person, VerifiedSession
 from app.application.identity.sign_in import build_actor
+from app.application.limits import Limited, Limits
 from app.application.ports import UnitOfWorkFactory
 from app.common.exceptions import AuthenticationRequiredError, ServiceUnavailableError
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
@@ -33,14 +37,40 @@ AuthDep = Annotated[AuthServices, Depends(_auth)]
 
 
 def get_verified_session(
+    request: Request,
     auth: AuthDep,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> VerifiedSession:
+    """Also counts the request, before anything asks the database."""
+    if (known := getattr(request.state, "verified_session", None)) is not None:
+        return cast(VerifiedSession, known)  # ``SignedInFirst`` was here before.
     if credentials is None or not credentials.credentials:
         raise AuthenticationRequiredError()
     if auth.session_verifier is None:
         raise ServiceUnavailableError()  # Clerk is not configured on this server.
-    return auth.session_verifier.verify(credentials.credentials)
+    session = auth.session_verifier.verify(credentials.credentials)
+    limits: Limits = request.app.state.limits
+    limits.take(Limited.REQUESTS, session.clerk_user_id)
+    request.state.verified_session = session
+    return session
+
+
+class SignedInFirst(APIRoute):
+    """For routes with a large form. The framework reads a form before it looks who is calling, so
+    somebody without a sign-in could fill the disk. Here they are refused before that."""
+
+    @override
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handle = super().get_route_handler()
+
+        async def handle_signed_in(request: Request) -> Response:
+            if request.method == "POST":
+                credentials = await _bearer(request)
+                # It can wait for Clerk's keys and for Redis.
+                await run_in_threadpool(get_verified_session, request, _auth(request), credentials)
+            return await handle(request)
+
+        return handle_signed_in
 
 
 SessionDep = Annotated[VerifiedSession, Depends(get_verified_session)]
@@ -75,7 +105,7 @@ def get_actor_context(
 
 
 def get_unit_of_work_factory(request: Request) -> UnitOfWorkFactory:
-    return unit_of_work_factory(request.app.state.session_factory)
+    return unit_of_work_factory(request.app.state.session_factory, request.app.state.limits)
 
 
 def get_run_launcher(request: Request) -> RunLauncher:

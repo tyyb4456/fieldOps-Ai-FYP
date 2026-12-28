@@ -18,6 +18,7 @@ from app.application.context import ActorContext
 from app.application.evidence.attach import unique_ids, use_files
 from app.application.information_requests.answer import save_answer
 from app.application.information_requests.ports import InformationRequestRecord
+from app.application.limits import Limited
 from app.application.permissions import Permission
 from app.application.ports import StoredResult, UnitOfWork, UnitOfWorkFactory
 from app.application.reviews.decisions import clean_comment
@@ -123,6 +124,7 @@ def reopen_as_customer(
         used_for=FileUse.REOPEN,
         used_by_id=review.id,
     )
+    uow.limits.take(Limited.CANCELLATIONS, actor.user_id)
     return ResolutionResult(complaint_id=moved.id, status=moved.status, review_id=review.id)
 
 

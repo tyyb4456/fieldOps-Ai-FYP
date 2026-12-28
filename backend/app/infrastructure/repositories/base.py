@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.common.exceptions import NotFoundError, TenantScopeError
 from app.infrastructure.database.base import TenantBase
-from app.infrastructure.database.models import Organization
+from app.infrastructure.database.models import Organization, User
 
 MAX_PAGE_SIZE = 100
 
@@ -25,6 +25,11 @@ def lock_organization(session: Session, organization_id: UUID) -> None:
         .where(Organization.id == organization_id)
         .with_for_update(key_share=True)
     )
+
+
+def lock_person(session: Session, user_id: UUID) -> None:
+    """The same for what one person does. Take it after the locks of records."""
+    session.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
 
 
 class TenantRepository[RowT: TenantBase]:

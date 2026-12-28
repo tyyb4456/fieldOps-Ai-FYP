@@ -92,7 +92,7 @@ class RowView:
 
 
 class ImportRepository(Protocol):
-    def created_since(self, since: datetime) -> int:
+    def created_since(self, since: datetime) -> Sequence[datetime]:
         """Until the transaction ends, nobody else in this organization can upload or confirm
         an import, so the answer stays true."""
         ...

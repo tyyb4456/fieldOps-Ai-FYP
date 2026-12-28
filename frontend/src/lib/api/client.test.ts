@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { refusal, server, url } from '@/test/server'
 import { createApi, send } from './client'
+import { worthRetrying } from '@/lib/query/query-client'
 import { ApiError, messageOf } from './errors'
 
 const api = createApi({ getToken: async () => 'token', organizationId: 'org-1' })
@@ -62,6 +63,36 @@ describe('the typed client', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ code, isTemporary: true })
     expect(messageOf(error!)).toMatch(/Try again|try again/)
+  })
+
+  it('says when to try again after too many requests', async () => {
+    const text = 'Too many searches in one minute. Try again in 40 seconds.'
+    server.use(
+      http.get(url('/complaints'), () =>
+        refusal(429, 'RATE_LIMITED', { remaining: 0, retry_after_seconds: 40 }, text),
+      ),
+    )
+    const error = (await failure())!
+    expect(error).toMatchObject({ isTooMany: true, isTemporary: true })
+    expect(messageOf(error)).toBe(text)
+    // More of them at once would only be refused too.
+    expect(worthRetrying(0, error)).toBe(false)
+  })
+
+  it.each([
+    [{ 'Retry-After': '1' }, 'in 1 second.'],
+    [{ 'Retry-After': '120' }, 'in 2 minutes.'],
+    [{}, 'in a minute.'],
+  ])('also when a proxy refuses it: %o', async (headers, when) => {
+    server.use(
+      http.get(
+        url('/complaints'),
+        () => new Response('<html>', { status: 429, headers: headers as HeadersInit }),
+      ),
+    )
+    expect(messageOf((await failure())!)).toBe(
+      `Too many requests in a short time. Try again ${when}`,
+    )
   })
 })
 

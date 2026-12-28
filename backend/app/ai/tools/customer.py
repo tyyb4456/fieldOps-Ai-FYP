@@ -472,6 +472,7 @@ def _search(context: AnswerContext, wanted: SearchForCustomer) -> dict[str, obje
             asset_manufacturer=None if asset is None else asset.manufacturer,
             asset_model=None if asset is None else asset.model,
             stage="customer_chat",
+            asked_by=actor.user_id,
         ),
         SearchRequest(query=wanted.query, limit=wanted.limit),
     )

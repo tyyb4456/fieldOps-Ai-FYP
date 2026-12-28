@@ -82,16 +82,13 @@ class SqlKnowledgeRepository:
 
     # --- Upload ---------------------------------------------------------------------------
 
-    def uploaded_since(self, since: datetime) -> int:
+    def uploaded_since(self, since: datetime) -> Sequence[datetime]:
         lock_organization(self._session, self._organization_id)
-        return (
-            self._session.scalar(
-                select(func.count())
-                .select_from(KnowledgeDocVersion)
-                .where(self._own(KnowledgeDocVersion), KnowledgeDocVersion.created_at > since)
+        return self._session.scalars(
+            select(KnowledgeDocVersion.created_at).where(
+                self._own(KnowledgeDocVersion), KnowledgeDocVersion.created_at > since
             )
-            or 0
-        )
+        ).all()
 
     def same_file(self, checksum_sha256: str) -> SameFile | None:
         row = self._session.execute(

@@ -532,6 +532,7 @@ def _search(context: AnswerContext, wanted: Search) -> dict[str, object]:
             asset_manufacturer=None if asset is None else asset.manufacturer,
             asset_model=None if asset is None else asset.model,
             stage="technician_work",
+            asked_by=context.question.actor.user_id,
         ),
         SearchRequest(
             query=wanted.query,

@@ -24,6 +24,7 @@ from app.application.knowledge.retrieval import (
     SearchResult,
     SearchScope,
 )
+from app.application.limits import Limited, Limits, NoLimits
 from app.application.ports import UnitOfWorkFactory
 from app.domain.knowledge.documents import Equipment
 
@@ -55,12 +56,15 @@ class KnowledgeSearch:
         open_unit_of_work: UnitOfWorkFactory,
         embedder: Embedder,
         reranker: Reranker | None = None,
+        limits: Limits | None = None,
     ) -> None:
         self._open_unit_of_work = open_unit_of_work
         self._embedder = embedder
         self._reranker = reranker
+        self._limits = limits or NoLimits()
 
     def search(self, scope: SearchScope, request: SearchRequest) -> SearchResult:
+        self._limits.take(Limited.SEARCHES, scope.asked_by)
         started = time.perf_counter()
         terms = identifiers(request.query)
         model, vector = self._embed(request.query)

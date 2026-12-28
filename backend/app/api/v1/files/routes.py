@@ -6,7 +6,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, Request, Response, status
 
-from app.api.dependencies.context import CurrentActor, IdempotencyKey, UnitOfWorkFactoryDep
+from app.api.dependencies.context import (
+    CurrentActor,
+    IdempotencyKey,
+    SignedInFirst,
+    UnitOfWorkFactoryDep,
+)
 from app.api.v1.errors import ErrorResponse
 from app.api.v1.files.schemas import FileForm, FileList, FileOut
 from app.application.evidence.read import FileContent, GetFileContent, ListComplaintFiles
@@ -15,7 +20,7 @@ from app.application.files import FileStorage
 from app.domain.evidence.rules import MAX_FILE_BYTES, ascii_name
 
 # The body limit lets only the two upload routes be larger than a CSV file.
-router = APIRouter(tags=["files"])
+router = APIRouter(tags=["files"], route_class=SignedInFirst)
 
 
 def _storage(request: Request) -> FileStorage:

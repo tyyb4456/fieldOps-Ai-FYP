@@ -3,9 +3,14 @@ import { ApiError } from '@/lib/api/errors'
 
 const MAX_RETRIES = 2
 
-/** A refusal stays a refusal. Only network and server problems are worth another try. */
+/**
+ * A refusal stays a refusal. Only network and server problems are worth another try. With too many
+ * requests, more of them at once would not help.
+ */
 export function worthRetrying(failures: number, error: Error) {
-  return failures < MAX_RETRIES && error instanceof ApiError && error.isTemporary
+  return (
+    failures < MAX_RETRIES && error instanceof ApiError && error.isTemporary && !error.isTooMany
+  )
 }
 
 export function createQueryClient() {

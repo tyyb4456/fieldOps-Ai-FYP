@@ -103,7 +103,10 @@ async def _handle_app_error(_: Request, exc: Exception) -> JSONResponse:
         logger.info("request refused", extra={"error_code": exc.code, "status": status})
     if status == 500:
         return unexpected_error_response()
-    return error_response(status, exc.code, exc.message, _details(exc))
+    details = _details(exc)
+    seconds = details.get("retry_after_seconds")
+    headers = None if seconds is None else {"Retry-After": str(seconds)}
+    return error_response(status, exc.code, exc.message, details, headers)
 
 
 def _field_name(location: Sequence[object]) -> str:

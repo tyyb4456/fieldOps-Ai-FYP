@@ -24,6 +24,7 @@ from app.application.knowledge.registry import (
     ReadPage,
     VersionRecord,
 )
+from app.application.limits import check_hourly
 from app.application.paging import Page
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
@@ -35,7 +36,6 @@ from app.common.exceptions import (
     InvalidInputError,
     InvalidTransitionError,
     NotFoundError,
-    RateLimitedError,
     ServiceUnavailableError,
     StaleVersionError,
     WarningsNotAcceptedError,
@@ -175,10 +175,13 @@ class _Upload(_KnowledgeUseCase):
                 version_id=UUID(str(earlier.result["version_id"])),
                 operation_id=UUID(str(earlier.result["operation_id"])),
             )
-        if uow.knowledge.uploaded_since(datetime.now(UTC) - _HOUR) >= self._per_hour:
-            raise RateLimitedError(
-                "Too many documents in one hour. Try again later.", details={"remaining": 0}
-            )
+        now = datetime.now(UTC)
+        check_hourly(
+            uow.knowledge.uploaded_since(now - _HOUR),
+            self._per_hour,
+            "Too many documents in one hour.",
+            now=now,
+        )
         if (same := uow.knowledge.same_file(new.checksum_sha256)) is not None:
             raise DuplicateDocumentError(
                 f"This file was uploaded before, as “{same.title}”.",

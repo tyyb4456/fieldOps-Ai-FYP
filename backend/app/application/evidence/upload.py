@@ -19,13 +19,13 @@ from app.application.evidence.checking import EVIDENCE, ask_for_check
 from app.application.evidence.content import CleanFile, clean_file
 from app.application.evidence.ports import EvidenceRecord, NewEvidence
 from app.application.files import FileStorage
+from app.application.limits import check_hourly
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
 from app.application.work_orders.technician import lock_own_work
 from app.common.exceptions import (
     ComplaintStateError,
     FileLimitReachedError,
-    RateLimitedError,
     UploadExpiredError,
     WorkOrderStateError,
 )
@@ -138,11 +138,13 @@ class _Upload:
     ) -> EvidenceRecord:
         if actor.user_id is None:
             raise RuntimeError("only a person uploads a file")
-        since = datetime.now(UTC) - _HOUR
-        if uow.evidence.count_since(actor.user_id, since) >= self._per_hour:
-            raise RateLimitedError(
-                "Too many files in one hour. Try again later.", details={"remaining": 0}
-            )
+        now = datetime.now(UTC)
+        check_hourly(
+            uow.evidence.times_since(actor.user_id, now - _HOUR),
+            self._per_hour,
+            "Too many files in one hour.",
+            now=now,
+        )
         if uow.evidence.count_for_complaint(place.complaint_id) >= FILES_PER_COMPLAINT:
             raise FileLimitReachedError(
                 f"A complaint can have at most {FILES_PER_COMPLAINT} photos and files.",

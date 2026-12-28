@@ -1,24 +1,27 @@
 """Sending a message, and trying again. Both start a run (Doc 09 §8.4)."""
 
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
 from typing import ClassVar
 from uuid import UUID, uuid4
 
 from app.application.context import ActorContext
 from app.application.conversations.ports import NewMessage
 from app.application.conversations.run_ports import NewRun, RunLauncher, RunRecord, StartedRun
+from app.application.limits import check_hourly
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
 from app.common.exceptions import (
     ChatUnavailableError,
     ConversationReadOnlyError,
-    RateLimitedError,
     RunInProgressError,
     RunNotRetryableError,
 )
 from app.domain.conversations.enums import MessageType, RunEventType
 from app.domain.conversations.rules import ConversationAction
 from app.domain.conversations.runs import MESSAGES_PER_HOUR, RunAction, check_message, run_actions
+
+_HOUR = timedelta(hours=1)
 
 
 class _Start:
@@ -69,10 +72,13 @@ class _Start:
             newest = uow.runs.latest(conversation_id)
             if newest is not None and newest.active:
                 raise RunInProgressError(details={"run_id": str(newest.id)})
-            if uow.runs.count_last_hour(actor.user_id) >= self._per_hour:
-                raise RateLimitedError(
-                    "Too many messages in one hour. Try again later.", details={"remaining": 0}
-                )
+            now = datetime.now(UTC)
+            check_hourly(
+                uow.runs.times_since(actor.user_id, now - _HOUR),
+                self._per_hour,
+                "Too many messages in one hour.",
+                now=now,
+            )
             run = uow.runs.add(
                 NewRun(
                     conversation_id=conversation_id,

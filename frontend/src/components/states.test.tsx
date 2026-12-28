@@ -65,6 +65,19 @@ describe('QueryState', () => {
     expect(screen.getByText('Pump')).toBeInTheDocument()
   })
 
+  it('keeps showing data after too many requests, and says when to try again', async () => {
+    const text = 'Too many requests in a short time. Try again in 12 seconds.'
+    const tooMany = new ApiError(429, 'RATE_LIMITED', text)
+    const load = vi.fn().mockResolvedValueOnce(['Pump']).mockRejectedValueOnce(tooMany)
+    const client = show(load)
+    await screen.findByText('Pump')
+
+    await act(() => client.invalidateQueries())
+
+    expect(await screen.findByText(/Try again in 12 seconds/)).toBeInTheDocument()
+    expect(screen.getByText('Pump')).toBeInTheDocument()
+  })
+
   it('hides data that the person may not see any more', async () => {
     const gone = new ApiError(404, 'NOT_FOUND', 'This item was not found.')
     const load = vi.fn().mockResolvedValueOnce(['Pump']).mockRejectedValueOnce(gone)
