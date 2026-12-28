@@ -9,6 +9,7 @@ from uuid import UUID
 from app.application.complaints.ports import AssetFacts, ComplaintRecord
 from app.application.context import ActorContext
 from app.application.lifecycle import create_complaint, open_review
+from app.application.limits import Limited
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
 from app.common.exceptions import (
@@ -224,6 +225,7 @@ def report_problem(
         aggregate_id=complaint.id,
         payload={"complaint_id": str(complaint.id), "review_id": str(review.id)},
     )
+    uow.limits.take(Limited.COMPLAINTS, actor.user_id)
     return complaint
 
 

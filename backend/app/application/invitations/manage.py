@@ -16,6 +16,7 @@ from app.application.invitations.events import (
     ask_worker,
 )
 from app.application.invitations.views import InvitationFilter, InvitationView, PersonAccess
+from app.application.limits import check_hourly
 from app.application.organizations.ports import InvitationTarget
 from app.application.paging import Page
 from app.application.permissions import Permission
@@ -25,7 +26,6 @@ from app.common.exceptions import (
     InvalidInputError,
     InvitationNotOpenError,
     NotFoundError,
-    RateLimitedError,
 )
 from app.domain.organizations.enums import InvitationAction, InviteOutcome
 from app.domain.organizations.invitations import invitation_actions, invitation_state
@@ -59,12 +59,14 @@ class _ManagesInvitations:
 
     def _check_limit(self, uow: UnitOfWork, wanted: int) -> None:
         """Call this before anything else is locked."""
-        used = uow.invitations.requested_since(datetime.now(UTC) - _HOUR)
-        if used + wanted > self._per_hour:
-            raise RateLimitedError(
-                "Too many invitations in one hour. Try again later.",
-                details={"remaining": max(self._per_hour - used, 0)},
-            )
+        now = datetime.now(UTC)
+        check_hourly(
+            uow.invitations.requested_since(now - _HOUR),
+            self._per_hour,
+            "Too many invitations in one hour.",
+            now=now,
+            wanted=wanted,
+        )
 
 
 def _request(uow: UnitOfWork, invitation_id: UUID) -> None:

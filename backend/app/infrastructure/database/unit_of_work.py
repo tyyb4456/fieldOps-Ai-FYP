@@ -6,6 +6,7 @@ from typing import Self
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.context import ActorContext
+from app.application.limits import Limits, NoLimits
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.errors import translate_database_error
@@ -51,7 +52,14 @@ from app.infrastructure.repositories.workflow_runs import (
 class SqlUnitOfWork:
     """Implements ``app.application.ports.UnitOfWork``."""
 
-    def __init__(self, session_factory: sessionmaker[Session], actor: ActorContext) -> None:
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        actor: ActorContext,
+        limits: Limits | None = None,
+    ) -> None:
+        # Only for what a person does. A command or a worker has none.
+        self.limits = limits or NoLimits()
         self._session_factory = session_factory
         self._actor = actor
         self._session: Session | None = None
@@ -124,8 +132,10 @@ class SqlUnitOfWork:
         return TenantRepository(model, self.session, self._actor.organization_id)
 
 
-def unit_of_work_factory(session_factory: sessionmaker[Session]) -> UnitOfWorkFactory:
+def unit_of_work_factory(
+    session_factory: sessionmaker[Session], limits: Limits | None = None
+) -> UnitOfWorkFactory:
     def open_unit_of_work(actor: ActorContext) -> UnitOfWork:
-        return SqlUnitOfWork(session_factory, actor)
+        return SqlUnitOfWork(session_factory, actor, limits)
 
     return open_unit_of_work

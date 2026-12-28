@@ -12,7 +12,6 @@ from PIL import Image
 from app.api.middleware.body_limit import MAX_BODY_BYTES, MAX_UPLOAD_BYTES, UPLOAD_PATHS
 from app.application.evidence.content import clean_file
 from app.common.exceptions import FileTooLargeError, FileTypeNotAllowedError, InvalidInputError
-from app.config import AppEnv, Settings
 from app.domain.complaints.enums import ComplaintStatus
 from app.domain.evidence.enums import EvidenceType
 from app.domain.evidence.rules import (
@@ -29,8 +28,8 @@ from app.domain.evidence.rules import (
     file_kind,
     shown_name,
 )
-from app.main import create_app
 from tests.images import leaks, opened, pdf, photo
+from tests.signed_in import SIGNED_IN, app_for_everybody
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
 
@@ -218,7 +217,7 @@ def test_a_customer_adds_files_while_open_and_drafts_for_a_reopening(
 
 def test_only_the_upload_routes_take_ten_megabytes() -> None:
     assert MAX_BODY_BYTES < MAX_FILE_BYTES < MAX_UPLOAD_BYTES
-    app = create_app(Settings(app_env=AppEnv.TEST, _env_file=None))
+    app = app_for_everybody()
     uploads = {
         context.path
         for context in iter_route_contexts(app.routes)
@@ -232,7 +231,8 @@ def test_only_the_upload_routes_take_ten_megabytes() -> None:
     }
 
     piece = b"x" * 1024 * 1024
-    form = {"Content-Type": "multipart/form-data; boundary=b"}
+    nobody = {"Content-Type": "multipart/form-data; boundary=b"}
+    form = {**nobody, **SIGNED_IN}
     between = piece * (MAX_BODY_BYTES // len(piece) + 1)
     pieces = MAX_UPLOAD_BYTES // len(piece) + 1
     above = piece * pieces
@@ -245,10 +245,11 @@ def test_only_the_upload_routes_take_ten_megabytes() -> None:
         streamed = client.post(
             "/api/v1/complaints/x/files", content=(piece for _ in range(pieces)), headers=form
         )
-        read = client.get("/api/v1/complaints/x/files", headers=form)
+        # Without a sign-in nobody reads it.
+        unread = client.post("/api/v1/complaints/x/files", content=between, headers=nobody)
 
     assert elsewhere.status_code == 413
     assert upload.status_code == 400
     assert too_large.status_code == 413
     assert streamed.status_code == 413
-    assert read.status_code == 401
+    assert unread.status_code == 401

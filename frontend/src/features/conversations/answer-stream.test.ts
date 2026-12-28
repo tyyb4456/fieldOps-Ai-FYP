@@ -178,6 +178,21 @@ it.each([
   expect(asked).toEqual(['start'])
 })
 
+it('waits as long as the server says, and then reads further', async () => {
+  const tooMany = new ApiError(429, 'RATE_LIMITED', 'No.', null, { retry_after_seconds: 40 })
+  const { result, asked, events } = reading([
+    connection([STARTED + delta(2, 'one')]),
+    tooMany,
+    connection([completed(3)]),
+  ])
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(asked).toEqual(['start', 'r1 after 2'])
+
+  expect(await result()).toBe('ended')
+  expect(asked).toEqual(['start', 'r1 after 2', 'r1 after 2'])
+  expect(textOf(events)).toBe('one')
+})
+
 it('does not wait for ever on a dead connection', async () => {
   const { result, asked } = reading([connection([STARTED], 'silent'), connection([completed(2)])])
 

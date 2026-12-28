@@ -654,7 +654,8 @@ def test_only_so_many_messages_in_an_hour(talk: Talk, general: UUID) -> None:
     ):
         with pytest.raises(RateLimitedError) as refused:
             use()
-        assert refused.value.details == {"remaining": 0}
+        assert refused.value.details["remaining"] == 0
+    assert 3500 < int(str(refused.value.details["retry_after_seconds"])) <= 3600
     assert talk.line.launched == []
     # Each person has an own limit, and it ends after an hour.
     talk.send(talk.chats.known_id, "Hello", actor=talk.customer, per_hour=1)

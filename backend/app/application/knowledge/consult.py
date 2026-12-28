@@ -66,6 +66,7 @@ class SearchKnowledge:
                 asset_manufacturer=None if asset is None else asset.manufacturer,
                 asset_model=None if asset is None else asset.model,
                 stage="screen",
+                asked_by=actor.user_id,
             ),
             request,
         )

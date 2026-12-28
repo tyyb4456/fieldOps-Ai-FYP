@@ -14,6 +14,7 @@ from app.application.imports.events import APPLY_EVENT, CHECK_EVENT, IMPORT, ask
 from app.application.imports.ports import ImportRecord, NewImport, RowView
 from app.application.imports.rows import column_names, example_row, required_columns
 from app.application.imports.table import ERROR_COLUMNS, SAVE_AS, read_table, write_table
+from app.application.limits import check_hourly
 from app.application.paging import Page
 from app.application.permissions import Permission
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
@@ -26,7 +27,6 @@ from app.common.exceptions import (
     ImportNotValidatedError,
     InvalidTransitionError,
     NotFoundError,
-    RateLimitedError,
     ServiceUnavailableError,
     StaleVersionError,
 )
@@ -160,10 +160,13 @@ class CreateImport:
         )
         if earlier is not None and earlier.resource_id is not None:
             return earlier.resource_id, False
-        if uow.imports.created_since(datetime.now(UTC) - _HOUR) >= self._per_hour:
-            raise RateLimitedError(
-                "Too many imports in one hour. Try again later.", details={"remaining": 0}
-            )
+        now = datetime.now(UTC)
+        check_hourly(
+            uow.imports.created_since(now - _HOUR),
+            self._per_hour,
+            "Too many imports in one hour.",
+            now=now,
+        )
         import_id = uow.imports.add(new)
         uow.audit.record(
             action="import.uploaded",

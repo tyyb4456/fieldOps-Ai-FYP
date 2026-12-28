@@ -5,7 +5,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, Query, Request, Response, status
 
-from app.api.dependencies.context import CurrentActor, IdempotencyKey, UnitOfWorkFactoryDep
+from app.api.dependencies.context import (
+    CurrentActor,
+    IdempotencyKey,
+    SignedInFirst,
+    UnitOfWorkFactoryDep,
+)
 from app.api.pagination import decode_cursor, next_cursor
 from app.api.v1.complaints.routes import Limit
 from app.api.v1.errors import ErrorResponse
@@ -33,7 +38,7 @@ from app.application.imports.manage import (
 from app.application.paging import Page
 from app.domain.setup.imports import MAX_FILE_BYTES, ImportType, RowAction
 
-router = APIRouter(prefix="/admin/imports", tags=["setup"])
+router = APIRouter(prefix="/admin/imports", tags=["setup"], route_class=SignedInFirst)
 
 
 def _per_hour(request: Request) -> int:

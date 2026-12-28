@@ -4010,6 +4010,11 @@ export interface components {
              */
             remaining?: number | null;
             /**
+             * Retry After Seconds
+             * @description With `RATE_LIMITED`: when to try again. Also in the header `Retry-After`.
+             */
+            retry_after_seconds?: number | null;
+            /**
              * Run Id
              * @description With `RUN_IN_PROGRESS`: the answer that is being written.
              */
@@ -7087,6 +7092,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7186,6 +7193,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7285,6 +7294,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7383,6 +7394,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7484,6 +7497,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7589,6 +7604,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7687,6 +7704,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7787,6 +7806,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7886,6 +7907,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7983,6 +8006,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8083,6 +8108,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8180,6 +8207,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8281,6 +8310,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8384,6 +8415,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8485,6 +8518,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8580,6 +8615,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8683,6 +8720,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8784,6 +8823,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8881,6 +8922,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8978,6 +9021,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9078,6 +9123,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9175,6 +9222,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9278,6 +9327,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9381,6 +9432,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9484,6 +9537,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9587,6 +9642,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9686,6 +9743,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9783,6 +9842,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9886,6 +9947,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9989,6 +10052,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10088,6 +10153,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10185,6 +10252,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10288,6 +10357,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10391,6 +10462,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10494,6 +10567,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10594,6 +10669,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10697,6 +10774,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10800,6 +10879,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10897,6 +10978,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10998,6 +11081,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11093,6 +11178,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11193,6 +11280,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11290,6 +11379,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11393,6 +11484,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11496,6 +11589,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11593,6 +11688,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11714,6 +11811,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11835,6 +11934,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11937,6 +12038,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12036,6 +12139,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12131,6 +12236,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12230,6 +12337,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12327,6 +12436,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12425,6 +12536,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12524,6 +12637,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12625,6 +12740,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12735,6 +12852,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12832,6 +12951,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12933,6 +13054,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13035,6 +13158,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13287,6 +13412,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13536,6 +13663,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13636,6 +13765,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13885,6 +14016,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13989,6 +14122,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14089,6 +14224,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14184,6 +14321,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14284,6 +14423,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14385,6 +14526,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14486,6 +14629,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14586,6 +14731,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14687,6 +14834,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14788,6 +14937,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14888,6 +15039,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14989,6 +15142,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15090,6 +15245,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15191,6 +15348,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15295,6 +15454,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15396,6 +15557,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15495,6 +15658,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15592,6 +15757,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15693,6 +15860,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15794,6 +15963,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15895,6 +16066,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15996,6 +16169,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16096,6 +16271,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16199,6 +16376,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16295,6 +16474,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16393,6 +16574,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16494,6 +16677,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16589,6 +16774,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16690,6 +16877,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16791,6 +16980,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16888,6 +17079,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16989,6 +17182,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17089,6 +17284,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17192,6 +17389,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17294,6 +17493,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17397,6 +17598,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17498,6 +17701,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17595,6 +17800,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17696,6 +17903,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17798,6 +18007,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17899,6 +18110,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17998,6 +18211,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18097,6 +18312,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18194,6 +18411,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18293,6 +18512,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18412,6 +18633,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18509,6 +18732,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18610,6 +18835,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18707,6 +18934,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18810,6 +19039,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18909,6 +19140,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19013,6 +19246,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19167,6 +19402,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19264,6 +19501,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19365,6 +19604,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19503,6 +19744,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19603,6 +19846,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19703,6 +19948,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19803,6 +20050,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19904,6 +20153,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20000,6 +20251,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20104,6 +20357,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20208,6 +20463,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20307,6 +20564,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20404,6 +20663,8 @@ export interface operations {
             /** @description Too many requests in a short time. Try again later. */
             429: {
                 headers: {
+                    /** @description In seconds. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

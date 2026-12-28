@@ -47,7 +47,7 @@ from app.infrastructure.database.models import (
     OutboxEvent,
     WorkOrder,
 )
-from app.infrastructure.repositories.base import TenantRepository
+from app.infrastructure.repositories.base import TenantRepository, lock_person
 from app.infrastructure.repositories.operations import assigned_to
 
 
@@ -188,10 +188,15 @@ class SqlEvidenceRepository:
             EvidenceItem.status != EvidenceStatus.REJECTED,
         )
 
-    def count_since(self, user_id: UUID, since: datetime) -> int:
-        return self._count(
-            EvidenceItem.submitted_by_user_id == user_id, EvidenceItem.created_at >= since
-        )
+    def times_since(self, user_id: UUID, since: datetime) -> Sequence[datetime]:
+        lock_person(self._session, user_id)
+        return self._session.scalars(
+            select(EvidenceItem.created_at).where(
+                EvidenceItem.organization_id == self._actor.organization_id,
+                EvidenceItem.submitted_by_user_id == user_id,
+                EvidenceItem.created_at > since,
+            )
+        ).all()
 
     def _change(self, evidence_ids: Collection[UUID], **values: Any) -> None:
         self._session.execute(

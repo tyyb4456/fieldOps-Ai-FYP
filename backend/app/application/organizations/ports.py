@@ -86,7 +86,7 @@ class InvitationRepository(Protocol):
 
     def lock(self, invitation_id: UUID) -> InvitationRecord: ...
 
-    def requested_since(self, since: datetime) -> int:
+    def requested_since(self, since: datetime) -> Sequence[datetime]:
         """New and resent ones. Until the transaction ends, nobody else in this organization can
         ask for more, so the number stays true."""
         ...

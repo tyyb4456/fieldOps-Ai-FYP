@@ -42,19 +42,14 @@ class SqlImportRepository:
         self._session = session
         self._organization_id = organization_id
 
-    def created_since(self, since: datetime) -> int:
+    def created_since(self, since: datetime) -> Sequence[datetime]:
         lock_organization(self._session, self._organization_id)
-        return (
-            self._session.scalar(
-                select(func.count())
-                .select_from(ImportJob)
-                .where(
-                    ImportJob.organization_id == self._organization_id,
-                    ImportJob.created_at > since,
-                )
+        return self._session.scalars(
+            select(ImportJob.created_at).where(
+                ImportJob.organization_id == self._organization_id,
+                ImportJob.created_at > since,
             )
-            or 0
-        )
+        ).all()
 
     def is_committing(self, import_type: ImportType) -> bool:
         lock_organization(self._session, self._organization_id)

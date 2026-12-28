@@ -378,7 +378,8 @@ class WorkflowLeaseLostError(ServiceUnavailableError):
 
 
 class RateLimitedError(AppError):
-    """``details.remaining`` is how many more are possible now."""
+    """``app.application.limits`` makes them. ``details.remaining`` is how many more are possible
+    now, and ``details.retry_after_seconds`` when to try again."""
 
     default_code = "RATE_LIMITED"
     default_message = "Too many requests. Try again later."

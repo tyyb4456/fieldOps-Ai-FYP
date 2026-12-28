@@ -79,9 +79,10 @@ class EvidenceRepository(Protocol):
         """Every file that counts against the limit: also drafts and unfinished ones."""
         ...
 
-    def count_since(self, user_id: UUID, since: datetime) -> int:
+    def times_since(self, user_id: UUID, since: datetime) -> Sequence[datetime]:
         """Uploads of this person in this organization. The cleanup deletes nothing that is
-        younger than an hour, so it does not lower this number."""
+        younger than an hour, so none is missing. Until the transaction ends, this person cannot
+        upload another one."""
         ...
 
     def finish(self, evidence_id: UUID, status: EvidenceStatus) -> EvidenceRecord:

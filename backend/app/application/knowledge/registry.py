@@ -217,7 +217,7 @@ class FoundText:
 
 
 class KnowledgeRepository(Protocol):
-    def uploaded_since(self, since: datetime) -> int:
+    def uploaded_since(self, since: datetime) -> Sequence[datetime]:
         """Locks the organization, so nobody else counts or uploads at the same moment."""
         ...
 

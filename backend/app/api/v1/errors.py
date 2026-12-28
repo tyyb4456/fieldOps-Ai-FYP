@@ -50,6 +50,10 @@ class ErrorDetails(BaseModel):
     remaining: int | None = Field(
         default=None, description="With `RATE_LIMITED`: how many more are possible now."
     )
+    retry_after_seconds: int | None = Field(
+        default=None,
+        description="With `RATE_LIMITED`: when to try again. Also in the header `Retry-After`.",
+    )
     run_id: UUID | None = Field(
         default=None, description="With `RUN_IN_PROGRESS`: the answer that is being written."
     )
@@ -84,4 +88,7 @@ _MEANINGS = {
 ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     status: {"model": ErrorResponse, "description": meaning}
     for status, meaning in _MEANINGS.items()
+}
+ERROR_RESPONSES[429]["headers"] = {
+    "Retry-After": {"description": "In seconds.", "schema": {"type": "integer"}}
 }

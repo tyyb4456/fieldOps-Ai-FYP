@@ -65,7 +65,10 @@ class RunRepository(Protocol):
 
     def latest(self, conversation_id: UUID) -> RunRecord | None: ...
 
-    def count_last_hour(self, user_id: UUID) -> int: ...
+    def times_since(self, user_id: UUID, since: datetime) -> Sequence[datetime]:
+        """When this person asked. Until the transaction ends, they cannot ask in another chat,
+        so the answer stays true."""
+        ...
 
     def claim(self, run_id: UUID) -> bool:
         """From ``queued`` to ``running``. False when it has ended or somebody else has it."""

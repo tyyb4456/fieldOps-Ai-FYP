@@ -239,23 +239,37 @@ def build_local_app(
     server: FakeKeyServer,
     *,
     xkiro_api_key: SecretStr | None = None,
+    without_limits: bool = False,
 ) -> FastAPI:
     """With a key, the free models answer the customers. Otherwise the stand-in answers, and
     ``devtools.rehearsal`` says how to try the actions of the agent without a model."""
-    app = create_app(
-        Settings(
-            app_env=AppEnv.DEVELOPMENT,
-            database_url=SecretStr(database_url),
-            cors_allowed_origins=[],
-            storage_folder=storage,
-            # Documents can be tried on every computer, with made-up files.
-            malware_scanner=MalwareScanner.FAKE,
-            embedder=EmbedderChoice.FAKE,
-            chat_responder=ChatResponder.AGENT if xkiro_api_key else ChatResponder.STAND_IN,
-            xkiro_api_key=xkiro_api_key,
-            _env_file=None,
-        )
+    settings = Settings(
+        app_env=AppEnv.DEVELOPMENT,
+        database_url=SecretStr(database_url),
+        cors_allowed_origins=[],
+        storage_folder=storage,
+        # Documents can be tried on every computer, with made-up files.
+        malware_scanner=MalwareScanner.FAKE,
+        embedder=EmbedderChoice.FAKE,
+        chat_responder=ChatResponder.AGENT if xkiro_api_key else ChatResponder.STAND_IN,
+        xkiro_api_key=xkiro_api_key,
+        _env_file=None,
     )
+    if without_limits:
+        # The end-to-end tests are quicker than any person.
+        settings = settings.model_copy(
+            update=dict.fromkeys(
+                (
+                    "requests_per_minute",
+                    "searches_per_minute",
+                    "complaints_per_hour",
+                    "notes_per_hour",
+                    "cancellations_per_hour",
+                ),
+                1_000_000,
+            )
+        )
+    app = create_app(settings)
     factory = app.state.session_factory
     if xkiro_api_key is None:
         app.state.runs = RunPool(
@@ -321,6 +335,7 @@ def main() -> None:
             key,
             server,
             xkiro_api_key=settings.xkiro_api_key if options.agent else None,
+            without_limits=options.fresh,
         )
         prepare_people(app.state.session_factory)
         stop = threading.Event()

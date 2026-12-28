@@ -22,11 +22,13 @@ from app.application.conversations.run_ports import Responder
 from app.application.conversations.stand_in import StandInResponder
 from app.application.knowledge.retrieval import KnowledgeRetrieval
 from app.application.knowledge.search import KnowledgeSearch
+from app.application.limits import Limits
 from app.config import ChatResponder, Settings, get_settings
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.knowledge.embedders import build_embedder
 from app.infrastructure.knowledge.rerankers import build_reranker
+from app.infrastructure.limits import build_limits
 from app.infrastructure.llm.models import build_chat_models
 from app.infrastructure.observability.logging import configure_logging
 from app.infrastructure.observability.tracing import turn_tracing_off
@@ -42,6 +44,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.runs.start()
     yield
     app.state.runs.stop()
+    app.state.limits.close()
     app.state.engine.dispose()
 
 
@@ -49,12 +52,13 @@ def _build_responder(
     settings: Settings,
     session_factory: sessionmaker[Session],
     knowledge: KnowledgeRetrieval,
+    limits: Limits,
 ) -> Responder | None:
     # Also when nobody answers: a wrong name should not wait until the chat is switched on.
     profiles = Switches(settings.agents_off, settings.tools_off).profiles()
     if settings.chat_responder is ChatResponder.OFF:
         return None
-    open_unit_of_work = unit_of_work_factory(session_factory)
+    open_unit_of_work = unit_of_work_factory(session_factory, limits)
     if settings.chat_responder is ChatResponder.STAND_IN:
         return StandInResponder(open_unit_of_work)
     models = build_chat_models(settings)
@@ -102,16 +106,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = build_engine(settings)
     app.state.session_factory = build_session_factory(app.state.engine)
+    # Neither does this open one, and without Redis there are no limits.
+    app.state.limits = build_limits(settings)
     app.state.storage = LocalFileStorage(settings.storage_folder)
     # The model for the questions is loaded at the first search, and not here.
     app.state.knowledge = KnowledgeSearch(
         unit_of_work_factory(app.state.session_factory),
         build_embedder(settings),
         build_reranker(settings),
+        limits=app.state.limits,
     )
     app.state.runs = RunPool(
         app.state.session_factory,
-        _build_responder(settings, app.state.session_factory, app.state.knowledge),
+        _build_responder(
+            settings, app.state.session_factory, app.state.knowledge, app.state.limits
+        ),
     )
     # Neither does this: Clerk is first contacted when a token arrives.
     app.state.auth = build_auth(
@@ -129,7 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=[REQUEST_ID_HEADER],
+        expose_headers=[REQUEST_ID_HEADER, "Retry-After"],
     )
 
     register_error_handlers(app)

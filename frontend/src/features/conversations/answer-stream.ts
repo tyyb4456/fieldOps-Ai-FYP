@@ -113,10 +113,7 @@ export async function readAnswer(
       problem = connectionLost()
     } catch (error) {
       signal.throwIfAborted()
-      // CHAT_UNAVAILABLE has a 5xx, but nobody will answer in the next seconds either.
-      if (error instanceof ApiError && (!error.isTemporary || error.code === 'CHAT_UNAVAILABLE')) {
-        throw error
-      }
+      if (error instanceof ApiError && !isWorthWaiting(error, position)) throw error
       problem = error instanceof ApiError ? error : connectionLost()
     } finally {
       signal.removeEventListener('abort', stop)
@@ -124,8 +121,19 @@ export async function readAnswer(
     }
     if (failures >= (position.runId ? WAITS.length : TRIES_TO_START)) throw problem
     onBroken()
-    await pause(WAITS[failures++]!, signal)
+    const wait = (problem.isTooMany && problem.details.retry_after_seconds) || 0
+    await pause(Math.max(WAITS[failures++]!, wait * 1_000), signal)
   }
+}
+
+/**
+ * CHAT_UNAVAILABLE has a 5xx, but nobody will answer in the next seconds either. Too many messages
+ * is a limit for an hour, and the person should know. But an answer that has begun is only read
+ * further: that is limited for a minute at most.
+ */
+function isWorthWaiting(error: ApiError, { runId }: Position) {
+  if (error.isTooMany) return runId !== null
+  return error.isTemporary && error.code !== 'CHAT_UNAVAILABLE'
 }
 
 /** True when the last event came. False when the connection ended before it. */

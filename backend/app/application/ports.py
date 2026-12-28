@@ -23,6 +23,7 @@ from app.application.information_requests.ports import InformationRequestReposit
 from app.application.investigations.ports import ArtifactRepository
 from app.application.invitations.views import InvitationViews
 from app.application.knowledge.registry import KnowledgeRepository
+from app.application.limits import Limits
 from app.application.notifications.email_ports import EmailRepository
 from app.application.notifications.ports import NotificationRepository
 from app.application.operations.ports import OperationalQueries
@@ -123,6 +124,8 @@ class UnitOfWork(Protocol):
     model, a broker, or another external service inside it (Doc 02 §2.17).
     """
 
+    @property
+    def limits(self) -> Limits: ...
     @property
     def outbox(self) -> Outbox: ...
     @property

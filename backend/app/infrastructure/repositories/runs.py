@@ -6,7 +6,7 @@ the run itself, the person who stops it, or the time limit. Only the database's 
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -38,7 +38,7 @@ from app.infrastructure.database.models import (
     InvestigationReport,
     ToolExecution,
 )
-from app.infrastructure.repositories.base import TenantRepository
+from app.infrastructure.repositories.base import TenantRepository, lock_person
 
 
 def _is_active() -> ColumnElement[bool]:
@@ -109,18 +109,15 @@ class SqlRunRepository:
     def latest(self, conversation_id: UUID) -> RunRecord | None:
         return self._one(AgentRun.conversation_id == conversation_id)
 
-    def count_last_hour(self, user_id: UUID) -> int:
-        return (
-            self._session.scalar(
-                self._rows.query()
-                .with_only_columns(func.count(AgentRun.id))
-                .where(
-                    AgentRun.created_by_user_id == user_id,
-                    AgentRun.created_at > func.now() - timedelta(hours=1),
-                )
+    def times_since(self, user_id: UUID, since: datetime) -> Sequence[datetime]:
+        lock_person(self._session, user_id)
+        return self._session.scalars(
+            select(AgentRun.created_at).where(
+                AgentRun.organization_id == self._organization_id,
+                AgentRun.created_by_user_id == user_id,
+                AgentRun.created_at > since,
             )
-            or 0
-        )
+        ).all()
 
     def _change(self, run_id: UUID, *conditions: ColumnElement[bool], **values: Any) -> bool:
         changed = self._session.execute(

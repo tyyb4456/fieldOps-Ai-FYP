@@ -55,6 +55,23 @@ interface Envelope {
   }
 }
 
+/** Something in front of the backend refused it, for example a proxy. It has no text of ours. */
+function tooManyFor(response: Response) {
+  const seconds = Number(response.headers.get('Retry-After')) || null
+  const when = seconds
+    ? seconds > 90
+      ? `in ${Math.ceil(seconds / 60)} minutes`
+      : `in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`
+    : 'in a minute'
+  return new ApiError(
+    429,
+    'RATE_LIMITED',
+    `Too many requests in a short time. Try again ${when}.`,
+    response.headers.get('X-Request-ID'),
+    { retry_after_seconds: seconds },
+  )
+}
+
 /** Waits for the answer. Everything that went wrong becomes an `ApiError`. 204 has no data. */
 export async function send<T>(request: Promise<Answer<T>>): Promise<T> {
   let answer: Answer<T>
@@ -71,6 +88,7 @@ export async function send<T>(request: Promise<Answer<T>>): Promise<T> {
   const { data, response } = answer
   if (response.ok && (data !== undefined || response.status === 204)) return data as T
   const error = (answer.error as Envelope | undefined)?.error
+  if (response.status === 429 && !error?.code) throw tooManyFor(response)
   throw new ApiError(
     response.ok ? 0 : response.status,
     error?.code ?? 'UNKNOWN_ERROR',

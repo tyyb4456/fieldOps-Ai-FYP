@@ -7,9 +7,9 @@ Last update: 2026-12-28
 ## Now
 
 - Phases 0 to 11 are complete and merged to `main`.
-- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Part A, scans and secrets, and Part B, safe files, are merged. Part C, access and audit, is on `feat/p12c-access-and-audit`.
-- **Next: Part D**, limits and abuse. Its plan is accepted.
-- Next free numbers: migration `0037`, ADR `0017`, changelog revision `2.54`.
+- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A (scans and secrets), B (safe files) and C (access and audit) are merged. Part D, limits and abuse, is on `feat/p12d-limits`.
+- **Next: Part E**, logs, state of the background work, and alert rules.
+- Next free numbers: migration `0037`, ADR `0017`, changelog revision `2.55`.
 
 ## Phases
 
@@ -64,6 +64,7 @@ The owner thinks about these only then. The whole list, with what to consider, i
 
 ## Known traps in tests
 
+- The integration tests have no Redis (`db_settings`), so there are no limits for one person. `test_limits` uses the real one. The end-to-end tests have very high limits (`try_it --fresh`).
 - Audit entries cannot be changed or deleted in a test either. Use `SET LOCAL session_replication_role = replica` first, as in `test_demo_seed`.
 - A new endpoint needs a row in `test_access_matrix`, a new use case an audit entry or a reason in `test_audit_coverage`.
 - The test that the process cannot look into its worker is skipped as root, so also in a cloud session. CI runs it.

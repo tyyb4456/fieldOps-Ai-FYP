@@ -364,20 +364,15 @@ class SqlInvitationRepository:
             is_wanted=user.status is not UserStatus.DISABLED and self._is_in_use(invitation),
         )
 
-    def requested_since(self, since: datetime) -> int:
+    def requested_since(self, since: datetime) -> Sequence[datetime]:
         lock_organization(self._session, self._organization_id)
-        return (
-            self._session.scalar(
-                select(func.count())
-                .select_from(AuditEvent)
-                .where(
-                    AuditEvent.organization_id == self._organization_id,
-                    AuditEvent.created_at > since,
-                    AuditEvent.action == INVITATION_REQUESTED,
-                )
+        return self._session.scalars(
+            select(AuditEvent.created_at).where(
+                AuditEvent.organization_id == self._organization_id,
+                AuditEvent.created_at > since,
+                AuditEvent.action == INVITATION_REQUESTED,
             )
-            or 0
-        )
+        ).all()
 
     def add(self, target: InvitationTarget, *, invited_by: UUID | None) -> UUID:
         invitation = UserInvitation(

@@ -204,6 +204,15 @@ class Settings(BaseSettings):
     embedder: EmbedderChoice = EmbedderChoice.OFF
     embedding_models_folder: Path = BACKEND / "knowledge-local" / "models"
 
+    # For each person, counted in Redis (ADR 0016). Without Redis they do not count.
+    requests_per_minute: int = Field(default=300, ge=1)
+    # In the knowledge base, on its page and by the assistant together.
+    searches_per_minute: int = Field(default=20, ge=1)
+    complaints_per_hour: int = Field(default=10, ge=1)
+    notes_per_hour: int = Field(default=20, ge=1)
+    # Of a customer, and reopenings with them.
+    cancellations_per_hour: int = Field(default=10, ge=1)
+
     chat_responder: ChatResponder = ChatResponder.OFF
     # For each person in an organization (ADR 0009).
     messages_per_hour: int = Field(default=MESSAGES_PER_HOUR, ge=1)

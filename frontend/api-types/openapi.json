@@ -165,6 +165,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -337,6 +345,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -474,6 +490,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -628,6 +652,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -774,6 +806,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1023,6 +1063,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1178,6 +1226,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1361,6 +1417,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1514,6 +1578,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1652,6 +1724,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1840,6 +1920,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1977,6 +2065,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2123,6 +2219,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2283,6 +2387,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2465,6 +2577,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2591,6 +2711,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2741,6 +2869,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2969,6 +3105,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3113,6 +3257,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3249,6 +3401,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3414,6 +3574,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3551,6 +3719,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3711,6 +3887,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3871,6 +4055,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4031,6 +4223,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4191,6 +4391,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4362,6 +4570,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4498,6 +4714,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4658,6 +4882,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4818,6 +5050,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4989,6 +5229,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5125,6 +5373,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5284,6 +5540,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5444,6 +5708,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5604,6 +5876,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5764,6 +6044,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5924,6 +6212,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6084,6 +6380,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6220,6 +6524,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6365,6 +6677,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6492,6 +6812,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6683,6 +7011,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6819,6 +7155,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6979,6 +7323,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7139,6 +7491,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7299,6 +7659,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7454,6 +7822,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7614,6 +7990,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7800,6 +8184,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7965,6 +8357,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8092,6 +8492,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8229,6 +8637,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8366,6 +8782,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8521,6 +8945,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8671,6 +9103,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8821,6 +9261,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9033,6 +9481,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9170,6 +9626,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9314,6 +9778,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9498,6 +9970,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9907,6 +10387,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -10319,6 +10807,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -10479,6 +10975,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -10890,6 +11394,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -11060,6 +11572,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -11220,6 +11740,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -11347,6 +11875,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -11534,6 +12070,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -11681,6 +12225,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -11827,6 +12379,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -12014,6 +12574,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -12161,6 +12729,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -12307,6 +12883,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -12494,6 +13078,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -12641,6 +13233,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -12787,6 +13387,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -12934,6 +13542,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -13188,6 +13804,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -13336,6 +13960,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -13508,6 +14140,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -13644,6 +14284,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -13789,6 +14437,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -13935,6 +14591,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -14081,6 +14745,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -14227,6 +14899,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -14392,6 +15072,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -14550,6 +15238,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -14690,6 +15386,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -14845,6 +15549,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -14993,6 +15705,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -15123,6 +15843,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -15327,6 +16055,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -15474,6 +16210,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -15610,6 +16354,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -15754,6 +16506,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -15919,6 +16679,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -16077,6 +16845,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -16234,6 +17010,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -16473,6 +17257,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -16620,6 +17412,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -16756,6 +17556,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -16900,6 +17708,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -17110,6 +17926,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -17258,6 +18082,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -17408,6 +18240,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -17558,6 +18398,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -17693,6 +18541,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -17864,6 +18720,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -18012,6 +18876,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -18169,6 +19041,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -18350,6 +19230,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -18487,6 +19375,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -18647,6 +19543,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -18797,6 +19701,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -18937,6 +19849,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -19273,6 +20193,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -19410,6 +20338,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -19555,6 +20491,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -19705,6 +20649,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -19933,6 +20885,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -20093,6 +21053,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -20252,6 +21220,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -20418,6 +21394,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -20556,6 +21540,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -20726,6 +21718,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -20896,6 +21896,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -21033,6 +22041,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -21170,6 +22186,14 @@
           },
           "429": {
             "description": "Too many requests in a short time. Try again later.",
+            "headers": {
+              "Retry-After": {
+                "description": "In seconds.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -26193,6 +27217,18 @@
             ],
             "title": "Remaining",
             "description": "With `RATE_LIMITED`: how many more are possible now."
+          },
+          "retry_after_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After Seconds",
+            "description": "With `RATE_LIMITED`: when to try again. Also in the header `Retry-After`."
           },
           "run_id": {
             "anyOf": [

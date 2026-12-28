@@ -66,7 +66,7 @@ export function useUploads({ target, draft }: UploadsOptions) {
           change(id, {
             status: 'failed',
             error: known ? messageOf(error) : 'This file was not sent.',
-            retry: !known || error.isTemporary || error.code === 'RATE_LIMITED',
+            retry: !known || error.isTemporary,
           })
         }
       }

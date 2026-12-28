@@ -236,7 +236,7 @@ To see how well a model answers, run `uv run python -m devtools.evaluate` in `ba
 
 To measure the search in manuals, run `uv run python -m devtools.knowledge.load all`, then `uv run python -m devtools.knowledge.measure embed` and `... measure search` in `backend`. It needs PostgreSQL, the manuals of `backend/devtools/knowledge/manuals.json` and two embedding models in `backend/knowledge-local/`, which Git ignores. It calls nobody and stores nothing in the database. Embedding everything with both models and both sizes takes about half an hour, and goes on where it was stopped. Then `uv run python -m devtools.knowledge.built` asks the search of the app itself, which takes about 20 minutes.
 
-Each person can send 60 messages an hour (`MESSAGES_PER_HOUR`). Answers are written by the API itself, so the worker is not needed for them. If you restart the API during an answer, the answer stops, and you can try again.
+Each person can send 60 messages an hour (`MESSAGES_PER_HOUR`). There are limits for requests, searches, complaints, notes and cancellations too (`backend/.env.example`). They are counted in Redis, and without Redis they do not count. Answers are written by the API itself, so the worker is not needed for them. If you restart the API during an answer, the answer stops, and you can try again.
 
 **To switch something off,** for example after a problem, name it in `AGENTS_OFF` or `TOOLS_OFF` in `backend/.env`, and restart the API and the workers: `AGENTS_OFF=admin`, or `TOOLS_OFF=create_complaint,admin.get_complaint_details`. With a wrong name they do not start.
 
