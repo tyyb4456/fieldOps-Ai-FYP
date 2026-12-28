@@ -344,7 +344,8 @@ has to look at them before real customers use the app.
     last 14 days; the last run was more than 48 hours ago; the clocks of worker and database differ by 5 minutes. For the
     app, a clock that jumps by a year looks like a year without a run. Only the clock of the database decides how old
     something is. A row that is older than its organization has a wrong date, and stays.
-99. **The same lock as for backups and migrations.** So never two of them run together.
+99. **The same lock as for backups and migrations.** So never two of them run together. It is given back explicitly, because
+    PostgreSQL ends a closed connection only a moment later, and the next job would skip its turn.
 100. **Small steps, for 4 minutes an hour.** Each kind gets its share of the time. Who works on a row keeps it.
 101. **Files without a row go after 7 days,** when they are few: at most 100, and at most 1% of all files (but 5 are
      always few). Many of them mean that the folder belongs to another database. The folder is read first and then the

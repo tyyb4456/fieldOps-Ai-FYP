@@ -9,9 +9,10 @@ The lock belongs to a connection to the database. When its program dies, it is g
 """
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import DBAPIError
 
 from app.common.exceptions import AppError
 
@@ -20,6 +21,7 @@ LOCK = 0x666F7073
 # How long a migration waits for a lock on a table. Everybody else waits behind it.
 LOCK_WAIT = "5s"
 TAKE = f"SELECT pg_try_advisory_lock({LOCK})"
+GIVE_BACK = f"SELECT pg_advisory_unlock({LOCK})"
 
 
 class SomebodyElseError(AppError):
@@ -37,8 +39,15 @@ def alone(engine: Engine) -> Iterator[None]:
     try:
         if not connection.scalar(text(TAKE)):
             raise SomebodyElseError()
-        yield
+        try:
+            yield
+        finally:
+            # PostgreSQL ends a closed connection a moment later. Whoever comes directly after this
+            # one would still find the lock taken. Without a connection there is no lock either.
+            with suppress(DBAPIError):
+                connection.scalar(text(GIVE_BACK))
     finally:
         # Really closed, and not given back to the pool: the lock belongs to the connection.
-        connection.detach()
+        if not connection.invalidated:
+            connection.detach()
         connection.close()

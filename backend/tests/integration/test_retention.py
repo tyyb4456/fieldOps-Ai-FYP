@@ -20,7 +20,7 @@ from app.commands.__main__ import run
 from app.domain.retention.data import TABLES, Holds, Rule
 from app.domain.retention.rules import Kind, Stop
 from app.infrastructure.database.base import Base
-from app.infrastructure.database.one_at_a_time import SomebodyElseError, alone
+from app.infrastructure.database.one_at_a_time import TAKE, SomebodyElseError, alone
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.repositories.evidence import SqlEvidenceDirectory
 from app.infrastructure.retention.by_age import NotSwitchedError
@@ -632,6 +632,31 @@ def test_never_together_with_a_backup_a_migration_or_another_one(old: OldData) -
     assert old.changed_by(before) == set()
     # The lock does not stay with a connection of the pool.
     assert old.by_age.run()[Kind.COMPLAINTS] == 1
+    with alone(old.engine):
+        pass
+
+
+def test_the_next_one_can_come_directly_afterwards(old: OldData) -> None:
+    """PostgreSQL ends a connection a moment after it was closed. The next regular job found the
+    lock still taken, in one of 70 times, and did nothing for an hour."""
+    is_free: list[Any] = []
+
+    def before_it_closes(*_: Any) -> None:
+        is_free.append(old.sql(TAKE)[0][0])
+        old.sql("SELECT pg_advisory_unlock_all()")
+
+    event.listen(old.engine, "close_detached", before_it_closes)
+    with alone(old.engine):
+        pass
+    assert is_free == [True]
+
+
+def test_a_lock_whose_connection_is_gone_is_no_error(old: OldData) -> None:
+    with alone(old.engine):
+        old.sql(
+            "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory'"
+            " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+        )
     with alone(old.engine):
         pass
 
