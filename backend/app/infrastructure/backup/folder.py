@@ -5,6 +5,7 @@
         database.sealed         pg_dump, with the checkpoints of the workflow
         contents.sealed         the rows of each table, and the files that belong to it
     files/1f/1f3a....sealed     each file of the app once, for all backups that need it
+    erasures/                   what must be deleted again after a restore (``written_down``)
     .part-...                   being made, or left behind by one that broke off
 
 A file of the app never changes under its name, so it is copied only once. Its name here is made

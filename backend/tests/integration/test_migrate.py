@@ -21,7 +21,8 @@ from app.infrastructure.database import migrations
 from tests.integration.databases import alembic_config, temporary_database
 
 pytestmark = pytest.mark.integration
-NEWEST = "0039"
+# From the names of the files, and not from the code that is tested here.
+NEWEST = max(path.name[:4] for path in (BACKEND / "migrations" / "versions").glob("[0-9]*.py"))
 
 
 @pytest.fixture

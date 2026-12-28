@@ -44,9 +44,11 @@ SMALL = frozenset(
         "asset_type_skills",
         "asset_types",
         "assets",
+        "audit_reasons",
         "background_signs",
         "complaint_notes",
         "customer_account_members",
+        "erasures",
         "import_jobs",
         "import_rows",  # Deleted after 30 days.
         "information_requests",
@@ -56,6 +58,8 @@ SMALL = frozenset(
         "prepared_actions",
         "reference_counters",
         "restores",
+        "retention_days",
+        "retention_switch",
         "service_regions",
         "skill_catalog",
         "task_failures",
@@ -86,8 +90,9 @@ CREATE FUNCTION pg_temp.day(i bigint) RETURNS timestamptz LANGUAGE sql STABLE
 
 # ``:n`` complaints, ``:d`` documents.
 _ROWS: dict[str, str] = {
-    "organizations": """(id, name, status)
-        SELECT pg_temp.u('o', i), 'Org ' || i, 'active' FROM generate_series(0, 3) i""",
+    "organizations": """(id, name, status, created_at)
+        SELECT pg_temp.u('o', i), 'Org ' || i, 'active', now() - interval '10 years'
+        FROM generate_series(0, 3) i""",
     "users": """(id, email, display_name, status)
         SELECT pg_temp.u('usr', i), 'u' || i || '@example.com', 'Person ' || i, 'active'
         FROM generate_series(0, 4199) i""",
@@ -102,9 +107,10 @@ _ROWS: dict[str, str] = {
         SELECT pg_temp.u('ca', i), pg_temp.u('o', i % 4), 'C' || i, 'Customer ' || i, 'active', 1
         FROM generate_series(0, 3999) i""",
     "conversations": """(id, organization_id, scope, role_context, created_by_user_id, channel,
-            status, version, linked_complaint_id, purpose)
+            status, version, linked_complaint_id, purpose, created_at, last_activity_at)
         SELECT pg_temp.u('conv', i), pg_temp.u('o', i % 4), 'complaint', 'customer',
-            pg_temp.u('usr', 200 + i % 4000), 'web', 'closed', 1, pg_temp.u('c', i), 'intake'
+            pg_temp.u('usr', 200 + i % 4000), 'web', 'closed', 1, pg_temp.u('c', i), 'intake',
+            pg_temp.day(i), pg_temp.day(i)
         FROM generate_series(0, :n / 2 - 1) i""",
     "complaints": """(id, organization_id, reference, customer_account_id, created_by_user_id,
             conversation_id, description, symptoms, status, version, priority, reopen_count,
@@ -221,9 +227,10 @@ _ROWS: dict[str, str] = {
                 pg_temp.u('c', i)), pg_temp.day(i)
         FROM generate_series(0, :n - 1) i, generate_series(1, 15) g""",
     "idempotency_records": """(id, organization_id, actor_type, actor_id, operation, key,
-            request_fingerprint, status, completed_at)
+            request_fingerprint, status, completed_at, created_at)
         SELECT gen_random_uuid(), pg_temp.u('o', i % 4), 'user', pg_temp.u('usr', i % 4000),
-            'complaint.create', gen_random_uuid()::text, md5(i::text), 'completed', now()
+            'complaint.create', gen_random_uuid()::text, md5(i::text), 'completed', now(),
+            pg_temp.day(i)
         FROM generate_series(0, :n * 3 - 1) i""",
     "notifications": """(id, organization_id, recipient_user_id, role, type, source_id,
             complaint_id, created_at)

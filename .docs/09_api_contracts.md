@@ -790,6 +790,10 @@ The response also includes `allowed_actions`, the closing fields, and
 Admins also get `pending_reviews`: the ID and type of every review of this
 complaint that waits for a decision.
 
+`content_deleted_at` is set when the words and files of the complaint are gone, 24 months after its
+end or on request (Doc 03 §12). Then `description` and the other texts are empty, and the lists of
+notes and files have nothing in them. Everything else is as before. Lists have the field too.
+
 ### 10.2a Read what was done
 
 ``` http
@@ -1885,7 +1889,7 @@ controlled by public graph endpoints. - PostgreSQL business state is
 authoritative. - Idempotency and concurrency controls for mutations.
 
 Still to finalize: - Exact endpoint inventory based on frontend screens
-and use cases. - Conversation lifecycle (archive/delete deferred until a retention policy exists). - Upload provider and direct-upload mechanism. -
+and use cases. - Conversation lifecycle (chats go by their age, Doc 03 §12; nobody can delete one by hand). - Upload provider and direct-upload mechanism. -
 Confirmation UX. - DTOs and exact pagination
 strategy. - Internal tool schemas
 and error mapping. - API versioning policy for future breaking changes.
@@ -1946,7 +1950,7 @@ These endpoints let admins put the data that technician ranking depends on into 
 - There are no hard deletes. Use `active` or `status` changes.
 - A catalog `code` is 2 to 40 letters, digits, `_` or `-`, unique within the organization, and fixed after creation, because CSV files match on it.
 - Lists use the cursor pagination and allowlisted filters of §18. They have a fixed order, and `q` finds a part of a name or a reference.
-- In a `PATCH`, a field that is not sent stays as it is, and `null` clears it where that is possible. An optional `reason` is saved in the audit log when the `status` changes.
+- In a `PATCH`, a field that is not sent stays as it is, and `null` clears it where that is possible. An optional `reason` is saved beside the audit entry when the `status` changes (Doc 03 §12).
 - Every change of §26.2 to §26.4 gives the same answer: `id`, `version`, `change` (`created`, `updated`, `unchanged`), and `warnings` (`duplicate_serial_number`, `person_details_kept`: the name and phone of a person who has signed in are their own). Adding time off returns only the `id`, and cancelling it returns `204`.
 - New error codes (the envelope is §7):
 

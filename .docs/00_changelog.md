@@ -1123,3 +1123,21 @@ Part F of Phase 12 (ADR 0016, decisions 66 to 85). Migrations 0038 and 0039. New
 | Three new alerts: `backup_old`, `files_missing`, `restore_open` | 11 §16.5, the guide |
 | A server changes its database only with `migrate`; rules for new migrations, with a test | 03 §13 |
 | Doc 12, Phase 11, still asked for a cloud store before a server is used | 12 |
+
+## Revision 2.57 -- Phase 12, how long data is kept
+
+Part G of Phase 12 (ADR 0016, decisions 86 to 111). Migrations 0040 to 0043. New setting: `CONTENT_RETENTION_MONTHS`. New commands: `retention` and `erase`. In the API contract, complaints have `content_deleted_at`. No new package.
+
+| Decision | Where |
+|---|---|
+| One list of all data, with how long it is kept; a test finds what is missing | 03 §12, ADR 0016 |
+| Everything typed about a complaint goes with its files 24 months after its end, and not only files and chats | 03 §12, ADR 0016 |
+| The complaint stays with number, dates and status, so numbers stay right | 03 §12 |
+| Agent runs, records of tools and prepared actions stay with their chat, and not 30 days | 03 §12, ADR 0016 |
+| No words and names of people in audit entries; before, Doc 03 §12 said so, and the code did not | 03 §4.19, §12, 11 §10.4 |
+| Old data is only counted until somebody switches the deletion on; a wrong clock or a much larger number stops it | 08 §15, 11 §17.2 |
+| The records of a workflow stay as long as it waits | 03 §6, 06 §8 |
+| Files without a row, and files that were only half written, are deleted | 11 §9.4 |
+| Deleting a person or a customer on request, also at Clerk, and again after a restore | 11 §15.5, §17.5, the new guide |
+| Two new alerts: `deletion_stopped` and `erasure_open` | 11 §16.5, the guide |
+| Questions for a lawyer, and smaller photos, are in the list "After development is complete" | 12 |

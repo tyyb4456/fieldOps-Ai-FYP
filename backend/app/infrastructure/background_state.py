@@ -33,16 +33,20 @@ from app.domain.knowledge.documents import OPEN_JOBS
 from app.domain.notifications.emails import AFTER_RESTORE
 from app.domain.notifications.enums import EmailStatus
 from app.domain.organizations.enums import InvitationStatus
+from app.domain.retention.rules import Stop
 from app.domain.setup.imports import AT_WORK
 from app.domain.workflows.enums import WorkflowExecutionStatus
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.models import (
+    Erasure,
     EvidenceItem,
     ImportJob,
     IngestionJob,
     NotificationEmail,
     OutboxEvent,
     Restore,
+    RetentionDay,
+    RetentionSwitch,
     TaskFailure,
     UserInvitation,
     WorkflowRun,
@@ -60,6 +64,7 @@ from app.infrastructure.execution.signs import (
     queue_sign,
     seen,
 )
+from app.infrastructure.retention.by_age import BY_AGE
 
 logger = logging.getLogger(__name__)
 
@@ -155,6 +160,32 @@ class _Questions:
             select(func.now() - Restore.restored_at).where(Restore.released_at.is_(None))
         )
         return {"open_restore": since}
+
+    def deletions(self) -> dict[str, object]:
+        """Of old data, and of what somebody has asked for (ADR 0016)."""
+        switch = self.session.get(RetentionSwitch, BY_AGE)
+        is_on = switch is not None and switch.is_on
+        why = []
+        if switch is not None and switch.stopped is not None:
+            known = {stop.value: stop.words for stop in Stop}
+            why.append(known.get(switch.stopped, switch.stopped))
+        if is_on:
+            newest = select(func.max(RetentionDay.day)).scalar_subquery()
+            kinds = self.session.scalars(
+                select(RetentionDay.kind)
+                .where(RetentionDay.day == newest, ~RetentionDay.is_fine)
+                .order_by(RetentionDay.kind)
+            ).all()
+            if kinds:
+                why.append(f"{Stop.MUCH_MORE.words} ({', '.join(kinds)})")
+        return {
+            "deletion_stopped": tuple(why),
+            "erasures": self._hanging(
+                Erasure.requested_at,
+                or_(Erasure.finished_at.is_(None), Erasure.provider_done_at.is_(None)),
+            ),
+            "switched_off": () if is_on else ("deletion of old data",),
+        }
 
     def events(self) -> dict[str, object]:
         pending = OutboxEvent.status == OutboxStatus.PENDING
@@ -320,10 +351,11 @@ def _ask_all(
     values: dict[str, Any] = {}
     hanging: dict[Work, Hanging] = {}
     waits: dict[str, int] = {}
+    off: tuple[str, ...] = facts.switched_off
     not_known: list[str] = []
     for name in (
         "signs", "events", "failed_tasks", "workflows", "emails", "invitations", "imports",
-        "documents", "file_checks", "restores",
+        "documents", "file_checks", "restores", "deletions",
     ):  # fmt: skip
         if time.monotonic() > end:
             not_known.append(name)
@@ -342,10 +374,18 @@ def _ask_all(
             not_known.append(name)
             continue
         waits.update(found.pop("waits", {}))
+        off += found.pop("switched_off", ())
         for key, value in found.items():
             if isinstance(key, Work):
                 if value is not None:
                     hanging[key] = value
             else:
                 values[key] = value
-    return replace(facts, **values, hanging=hanging, waits=waits, not_known=tuple(not_known))
+    return replace(
+        facts,
+        **values,
+        hanging=hanging,
+        waits=waits,
+        switched_off=off,
+        not_known=tuple(not_known),
+    )

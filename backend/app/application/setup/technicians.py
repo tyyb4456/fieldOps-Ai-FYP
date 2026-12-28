@@ -56,6 +56,9 @@ from app.domain.technicians.enums import (
     TimeOffSource,
 )
 
+# In the audit it only says that it was changed.
+_PRIVATE = ("employee_ref",)
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TechnicianInput:
@@ -110,7 +113,7 @@ def save_technician(
             uow, technician, clean_email(None if email is KEEP else email)
         )
         values["status"] = technician.status
-        return save(uow, table, "technician", None, values)
+        return save(uow, table, "technician", None, values, private=_PRIVATE)
 
     person_changed, warnings = update_person(
         uow,
@@ -119,7 +122,7 @@ def save_technician(
         name=technician.name,
         phone=technician.phone,
     )
-    result = save(uow, table, "technician", existing, values)
+    result = save(uow, table, "technician", existing, values, private=_PRIVATE)
     if person_changed and result.change is Change.UNCHANGED:
         result = replace(result, change=Change.UPDATED)
     switch = _change_status(uow, existing, technician.status, edit.reason)
@@ -390,13 +393,8 @@ def _add_time_off(
         action="technician.time_off_added",
         resource_type="technician",
         resource_id=technician_id,
-        # The note can be private, so it is not copied here.
-        changes={
-            "time_off_id": time_off_id,
-            "starts_at": time_off.period.start,
-            "ends_at": time_off.period.end,
-            "kind": time_off.kind,
-        },
+        # Not when, why or with which note. It can be a sick leave, and an entry stays for years.
+        changes={"time_off_id": time_off_id},
     )
     uow.idempotency.complete(
         operation=operation, key=idempotency_key, resource_id=time_off_id, result={}

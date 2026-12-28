@@ -37,6 +37,7 @@ from app.domain.organizations.enums import (
     StaffRole,
     UserStatus,
 )
+from app.domain.retention.requests import ErasureKind
 from app.domain.setup.imports import ImportStatus, ImportType, RowAction
 from app.domain.technicians.enums import Proficiency, TimeOffKind, TimeOffSource
 from app.domain.work_orders.enums import (
@@ -57,6 +58,7 @@ from app.infrastructure.database.models import (
     AssetType,
     AssetTypeSkill,
     AuditEvent,
+    AuditReason,
     Complaint,
     ComplaintNote,
     ComplaintStatusHistory,
@@ -65,6 +67,7 @@ from app.infrastructure.database.models import (
     Conversation,
     CustomerAccount,
     CustomerAccountMember,
+    Erasure,
     EventReceipt,
     EvidenceItem,
     IdempotencyRecord,
@@ -107,6 +110,14 @@ from app.infrastructure.database.models import (
     WorkOrderUpdate,
 )
 from app.infrastructure.database.unit_of_work import SqlUnitOfWork
+
+
+def typed_reason(session_factory: sessionmaker[Session], entry: AuditEvent) -> str | None:
+    """What a person typed. It is beside the entry, which nobody can delete (ADR 0016)."""
+    assert entry.reason is None
+    with session_factory() as session:
+        found = session.get(AuditReason, entry.id)
+        return None if found is None else found.text
 
 
 @dataclass
@@ -625,6 +636,17 @@ def build_world(session_factory: sessionmaker[Session]) -> World:
                 resource_type="complaint",
                 resource_id=complaint.id,
                 outcome="succeeded",
+            )
+        )
+        add(AuditReason(text="It works again."))
+        # Everything about it is done, so no regular job has to do anything.
+        add(
+            Erasure(
+                kind=ErasureKind.PERSON,
+                record_id=uuid4(),
+                requested_at=datetime.now(UTC),
+                finished_at=datetime.now(UTC),
+                provider_done_at=datetime.now(UTC),
             )
         )
         uow.commit()

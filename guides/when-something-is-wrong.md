@@ -216,6 +216,29 @@ Warning after 10 minutes, critical after 4 hours.
 
 **It is over when** `restore finish` has worked.
 
+### `deletion_stopped`
+
+Warning, at once.
+
+**What it means.** Old data is no longer deleted, because something looks wrong: the clock, or a number that is suddenly much larger. It stops before it deletes anything more, and nobody who works in the app notices it.
+
+**Do first.** `uv run python -m app.commands retention show`. It says why, and which date and which numbers it sees. `delete-data.md`, "When it has stopped", says what to check. Then `retention approve`, or `retention off`.
+
+**It is over when** the next hourly run has worked.
+
+### `erasure_open`
+
+Warning after 1 hour, critical after 3 days.
+
+**What it means.** Somebody has asked for the deletion of their data, and a part of it is still there. It was promised to them.
+
+**Do first.** `uv run python -m app.commands erase list` shows which part.
+
+- `at Clerk: OPEN`: Clerk did not answer, or `CLERK_SECRET_KEY` is missing. It is tried again every 10 minutes. You can also delete the account in the dashboard of Clerk by hand.
+- `here: OPEN`: a complaint of this person is open again after a restore. `erase person ID` names it. An admin has to cancel it in the app, and then the rest goes by itself.
+
+**It is over when** both parts say `done`.
+
 ## Look into the logs
 
 Every program writes one line of JSON for each thing that happens, to its standard output. There are no names, texts, file names or addresses in it, only IDs. The text of an error is not in it either, only its kind and the place in the code.

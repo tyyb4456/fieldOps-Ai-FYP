@@ -235,7 +235,7 @@ What the assistant has prepared and the customer confirms with a button on a car
 
 **complaints** - ID (PK), organization ID (FK), human-readable reference (unique per organization) - customer account ID, initiating user ID, conversation ID - asset ID (nullable if
 permitted) - complaint description/validated summary -
-severity (`safety_risk`, `not_working`, `partly_working`, `minor`; reported by the customer, optional, an admin can correct it) - priority (`low`, `normal`, `high`, `urgent`; set by an admin, default `normal`; never derived from the severity) - status (canonical enum, §4.6), `status_changed_at` (when it got its current status; the time of the transaction that added its newest status history row; the admin's lists of complaints that wait too long use it, ADR 0012), created/updated timestamps
+severity (`safety_risk`, `not_working`, `partly_working`, `minor`; reported by the customer, optional, an admin can correct it) - priority (`low`, `normal`, `high`, `urgent`; set by an admin, default `normal`; never derived from the severity) - status (canonical enum, §4.6), `status_changed_at` (when it got its current status; the time of the transaction that added its newest status history row; the admin's lists of complaints that wait too long use it, ADR 0012), created/updated timestamps, `content_deleted_at` (since then its words and files are gone, §12; migration 0040)
 
 **reference_counters** - ID, organization ID, `prefix` (`FO` for complaints, `WO` for work orders), last number used.
 Unique on (organization, prefix). The row is locked while a number is taken, so no number is used twice.
@@ -785,6 +785,21 @@ Customers can add notes while the complaint is in any status from `pending_admin
 
 **Possible duplicate rule** (deterministic, no AI): another complaint in the same customer account with the same asset that is open, is in `awaiting_customer_confirmation`, or was completed within the reopen window. Complaints that were `rejected` or `cancelled` never match. If the new complaint has no asset, no automatic check runs. A follow-up never matches the complaint that it follows up, because that link already says how they belong together; it is still compared with all others. Admins can still mark a duplicate by hand. A duplicate marked by an admin must be in the same customer account as the original, and the original must not itself be cancelled.
 
+### 4.19 Keeping and deleting
+
+Built in Phase 12, Part G (migration 0040, ADR 0016).
+
+**audit_reasons** - ID (the one of the audit entry; no foreign key), organization ID, `text`, created at. What a person
+typed as the reason of an entry. The entry itself has only our own codes, because nobody can delete it for 36 months.
+
+**erasures** - ID, organization ID, `kind` (`person`, `customer`), `record_id`, `requested_at`, `finished_at` (everything of
+ours is gone), `clerk_user_id` and `clerk_invitation_ids` (what is still to be deleted at Clerk; empty afterwards),
+`provider_done_at`. Who has asked for the deletion of their data. The same is written down next to the backups first.
+
+**retention_switch** - one row for the whole server: `is_on`, `changed_at`, `looked_at` (the last run), `stopped` (why nothing
+is deleted at the moment). **retention_days** - `kind` and `day` (PK), `due` (the largest number of the day), `deleted`,
+`is_fine` (false: much more than usual, and nobody has said yes to it). Kept for 30 days. Neither is a tenant table.
+
 ## 5. Relationships
 
 -   Organization 1 → many members, customer accounts, technician
@@ -831,6 +846,10 @@ Do not use semantic similarity as the idempotency mechanism. Similar
 reports can be legitimate. Similarity-based duplicate detection may be a
 separate advisory feature.
 
+A record is deleted after 30 days. One of a workflow stays until its run has ended: a run can wait for a person for months,
+and then does its last step again. One of something that the assistant has saved from a chat stays as long as the chat
+(ADR 0016).
+
 ## 7. Transactional Outbox
 
 For a committed business change that must trigger a notification, Celery
@@ -856,7 +875,9 @@ dispatcher's claim expire (Doc 08 §6.3).
 the worker task, later for example a workflow run), created at. Unique for an
 event and its consumer. A consumer saves it in the same transaction as the
 result of its work, and skips an event that already has one. There is no
-link to `outbox_events`, so that old events can be deleted (ADR 0008).
+link to `outbox_events` (ADR 0008). An event is deleted 30 days after it was sent, together with its
+receipts in one transaction. An event of the workflow without a receipt stays while its complaint is
+open, because somebody may have to send it again.
 
 Examples: complaint awaiting approval, decision recorded, assignment
 proposed/decided, technician update submitted, report ready for review,
@@ -982,10 +1003,7 @@ Capture actor, action, target, timestamp, request/correlation ID, and
 minimal relevant before/after values. Do not log credentials, tokens, or
 unnecessary sensitive content.
 
-Define retention/deletion rules for conversation messages, attachments,
-audit events, and customer data. Preserve records required by
-legal/business policy. Deletion should be controlled and auditable, not
-an accidental cascade.
+Deletion is controlled and in the audit, and never an accidental cascade.
 
 **Audit entries stay as they are (Phase 12, Part C, ADR 0016).** Two triggers on `audit_events` refuse every
 `UPDATE` and `TRUNCATE`, and every `DELETE` of an entry that is younger than 36 months. This also holds for direct
@@ -993,6 +1011,43 @@ SQL and for the owner of the table. So the regular deletion (Part G) needs no wa
 cannot reach the entries either: the foreign keys of `audit_events` have no `ON DELETE`, so an organization or a person
 with entries cannot be deleted. Whoever owns the table can still switch a trigger off. Only a second database user
 prevents that (Part I). A migration that has to correct entries switches the trigger off, and says so in its text.
+
+**No words of people in an entry (Part G).** What a person types as a reason is in `audit_reasons` (§4.19). Names and references
+of customers, serial numbers, and the kind and dates of a leave are not in `changes`. Entries from before migration 0040 keep
+theirs.
+
+### How long everything is kept
+
+Built in Phase 12, Part G (ADR 0016, decisions 86 to 111). The list for programs is `app/domain/retention/data.py`, with every
+column. Tests fail when a table or a column with text is missing there, or a table here. "The end" is the moment when the
+complaint last became completed, cancelled or rejected (`status_changed_at`).
+
+| Tables | How long | Then |
+|---|---|---|
+| `complaints`, `complaint_status_history`, `approval_requests`, `approval_decisions`, `work_orders`, `technician_assignments`, `work_order_blockers`, `completion_submissions`, `information_requests`, `information_responses`, `investigation_reports`, `technician_recommendations` | 24 months after the end | The words are emptied, the row stays |
+| `complaint_notes`, `work_order_updates` | 24 months after the end | Deleted |
+| `evidence_items`, with the file and its preview | 24 months after the end | Deleted |
+| `completion_reports` | Stay, as the history of the equipment | Emptied on request |
+| `conversations`, `messages`, `agent_runs`, `tool_executions`, `prepared_actions` | 24 months after the end of the complaint and 30 days after the last message; without a complaint 24 months after the last message | Deleted |
+| `agent_run_events` | 24 hours | Deleted |
+| `notifications`, `notification_emails` | 90 days | Deleted |
+| `import_jobs`, `import_rows`, with the file | 30 days after the end of the import | The file, its name and the rows are deleted; the counts stay |
+| `technician_time_off` | 12 months after its last day | Deleted |
+| `audit_events` | 36 months | Deleted |
+| `audit_reasons` | 24 months | Deleted |
+| `outbox_events`, `event_receipts` | 30 days after sending | Deleted together |
+| `idempotency_records` | 30 days (§6) | Deleted |
+| `task_failures` | 30 days after they were solved | Deleted; open ones stay |
+| `retention_days` | 30 days | Deleted |
+| `users`, `organization_members`, `customer_accounts`, `customer_account_members`, `user_invitations`, `assets`, `technician_profiles` | Until somebody asks | Emptied, the row stays |
+| `technician_skills`, `technician_regions`, `technician_work_hours` | As long as the technician | Deleted on request |
+| `workflow_runs`, `workflow_leases` | With the complaint; nothing about people | Stay |
+| `knowledge_documents`, `knowledge_document_models`, `knowledge_doc_versions`, `knowledge_pages`, `knowledge_chunks`, `ingestion_jobs` | An admin decides (ADR 0014) | Stay |
+| `organizations`, `skill_catalog`, `service_regions`, `asset_types`, `asset_type_skills`, `work_order_required_skills`, `reference_counters`, `background_signs`, `restores`, `retention_switch`, `erasures` | Nothing about people | Stay |
+
+24 months is the setting `CONTENT_RETENTION_MONTHS`. Nothing is deleted before somebody has switched it on
+(`guides/delete-data.md`). An open complaint is never touched, and neither is an ended one while an open one belongs to it or
+while it can be reopened.
 
 ## 13. Migrations
 
@@ -1085,6 +1140,10 @@ immediately.
   task_failures              Durable failed-task records
   background_signs           Signs of life of the background work
   restores                   When the database came back from a backup
+  audit_reasons              What people typed beside an audit entry
+  erasures                   Deletions that somebody has asked for
+  retention_switch           Whether old data is really deleted
+  retention_days             How much was due on each day
   workflow_runs              Business-linked workflow metadata
   workflow_leases            Execution lock per workflow run
   idempotency_records        Duplicate request protection
@@ -1112,7 +1171,7 @@ immediately.
 
 1.  Audit data requirements. The periods are in ADR 0016.
 
-Backups are in Doc 11 §15. How long data is kept is decided and built in Phase 12, Part G (ADR 0016). Until then files stay in a local folder. A cloud store is needed only for several machines.
+Backups are in Doc 11 §15. How long data is kept is in §12. Files are in a local folder. A cloud store is needed only for several machines.
 
 ## 16. Summary
 

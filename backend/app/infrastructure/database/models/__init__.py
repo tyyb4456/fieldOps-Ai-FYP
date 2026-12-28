@@ -54,6 +54,12 @@ from app.infrastructure.database.models.reliability import (
     WorkflowLease,
     WorkflowRun,
 )
+from app.infrastructure.database.models.retention import (
+    AuditReason,
+    Erasure,
+    RetentionDay,
+    RetentionSwitch,
+)
 from app.infrastructure.database.models.technicians import (
     ServiceRegion,
     Skill,
@@ -82,6 +88,7 @@ __all__ = [
     "AssetType",
     "AssetTypeSkill",
     "AuditEvent",
+    "AuditReason",
     "BackgroundSign",
     "Complaint",
     "ComplaintNote",
@@ -91,6 +98,7 @@ __all__ = [
     "Conversation",
     "CustomerAccount",
     "CustomerAccountMember",
+    "Erasure",
     "EventReceipt",
     "EvidenceItem",
     "IdempotencyRecord",
@@ -114,6 +122,8 @@ __all__ = [
     "PreparedAction",
     "ReferenceCounter",
     "Restore",
+    "RetentionDay",
+    "RetentionSwitch",
     "ServiceRegion",
     "Skill",
     "TaskFailure",

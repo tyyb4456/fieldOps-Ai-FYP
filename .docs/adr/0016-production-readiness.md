@@ -301,6 +301,114 @@ less than 2 seconds.
   so. Part G has to write down deletions that somebody asks for.
 - Nobody has tried a backup and a restore on Windows yet.
 
+### Part G as built
+
+The owner accepted the plan of this part with its defaults on 2026-12-28. Questions about the law are open: a lawyer
+has to look at them before real customers use the app.
+
+**What is kept**
+
+86. **One list of all data, in the code** (`app/domain/retention/data.py`): every table and every column with text, what is
+    in it about people, how long it stays, and what happens then. A test fails when one is missing. The search after a
+    deletion on request reads the same list.
+87. **A complaint ends when its status last became completed, cancelled or rejected** (`status_changed_at`).
+    `completed_at` is wrong after a reopening that was rejected.
+88. **Everything that was typed about a complaint goes with its files, after 24 months.** Decision 10 spoke only of files
+    and chats, but descriptions, notes, answers, reasons and reports have words of people too. What the customer reads
+    about the finished job stays. An admin has checked each line of it, and it is the history of the equipment.
+89. **The complaint itself stays,** with number, dates, status, equipment, and who did what. So lists and numbers stay
+    right. The rows of files are deleted with the files, so nothing is reported as missing.
+90. **What is still needed is not touched:** an open complaint, an ended one while an open one belongs to it, and one that
+    can still be reopened. A chat goes only 30 days after its last message. One without a complaint goes 24 months after
+    it.
+91. **No words of people in the audit.** An entry cannot be deleted for 36 months. So what people type as a reason is in a
+    table of its own (`audit_reasons`), and the entry has only our own codes. Names and references of customers, serial
+    numbers, and the kind and the dates of a leave are not in it any more. Older entries keep theirs. There are no real
+    customers yet, so nobody is harmed.
+92. **Agent runs, records of tools and prepared actions stay with their chat,** and not 30 days as decision 10 said. The
+    messages point to them, and the chat shows them.
+93. **Events go together with their receipts,** in one statement. An event of the workflow that nobody has handled stays
+    while its complaint is open.
+94. **The records against repeated requests stay as long as a workflow waits.** Without them, a run that waits for more than
+    30 days fails with `DUPLICATE_RESOURCE` when it is woken. It was tried.
+95. **Leave goes 12 months after its last day,** because it can be a sick leave.
+96. **People and customers stay until somebody asks,** also when they are switched off. `retention show` counts them. For
+    manuals an admin decides, as before (ADR 0014).
+
+**The regular deletion**
+
+97. **A switch in the database, and not a setting.** Nobody can switch it on by copying a file, and off counts at once. For
+    "on" a person types the total that they have just read; it may differ a little, because every minute something gets
+    old. Every organization gets an audit entry.
+98. **Three things stop it, until a person approves:** more than 500 are due and that is ten times more than on any of the
+    last 14 days; the last run was more than 48 hours ago; the clocks of worker and database differ by 5 minutes. For the
+    app, a clock that jumps by a year looks like a year without a run. Only the clock of the database decides how old
+    something is. A row that is older than its organization has a wrong date, and stays.
+99. **The same lock as for backups and migrations.** So never two of them run together. It is given back explicitly, because
+    PostgreSQL ends a closed connection only a moment later, and the next job would skip its turn.
+100. **Small steps, for 4 minutes an hour.** Each kind gets its share of the time. Who works on a row keeps it.
+101. **Files without a row go after 7 days,** when they are few: at most 100, and at most 1% of all files (but 5 are
+     always few). Many of them mean that the folder belongs to another database. The folder is read first and then the
+     database, so a file whose row comes at that moment stays.
+
+**On request**
+
+102. **A command, and no button.** It is rare and cannot be taken back. It first shows everything, and the code for "yes" is
+     made from what it has shown.
+103. **The rows of people and customers are emptied and not deleted,** because the audit points to them. The name becomes
+     "Deleted person 3f2a91", and the address one that nobody can own. An invitation to the old address makes a new
+     person.
+104. **Of a contact person everything goes that was written about the complaints that they have reported,** also by others.
+     **Of a technician or an admin the words about jobs stay,** without the name, until the complaint is old: they belong
+     to somebody else's equipment.
+105. **First outside of the database, and then in it.** The request is written next to the backups, only with IDs. If that
+     does not work, nothing is deleted. The file is not encrypted, because without the database the IDs say nothing.
+106. **`restore` deletes again, and not `restore finish`** as the plan of Part F thought. The workers run before `finish`. It
+     checks that everything was done again, and refuses otherwise.
+107. **A complaint that is open again after a restore waits.** An admin cancels it, and the regular job does the rest. Until
+     then the state says `erasure_open`.
+108. **The name, the address and the number are replaced in the words of others,** in every spelling with other spaces,
+     signs and letter sizes. A name of one word can be anybody, so it is only shown.
+109. **One person can belong to several organizations** and has one row. Only the one that was asked deletes: its records
+     get an empty person of their own.
+110. **At Clerk the account and the invitations are deleted** by a worker, until it has worked. In the documentation of
+     Resend there is no way to delete a single email. It keeps them for 30 days, in the USA.
+
+**Repaired on the way**
+
+111. - A file that was deleted on purpose while a backup was made counted as lost, and the state warned for 4 hours.
+     - A program that was killed while it saved a file left the first half for ever, and `check-files` did not see it.
+     - The name of an import file stayed when the file was deleted.
+
+**Measured** with the real code on the cloud machine with 4 cores, 2026-12-28, with 200,000 complaints of three years
+(6 GB). Nothing had ever been deleted, so everything was due at once.
+
+| What | Result |
+|---|---|
+| Counting everything (`retention show`) | 7 to 10 seconds, with 1.5 million events that are due |
+| Events with their receipts | 10,700 a second; a step of 5,000 takes at most 0.7 seconds |
+| Records against repeated requests | 72,000 a second |
+| Audit entries, with the trigger | 35,000 a second; a step of 5,000 takes at most 0.6 seconds |
+| Chats, with 10 messages each | 610 a second. Without the indexes of 0041 to 0043 it was 2.5 a second |
+| Words of complaints | 35 a second, each in a transaction of its own |
+| The whole backlog of three years | About 9 hourly runs, nearly all for the complaints |
+| Somebody who saves something meanwhile | 1.3 milliseconds, once 0.3 seconds |
+| Searching a name in all texts | 7 seconds |
+| 0040 to 0043 | 0.07, 0.34, 0.30 and 0.05 seconds. Only the first holds a heavy lock, for this moment |
+
+PostgreSQL uses the free space again, but its files do not get smaller.
+
+**What remains**
+
+- **The law.** How long a service company must keep something, what may stay after a request, and that Resend stores
+  emails in the USA. Where Clerk stores accounts was not checked.
+- What has other words for somebody than the name is not found, and neither is somebody in a photo.
+- Photos are kept at full size. A photo of 5 MB is stored with 7 MB, because it is saved again in high quality. 100
+  complaints a month with 2 photos each are about 35 GB in 24 months. Smaller ones are a decision of its own.
+- The list of requests is on the same disk as the backups, until there is a copy in another place.
+- The logs of a server are kept for 30 days only when Part I sets it up so.
+- An organization that leaves cannot be deleted.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -330,6 +438,15 @@ less than 2 seconds.
 | `EMAIL_SENDER=off` after a restore | Exists already | Easy to forget, and the emails would be lost | Decision 78 |
 | A page in the app for the switch | No restart | A new table, page and permission for something rare | Decision 41 |
 | AGPL-3.0 now | Settled early | Hard to take back, and open questions | Decision 2 |
+| Deleting old complaints as a whole | Less data | Numbers of the past change, and the audit points to nothing | Decision 89 |
+| Keeping words of people in the audit | One place | Nobody can delete them for 36 months | Decision 91 |
+| A setting for the switch | Known from the others | Copied with the file, and off only after a restart | Decision 97 |
+| Deleting less when the number is large | Nobody has to look | A wrong clock deletes everything, only slower | Decision 98 |
+| Asking an outside clock | Finds a wrong clock at once | Another service, and none without a network | Decision 98 |
+| A page for admins to delete a person | No access to the server needed | Rare, final, and easy to do by mistake | Decision 102 |
+| Deleting the row of a person | Nothing is left | The audit points to it, and cannot be changed | Decision 103 |
+| Requests in the database only | One place | A restore does not know the newest ones | Decision 105 |
+| Requests in an encrypted file | Nobody can read or change them | An old key would be needed for ever | Decision 105 |
 
 ## Consequences
 
@@ -351,7 +468,10 @@ less than 2 seconds.
 - **Positive:** a loss of the database costs hours and not everything, and the way back was tried from end to end.
 - **Negative / risks:** who loses the key loses all backups. A backup needs the disk space of the database once a day.
   An admin has to look at some emails after a restore that were never sent.
-- **Follow-up work:** Parts G to I, and the list "After development is complete" in Doc 12.
+- **Positive:** what is old goes by itself, and a person whose data was deleted stays deleted, also after a restore.
+- **Negative / risks:** what was deleted is gone for good after 30 days. The reason of a decision is no longer beside its
+  audit entry after 24 months. The old entries have names until they are 36 months old.
+- **Follow-up work:** Parts H and I, and the list "After development is complete" in Doc 12.
 
 ## Documents updated
 
@@ -415,3 +535,17 @@ For Part F:
 - `README.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `backend/.env.example`, `guides/restore-a-backup.md`,
   `guides/when-something-is-wrong.md`.
 - `00_changelog.md` — revision 2.56.
+
+For Part G:
+
+- Doc 03 §4.5, §4.19, §6, §7, §12, §14, §15 — the new tables, and how long everything is kept.
+- Doc 04 §5 — what happens to the sign-in of somebody whose data was deleted.
+- Doc 06 §8 — how long checkpoints and the records of a workflow are kept.
+- Doc 08 §13.1, §15 — the two new jobs, and the name of an import file.
+- Doc 09 §10.4, §24, §26.1 — `content_deleted_at`, and what a reason is.
+- Doc 10 §6.5, §17 — what a page shows when the details were deleted.
+- Doc 11 §9.4, §10.4, §15.5, §16.5, §17.2, §17.5, §23, §28 — as built.
+- Doc 12 — the state of the part.
+- `README.md`, `CLAUDE.md`, `backend/.env.example`, the new `guides/delete-data.md`, `guides/restore-a-backup.md`,
+  `guides/when-something-is-wrong.md`.
+- `00_changelog.md` — revision 2.57.

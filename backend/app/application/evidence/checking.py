@@ -151,7 +151,7 @@ class CheckFile:
                     action="evidence.checked" if refusal is None else "evidence.refused",
                     resource_type=EVIDENCE,
                     resource_id=evidence_id,
-                    reason=None if refusal is None else refusal.value,
+                    code=None if refusal is None else refusal.value,
                 )
             uow.commit()
 

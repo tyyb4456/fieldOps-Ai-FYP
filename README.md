@@ -168,7 +168,7 @@ Stop each with Ctrl+C. Nothing is lost while one is not running: the work waits 
 | Worker on `workflow` | Takes the steps of the lifecycle | Complaints stop at `approved` |
 | Worker on `ingestion` | Checks new documents of the knowledge base, and prepares their text. Scans the PDFs of complaints and jobs | Documents cannot be published, and these PDFs cannot be opened |
 | Worker | Sends and cancels invitations through Clerk, sends emails about notifications, checks and applies CSV imports, and does the regular jobs | Invitations stay "not sent yet", and emails and imports wait |
-| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, deletes the saved stream of old chat answers, deletes the files of refused documents, and reminds customers once of an open question, and every 10 minutes it looks for forgotten invitations, emails, imports, jobs of documents, and files that wait for their virus scan | These jobs do not run |
+| Beat | Starts the regular jobs: every hour it closes unconfirmed complaints, marks expired invitations and imports, deletes old import files, deletes unused photos and files, deletes the saved stream of old chat answers, deletes the files of refused documents, and reminds customers once of an open question, and counts or deletes old data, and every 10 minutes it looks for forgotten invitations, emails, imports, jobs of documents, and files that wait for their virus scan | These jobs do not run |
 
 Several dispatchers and workers can run at the same time, but only one beat. The worker sends **real emails** if `.env` has a Clerk key. Clerk sends at most 100 invitations per hour for the whole application. The others wait and go out later.
 
@@ -200,6 +200,18 @@ uv run python -m app.commands check-files       # rows without their files, and 
 Set `BACKUP_FOLDER`, `BACKUP_KEY_FILE` and `PG_TOOLS_CONTAINER=fieldops-postgres-1` in `backend/.env` first. `pg_dump` then runs in a second container of the same image, so it always has the right version. The commands are also written for Windows, in PowerShell and Git Bash, but nobody has tried them there yet. A restore never writes over anything: it refuses a database that has tables.
 
 A backup has the database, with the checkpoints of the workflow, and the uploaded files. It is encrypted, and useless without the key file. What to do on a server, and when something is lost, is in [guides/restore-a-backup.md](guides/restore-a-backup.md).
+
+### Old data, and deleting on request
+
+```bash
+uv run python -m app.commands retention list    # all data, and how long it stays
+uv run python -m app.commands retention show    # what is due; also: on, off, approve
+uv run python -m app.commands erase find NAME   # then: erase person ID, or erase customer ID
+```
+
+At first the app only counts what is old. Everything that was typed about a complaint, and its files, go 24 months after its end (`CONTENT_RETENTION_MONTHS`), and the complaint stays with its number, dates and status. How to switch it on, and what to do when somebody asks for their data to be deleted, is in [guides/delete-data.md](guides/delete-data.md).
+
+A new table or a new column with text needs a place in `app/domain/retention/data.py`. A test says so.
 
 ### Emails about notifications
 

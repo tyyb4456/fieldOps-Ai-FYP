@@ -138,7 +138,7 @@ class JobWorker:
         claim: str,
         *,
         action: str,
-        reason: str | None = None,
+        code: str | None = None,
         problem: JobProblem | None = None,
         write: Callable[[UnitOfWork], None] = lambda uow: None,
     ) -> None:
@@ -154,7 +154,7 @@ class JobWorker:
             )
             write(uow)
             uow.audit.record(
-                action=action, resource_type=VERSION, resource_id=job.version_id, reason=reason
+                action=action, resource_type=VERSION, resource_id=job.version_id, code=code
             )
 
         self._save(worker, job.id, claim, finish, claimed_by=None, claimed_until=None)
@@ -172,6 +172,6 @@ class JobWorker:
             job,
             claim,
             action=self.failed_action,
-            reason=problem.value,
+            code=problem.value,
             problem=problem,
         )

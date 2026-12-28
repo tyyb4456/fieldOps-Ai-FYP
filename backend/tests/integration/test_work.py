@@ -123,7 +123,7 @@ from app.workers.workflow import LIFECYCLE_EVENTS, direct_workflow_handlers
 from tests.integration.signin import error_code
 from tests.integration.test_intake import Http, Intake, key, make_intake, together
 from tests.integration.workflows import runtime_for
-from tests.integration.world import World
+from tests.integration.world import World, typed_reason
 
 pytestmark = pytest.mark.integration
 Factory = sessionmaker[Session]
@@ -1112,7 +1112,8 @@ def test_a_release_makes_room_for_another_technician(
         )
         assert all(review.status is ApprovalStatus.CANCELLED for review in reports)
     audit = work.intake.audit(work.order(complaint_id).id)[-1]
-    assert (audit.action, audit.reason) == ("assignment.released", "Fell ill.")
+    assert audit.action == "assignment.released"
+    assert typed_reason(work.intake.session_factory, audit) == "Fell ill."
     timeline = GetComplaintTimeline(work.uow).execute(work.customer, complaint_id, limit=50)
     assert "Fell ill" not in str(timeline)
 

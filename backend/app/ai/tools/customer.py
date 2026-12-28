@@ -14,7 +14,7 @@ from pydantic import Field
 
 from app.ai.context import AnswerContext
 from app.ai.investigation.search import search_content
-from app.ai.text import shorten
+from app.ai.text import problem_of, shorten
 from app.ai.tools.base import AgentTool, Arguments
 from app.ai.tools.customer_words import (
     BUTTONS,
@@ -133,7 +133,7 @@ def _short(complaint: ListedComplaint) -> dict[str, object]:
         {
             "reference": complaint.reference,
             "status": STATUS[complaint.status],
-            "problem": shorten(complaint.summary or complaint.description, _IN_A_LIST),
+            "problem": problem_of(complaint, _IN_A_LIST, in_a_list=True),
             "equipment": complaint.asset_type,
             "reported_on": _day(complaint.created_at),
         }
@@ -327,7 +327,7 @@ def _complaint_details(context: AnswerContext, wanted: AboutComplaint) -> dict[s
         "last_change_on": _day(complaint.updated_at),
         **_without_gaps(
             {
-                "problem": shorten(complaint.description, _DESCRIPTION),
+                "problem": problem_of(complaint, _DESCRIPTION),
                 "symptoms": {name: shorten(str(value), _SYMPTOM) for name, value in symptoms},
                 "how_bad": None if complaint.severity is None else SEVERITY[complaint.severity],
                 "equipment": None if view.asset is None else _equipment(view.asset),

@@ -74,6 +74,9 @@ from app.infrastructure.repositories.information_requests import SqlQuestionDire
 from app.infrastructure.repositories.knowledge import SqlKnowledgeDirectory
 from app.infrastructure.repositories.notifications import SqlNotificationDirectory
 from app.infrastructure.repositories.runs import SqlRunDirectory
+from app.infrastructure.retention.by_age import DeletionByAge
+from app.infrastructure.retention.erasing import Eraser
+from app.infrastructure.retention.erasing import finish_erasures as finish_open_erasures
 from app.infrastructure.scanners import build_scanner
 from app.infrastructure.storage.local import LocalFileStorage, delete_old_folders
 from app.workers.workflow import LIFECYCLE_EVENTS
@@ -134,6 +137,8 @@ class Services:
     # The workflow's own housekeeping. Its checkpoint pool opens only when a checkpoint is
     # deleted.
     housekeeping: Housekeeping
+    # What is deleted by its age, when somebody has switched it on.
+    old_data: DeletionByAge
 
     @classmethod
     def build(
@@ -145,6 +150,7 @@ class Services:
         email_sender: EmailSender | None = None,
     ) -> Self:
         session_factory = session_factory or build_session_factory(build_engine(settings))
+        storage = LocalFileStorage(settings.storage_folder)
         return cls(
             session_factory=session_factory,
             provider=provider or build_identity_provider(settings),
@@ -155,7 +161,7 @@ class Services:
                 settings.email_only_to, is_deployed=settings.is_deployed
             ),
             frontend_url=settings.frontend_url,
-            storage=LocalFileStorage(settings.storage_folder),
+            storage=storage,
             import_expiry_days=settings.import_expiry_days,
             import_retention_days=settings.import_retention_days,
             unused_file_hours=settings.unused_file_hours,
@@ -171,6 +177,13 @@ class Services:
                 recover_limit=settings.workflow_recover_limit,
                 hard_limit_seconds=HARD_LIMIT_S,
                 retention_days=settings.checkpoint_retention_days,
+            ),
+            old_data=DeletionByAge(
+                session_factory=session_factory,
+                storage=storage,
+                storage_folder=settings.storage_folder,
+                content_months=settings.content_retention_months,
+                workflow_events=LIFECYCLE_EVENTS,
             ),
         )
 
@@ -465,6 +478,18 @@ def delete_old_checkpoints(services: Services) -> None:
     services.housekeeping.delete_checkpoints()
 
 
+def finish_erasures(services: Services) -> None:
+    """What somebody has asked for, and the part at Clerk (ADR 0016)."""
+    finish_open_erasures(
+        Eraser(services.session_factory, services.storage, ActionSource.WORKER), services.provider
+    )
+
+
+def delete_old_data(services: Services) -> None:
+    """At first it only counts (ADR 0016)."""
+    services.old_data.run()
+
+
 @dataclass(frozen=True, slots=True)
 class RegularJob:
     """Repeating it does no harm: each looks for records that still need it."""
@@ -512,6 +537,8 @@ REGULAR_JOBS = (
     RegularJob(reconcile_workflows, "*", 50),
     RegularJob(sweep_stalled_workflows, "*/10", 500),
     RegularJob(delete_old_checkpoints, "15", 3000),
+    RegularJob(delete_old_data, "30", 3000),
+    RegularJob(finish_erasures, "*/10", 500),
     # The other events have jobs of their own, which look for their records (``resume_...``).
     RegularJob(resend_lost_events, "*/10", 500),
 )

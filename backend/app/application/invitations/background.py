@@ -150,7 +150,7 @@ class SendRequestedInvitation(_AnswersEvent):
                 resource_type=INVITATION,
                 resource_id=invitation_id,
                 outcome=AuditOutcome.FAILED,
-                reason=SERVICE_UNAVAILABLE,
+                code=SERVICE_UNAVAILABLE,
             )
 
 

@@ -19,7 +19,7 @@ from app.infrastructure.database.models import (
     User,
 )
 from tests.integration.signin import call, error_code, invite
-from tests.integration.world import World
+from tests.integration.world import World, typed_reason
 
 pytestmark = pytest.mark.integration
 Factory = sessionmaker[Session]
@@ -123,7 +123,7 @@ def test_a_role_change_is_saved_and_audited(
     (event,) = _audit(session_factory, member.id)
     assert event.action == "member.role_changed"
     assert event.actor_id == org_a.admin_id
-    assert event.reason == "Promoted"
+    assert typed_reason(session_factory, event) == "Promoted"
     assert event.changes == {
         "user_id": str(org_a.technician_user_id),
         "role": {"old": "technician", "new": "admin"},

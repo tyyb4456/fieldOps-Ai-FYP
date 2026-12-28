@@ -45,6 +45,8 @@ class AlertCode(StrEnum):
     BACKUP_OLD = "backup_old"
     FILES_MISSING = "files_missing"
     RESTORE_OPEN = "restore_open"
+    DELETION_STOPPED = "deletion_stopped"
+    ERASURE_OPEN = "erasure_open"
 
 
 class Work(StrEnum):
@@ -96,6 +98,8 @@ BACKUP_OLD = Limit(5 * _HOUR, 6 * _HOUR)
 # One each day is really restored, as a test.
 RESTORE_TEST_OLD = Limit(2 * _DAY)
 RESTORE_OPEN = Limit(10 * _MINUTE, 4 * _HOUR)
+# People were promised that. The part at Clerk can take some tries.
+ERASURE_OPEN = Limit(_HOUR, 3 * _DAY)
 FAILED_TASKS_CRITICAL = 10
 REFUSED_EMAILS = 5
 
@@ -142,6 +146,10 @@ class Facts:
     lost_files: int = 0
     # Since the database was brought back, while nobody has finished it.
     open_restore: timedelta | None = None
+    # Why old data is not deleted, although it is switched on.
+    deletion_stopped: tuple[str, ...] = ()
+    # Somebody has asked for the deletion of their data, and it is not done everywhere.
+    erasures: Hanging | None = None
     # Normal waiting, and what is switched off. Only to look at.
     waits: Mapping[str, int] = field(default_factory=dict)
     switched_off: tuple[str, ...] = ()
@@ -236,6 +244,7 @@ def _alerts(facts: Facts) -> Iterator[Alert]:
             text=f"Failed tasks: {count}. {names}.",
         )
     yield from _of_the_backups(facts, signs_known=signs_known)
+    yield from _of_the_deletion(facts)
     if facts.refused_emails >= REFUSED_EMAILS:
         yield Alert(
             code=AlertCode.EMAILS_REFUSED,
@@ -281,6 +290,21 @@ def _of_the_backups(facts: Facts, *, signs_known: bool) -> Iterator[Alert]:
             about="restore test",
             text=f"The last time that a backup was restored as a test: {_ago(facts.restore_test)}.",
         )
+
+
+def _of_the_deletion(facts: Facts) -> Iterator[Alert]:
+    if facts.deletion_stopped:
+        yield Alert(
+            code=AlertCode.DELETION_STOPPED,
+            level=Level.WARNING,
+            text=f"Old data is not deleted: {'; '.join(facts.deletion_stopped)}.",
+        )
+    yield from _too_old(
+        AlertCode.ERASURE_OPEN,
+        "Deletions on request that are not done",
+        facts.erasures,
+        ERASURE_OPEN,
+    )
 
 
 def _ago(age: timedelta | None) -> str:

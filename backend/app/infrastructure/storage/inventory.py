@@ -21,7 +21,10 @@ from app.infrastructure.database.models import EvidenceItem, ImportJob, Knowledg
 # Imports and documents save the file before the row, and a slow upload needs its time.
 _YOUNG_S = 3600
 # Of the workers, and of files that are being written.
-_NOT_OURS = (".work", ".part")
+_HALF = ".part"
+_NOT_OURS = (".work", _HALF)
+# The first part of every key. What is anywhere else in the folder is not from the app.
+PLACES = ("evidence", "imports", "knowledge")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -111,6 +114,22 @@ def files_in(folder: Path) -> dict[str, tuple[int, int]]:
             continue  # Deleted meanwhile.
         found[place.as_posix()] = (state.st_size, state.st_mtime_ns)
     return found
+
+
+def half_written(folder: Path, *, older_than_s: float) -> list[Path]:
+    """A program that is killed while it saves a file leaves the first half. Nobody ever reads it,
+    and no row knows it."""
+    before = time.time() - older_than_s
+    found = []
+    for path in folder.rglob(f"*{_HALF}") if folder.is_dir() else ():
+        if path.relative_to(folder).parts[0] not in PLACES:
+            continue
+        try:
+            if path.is_file() and path.stat().st_mtime < before:
+                found.append(path)
+        except FileNotFoundError:
+            continue  # It is whole now, and has its name.
+    return sorted(found)
 
 
 def sha256_of(path: Path) -> str:

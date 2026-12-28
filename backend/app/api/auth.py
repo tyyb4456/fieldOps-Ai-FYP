@@ -40,6 +40,12 @@ class MissingIdentityProvider:
     def revoke_invitation(self, provider_id: str) -> None:
         raise ServiceUnavailableError()
 
+    def delete_invitation(self, provider_id: str) -> None:
+        raise ServiceUnavailableError()
+
+    def delete_person(self, clerk_user_id: str) -> None:
+        raise ServiceUnavailableError()
+
 
 @dataclass(frozen=True, slots=True)
 class AuthServices:

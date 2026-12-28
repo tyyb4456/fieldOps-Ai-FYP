@@ -90,6 +90,9 @@ class ComplaintItem(BaseModel):
     display_reference: str
     status: ComplaintStatus
     description: str
+    content_deleted_at: datetime | None = Field(
+        description="Since then its words and files are gone. Then `description` is empty."
+    )
     severity: Severity | None
     priority: Priority | None = Field(description="Not shown to customers.")
     asset_id: UUID | None
@@ -108,6 +111,7 @@ def _item(complaint: ComplaintRecord) -> dict[str, object]:
         "display_reference": complaint.reference,
         "status": complaint.status,
         "description": complaint.description,
+        "content_deleted_at": complaint.content_deleted_at,
         "severity": complaint.severity,
         "priority": complaint.priority,
         "asset_id": complaint.asset_id,

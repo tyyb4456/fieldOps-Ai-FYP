@@ -101,7 +101,7 @@ from app.infrastructure.database.models import (
     WorkOrder,
 )
 from app.infrastructure.database.unit_of_work import SqlUnitOfWork, unit_of_work_factory
-from tests.integration.world import World
+from tests.integration.world import World, typed_reason
 
 pytestmark = pytest.mark.integration
 Factory = sessionmaker[Session]
@@ -566,7 +566,8 @@ def test_a_technician_with_open_work_cannot_be_switched_off(setup: Setup) -> Non
         OrganizationMember, OrganizationMember.user_id == setup.world.technician_user_id
     )
     assert member.status is MembershipStatus.ACTIVE
-    assert [(e.action, e.reason) for e in setup.audit(setup.technician_id)] == [
+    entries = setup.audit(setup.technician_id)
+    assert [(e.action, typed_reason(setup.session_factory, e)) for e in entries] == [
         ("technician.deactivated", "Left the team"),
         ("technician.reactivated", None),
     ]
@@ -686,9 +687,11 @@ def test_a_customer_account_is_managed_and_private_fields_stay_out_of_the_audit(
     ]
     assert events[1].changes == {
         "address": "changed",
-        "name": {"old": "Acme", "new": "Acme Ltd"},
+        "name": "changed",
     }
     assert not any("Secret" in str(event.changes) for event in events)
+    # A customer can be one person, and nobody can delete an entry.
+    assert not any("Acme" in str(event.changes) for event in events)
 
 
 def test_a_contact_is_added_once_and_can_be_switched_off(setup: Setup) -> None:

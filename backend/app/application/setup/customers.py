@@ -89,7 +89,8 @@ def save_customer_account(
         existing,
         values,
         required={"account_ref": "An account reference", "name": "A name"},
-        private=("contact_email", "contact_phone", "address"),
+        # The customer can be one person, and then the name and the reference say who.
+        private=("account_ref", "name", "contact_email", "contact_phone", "address"),
     )
     if existing is None:
         return result
@@ -299,7 +300,7 @@ def save_asset(uow: UnitOfWork, asset: AssetInput, edit: Edit = ANY_CHANGE) -> S
         required={"customer_account_id": "A customer", "asset_type_id": "An asset type"},
         # Moving it would show its complaints to another customer.
         fixed=("customer_account_id",),
-        private=("site_address", "location", "notes"),
+        private=("external_ref", "serial_number", "site_address", "location", "notes"),
     )
     if existing is not None:
         is_off = asset.status is AssetStatus.RETIRED

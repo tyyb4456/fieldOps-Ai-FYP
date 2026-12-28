@@ -1201,7 +1201,7 @@ Checked on 2026-12-27 with Part E. No real email was sent and no real model was 
 - **How emails look** in real email programs, and whether they land in the spam folder.
 - Signed links for files (task 2) are not built, because every file goes through the API (ADR 0015, decision 3).
 
-**Open before a server is used,** besides the list of Phase 10: a verified domain at the provider of the emails, and a rule for how long files are kept (Phase 12, Part G). A cloud store is not needed for one server (ADR 0016). ClamAV is there since Phase 12, Part B, also for the PDFs of customers and technicians.
+**Open before a server is used,** besides the list of Phase 10: a verified domain at the provider of the emails, and a rule for how long files are kept (done in Phase 12, Part G). A cloud store is not needed for one server (ADR 0016). ClamAV is there since Phase 12, Part B, also for the PDFs of customers and technicians.
 
 ---
 
@@ -1246,7 +1246,7 @@ They need no server, no account and no money.
 | D | Limits and abuse | 4 | Built |
 | E | Logs, state of the background work, alert rules | 8, 9, 10 | Built, with migration 0037 |
 | F | Backup, restore test, migrations with much data | 11 to 14 | Built, with migrations 0038 and 0039 |
-| G | How long data is kept | 6 | |
+| G | How long data is kept, and deleting on request | 6 | Built, with migrations 0040 to 0043 |
 | H | Load and failures | 15, 16 | |
 | I | Package for a server, release and rollback, runbooks, exit check | 10, 18, 19, 20 | |
 
@@ -1288,21 +1288,26 @@ built, bought or asked for. **Real customers do not use the app before the point
    of its own needs a cloud store for files first.
 3. **\* The provider of the model for real data**, with a contract about the data, and the budget. Without it the app runs
    with the form and without the chat.
+4. **\* Questions about the law**, for a lawyer (ADR 0016, Part G): how long service records must be kept, whether the times
+   of Doc 03 §12 are right, what may stay when somebody asks for the deletion of their data, how quickly they need an answer,
+   that Resend stores emails in the USA, and where Clerk stores accounts.
+5. **Smaller photos.** They are kept at full size: 100 complaints a month are about 35 GB in 24 months, and the backups have
+   the same again. At 2,560 pixels it would be a quarter.
 
 **To build, without money**
 
-4. **The chat only for questions about manuals** (Phase 10, "After the app is complete"). Build it before point 8.
+6. **The chat only for questions about manuals** (Phase 10, "After the app is complete"). Build it before point 10.
    Otherwise the evaluation has to be paid twice.
 
 **Costs money, or needs an account**
 
-5. **\* A server for staging**, with secrets, a copy of the backups in another place (without it, a lost disk is a lost
+7. **\* A server for staging**, with secrets, a copy of the backups in another place (without it, a lost disk is a lost
    app: Doc 11 §15.3), a check from outside that warns the
    owner, a scan of the images, and one release, rollback and restore on it.
-6. **\* Measurements on it:** the time of a search, and time and memory for real manuals on Linux.
-7. **\* Emails:** an account at Resend, a verified domain, and one real email that the owner sends by hand (README).
-8. **The evaluation of all agents with a paid model**, before real customers use the chat. The full evaluations of the
-   Admin and the Technician Agent have never had a real run.
+8. **\* Measurements on it:** the time of a search, and time and memory for real manuals on Linux.
+9. **\* Emails:** an account at Resend, a verified domain, and one real email that the owner sends by hand (README).
+10. **The evaluation of all agents with a paid model**, before real customers use the chat. The full evaluations of the
+    Admin and the Technician Agent have never had a real run.
 
 ---
 

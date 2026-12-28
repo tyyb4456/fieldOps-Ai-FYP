@@ -77,7 +77,7 @@ class SendInvitation:
                     action="invitation.revoked",
                     resource_type=INVITATION,
                     resource_id=invitation_id,
-                    reason="switched_off",
+                    code="switched_off",
                 )
                 uow.commit()
                 raise InvitationNotOpenError(details={"current_status": InvitationStatus.REVOKED})
@@ -101,7 +101,7 @@ class SendInvitation:
                         resource_type=INVITATION,
                         resource_id=invitation_id,
                         outcome=AuditOutcome.FAILED,
-                        reason=error_class,
+                        code=error_class,
                     )
                     uow.commit()
             raise

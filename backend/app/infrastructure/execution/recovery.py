@@ -171,7 +171,7 @@ def sweep_stalled_workflows(
                 resource_type="workflow_run",
                 resource_id=run.id,
                 outcome=AuditOutcome.FAILED,
-                reason=STALLED,
+                code=STALLED,
                 changes={
                     "from_status": from_status,
                     "complaint_id": str(run.complaint_id),

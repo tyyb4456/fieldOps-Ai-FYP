@@ -4,6 +4,7 @@ Responses hold personal data, so nothing from a response body is logged.
 """
 
 import logging
+import re
 from collections.abc import Sequence
 from typing import Any
 from urllib.parse import quote
@@ -85,6 +86,21 @@ class ClerkClient:
             # Used, revoked, or deleted there meanwhile. Either way it is no longer open.
             logger.info("clerk invitation was not open", extra={"status": response.status_code})
 
+    def delete_invitation(self, provider_id: str) -> None:
+        self._delete(f"/invitations/{quote(provider_id, safe='')}")
+
+    def delete_person(self, clerk_user_id: str) -> None:
+        self._delete(f"/users/{quote(clerk_user_id, safe='')}")
+
+    def _delete(self, path: str) -> None:
+        """What is not there is deleted already. Every other answer means that it may still be
+        there."""
+        response = self._request("DELETE", path)
+        if response.is_error and response.status_code != 404:
+            raise IdentityProviderRejectedError(
+                details={"error_class": f"http_{response.status_code}"}
+            )
+
     def create_invitation(
         self,
         *,
@@ -141,7 +157,12 @@ class ClerkClient:
             errors = body.get("errors") if isinstance(body, dict) else None
             code = errors[0].get("code") if errors else None
             raise IdentityProviderRejectedError(
-                details={"error_class": str(code or f"http_{response.status_code}")}
+                # It is saved as a code. Whatever it is, it is no text.
+                details={
+                    "error_class": re.sub(
+                        r"[^A-Za-z0-9_.]", "_", str(code or f"http_{response.status_code}")
+                    )[:80]
+                }
             )
         return body
 

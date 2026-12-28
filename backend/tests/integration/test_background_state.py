@@ -9,7 +9,7 @@ import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -35,11 +35,14 @@ from app.infrastructure.background_state import look
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.models import (
     BackgroundSign,
+    Erasure,
     EvidenceItem,
     ImportJob,
     IngestionJob,
     NotificationEmail,
     OutboxEvent,
+    RetentionDay,
+    RetentionSwitch,
     TaskFailure,
     UserInvitation,
     WorkflowLease,
@@ -158,6 +161,7 @@ DONE: dict[Any, dict[str, Any]] = {
         "problem": None,
         "stage": "virus_scan",
     },
+    Erasure: {"finished_at": func.now(), "provider_done_at": func.now()},
 }
 
 
@@ -171,7 +175,7 @@ def state(own: tuple[Settings, Factory], own_world: World) -> State:
     """Everything works, and nothing is left to do."""
     settings, factory = own
     with factory.begin() as session:
-        for record in (OutboxEvent, TaskFailure, BackgroundSign):
+        for record in (OutboxEvent, TaskFailure, BackgroundSign, RetentionDay, RetentionSwitch):
             session.execute(delete(record))
         for record, values in DONE.items():
             session.execute(update(record).values(**values))
@@ -354,7 +358,35 @@ def test_files_wait_as_they_should_when_the_scanner_is_off(state: State) -> None
     assert state.alerts() == {}
     facts = state.look()
     assert facts.waits["files that wait, because the scanner is off"] == 1
-    assert facts.switched_off == ("virus scanner", "backups")
+    assert facts.switched_off == ("virus scanner", "backups", "deletion of old data")
+
+
+def test_old_data_that_is_not_deleted_is_a_problem(state: State) -> None:
+    with state.factory.begin() as session:
+        session.add(RetentionSwitch(name="by_age", is_on=True, stopped="long_silence"))
+        session.add(RetentionDay(kind="audit", day=date(2020, 1, 1), due=9, is_fine=False))
+        session.add(RetentionDay(kind="chats", day=date(2020, 1, 2), due=9, is_fine=False))
+        session.add(RetentionDay(kind="events", day=date(2020, 1, 2), due=9))
+    facts = state.look()
+    assert state.alerts() == {(C.DELETION_STOPPED, ""): Level.WARNING}
+    assert "deletion of old data" not in facts.switched_off
+    clock, more = facts.deletion_stopped
+    # Only what the last day has found.
+    assert "the clock may be wrong" in clock and more.endswith("(chats)")
+
+    with state.factory.begin() as session:
+        session.execute(update(RetentionDay).values(is_fine=True))
+        session.execute(update(RetentionSwitch).values(stopped=None))
+    assert state.alerts() == {}
+
+
+def test_a_deletion_on_request_that_is_not_done_is_a_problem(state: State) -> None:
+    ago = datetime.now(UTC) - timedelta(hours=2)
+    for open_part in ("finished_at", "provider_done_at"):
+        state.set(Erasure, requested_at=ago, finished_at=ago, provider_done_at=ago)
+        assert state.alerts() == {}
+        state.set(Erasure, **{open_part: None})
+        assert state.alerts() == {(C.ERASURE_OPEN, ""): Level.WARNING}
 
 
 def test_refused_emails_of_the_last_hour(state: State) -> None:

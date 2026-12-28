@@ -78,7 +78,7 @@ from app.infrastructure.database.models import (
 from app.infrastructure.database.unit_of_work import unit_of_work_factory
 from app.infrastructure.outbox.writer import SqlOutbox
 from tests.integration.signin import call, error_code
-from tests.integration.world import World
+from tests.integration.world import World, typed_reason
 
 pytestmark = pytest.mark.integration
 Factory = sessionmaker[Session]
@@ -500,7 +500,7 @@ def test_a_decision_is_saved_with_everything_that_belongs_to_it(
     assert intake.history(complaint_id)[-1] == (ComplaintStatus.PENDING_ADMIN_REVIEW, status)
     assert intake.events(complaint_id)[-1] == event
     audit = intake.audit(complaint_id)[-1]
-    assert (audit.action, audit.reason, audit.actor_id) == (
+    assert (audit.action, typed_reason(intake.session_factory, audit), audit.actor_id) == (
         action,
         "Because.",
         intake.world.admin_id,
@@ -712,7 +712,8 @@ def test_an_admin_can_cancel_a_question(intake: Intake) -> None:
 
     assert intake.row(complaint_id).status is ComplaintStatus.PENDING_ADMIN_REVIEW
     assert intake.review(complaint_id).version == 2
-    assert [event.reason for event in intake.audit(request_id)] == ["Found it."]
+    (entry,) = intake.audit(request_id)
+    assert typed_reason(intake.session_factory, entry) == "Found it."
     with pytest.raises(InformationRequestNotOpenError):
         intake.answer(request_id)
 

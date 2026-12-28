@@ -172,6 +172,24 @@ describe('what the page shows', () => {
     expect(screen.getByText('Reason: Same leak.')).toBeInTheDocument()
   })
 
+  it('says that the words and files of an old one were deleted', async () => {
+    await show({
+      status: 'completed',
+      closed_by: 'customer',
+      description: '',
+      content_deleted_at: '2029-01-03T09:00:00Z',
+      allowed_actions: ['report_again'],
+    })
+
+    const problem = within(region('The problem'))
+    expect(problem.getByText(/were deleted on/)).toHaveTextContent(
+      'What was written here, and the photos and files, were deleted on 3 Jan 2029.',
+    )
+    // What it was about stays, and it can still be reported again.
+    expect(problem.getByText('Water pump')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Report it again' })).toBeInTheDocument()
+  })
+
   it('says that a complaint does not exist', async () => {
     answerGet('/complaints/:id', () => refusal(404, 'NOT_FOUND'))
     openAs(`/customer/complaints/${ID}`)

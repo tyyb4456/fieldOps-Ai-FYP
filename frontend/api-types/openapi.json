@@ -24379,6 +24379,19 @@
             "type": "string",
             "title": "Description"
           },
+          "content_deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Deleted At",
+            "description": "Since then its words and files are gone. Then `description` is empty."
+          },
           "severity": {
             "anyOf": [
               {
@@ -24603,6 +24616,7 @@
           "display_reference",
           "status",
           "description",
+          "content_deleted_at",
           "severity",
           "priority",
           "asset_id",
@@ -24649,6 +24663,19 @@
           "description": {
             "type": "string",
             "title": "Description"
+          },
+          "content_deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Deleted At",
+            "description": "Since then its words and files are gone. Then `description` is empty."
           },
           "severity": {
             "anyOf": [
@@ -24827,6 +24854,7 @@
           "display_reference",
           "status",
           "description",
+          "content_deleted_at",
           "severity",
           "priority",
           "asset_id",
@@ -24869,6 +24897,19 @@
           "description": {
             "type": "string",
             "title": "Description"
+          },
+          "content_deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Deleted At",
+            "description": "Since then its words and files are gone. Then `description` is empty."
           },
           "severity": {
             "anyOf": [
@@ -24924,6 +24965,7 @@
           "display_reference",
           "status",
           "description",
+          "content_deleted_at",
           "severity",
           "priority",
           "asset_id",
@@ -29022,6 +29064,19 @@
             "type": "string",
             "title": "Description"
           },
+          "content_deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Deleted At",
+            "description": "Since then its words and files are gone. Then `description` is empty."
+          },
           "severity": {
             "anyOf": [
               {
@@ -29102,6 +29157,7 @@
           "display_reference",
           "status",
           "description",
+          "content_deleted_at",
           "severity",
           "priority",
           "asset_id",

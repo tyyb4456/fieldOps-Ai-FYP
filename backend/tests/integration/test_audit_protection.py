@@ -5,13 +5,14 @@ from uuid import UUID
 
 import pytest
 from alembic import command
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, select, text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.infrastructure.database.engine import build_session_factory
-from app.infrastructure.database.models import AuditEvent
+from app.infrastructure.database.models import AuditEvent, AuditReason
 from app.infrastructure.database.unit_of_work import SqlUnitOfWork
+from app.infrastructure.repositories.reliability import SqlAuditLog
 from tests.integration.databases import alembic_config, temporary_database
 from tests.integration.world import World, build_world
 
@@ -133,3 +134,18 @@ def test_the_way_back_knows_no_encrypted_files(own_database: tuple[str, Engine])
     assert [tuple(row) for row in found] == [("refused", "file_missing")]
     # The older version has no protection.
     assert _run(engine, "UPDATE audit_events SET reason = 'x'") == 1
+
+
+def test_words_of_people_are_never_a_code(session_factory: Factory, org_a: World) -> None:
+    """Nobody can delete an entry for 36 months. What somebody typed is beside it (ADR 0016)."""
+    with session_factory() as session:
+        log = SqlAuditLog(session, org_a.actor())
+        with pytest.raises(ValueError, match="no words"):
+            log.record(
+                action="x.y", resource_type="x", resource_id=None, code="She was not at home."
+            )
+        log.record(action="x.y", resource_type="x", resource_id=None, reason="She was not at home.")
+        session.flush()
+        entry = session.scalars(select(AuditEvent).where(AuditEvent.action == "x.y")).one()
+        assert entry.reason is None
+        assert session.get_one(AuditReason, entry.id).text == "She was not at home."

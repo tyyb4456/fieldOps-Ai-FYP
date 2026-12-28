@@ -48,6 +48,8 @@ class ComplaintRecord:
     updated_at: datetime
     # When it got its current status.
     status_changed_at: datetime
+    # Since then its words and files are gone, by their age or on request.
+    content_deleted_at: datetime | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
