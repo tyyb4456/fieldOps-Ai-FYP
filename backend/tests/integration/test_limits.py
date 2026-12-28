@@ -71,8 +71,10 @@ def refused(result: Any) -> bool:
 def test_the_last_one_works_and_the_next_does_not_and_later_it_does() -> None:
     limits = RedisLimits(REDIS, {Limited.NOTES: Rule(3, 1)})
     person = uuid4()
-    for _ in range(3):
-        limits.take(Limited.NOTES, person)
+    limits.take(Limited.NOTES, person)
+    limits.take(Limited.NOTES, person)
+    time.sleep(0.6)
+    limits.take(Limited.NOTES, person)
     # What is refused does not count, or somebody who keeps trying would never get in again.
     for _ in range(5):
         with pytest.raises(RateLimitedError) as error:
@@ -80,7 +82,7 @@ def test_the_last_one_works_and_the_next_does_not_and_later_it_does() -> None:
     assert error.value.details == {"remaining": 0, "retry_after_seconds": 1}
     limits.take(Limited.NOTES, uuid4())  # Somebody else.
 
-    time.sleep(1.05)
+    time.sleep(0.5)
     limits.take(Limited.NOTES, person)
 
 
