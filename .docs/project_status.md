@@ -61,7 +61,7 @@ The owner thinks about these only then. The whole list, with what to consider, i
 - **A server needs ClamAV** (`MALWARE_SCANNER=clamav`), workers that do not run as root, and the API in a container of its own (ADR 0016, for Part I).
 - **The backups are on the disk of the server** until there is a copy in another place (after development). When that disk is lost, everything is lost.
 - **Nobody has tried a backup and a restore on Windows.** The owner can do it once with a throwaway database (README, "Backups").
-- **The package for the server (Part I)** needs `pg_dump` 17 in the image of the app or access to a second container, the program `backup --watch`, and `migrate` instead of `alembic`.
+- **The package for the server (Part I)** needs `pg_dump` 17 in the image of the app or access to a second container, the program `backup --watch`, and `migrate` instead of `alembic`. The database user of the backups needs the right to read everything and to make a database for the test.
 - **The password of the database is enough to switch off the protection of the audit.** A second database user comes with Part I (ADR 0016, decision 34).
 - Nobody hears of an email that bounced (ADR 0015).
 - **Nobody is told of an alert.** The state has to be asked (`app.commands state`, `/health/background`) until there is a check from outside, after development. The disk and the error rate of the API (Part I) are not in it yet.
