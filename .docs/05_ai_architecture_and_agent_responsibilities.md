@@ -646,6 +646,11 @@ conversation looks up `get_operational_summary`, and a conversation about one co
 `get_complaint_details` with the admin's view; the complaints named in the message (at most three) are
 looked up too. Texts of customers and technicians in these results are data, as for the customer.
 
+**Switched off (ADR 0016).** `AGENTS_OFF` and `TOOLS_OFF` take single agents and tools out of these profiles when the
+API or a worker starts. What is off does not exist: it is not offered, the app does not look it up before an answer, and
+a model that asks for it gets `UNKNOWN_TOOL`. A role without its agent has no chat. Without its agent, or without
+`search_technical_knowledge`, the investigation goes on without a model and its report holds only facts.
+
 **Built for the Technician Agent (ADR 0013).** The same again. A general conversation starts with
 `get_my_work_orders`, a conversation about a job with `get_work_order_details`, and the jobs named in the message
 (at most three) are looked up too.

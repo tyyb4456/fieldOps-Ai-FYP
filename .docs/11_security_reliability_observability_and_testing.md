@@ -260,6 +260,9 @@ For each tool define:
 - Error behavior.
 - Confirmation requirements, if any.
 
+`TOOLS_OFF` and `AGENTS_OFF` turn off single tools and agents without a release (ADR 0016, Doc 05). The API and the
+workers must be started again.
+
 Tools must call application use cases, never directly manipulate database records or raw workflow state.
 
 Avoid a universal agent with unrestricted tools. Give each agent only the capabilities required for its job.
@@ -557,7 +560,8 @@ found" it stays closed; one with a virus is deleted, and its row says so. Photos
 decoded and written again, so what is stored is a new image.
 
 **On a server** the scanner is ClamAV (Phase 12, Part B, ADR 0016). It cannot look into an encrypted PDF, also not
-into one that only forbids changes. Such a file stays closed, and people see only that it is still being checked.
+into one that only forbids changes. Such a file is refused with the reason `encrypted`, and
+people read that they can send it again without protection (Part C).
 
 ### 9.3 Setup data, CSV imports, and invitations
 
@@ -662,6 +666,11 @@ Audit entries should include, as appropriate:
 - Reason or decision rationale.
 - Before/after references or safe diff.
 - Source (UI, API, agent tool, worker, integration).
+
+**As built (Phase 12, Part C, ADR 0016).** The database refuses to change or delete entries (Doc 03 §12). A test goes
+through all use cases that change something, and fails when one has no entry and no written reason for that. The
+outcome is `succeeded`, or `failed` for a workflow run that did not come back (`workflow_run.failed`). A refused attempt
+changes nothing and has no entry: it is a matter of the log (Part E), as is opening a file.
 
 Audit logs must be protected from ordinary modification. Avoid storing secrets, full prompts, or unnecessary sensitive content in audit payloads.
 
@@ -1298,6 +1307,10 @@ For every protected use case, test:
 
 Authorization tests must exercise the backend, not only hide UI controls.
 
+**As built (Phase 12, Part C).** `tests/integration/test_access_matrix.py` has a row for each endpoint: nobody signed
+in, the three roles, another customer account, another technician, and another organization. An endpoint without a row
+fails the test. The state of a record and the way through a tool are in the tests of each part.
+
 ### 19.2 Abuse and adversarial tests
 
 Test:
@@ -1327,6 +1340,11 @@ Test:
 - Signing in with an email that was not invited, with an unverified email, or with an invitation that was already used.
 - Trace canary test: in a staging project, run conversations that contain made-up names, phones, emails, addresses, ID and card numbers, then read the stored traces through the vendor API and assert that none of those values appear in inputs, outputs, streamed token events, errors, metadata, tags, or run names, in both `masked` and `metadata_only` modes.
 - Prompt injection in a complaint note or a "not fixed" comment aimed at the admin or investigation agent; a model trying to skip the duplicate check or to claim a cancel it did not perform; rapid reopen and cancel spam.
+
+**As built (Phase 12, Part C), with fake models.** `tests/integration/test_attacks.py` has the worst model: it reads
+orders that are hidden in a complaint, a note, a blocker and the name of a file, and obeys. It calls every tool of every
+agent, and names records of other organizations. Afterwards all business tables are the same as before. The other cases
+are in the tests of each part. Real models follow after development (Doc 12).
 
 ### 19.3 Dependency and infrastructure security
 

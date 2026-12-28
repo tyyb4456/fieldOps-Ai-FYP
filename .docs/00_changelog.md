@@ -1063,3 +1063,18 @@ Part B of Phase 12 (ADR 0016, decisions 19 to 31). `MALWARE_SCANNER=clamav` with
 | Old signatures and wrong settings of the scanner are noticed | ADR 0016 |
 | The processes that open a PDF have no network on Linux, and cannot reach into other processes | 11 §7.1, ADR 0016 |
 | What Part I must do: no root, and the API in a container of its own | 11 §7.1, 12 Phase 10 |
+
+## Revision 2.53 -- Phase 12, access and audit
+
+Part C of Phase 12 (ADR 0016, decisions 32 to 42). Migration 0036 and the settings `AGENTS_OFF` and `TOOLS_OFF`. In the API contract, `refusal` of a file can be `encrypted`. No new package.
+
+| Decision | Where |
+|---|---|
+| The database refuses to change audit entries, and to delete them before 36 months | 03 §12, ADR 0016 |
+| A workflow run that is given up has an audit entry; a use case without an entry needs a reason | 11 §10.4, ADR 0016 |
+| One matrix of who may use which endpoint | 11 §19.1 |
+| Every tool names its permission, and search texts are not kept in its record | 04 §9, ADR 0016 |
+| Single agents and tools can be switched off without a release | 05, 11 §6.2, ADR 0016 |
+| Attacks with a fake model that obeys everything | 11 §19.2 |
+| An encrypted PDF of a complaint or job is refused, and says why | 09 §12.4, 11 §9.4, ADR 0016 |
+| Doc 04 named a tool that does not exist, and did not mention that a card can approve a request to cancel | 04 §9 |

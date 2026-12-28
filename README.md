@@ -238,6 +238,8 @@ To measure the search in manuals, run `uv run python -m devtools.knowledge.load 
 
 Each person can send 60 messages an hour (`MESSAGES_PER_HOUR`). Answers are written by the API itself, so the worker is not needed for them. If you restart the API during an answer, the answer stops, and you can try again.
 
+**To switch something off,** for example after a problem, name it in `AGENTS_OFF` or `TOOLS_OFF` in `backend/.env`, and restart the API and the workers: `AGENTS_OFF=admin`, or `TOOLS_OFF=create_complaint,admin.get_complaint_details`. With a wrong name they do not start.
+
 ### Close complaints by hand
 
 ```bash

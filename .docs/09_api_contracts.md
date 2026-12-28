@@ -1211,7 +1211,7 @@ Response `201`, `FileOut`:
 `null` for a draft. `used_by_id` is the note, answer, review, or report that names it.
 
 `state` is `available`, `checking` (a PDF that waits for its virus scan), or `refused` (it did
-not pass; `refusal` is `virus` or `file_missing`). A photo is `available` at once. Lists show all
+not pass; `refusal` is `virus`, `file_missing` or `encrypted`). A photo is `available` at once. Lists show all
 three. The content of the other two is `409 FILE_NOT_READY` (ADR 0015).
 
 **Forms that take files.** `evidence_ids` (at most 20) is part of a note (§27.4), an answer

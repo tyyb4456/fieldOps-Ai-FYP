@@ -111,6 +111,16 @@ def test_the_model_asks_for_a_tool_that_is_off() -> None:
     assert len(agent.model.heard[0]) == 2
 
 
+def test_the_app_does_not_look_up_what_somebody_names() -> None:
+    """Before the answer, it looks up the complaints, equipment and jobs that are in the text."""
+    text = "What about FO-1, WO-1 and the pump PUMP-01?"
+    for profile in _switches().profiles():
+        named = {tool.name for tool, _ in profile.named_in(text)}
+        assert named
+        (switched,) = _switches(tools=", ".join(named)).profiles([profile])
+        assert not switched.named_in(text)
+
+
 @pytest.mark.parametrize(
     "off",
     [

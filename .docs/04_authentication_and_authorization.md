@@ -602,8 +602,7 @@ authorization has three layers:
     order and the permitted complaint context are validated, and they are
     rechecked when a consequential operation occurs. In a general
     conversation, work management is self-scoped by default. Tools such
-    as `get_my_work_orders`, `get_my_schedule`, and `get_my_overdue_jobs`
-    derive the technician's identity from trusted server context and never
+    as `get_my_work_orders` and `get_my_schedule` derive the technician's identity from trusted server context and never
     accept a model-supplied technician ID. Access to a specific work order
     is checked on every tool call, not only when the conversation is
     created.
@@ -635,6 +634,13 @@ on.
     the conversation.
 -   Two clicks, in whatever tab, create one complaint.
 
+### Permissions of the tools
+
+Every tool names at least one permission of its role (Phase 12, Part C). Without it, the tool is neither offered nor
+run. The use case behind it checks again. `record_review_decision` needs only `complaint:read_all`, because the
+decision is not known before the model asks: the right of the decision (`complaint:approve`, `complaint:reject` and so
+on) is checked when the card is made and again at the click. A test goes through all tools.
+
 ### Closing-the-loop tools
 
 `check_similar_complaints`, `add_complaint_note`, `cancel_complaint`, and
@@ -650,8 +656,10 @@ when the facts of a later answer show that the customer has confirmed it.
 `add_complaint_note` saves at once, but only a text that the customer has
 written in this chat, which the backend checks. A chat about one complaint
 can change only this complaint. Confirming needs `conversation:create`, and
-then the permission of the action itself. No agent tool lets an admin cancel or mark a duplicate in the MVP;
-those are screen actions (`complaint:cancel`).
+then the permission of the action itself. No agent tool lets an admin cancel a complaint on their own
+initiative or mark a duplicate; those are screen actions (`complaint:cancel`). A card can
+approve what a customer has asked for: `record_review_decision` also covers requests to cancel
+(Doc 09 §15).
 
 ### Approval tools
 

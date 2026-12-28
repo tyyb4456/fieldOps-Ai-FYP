@@ -1242,7 +1242,7 @@ They need no server, no account and no money.
 |---|---|---|---|
 | A | Scans of the packages, secrets, and what Resend documents | 5, 17 | Built |
 | B | Safe files: ClamAV, and no network for the processes that open a PDF | 6 | Built |
-| C | Access and audit: one matrix for all endpoints, the review of the tools, a switch for agents and tools, audit entries that cannot be changed | 1, 2, 3, 7 | |
+| C | Access and audit: one matrix for all endpoints, the review of the tools, a switch for agents and tools, audit entries that cannot be changed | 1, 2, 3, 7 | Built, with migration 0036 |
 | D | Limits and abuse | 4 | |
 | E | Logs, state of the background work, alert rules | 8, 9, 10 | |
 | F | Backup, restore test, migrations with much data | 11 to 14 | |
