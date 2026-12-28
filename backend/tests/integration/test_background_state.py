@@ -353,7 +353,7 @@ def test_files_wait_as_they_should_when_the_scanner_is_off(state: State) -> None
     assert state.alerts() == {}
     facts = state.look()
     assert facts.waits["files that wait, because the scanner is off"] == 1
-    assert facts.switched_off == ("virus scanner",)
+    assert facts.switched_off == ("virus scanner", "backups")
 
 
 def test_refused_emails_of_the_last_hour(state: State) -> None:

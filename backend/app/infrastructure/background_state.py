@@ -27,8 +27,10 @@ from app.application.knowledge.events import JOB
 from app.application.notifications.email_events import EMAIL
 from app.common.types import OutboxStatus, TaskFailureStatus
 from app.config import EmailSenderChoice, MalwareScanner, Settings
+from app.domain.backups import BackupProblem
 from app.domain.evidence.enums import EvidenceStatus
 from app.domain.knowledge.documents import OPEN_JOBS
+from app.domain.notifications.emails import AFTER_RESTORE
 from app.domain.notifications.enums import EmailStatus
 from app.domain.organizations.enums import InvitationStatus
 from app.domain.setup.imports import AT_WORK
@@ -40,12 +42,24 @@ from app.infrastructure.database.models import (
     IngestionJob,
     NotificationEmail,
     OutboxEvent,
+    Restore,
     TaskFailure,
     UserInvitation,
     WorkflowRun,
 )
 from app.infrastructure.execution.recovery import is_stalled
-from app.infrastructure.execution.signs import BEAT, DISPATCHER, SCANNER, job_sign, queue_sign, seen
+from app.infrastructure.execution.signs import (
+    BACKUP,
+    BACKUP_FAILED,
+    BACKUP_TRIED,
+    BEAT,
+    DISPATCHER,
+    LOST_FILES,
+    SCANNER,
+    job_sign,
+    queue_sign,
+    seen,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +104,14 @@ def _planned(name: str, record: type[TenantBase]) -> ColumnElement[bool]:
     return exists().where(_of(name, record), OutboxEvent.available_at > func.now())
 
 
+def _why(failure: tuple[datetime, int | None] | None) -> str | None:
+    if failure is None:
+        return None
+    # A number of a newer version of the app is not known here.
+    known = {problem.value: problem for problem in BackupProblem}
+    return known.get(failure[1] or 0, BackupProblem.UNEXPECTED).words
+
+
 @dataclass(frozen=True, slots=True)
 class _Questions:
     session: Session
@@ -122,7 +144,17 @@ class _Questions:
             },
             "scanner": age(SCANNER),
             "signatures_days": None if scanner is None else scanner[1],
+            "backup": age(BACKUP),
+            "backup_problem": _why(rows.get(BACKUP_FAILED)),
+            "restore_test": age(BACKUP_TRIED),
+            "lost_files": (rows[LOST_FILES][1] or 0) if LOST_FILES in rows else 0,
         }
+
+    def restores(self) -> dict[str, object]:
+        since = self.session.scalar(
+            select(func.now() - Restore.restored_at).where(Restore.released_at.is_(None))
+        )
+        return {"open_restore": since}
 
     def events(self) -> dict[str, object]:
         pending = OutboxEvent.status == OutboxStatus.PENDING
@@ -190,7 +222,10 @@ class _Questions:
                 select(func.count())
                 .select_from(email)
                 .where(
-                    email.status == EmailStatus.FAILED, email.updated_at > now - timedelta(hours=1)
+                    email.status == EmailStatus.FAILED,
+                    email.updated_at > now - timedelta(hours=1),
+                    # Nobody has refused those.
+                    email.reason != AFTER_RESTORE,
                 )
             )
             or 0,
@@ -248,9 +283,12 @@ def look(settings: Settings, expected: Expected) -> Facts:
         off.append("virus scanner")
     if settings.email_sender is EmailSenderChoice.OFF:
         off.append("emails")
+    if not settings.expects_backups:
+        off.append("backups")
     facts = Facts(
         redis=_redis_answers(settings.redis_url.get_secret_value()),
         has_scanner=settings.malware_scanner is MalwareScanner.CLAMAV,
+        has_backups=settings.expects_backups,
         switched_off=tuple(off),
     )
     engine = create_engine(
@@ -285,7 +323,7 @@ def _ask_all(
     not_known: list[str] = []
     for name in (
         "signs", "events", "failed_tasks", "workflows", "emails", "invitations", "imports",
-        "documents", "file_checks",
+        "documents", "file_checks", "restores",
     ):  # fmt: skip
         if time.monotonic() > end:
             not_known.append(name)

@@ -54,6 +54,8 @@ class InvitationProblem(StrEnum):
     ADDRESS_REFUSED = "address_refused"
     # No answer, also after several attempts.
     SERVICE_UNAVAILABLE = "service_unavailable"
+    # It may have arrived. Known only after a restore (ADR 0016).
+    UNCLEAR = "unclear"
     REFUSED = "refused"
 
 

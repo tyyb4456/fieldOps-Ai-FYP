@@ -173,6 +173,10 @@ class WorkflowExecutor:
             self._graphs[key] = definition.build(saver)
         return self._graphs[key]
 
+    def nothing_to_do(self, organization_id: UUID, event_id: UUID) -> None:
+        """No run waits for this event."""
+        self._store.ignore(organization_id, event_id)
+
     def handle(self, event: WorkflowEvent) -> Outcome:
         outcome = self._handle(event)
         logger.info(

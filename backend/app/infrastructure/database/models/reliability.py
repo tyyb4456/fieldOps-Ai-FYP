@@ -159,6 +159,23 @@ class BackgroundSign(Base):
     value: Mapped[int | None]
 
 
+class Restore(IdMixin, Base):
+    """The database was brought back from a backup (ADR 0016). For the whole server, so this is not
+    a tenant table.
+
+    Until ``released_at`` nobody sends emails and invitations by themselves.
+    """
+
+    __tablename__ = "restores"
+
+    # The name of the backup.
+    backup: Mapped[str]
+    # Everything that was saved later is lost.
+    data_until: Mapped[datetime]
+    restored_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    released_at: Mapped[datetime | None]
+
+
 class OutboxEvent(CreatedAtMixin, TenantBase):
     """``id`` is the event ID. The dispatcher (Phase 3) uses the claim columns."""
 
@@ -176,6 +193,12 @@ class OutboxEvent(CreatedAtMixin, TenantBase):
             postgresql_where=text("status = 'pending'"),
         ),
         Index(None, "organization_id", "aggregate_type", "aggregate_id"),
+        # Sent, and perhaps never handled (ADR 0016).
+        Index(
+            "ix_outbox_events_dispatched",
+            "dispatched_at",
+            postgresql_where=text("status = 'dispatched'"),
+        ),
     )
 
     event_type: Mapped[str]

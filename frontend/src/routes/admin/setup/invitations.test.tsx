@@ -252,6 +252,17 @@ describe('where people are added', () => {
     expect(again).toHaveLength(1)
   })
 
+  it('says after a restore that an invitation may have been sent', async () => {
+    const unclear = { ...failed, user_id: 'p1', problem: 'unclear' as const }
+    answerGet('/admin/customers/:id', () => Response.json(customer()))
+    answerGet('/admin/customers/:id/contacts', () =>
+      page([contact({ name: 'Eli Fox', invitation_status: 'failed', invitation: unclear })]),
+    )
+    openSetup('/customers/c1')
+    expect(await screen.findByText(/may have been sent already/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Send again: Eli Fox' })).toBeVisible()
+  })
+
   it('is reached from the setup home', async () => {
     answerGet('/admin/setup/status', () => setupStatus())
     openSetup()

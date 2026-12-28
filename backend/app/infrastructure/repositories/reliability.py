@@ -1,4 +1,4 @@
-"""Audit, idempotency, and event receipts."""
+"""Audit, idempotency, event receipts, and restores."""
 
 import hashlib
 import json
@@ -13,7 +13,12 @@ from app.application.context import ActorContext
 from app.application.ports import StoredResult
 from app.common.exceptions import IdempotencyKeyReusedError, OperationInProgressError
 from app.common.types import AuditOutcome, IdempotencyStatus
-from app.infrastructure.database.models import AuditEvent, EventReceipt, IdempotencyRecord
+from app.infrastructure.database.models import (
+    AuditEvent,
+    EventReceipt,
+    IdempotencyRecord,
+    Restore,
+)
 from app.infrastructure.observability.context import current_request_id
 
 
@@ -88,6 +93,18 @@ class SqlEventReceipts:
             .returning(EventReceipt.id)
         )
         return added is not None
+
+
+class SqlRestores:
+    """Implements ``app.application.ports.Restores``. The table has a row for each restore, so it
+    is nearly always empty."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def is_open(self) -> bool:
+        found = self._session.scalar(select(Restore.id).where(Restore.released_at.is_(None)))
+        return found is not None
 
 
 def request_fingerprint(request: Mapping[str, object]) -> str:

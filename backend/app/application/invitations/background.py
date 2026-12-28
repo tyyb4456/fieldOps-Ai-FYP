@@ -19,7 +19,7 @@ from app.application.invitations.events import (
 )
 from app.application.invitations.send import CLAIM_TIME, SendInvitation
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
-from app.application.waiting import MAX_ATTEMPTS, spread, wait_after
+from app.application.waiting import HELD_FOR, MAX_ATTEMPTS, spread, wait_after
 from app.common.exceptions import (
     IdentityProviderRejectedError,
     InvitationNotOpenError,
@@ -47,6 +47,8 @@ class _AnswersEvent:
 
     consumer: str
     event_type: str
+    # Whether people hear of it.
+    waits_after_a_restore = False
 
     def __init__(
         self,
@@ -71,9 +73,13 @@ class _AnswersEvent:
         with self._open_unit_of_work(actor) as uow:
             if uow.receipts.has(event_id, self.consumer):
                 return
+            is_held = self.waits_after_a_restore and uow.restores.is_open()
         again: tuple[int, timedelta] | None = None
         gave_up = False
         try:
+            if is_held:
+                # It may have been sent after the backup, and nobody here knows of it.
+                raise PostponedError(HELD_FOR)
             work()
         except (InvitationNotOpenError, IdentityProviderRejectedError) as error:
             # Revoked or sent meanwhile, or it failed for good and the admin can see that.
@@ -112,6 +118,7 @@ class SendRequestedInvitation(_AnswersEvent):
 
     consumer = "send_invitation"
     event_type = SEND_EVENT
+    waits_after_a_restore = True
 
     def __init__(
         self,

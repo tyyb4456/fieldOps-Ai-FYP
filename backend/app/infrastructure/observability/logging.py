@@ -43,6 +43,8 @@ LOG_FIELDS = frozenset(
         "workflow_id",
         "chat_run_id",
         "attempt",
+        # The name of one, which is made from the time.
+        "backup",
         "consumer",
         "recover_count",
         # Records.

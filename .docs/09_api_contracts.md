@@ -2007,7 +2007,7 @@ The lists have an `active` filter. An asset type in the list includes its skills
 
 ### 26.5 Invitations
 
-- `GET /admin/invitations` (`setup:read`). Filters: `status` (may be given several times), `role`, `q`. It lists everybody who was added, also before the first invitation, and without those who are switched off. A contact person of two customers appears twice. Each item has the person, `role`, `technician_id`, `customer_account_id` and `customer_name`, `status` (as in §26.3), `invitation_id`, `sent_at`, `expires_at`, `problem` (`address_refused`, `service_unavailable`, `refused`; only for a failed one), and `allowed_actions` (`invite`, `resend`, `revoke`; empty without `user:manage`). The same object is `invitation` in the details of a technician and in the list of contacts.
+- `GET /admin/invitations` (`setup:read`). Filters: `status` (may be given several times), `role`, `q`. It lists everybody who was added, also before the first invitation, and without those who are switched off. A contact person of two customers appears twice. Each item has the person, `role`, `technician_id`, `customer_account_id` and `customer_name`, `status` (as in §26.3), `invitation_id`, `sent_at`, `expires_at`, `problem` (`address_refused`, `service_unavailable`, `unclear`, `refused`; only for a failed one; `unclear` comes after a restore, when nobody knows whether it was sent, ADR 0016), and `allowed_actions` (`invite`, `resend`, `revoke`; empty without `user:manage`). The same object is `invitation` in the details of a technician and in the list of contacts.
 - `POST /admin/invitations` invites people who were already added:
 
 ``` json

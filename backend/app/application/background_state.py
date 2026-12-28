@@ -42,6 +42,9 @@ class AlertCode(StrEnum):
     EMAILS_REFUSED = "emails_refused"
     SCANNER_AWAY = "scanner_away"
     SIGNATURES_OLD = "signatures_old"
+    BACKUP_OLD = "backup_old"
+    FILES_MISSING = "files_missing"
+    RESTORE_OPEN = "restore_open"
 
 
 class Work(StrEnum):
@@ -88,6 +91,11 @@ WORK_HANGS: Mapping[Work, Limit] = {
 # Even when the next try is planned.
 EMAIL_TOO_LONG = _DAY
 SIGNATURES_OLD = Limit(3 * _DAY, 7 * _DAY)
+# There is one every 4 hours, and at most 6 hours may be lost (ADR 0016).
+BACKUP_OLD = Limit(5 * _HOUR, 6 * _HOUR)
+# One each day is really restored, as a test.
+RESTORE_TEST_OLD = Limit(2 * _DAY)
+RESTORE_OPEN = Limit(10 * _MINUTE, 4 * _HOUR)
 FAILED_TASKS_CRITICAL = 10
 REFUSED_EMAILS = 5
 
@@ -124,6 +132,16 @@ class Facts:
     has_scanner: bool = False
     scanner: timedelta | None = None
     signatures_days: int | None = None
+    # Whether this server must have backups. How old the data in the newest one is, and why the last
+    # try did not work.
+    has_backups: bool = False
+    backup: timedelta | None = None
+    backup_problem: str | None = None
+    restore_test: timedelta | None = None
+    # Files that people cannot open, at the last look.
+    lost_files: int = 0
+    # Since the database was brought back, while nobody has finished it.
+    open_restore: timedelta | None = None
     # Normal waiting, and what is switched off. Only to look at.
     waits: Mapping[str, int] = field(default_factory=dict)
     switched_off: tuple[str, ...] = ()
@@ -217,6 +235,7 @@ def _alerts(facts: Facts) -> Iterator[Alert]:
             level=Level.CRITICAL if count >= FAILED_TASKS_CRITICAL else Level.WARNING,
             text=f"Failed tasks: {count}. {names}.",
         )
+    yield from _of_the_backups(facts, signs_known=signs_known)
     if facts.refused_emails >= REFUSED_EMAILS:
         yield Alert(
             code=AlertCode.EMAILS_REFUSED,
@@ -225,6 +244,47 @@ def _alerts(facts: Facts) -> Iterator[Alert]:
         )
     if facts.redis:
         yield from _of_the_workers(facts, signs_known=signs_known, dispatcher_works=not dispatcher)
+
+
+def _of_the_backups(facts: Facts, *, signs_known: bool) -> Iterator[Alert]:
+    if facts.open_restore is not None and (found := RESTORE_OPEN.level(facts.open_restore)):
+        yield Alert(
+            code=AlertCode.RESTORE_OPEN,
+            level=found[0],
+            text=f"The database was brought back {spoken(facts.open_restore)} ago, and this is not"
+            " finished. No email and no invitation is sent.",
+        )
+    if not signs_known or not facts.has_backups:
+        return
+    if facts.lost_files:
+        yield Alert(
+            code=AlertCode.FILES_MISSING,
+            level=Level.WARNING,
+            text=f"Files that the database expects and nobody can open: {facts.lost_files}.",
+        )
+    why = "" if facts.backup_problem is None else f" The last try: {facts.backup_problem}."
+    if facts.backup is None:
+        text = f"There is no backup.{why}"
+        yield Alert(code=AlertCode.BACKUP_OLD, level=Level.CRITICAL, text=text)
+    elif over := BACKUP_OLD.level(facts.backup):
+        yield Alert(
+            code=AlertCode.BACKUP_OLD,
+            level=over[0],
+            text=f"The newest backup is {spoken(facts.backup)} old."
+            f" The limit is {spoken(over[1])}.{why}",
+        )
+    # Only when there are backups at all: then it is something else.
+    elif facts.restore_test is None or RESTORE_TEST_OLD.level(facts.restore_test):
+        yield Alert(
+            code=AlertCode.BACKUP_OLD,
+            level=Level.WARNING,
+            about="restore test",
+            text=f"The last time that a backup was restored as a test: {_ago(facts.restore_test)}.",
+        )
+
+
+def _ago(age: timedelta | None) -> str:
+    return "never" if age is None else f"{spoken(age)} ago"
 
 
 def _of_the_workers(facts: Facts, *, signs_known: bool, dispatcher_works: bool) -> Iterator[Alert]:

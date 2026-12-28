@@ -7,6 +7,8 @@ from datetime import timedelta
 MAX_ATTEMPTS = 8
 FIRST_RETRY = timedelta(seconds=30)
 LONGEST_RETRY = timedelta(minutes=30)
+# While a restore has not ended (ADR 0016), nothing is sent by itself. So often it is asked again.
+HELD_FOR = timedelta(minutes=5)
 
 
 def wait_after(attempt: int) -> timedelta:

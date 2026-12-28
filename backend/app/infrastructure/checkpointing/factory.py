@@ -15,6 +15,7 @@ import threading
 import psycopg
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 from sqlalchemy.engine import make_url
@@ -43,8 +44,27 @@ def _options(settings: Settings) -> str:
     )
 
 
+_NOT_VALID = """
+    SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+    WHERE NOT i.indisvalid AND c.relnamespace = %s::regnamespace
+"""
+
+
+def _repair_indexes(connection: psycopg.Connection[DictRow]) -> None:
+    """An index that was being built when the connection broke off stays, and is not valid. The
+    saver sees one with its name, and goes on. And pg_dump leaves it out, so after a restore there
+    is none."""
+    for row in connection.execute(_NOT_VALID, (CHECKPOINT_SCHEMA,)).fetchall():
+        name = sql.Identifier(CHECKPOINT_SCHEMA, row["relname"])
+        connection.execute(sql.SQL("DROP INDEX CONCURRENTLY IF EXISTS {}").format(name))
+    for step in PostgresSaver.MIGRATIONS:
+        if step.strip().startswith("CREATE INDEX CONCURRENTLY IF NOT EXISTS"):
+            connection.execute(step)
+
+
 def setup_checkpointer(settings: Settings) -> None:
-    """Creates or updates the saver's tables. Doing it again changes nothing."""
+    """Creates or updates the saver's tables, and repairs what broke off. Doing it again changes
+    nothing."""
     with psycopg.connect(
         checkpoint_conninfo(settings),
         autocommit=True,
@@ -56,6 +76,7 @@ def setup_checkpointer(settings: Settings) -> None:
         application_name="fieldops-setup-checkpointer",
     ) as connection:
         PostgresSaver(connection).setup()
+        _repair_indexes(connection)
 
 
 class Checkpoints:

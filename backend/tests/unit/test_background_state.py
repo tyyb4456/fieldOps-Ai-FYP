@@ -43,6 +43,9 @@ GOOD = Facts(
     has_scanner=True,
     scanner=NOW,
     signatures_days=0,
+    has_backups=True,
+    backup=NOW,
+    restore_test=NOW,
     # Normal waiting.
     waits={"workflows that wait for a person": 500},
     switched_off=("emails",),
@@ -103,6 +106,19 @@ AGES: list[tuple[Callable[[timedelta], Facts], AlertCode, str, Mapping[Level, ti
         "",
         {WARNING: 3 * DAY, CRITICAL: 7 * DAY},
     ),
+    (
+        lambda age: replace(GOOD, backup=age),
+        C.BACKUP_OLD,
+        "",
+        {WARNING: 5 * HOUR, CRITICAL: 6 * HOUR},
+    ),
+    (lambda age: replace(GOOD, restore_test=age), C.BACKUP_OLD, "restore test", {WARNING: 2 * DAY}),
+    (
+        lambda age: replace(GOOD, open_restore=age),
+        C.RESTORE_OPEN,
+        "",
+        {WARNING: 10 * MINUTE, CRITICAL: 4 * HOUR},
+    ),
     *(
         (_job(job.name), C.REGULAR_JOB_LATE, job.name, {WARNING: job.late_after})
         for job in REGULAR_JOBS
@@ -112,6 +128,7 @@ NUMBERS: list[tuple[Callable[[int], Facts], AlertCode, Mapping[Level, int]]] = [
     (lambda n: replace(GOOD, failed_tasks={"x": n}), C.TASKS_FAILED, {WARNING: 1, CRITICAL: 10}),
     (lambda n: replace(GOOD, failed_workflows=n), C.WORKFLOW_GIVEN_UP, {CRITICAL: 1}),
     (lambda n: replace(GOOD, refused_emails=n), C.EMAILS_REFUSED, {WARNING: 5}),
+    (lambda n: replace(GOOD, lost_files=n), C.FILES_MISSING, {WARNING: 1}),
 ]
 OTHERS = {C.DATABASE_AWAY, C.REDIS_AWAY, C.NOT_KNOWN}
 
@@ -213,6 +230,22 @@ def test_without_a_scanner_nobody_misses_it() -> None:
     off = replace(GOOD, has_scanner=False, scanner=None, signatures_days=30)
 
     assert alerts(off) == ()
+
+
+def test_a_server_without_any_backup_speaks_at_once_and_says_why() -> None:
+    none = replace(GOOD, backup=None, restore_test=None, backup_problem="the disk is full")
+    (found,) = alerts(none)
+
+    assert (found.code, found.level) == (C.BACKUP_OLD, CRITICAL)
+    assert "There is no backup. The last try: the disk is full." in found.text
+    # A computer for development needs none.
+    assert alerts(replace(none, has_backups=False)) == ()
+
+
+def test_the_backup_is_watched_also_without_redis() -> None:
+    old = replace(GOOD, redis=False, backup=7 * HOUR)
+
+    assert _found(old) == {(C.REDIS_AWAY, ""): CRITICAL, (C.BACKUP_OLD, ""): CRITICAL}
 
 
 # --- Nothing can be forgotten ---------------------------------------------------------------

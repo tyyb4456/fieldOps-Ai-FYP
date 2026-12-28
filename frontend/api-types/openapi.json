@@ -28580,6 +28580,7 @@
         "enum": [
           "address_refused",
           "service_unavailable",
+          "unclear",
           "refused"
         ],
         "title": "InvitationProblem",
