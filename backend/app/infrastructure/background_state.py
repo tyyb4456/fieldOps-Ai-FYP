@@ -37,6 +37,7 @@ from app.domain.retention.rules import Stop
 from app.domain.setup.imports import AT_WORK
 from app.domain.workflows.enums import WorkflowExecutionStatus
 from app.infrastructure.database.base import TenantBase
+from app.infrastructure.database.limited import limit_answers
 from app.infrastructure.database.models import (
     Erasure,
     EvidenceItem,
@@ -332,6 +333,7 @@ def look(settings: Settings, expected: Expected) -> Facts:
             "application_name": "fieldops-state",
         },
     )
+    limit_answers(engine, statement_ms=SECONDS_FOR_ONE * 1000)
     try:
         return _ask_all(sessionmaker(engine), settings, expected, facts)
     finally:

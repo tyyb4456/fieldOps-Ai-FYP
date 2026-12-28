@@ -106,6 +106,8 @@ BEFORE_WORK = frozenset(
 )
 DURING_WORK = frozenset({_C.IN_PROGRESS, _C.AWAITING_COMPLETION_DETAILS})
 FINISHED = frozenset({_C.REJECTED, _C.COMPLETED, _C.CANCELLED})
+# For queries that look for them: "one of these" can use an index, and "none of those" cannot.
+UNFINISHED = frozenset(_C) - FINISHED
 
 COMPLAINT_RULES: tuple[Rule[ComplaintStatus], ...] = (
     _rule([], _C.PENDING_ADMIN_REVIEW, _O.CREATE_COMPLAINT, Party.CUSTOMER),

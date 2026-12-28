@@ -140,6 +140,10 @@ class Settings(BaseSettings):
     # Transactions are short (Doc 02 §2.17), so a slow statement is a fault, not normal work.
     db_statement_timeout_ms: int = Field(default=15_000, ge=100)
     db_connect_timeout_s: int = Field(default=5, ge=1)
+    # Of one process of the API. The others wait in line, for 5 seconds at most. More at once only
+    # makes all of them slower (ADR 0016). The rest of the connections are for the health check and
+    # the chat.
+    requests_at_once: int = Field(default=10, ge=1)
 
     # The address of a server has a password in it.
     redis_url: SecretStr = SecretStr("redis://localhost:6379/0")

@@ -400,7 +400,7 @@ FILLED = frozenset(name for name in _ROWS if "." not in name)
 _SLOW = ("audit_events", "messages", "outbox_events", "complaint_status_history", "event_receipts")
 
 
-def _script(url: str) -> Config:
+def config_of(url: str) -> Config:
     config = Config(BACKEND / "alembic.ini")
     config.attributes["database_url"] = url
     return config
@@ -563,7 +563,7 @@ def _watching(seen: Seen) -> Iterator[None]:
 
 def watch(url: str, *, back_to: str, script: Config | None = None) -> list[Seen]:
     """Takes the filled database back, and then runs each migration by itself."""
-    script = script or _script(url)
+    script = script or config_of(url)
     command.downgrade(script, back_to)
     engine = create_engine(url, poolclass=NullPool)
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
@@ -634,7 +634,7 @@ def _main() -> int:
     try:
         with admin.connect() as connection:
             connection.execute(text(f'CREATE DATABASE "{name}" TEMPLATE template0'))
-        command.upgrade(_script(url), "head")
+        command.upgrade(config_of(url), "head")
         setup_checkpointer(Settings(database_url=SecretStr(url)))
         started = time.perf_counter()
         fill(url, complaints=options.complaints)

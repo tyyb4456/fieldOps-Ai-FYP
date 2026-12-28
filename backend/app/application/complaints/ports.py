@@ -267,7 +267,12 @@ class ComplaintLifecycleRepository(Protocol):
         """Newest first."""
         ...
 
-    def count_by_status(self, *, severity: Severity | None = None) -> Mapping[ComplaintStatus, int]:
+    def count_by_status(
+        self,
+        *,
+        statuses: Collection[ComplaintStatus] | None = None,
+        severity: Severity | None = None,
+    ) -> Mapping[ComplaintStatus, int]:
         """Statuses without a complaint are left out."""
         ...
 

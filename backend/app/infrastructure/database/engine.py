@@ -4,10 +4,11 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
+from app.infrastructure.database.limited import limit_answers
 
 
 def build_engine(settings: Settings) -> Engine:
-    return create_engine(
+    engine = create_engine(
         settings.database_url.get_secret_value(),
         pool_size=settings.db_pool_size,
         max_overflow=settings.db_max_overflow,
@@ -21,6 +22,8 @@ def build_engine(settings: Settings) -> Engine:
             "application_name": "fieldops-backend",
         },
     )
+    limit_answers(engine, statement_ms=settings.db_statement_timeout_ms)
+    return engine
 
 
 def build_session_factory(engine: Engine) -> sessionmaker[Session]:

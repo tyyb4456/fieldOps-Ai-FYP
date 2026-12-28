@@ -455,12 +455,19 @@ class SqlComplaintLifecycleRepository:
             for row, account_name, asset_type, asset_reference in rows
         ]
 
-    def count_by_status(self, *, severity: Severity | None = None) -> Mapping[ComplaintStatus, int]:
+    def count_by_status(
+        self,
+        *,
+        statuses: Collection[ComplaintStatus] | None = None,
+        severity: Severity | None = None,
+    ) -> Mapping[ComplaintStatus, int]:
         statement = (
             self._complaints.query()
             .with_only_columns(Complaint.status, func.count())
             .group_by(Complaint.status)
         )
+        if statuses is not None:
+            statement = statement.where(Complaint.status.in_(statuses))
         if severity is not None:
             statement = statement.where(Complaint.severity == severity)
         return {status: number for status, number in self._session.execute(statement)}

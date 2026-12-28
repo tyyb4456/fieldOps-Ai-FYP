@@ -21,6 +21,7 @@ from psycopg_pool import ConnectionPool
 from sqlalchemy.engine import make_url
 
 from app.config import Settings
+from app.infrastructure.database.limited import MARGIN_S, LimitedConnection
 
 CHECKPOINT_SCHEMA = "langgraph"
 
@@ -99,6 +100,8 @@ class Checkpoints:
             if self._saver is None or self._pid != os.getpid():
                 self._pool = ConnectionPool(
                     checkpoint_conninfo(self._settings),
+                    connection_class=LimitedConnection[DictRow],
+                    configure=self._limit,
                     min_size=1,
                     max_size=self._settings.checkpoint_pool_size,
                     kwargs={
@@ -116,6 +119,10 @@ class Checkpoints:
                 self._saver = PostgresSaver(self._pool, serde=_serializer())
                 self._pid = os.getpid()
             return self._saver
+
+    def _limit(self, connection: psycopg.Connection[DictRow]) -> None:
+        if isinstance(connection, LimitedConnection):
+            connection.answer_within_s = self._settings.db_statement_timeout_ms / 1000 + MARGIN_S
 
     def close(self) -> None:
         with self._lock:

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Literal
 
 import redis
+from anyio import CapacityLimiter, to_thread
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import Engine, text
@@ -58,24 +59,39 @@ def check_redis(url: str) -> CheckStatus:
     return "ok"
 
 
+def health_threads() -> CapacityLimiter:
+    """Threads for these checks alone. With much to do all the others are busy, and somebody who
+    gets no answer here would restart a server that works."""
+    return CapacityLimiter(4)
+
+
+async def _in_own_thread[AnswerT](request: Request, check: Callable[[], AnswerT]) -> AnswerT:
+    limiter: CapacityLimiter = request.app.state.health_threads
+    return await to_thread.run_sync(check, limiter=limiter)
+
+
 @router.get("/live")
-def live(request: Request) -> Liveness:
-    """The process is up. Does not touch dependencies."""
+async def live(request: Request) -> Liveness:
+    """The process is up. Does not touch dependencies, and needs no thread."""
     return Liveness(status="ok", env=request.app.state.settings.app_env.value)
 
 
 @router.get("/ready", responses={503: {"model": Readiness}})
-def ready(request: Request, response: Response) -> Readiness:
+async def ready(request: Request, response: Response) -> Readiness:
     """Can this process serve requests?
 
     Only PostgreSQL decides. Without Redis the API still records decisions and
     the outbox holds the work (Doc 08 §6), so Redis only makes it "degraded".
     """
     state = request.app.state
-    checks: dict[str, CheckStatus] = {
-        "database": check_database(state.engine),
-        "redis": check_redis(state.settings.redis_url.get_secret_value()),
-    }
+
+    def look_at_both() -> dict[str, CheckStatus]:
+        return {
+            "database": check_database(state.engine),
+            "redis": check_redis(state.settings.redis_url.get_secret_value()),
+        }
+
+    checks = await _in_own_thread(request, look_at_both)
     if checks["database"] == "failed":
         response.status_code = 503
         return Readiness(status="unavailable", checks=checks)
@@ -126,7 +142,7 @@ def background_check(settings: Settings, expected: Expected) -> BackgroundCheck:
 
 
 @router.get("/background", responses={503: {"model": Background | ErrorResponse}})
-def background(request: Request, response: Response) -> Background:
+async def background(request: Request, response: Response) -> Background:
     """How the dispatcher, the workers and beat are. For a check from outside.
 
     `critical` comes with 503. The answer can be 30 seconds old."""
