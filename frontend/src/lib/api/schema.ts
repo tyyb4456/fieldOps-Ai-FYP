@@ -4181,7 +4181,7 @@ export interface components {
          * FileRefusal
          * @enum {string}
          */
-        FileRefusal: "virus" | "file_missing";
+        FileRefusal: "virus" | "file_missing" | "encrypted";
         /**
          * FileUse
          * @description What a file belongs to. A file without one is a draft: uploaded while somebody fills

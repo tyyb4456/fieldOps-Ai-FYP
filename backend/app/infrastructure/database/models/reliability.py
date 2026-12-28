@@ -217,7 +217,8 @@ class IdempotencyRecord(CreatedAtMixin, TenantBase):
 
 
 class AuditEvent(CreatedAtMixin, TenantBase):
-    """Rows are only ever added."""
+    """Rows are only ever added. Triggers in the database refuse to change or delete one, and let
+    it go only when it is older than 36 months (migration 0036, ADR 0016)."""
 
     __tablename__ = "audit_events"
     __table_args__ = (

@@ -194,6 +194,13 @@ describe('the photos and files of a complaint', () => {
             state: 'refused',
             refusal: 'file_missing',
           }),
+          savedFile({
+            ...document,
+            id: 'f5',
+            file_name: 'locked.pdf',
+            state: 'refused',
+            refusal: 'encrypted',
+          }),
           savedFile({ ...document, id: 'f4', file_name: 'good.pdf' }),
         ],
       }),
@@ -204,6 +211,7 @@ describe('the photos and files of a complaint', () => {
     expect(await region.findByText(/Being checked for viruses/)).toBeInTheDocument()
     expect(region.getByText(/the virus check found something/)).toBeInTheDocument()
     expect(region.getByText(/Send it again if it is needed/)).toBeInTheDocument()
+    expect(region.getByText(/this PDF is protected.*without protection/)).toBeInTheDocument()
     expect(region.getAllByRole('button', { name: /^Save/ })).toHaveLength(1)
     expect(region.getByRole('button', { name: 'Save good.pdf' })).toBeInTheDocument()
   })

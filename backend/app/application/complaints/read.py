@@ -60,6 +60,7 @@ class ListComplaints:
         finished: bool | None = None,
         priority: Priority | None = None,
         text: str | None = None,
+        reference: str | None = None,
         mine: bool = False,
         after_id: UUID | None = None,
         limit: int,
@@ -77,6 +78,7 @@ class ListComplaints:
             statuses=statuses,
             priority=priority,
             text=_search_text(text),
+            reference=reference,
             account_ids=actor.account_ids if mine else None,
         )
         with self._open_unit_of_work(actor) as uow:

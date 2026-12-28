@@ -16,6 +16,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.ai.investigation.agent import AgentInvestigator
+from app.ai.switches import Switches
 from app.application.investigations.investigator import Investigator, PlainInvestigator
 from app.application.knowledge.search import KnowledgeSearch
 from app.application.workflow_runs.actor import workflow_actor
@@ -257,8 +258,10 @@ def _saved(envelope: WorkflowEnvelope) -> SavedEvent:
 
 
 def investigator(settings: Settings, session_factory: sessionmaker[Session]) -> Investigator:
-    """``INVESTIGATION_MODEL`` chooses (ADR 0011 decision 7)."""
-    if settings.investigation_model is InvestigationModel.OFF:
+    """``INVESTIGATION_MODEL`` chooses (ADR 0011 decision 7), and ``AGENTS_OFF`` and ``TOOLS_OFF``
+    can turn the agent off (ADR 0016)."""
+    is_on = Switches(settings.agents_off, settings.tools_off).investigates
+    if settings.investigation_model is InvestigationModel.OFF or not is_on:
         return PlainInvestigator()
     return AgentInvestigator(
         models=build_chat_models(settings),

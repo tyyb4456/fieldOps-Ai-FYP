@@ -32,6 +32,8 @@ class FileRefusal(StrEnum):
     VIRUS = "virus"
     # A virus protection on the server can take a file away before it is checked.
     FILE_MISSING = "file_missing"
+    # Also one that opens without a password, but forbids changes: the scanner cannot look inside.
+    ENCRYPTED = "encrypted"
 
 
 # What people see in a list, once the file is used.

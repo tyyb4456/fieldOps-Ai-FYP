@@ -68,6 +68,9 @@ def factory(own_settings: Settings) -> Iterator[Factory]:
     engine: Engine = build_engine(own_settings)
     with engine.begin() as connection:
         names = ", ".join(table.name for table in Base.metadata.sorted_tables)
+        # The database refuses this for audit entries, also here (migration 0036). Without its
+        # triggers only this transaction can do it, and only as a superuser.
+        connection.exec_driver_sql("SET LOCAL session_replication_role = replica")
         connection.exec_driver_sql(f"TRUNCATE {names}")
     yield build_session_factory(engine)
     engine.dispose()

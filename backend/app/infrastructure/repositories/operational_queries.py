@@ -155,6 +155,8 @@ class SqlOperationalQueries:
             statement = statement.where(Complaint.severity == wanted.severity)
         if wanted.unchanged_since is not None:
             statement = statement.where(Complaint.status_changed_at < wanted.unchanged_since)
+        if wanted.reference is not None:
+            statement = statement.where(Complaint.reference == wanted.reference)
         if wanted.text is not None:
             searched = (Complaint.reference, Complaint.description, CustomerAccount.name)
             statement = statement.where(

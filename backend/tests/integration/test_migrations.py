@@ -36,7 +36,18 @@ _SCHEMA_QUERIES = {
         SELECT tablename, indexname, indexdef FROM pg_indexes
         WHERE schemaname = 'public' AND tablename <> 'alembic_version'
     """,
+    "triggers": """
+        SELECT tgrelid::regclass::text, tgname, pg_get_triggerdef(oid) FROM pg_trigger
+        WHERE NOT tgisinternal
+    """,
+    "functions": """
+        SELECT proname, pg_get_functiondef(p.oid) FROM pg_proc p
+        WHERE pronamespace = 'public'::regnamespace AND prokind = 'f'
+          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+    """,
 }
+# The models do not know these: only the migrations make them.
+_ONLY_IN_MIGRATIONS = {"triggers", "functions"}
 
 
 def _schema(engine: Engine) -> dict[str, set[tuple[object, ...]]]:
@@ -108,7 +119,7 @@ def test_migrations_match_the_models(database_url: str, engine: Engine) -> None:
         models_engine.dispose()
 
     actual = _schema(engine)
-    for kind in _SCHEMA_QUERIES:
+    for kind in _SCHEMA_QUERIES.keys() - _ONLY_IN_MIGRATIONS:
         assert actual[kind] == expected[kind], kind
 
 

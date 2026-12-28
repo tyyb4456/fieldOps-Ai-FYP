@@ -17,7 +17,12 @@ from app.application.context import ActorContext
 from app.application.evidence.ports import EvidenceDirectory, EvidenceRecord
 from app.application.files import FileStorage, local_copy
 from app.application.ports import UnitOfWork, UnitOfWorkFactory
-from app.application.scanning import ScanFailedError, VirusFoundError, VirusScanner
+from app.application.scanning import (
+    FileLockedError,
+    ScanFailedError,
+    VirusFoundError,
+    VirusScanner,
+)
 from app.common.exceptions import NotFoundError
 from app.common.types import ActionSource, ActorType
 from app.domain.evidence.enums import EvidenceStatus, FileRefusal
@@ -120,6 +125,8 @@ class CheckFile:
                 self._scanner.scan(path)
             except VirusFoundError:
                 return FileRefusal.VIRUS
+            except FileLockedError:
+                return FileRefusal.ENCRYPTED
             # A virus protection that runs all the time can be faster than the scan.
             return None if path.exists() else FileRefusal.FILE_MISSING
 

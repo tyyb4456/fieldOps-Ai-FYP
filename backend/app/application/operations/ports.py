@@ -31,6 +31,8 @@ class OperationsFilter:
     # Only those whose technician cannot go on.
     is_blocked: bool = False
     text: str | None = None
+    # Exactly this one.
+    reference: str | None = None
     order: ComplaintOrder = ComplaintOrder.NEWEST
 
 

@@ -12,13 +12,19 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.application.workflow_runs.ports import RECOVER_EVENT
 from app.application.workflow_runs.runs import STAND_IN_VERSION
 from app.commands.__main__ import run as run_command
-from app.common.types import ActionSource, OutboxStatus, TaskFailureStatus
+from app.common.types import (
+    ActionSource,
+    ActorType,
+    AuditOutcome,
+    OutboxStatus,
+    TaskFailureStatus,
+)
 from app.config import Settings
 from app.domain.workflows.enums import WorkflowExecutionStatus
 from app.infrastructure.checkpointing.factory import Checkpoints
@@ -123,14 +129,19 @@ class Line:
             return list(session.scalars(query).all())
 
     def audits(self, resource_id: UUID) -> list[AuditEvent]:
-        """Of commands only: the test graph audits its own steps too."""
+        """Of commands and the sweep only: the test graph audits its own steps too."""
         with self.factory() as session:
             return list(
                 session.scalars(
-                    select(AuditEvent).where(
+                    select(AuditEvent)
+                    .where(
                         AuditEvent.resource_id == resource_id,
-                        AuditEvent.source == ActionSource.COMMAND,
+                        or_(
+                            AuditEvent.source == ActionSource.COMMAND,
+                            AuditEvent.action == "workflow_run.failed",
+                        ),
                     )
+                    .order_by(AuditEvent.created_at)
                 ).all()
             )
 
@@ -288,6 +299,18 @@ def test_the_sweep_fails_a_run_the_reconciler_gave_up_on(line: Line) -> None:
     assert failure.task_name == SWEEP_TASK
     assert failure.organization_id == world.organization_id
     assert failure.reference == {"run_id": str(run_id), "complaint_id": str(run.complaint_id)}
+    [audit] = line.audits(run_id)
+    assert (audit.action, audit.outcome) == ("workflow_run.failed", AuditOutcome.FAILED)
+    assert (audit.actor_type, audit.source) == (ActorType.SYSTEM, ActionSource.WORKER)
+    assert audit.organization_id == world.organization_id
+    assert (audit.reason, audit.changes) == (
+        STALLED,
+        {
+            "from_status": "running",
+            "complaint_id": str(run.complaint_id),
+            "recover_count": run.recover_count,
+        },
+    )
     assert line.row(still_trying).execution_status is WorkflowExecutionStatus.RUNNING
 
 
@@ -343,7 +366,7 @@ def test_a_failed_run_is_recovered_with_a_reason(line: Line) -> None:
     assert event.id == recovered.event_id
     [failure] = line.failures(run_id=str(run_id))
     assert failure.status is TaskFailureStatus.RESOLVED
-    [audit] = line.audits(run_id)
+    [_failed, audit] = line.audits(run_id)
     assert audit.action == "workflow_run.recovered"
     assert audit.source is ActionSource.COMMAND
     assert audit.reason == "database was down; fixed"

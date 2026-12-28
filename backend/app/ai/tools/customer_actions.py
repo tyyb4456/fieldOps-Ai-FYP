@@ -32,6 +32,7 @@ from app.application.conversations.prepare_report import (
     WantedReport,
 )
 from app.application.conversations.quoted_notes import SaveQuotedNote
+from app.application.permissions import Permission
 from app.domain.complaints.enums import Severity
 
 _Reason = Annotated[str, Field(min_length=1, max_length=2000)]
@@ -264,6 +265,7 @@ CREATE_COMPLAINT = AgentTool(
     arguments=ReportIt,
     run=_report,
     private=frozenset({"description", "since_when", "where", "error_code"}),
+    permissions=frozenset({Permission.COMPLAINT_CREATE}),
 )
 CANCEL_COMPLAINT = AgentTool(
     name="cancel_complaint",
@@ -272,6 +274,7 @@ CANCEL_COMPLAINT = AgentTool(
     arguments=CancelIt,
     run=_cancel,
     private=frozenset({"reason"}),
+    permissions=frozenset({Permission.COMPLAINT_CANCEL_OWN}),
 )
 REOPEN_COMPLAINT = AgentTool(
     name="reopen_complaint",
@@ -280,6 +283,7 @@ REOPEN_COMPLAINT = AgentTool(
     arguments=ReopenIt,
     run=_reopen,
     private=frozenset({"reason"}),
+    permissions=frozenset({Permission.COMPLAINT_RESOLVE_OWN}),
 )
 SUBMIT_REQUESTED_INFORMATION = AgentTool(
     name="submit_requested_information",
@@ -288,6 +292,7 @@ SUBMIT_REQUESTED_INFORMATION = AgentTool(
     arguments=AnswerIt,
     run=_answer,
     private=frozenset({"answer"}),
+    permissions=frozenset({Permission.INFORMATION_REQUEST_RESPOND}),
 )
 ADD_COMPLAINT_NOTE = AgentTool(
     name="add_complaint_note",
@@ -296,4 +301,5 @@ ADD_COMPLAINT_NOTE = AgentTool(
     arguments=NoteIt,
     run=_note,
     private=frozenset({"text"}),
+    permissions=frozenset({Permission.COMPLAINT_UPDATE_OWN}),
 )

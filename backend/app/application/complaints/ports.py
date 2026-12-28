@@ -67,6 +67,8 @@ class ComplaintFilter:
     priority: Priority | None = None
     # In the reference, the description, or the name of the customer account.
     text: str | None = None
+    # Exactly this one, for example "FO-3" and not "FO-30".
+    reference: str | None = None
     account_ids: Collection[UUID] | None = None
     exclude_id: UUID | None = None
 
