@@ -28,7 +28,7 @@ from uuid import uuid4
 import httpx2
 import redis
 from alembic import command
-from psycopg.errors import DeadlockDetected
+from psycopg.errors import DeadlockDetected, LockNotAvailable
 from pydantic import SecretStr
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import OperationalError
@@ -134,6 +134,23 @@ class Postgres:
 
     def make_space(self) -> None:
         _docker("exec", self.name, "rm", "/var/lib/postgresql/data/ballast")
+
+    def deadlocks_of_the_app(self) -> list[str]:
+        """What PostgreSQL says about two programs that waited for each other. When a test makes
+        everything older, it waits for everybody, and that says nothing about the app."""
+        done = subprocess.run(  # noqa: S603
+            ["docker", "logs", self.name],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        lines = done.stderr.splitlines()
+        found = [
+            "\n".join(lines[at : at + 12])
+            for at, line in enumerate(lines)
+            if "deadlock detected" in line
+        ]
+        return [one for one in found if "make_interval(mins" not in one]
 
     def end(self) -> None:
         _docker("rm", "-f", "-v", self.name, check=False)
@@ -320,14 +337,18 @@ class House:
                 self._make_older(hours * 60 + minutes)
                 return
             except OperationalError as error:
-                if not isinstance(error.orig, DeadlockDetected):
+                if not isinstance(error.orig, DeadlockDetected | LockNotAvailable):
                     raise
+                time.sleep(0.1)
 
     def _make_older(self, minutes: int) -> None:
         with self.engine.begin() as connection:
-            # It changes every row, and the programs go on meanwhile. So it is the first to notice
-            # that two wait for each other, and gives way.
-            connection.execute(text("SET LOCAL deadlock_timeout = '50ms'"))
+            # It changes every row, and the programs go on meanwhile. When two wait for each other,
+            # one of them must lose, and that must be this one and not a person. PostgreSQL looks
+            # only once for each wait, after this time. If the other one comes later, it would look
+            # after a second and lose. So this one never waits for so long.
+            connection.execute(text("SET LOCAL deadlock_timeout = '1ms'"))
+            connection.execute(text("SET LOCAL lock_timeout = '500ms'"))
             # Otherwise the entries of the audit could not be changed.
             connection.execute(text("SET LOCAL session_replication_role = replica"))
             tables: dict[str, list[str]] = defaultdict(list)
