@@ -1751,7 +1751,7 @@ script. `guides/install-a-server.md` says how to use it.
 `tests/server/test_package.py` installs it on an empty place, attacks it, kills every program, loses everything and brings it back. CI does so for
 every pull request.
 
-**A new version (Phase 12, Part I, ADR 0016, decisions 146 to 156).** `fieldops release VERSION` brings a tag of Git to the
+**A new version (Phase 12, Part I, ADR 0016, decisions 146 to 158).** `fieldops release VERSION` brings a tag of Git to the
 server, and `fieldops back` the version before. `guides/release.md` says how to use both.
 
 | Step | What | When it fails |

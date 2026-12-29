@@ -604,7 +604,7 @@ look_first() {
     if [ -n "$ALREADY_CRITICAL" ]; then
         echo "Critical: ${ALREADY_CRITICAL//$'\n'/, }. See: fieldops state"
         [ "$ANYWAY" = yes ] ||
-            stop_with "Put this right first. When $NEW is what puts it right, add --anyway." \
+            stop_with "Put this right first. After a start, wait two minutes. When $NEW is what puts it right, add --anyway." \
                 "Nothing was changed."
     fi
     in_git diff --name-only --diff-filter=A "$OLD" "$NEW" -- backend/migrations/versions |

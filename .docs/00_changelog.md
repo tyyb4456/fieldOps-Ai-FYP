@@ -1177,7 +1177,7 @@ The first half of Part I of Phase 12 (ADR 0016, decisions 124 to 145). Migration
 
 ## Revision 2.60 -- Phase 12, releases, the guides, and the end of the phase
 
-The second half of Part I of Phase 12 (ADR 0016, decisions 146 to 157). No migration, no new setting, no new package and no new image. Every new migration has `oldest_app` from now on.
+The second half of Part I of Phase 12 (ADR 0016, decisions 146 to 158). No migration, no new setting, no new package and no new image. Every new migration has `oldest_app` from now on.
 
 | Decision | Where |
 |---|---|
@@ -1187,6 +1187,7 @@ The second half of Part I of Phase 12 (ADR 0016, decisions 146 to 157). No migra
 | Without a way back the script says so before the backup, stops the app, and makes a second backup | 11 §24, 06 §14, 08 §7 |
 | Workers are exchanged before whoever sends them work | 08 §7 |
 | CI tries a release and the way back with the real version before | 11 §24, ADR 0016 |
+| A restore says before it stops anything whether this version of the app can read the backup | ADR 0016, the guide for releases |
 | Every runbook of Doc 11 §23 has a place: new are releases, replacing secrets, and a bad day | 11 §22, §23 |
 | Replacing the key of the backups is a command; before, somebody had to change its file by hand | 11 §8.4, ADR 0016 |
 | CONTRIBUTING said that versions get a tag "once staging deploys start". Now every version for a server has one | CONTRIBUTING |

@@ -587,13 +587,37 @@ The owner accepted the plan on 2026-12-29. This is the second pull request of th
 156. **A new key for the backups** is made by `fieldops secret new backup`, and `forget backup` takes the old one away after 30
      days, not earlier. Before, somebody had to change this file by hand, and a mistake there means that no backup can be read.
 
+157. **A restore looks first whether this version of the app can read the backup.** After `fieldops back`, or after a release that
+     broke off, the newest backups can have a newer database. Before, it said so only when the app was stopped and the old
+     database had another name. Now it changes nothing, and names the newest backup that fits.
+
 **Guides**
 
-157. **The owner decides** in an incident. Whoever looks after the server may stop something from getting worse without asking.
+158. **The owner decides** in an incident. Whoever looks after the server may stop something from getting worse without asking.
      `incident.md` has empty lines for names, and the owner fills them in before the first real customer. Every runbook that Doc
      11 §23 names has a place now, and tests look whether the commands and the questions to the database in the guides exist.
 
-@@MEASURED@@
+**Found and repaired on the way**
+
+- A script that puts things right after an error runs in a trap of Bash, and there a bare `return` gives back the error from
+  before. So the old version came back only half. The test with a broken API found it.
+- What asks the database took the answer that a person had typed for a later question. The test with typed answers found it.
+
+**Measured** on the cloud machine with 4 cores and 16 GB, 2026-12-29, with little data, and images of which only our own code was
+new:
+
+| What | Result |
+|---|---|
+| A release, until everything is new | 70 seconds, of them 43 for the programs. Then 2 minutes of checking |
+| People who work meanwhile, four without a pause | 259 complaints from the report to the end. None of 1,683 further requests was refused. The longest time without an answer was 0.4 seconds |
+| The way back to the real version before | 65 seconds, and the check. 252 complaints, none of 1,642 requests refused, 0.3 seconds |
+| A new API that does not start | Noticed after 13 seconds, and the old version runs again 40 seconds later. 53 complaints meanwhile, nobody was refused |
+| A version without a way back | The app is away for about 20 seconds |
+| Everything of `test_release.py` | 28 minutes |
+
+New packages take some minutes more to build. With 200,000 complaints the backup with its
+test takes 3 minutes (Part F). People notice nothing of it. But for a version without a way back, the second backup is part of
+the time without the app, and there it took 42 seconds.
 
 ## Alternatives considered
 

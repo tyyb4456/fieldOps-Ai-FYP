@@ -10,7 +10,7 @@ Last update: 2026-12-29
 - **Phase 12 ends when the owner has accepted the risks** in its exit check (Doc 12, Phase 12). There is a line for the date.
 - **Development is complete**, except for the chat only for questions about manuals. What comes now is a decision of the owner: the list "After development is complete" (Doc 12, Phase 12), and the risks to accept or to close in the exit check there.
 - **The first version:** after the merge, the owner makes the tag `v1.0.0` (`guides/release.md`, "Give it a name"). Without a tag there is nothing to install or to release.
-- Next free numbers: migration `0046`, ADR `0017`, decision `158` in ADR 0016, changelog revision `2.61`.
+- Next free numbers: migration `0046`, ADR `0017`, decision `159` in ADR 0016, changelog revision `2.61`.
 
 ## Phases
 

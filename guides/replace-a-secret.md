@@ -43,10 +43,9 @@ Whoever is signed in stays signed in. The publishable key of Clerk (`pk_live_...
 sudo fieldops secret new database
 sudo fieldops secret new redis
 sudo fieldops start
-sudo fieldops state
 ```
 
-Do the third one directly after the others: until then, new connections fail. Nobody has to know these passwords, so they are not shown.
+Do the third one directly after the others: until then, new connections fail. After two minutes, `sudo fieldops state` must show no new problem. Nobody has to know these passwords, so they are not shown.
 
 ## The key of the backups
 
