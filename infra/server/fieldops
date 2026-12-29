@@ -263,10 +263,10 @@ version_here() {
 }
 
 build() { # build VERSION, from the files around HERE. FIELDOPS_BUILD_OPTIONS: for a network with a proxy of its own
-    local image options=()
+    local image options=() said=/dev/stdout
     read -ra options <<<"${FIELDOPS_BUILD_OPTIONS:-}"
     # Nobody watches it: then only what went wrong is said.
-    [ -t 1 ] || options+=(--quiet)
+    [ -t 1 ] || options+=(--quiet) said=/dev/null
     for image in app web; do
         if docker image inspect "fieldops-$image:$1" >/dev/null 2>&1 && [[ $1 != *-dirty ]]; then
             continue
@@ -275,11 +275,14 @@ build() { # build VERSION, from the files around HERE. FIELDOPS_BUILD_OPTIONS: f
         # Without a record of the build, the same content has the same ID. Otherwise every program
         # would be started again for nothing.
         docker build ${options[@]+"${options[@]}"} --provenance=false --build-arg "VERSION=$1" \
-            -f "$HERE/$image.Dockerfile" -t "fieldops-$image:$1" "$HERE/../.."
+            -f "$HERE/$image.Dockerfile" -t "fieldops-$image:$1" "$HERE/../.." >"$said"
     done
 }
 
 superuser() { compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q "$@"; }
+
+# Without what the person types: that is the answer to a later question.
+question() { superuser -d fieldops -Atc "$1" </dev/null; }
 
 make_database_users() {
     local name
@@ -343,7 +346,7 @@ prepare() { # everything up to an empty database with its users
 }
 
 is_new_database() {
-    [ "$(superuser -d fieldops -Atc "SELECT to_regclass('public.organizations') IS NULL")" = t ]
+    [ "$(question "SELECT to_regclass('public.organizations') IS NULL")" = t ]
 }
 
 has_backups() { compgen -G "$BACKUPS/2*" >/dev/null; }
@@ -368,7 +371,7 @@ this_version_runs() { # after an installation or a restore, which take it from t
 }
 
 somebody_works_with_it() {
-    [ "$(superuser -d fieldops -Atc 'SELECT count(*) > 0 FROM organizations')" = t ]
+    [ "$(question 'SELECT count(*) > 0 FROM organizations')" = t ]
 }
 
 install_all() {
@@ -550,7 +553,7 @@ judge() { # judge OLDER NEWER WORDS...: 0 the older app works with it, 3 it does
             python -m app.commands.release judge "$@"
 }
 
-database_has() { superuser -d fieldops -Atc 'SELECT version_num FROM alembic_version'; }
+database_has() { question 'SELECT version_num FROM alembic_version'; }
 
 critical_now() { # the codes of what is critical, but not what no version of the app can change
     local code=0 said

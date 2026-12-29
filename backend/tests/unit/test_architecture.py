@@ -105,6 +105,8 @@ def test_only_these_places_know_the_ai_libraries() -> None:
             "langgraph.checkpoint.postgres",
             "langgraph.checkpoint.serde.jsonplus",
         },
+        # It counts the changes that the library makes to its tables (ADR 0016, decision 148).
+        "app/commands/facts.py": {"langgraph.checkpoint.postgres"},
         # It only cuts text (ADR 0014).
         "app/infrastructure/knowledge/splitting.py": {"langchain_text_splitters"},
     }
