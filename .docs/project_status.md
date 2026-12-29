@@ -77,6 +77,7 @@ The owner thinks about these only then. The whole list, with what to consider, i
 
 - A new field in a log line needs a place in `LOG_FIELDS`, a new event a handler or a place in `WITHOUT_RECEIVER`, and a new alert a part in `guides/when-something-is-wrong.md`. Tests say so.
 - Tests of the package (`-m server`) need root, and the ports 18080 and 18443. `KEEP_THE_SERVER=1` leaves the server there to look at. After `docker kill`, Docker does not start a container again, so these tests end the program itself.
+- The package tests with the journal of Linux, as in CI, also run in a cloud session: copy `infra/server/journald.conf` to `/etc/systemd/journald.conf.d/fieldops.conf`, start `/usr/lib/systemd/systemd-journald` in the background, and set `FIELDOPS_LOG_DRIVER=journald`.
 - Make everything older in a test only with `lock_timeout`, as in `house.py`. Otherwise a person can be the one who gives way, and gets an error.
 - Tests of failures need Docker too. They use the number 9 on the Redis server (`HOUSE_REDIS_NUMBER`), and the load tool uses 10. When a run is stopped with force, its programs and its container `fieldops-house-…` stay.
 - A new list needs a row in `test_statements.py`, and enough rows in `devtools/much_data.py` or in `MORE` there.

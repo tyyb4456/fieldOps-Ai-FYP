@@ -505,8 +505,15 @@ def test_the_journal_keeps_them_for_30_days(server: Package) -> None:
     for one in ("MaxRetentionSec=30day", "MaxFileSec=1day", "Storage=persistent"):
         assert re.search(f"^{one}$", used, re.M), one
     # They are still there when the container is gone, as after a release.
+    before = server.script("logs", "beat")
+    starts = before.count("beat: Starting")
+    assert starts >= 1
     server.script("compose", "up", "-d", "--force-recreate", "--no-deps", "beat")
-    assert server.script("logs", "beat").count("beat: Starting") >= 2
+    # The new one needs some seconds until its first line.
+    server.wait(
+        lambda: server.script("logs", "beat").count("beat: Starting") > starts, "a new line", 60
+    )
+    assert server.script("logs", "beat").startswith(before)
 
 
 # --- Programs die -----------------------------------------------------------------------------
