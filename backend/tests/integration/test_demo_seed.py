@@ -194,7 +194,10 @@ def test_production_is_refused_before_the_database_is_opened(
     monkeypatch.setattr("app.commands.__main__.build_engine", never)
     production = Settings(
         app_env=AppEnv.PRODUCTION,
-        database_url=SecretStr("postgresql+psycopg://nobody@unreachable.invalid/none"),
+        database_url=SecretStr(
+            "postgresql+psycopg://nobody:a-made-up-password@unreachable.invalid/none"
+        ),
+        redis_url=SecretStr("redis://:a-made-up-password@unreachable.invalid/0"),
         clerk_issuer="https://clerk.example.test",
         clerk_jwks_url="https://clerk.example.test/jwks",
         clerk_secret_key=SecretStr("not-a-key"),

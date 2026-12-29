@@ -253,6 +253,9 @@ def test_an_old_right_does_not_stay(users: Users) -> None:
     assert run(["migrate"], settings=users.settings("owner")) == 0
     with pytest.raises(InsufficientPrivilege):
         users.sql("app", "UPDATE audit_events SET action = action WHERE false")
+    # With this one, the app could put a trigger of its own before ours.
+    own = "SELECT has_table_privilege('fieldops_app', 'audit_events', 'TRIGGER')"
+    assert users.sql("owner", own) == [(False,)]
 
 
 def test_a_backup_and_the_way_back_without_a_superuser(
