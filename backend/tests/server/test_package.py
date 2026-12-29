@@ -138,7 +138,8 @@ def test_one_command_and_everything_is_healthy(server: Package) -> None:
         state = server.inspect(program)["State"]
         assert state["Status"] == "running", program
         assert state.get("Health", {}).get("Status", "healthy") == "healthy", program
-    assert server.alerts() == set()
+    # The scanner needs a moment, and is asked once a minute.
+    server.wait(lambda: server.alerts() == set(), "the state is good", 150)
     # A backup was made by itself, and really restored as a test.
     assert "was restored in a test" in server.script("backup", "list")
 

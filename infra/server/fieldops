@@ -350,21 +350,25 @@ restore() {
     [ -n "${1:-}" ] && wanted=$1
     prepare
     has_backups || stop_with "There are no backups in $BACKUPS."
-    by_hand backup python -m app.commands backup list || true
+    # Otherwise this container would take the answer below.
+    by_hand backup python -m app.commands backup list </dev/null || true
     if [ -z "${answer:-}" ]; then
         echo "Everything that was done after this backup will be gone: $wanted"
-        read -rp "Read guides/restore-a-backup.md first. To go on, write: restore  " answer
+        read -rp "Read guides/restore-a-backup.md first. To go on, write: restore  " answer || true
     fi
     [ "$answer" = restore ] || stop_with "Nothing was changed."
     now=$(date -u +%Y%m%d%H%M%S)
 
     say "Stopping the app"
     compose stop proxy "${PROGRAMS[@]}"
-    say "The old database becomes fieldops_old_$now, and the old files old-$now"
-    superuser <<SQL
+    # On a new server it is empty, and can be used as it is.
+    if ! is_new_database; then
+        say "The old database becomes fieldops_old_$now, and the old files old-$now"
+        superuser <<SQL
 ALTER DATABASE fieldops RENAME TO fieldops_old_$now;
 CREATE DATABASE fieldops OWNER fieldops_owner TEMPLATE fieldops_empty;
 SQL
+    fi
     by_hand owner sh -c "[ ! -e /data/files/current ] || mv /data/files/current /data/files/old-$now"
     owner restore "$wanted" --empty-redis || stop_with "The app stays stopped. Read what it says" \
         "above, and do this again. The old database and files are still there."

@@ -27,6 +27,7 @@ services:
     pull_policy: never
     user: "10001:10001"
     init: true
+    restart: unless-stopped
     command: ["python", "/outside.py"]
     volumes:
       - ${OUTSIDE}:/outside
