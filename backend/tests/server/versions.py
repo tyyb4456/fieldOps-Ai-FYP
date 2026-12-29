@@ -60,8 +60,8 @@ class Versions:
         # Tags of the real repository would only be in the way.
         for tag in git(origin, "tag").splitlines():
             git(origin, "tag", "-d", tag)
-        git(origin, "fetch", "--quiet", str(HERE), git(HERE, "rev-parse", the_version_before()))
-        git(origin, "tag", "v1.0.0", "FETCH_HEAD")
+        # It is in the history of this version, so the copy has it.
+        git(origin, "tag", "v1.0.0", git(HERE, "rev-parse", f"{the_version_before()}^{{commit}}"))
         versions = cls(origin)
         git(origin, "checkout", "--quiet", "--detach", "v1.0.0")
         git(origin, "rm", "--quiet", "-r", ".")

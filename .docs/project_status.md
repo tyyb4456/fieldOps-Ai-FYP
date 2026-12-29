@@ -79,7 +79,7 @@ The owner thinks about these only then. The whole list, with what to consider, i
 ## Known traps in tests
 
 - A new field in a log line needs a place in `LOG_FIELDS`, a new event a handler or a place in `WITHOUT_RECEIVER`, and a new alert a part in `guides/when-something-is-wrong.md`. Tests say so.
-- **Tests of a release** (`tests/server/test_release.py`) make a repository of their own with versions. `v1.0.0` is the real version before (the newest tag, or `origin/main`), and `FIELDOPS_OLD` names another one. They need the whole history, so CI fetches it. The tests build on each other: run the file as a whole.
+- **Tests of a release** (`tests/server/test_release.py`) make a repository of their own with versions. `v1.0.0` is the real version before (the newest tag, or `origin/main`), and `FIELDOPS_OLD` names another one. They need the whole history, so CI fetches it. The tests build on each other: run the file as a whole. The script never builds a tag twice, so both this file and the rehearsal first delete the images of versions (`v1...`).
 - **The rehearsal** (`REHEARSAL=1 ... tests/server/test_rehearsal.py`) runs the commands of the guides at their real places. It is only for a computer to throw away, and refuses when there is a container or volume of the project `fieldops`, also that of development. In a cloud session: `docker compose down -v` first, and `infra/cloud/start.sh` afterwards.
 - In `infra/server/fieldops`, a plain `wait` waits for ever during a release, because what writes the log runs until the end.
 - Tests of the package (`-m server`) need root, and the ports 18080 and 18443. `KEEP_THE_SERVER=1` leaves the server there to look at. After `docker kill`, Docker does not start a container again, so these tests end the program itself.

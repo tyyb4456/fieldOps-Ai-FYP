@@ -137,6 +137,7 @@ def real(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Real]:
     if there:
         pytest.fail(f"This computer has something of a server or a developer: {there}")
 
+    real.forget_versions()
     _the_world_outside(real)
     for _ in looked_after(real):
         try:
@@ -452,8 +453,7 @@ def test_7_the_whole_server_is_lost(real: Real) -> None:
     for place in PLACES:
         shutil.rmtree(place, ignore_errors=True)
     real.program.unlink()
-    for tag in real.docker("image", "ls", "fieldops-app", "--format", "{{.Tag}}").split():
-        real.docker("image", "rm", "-f", f"fieldops-app:{tag}", f"fieldops-web:{tag}")
+    real.forget_versions()
 
     (get,) = blocks("install-a-server.md", "## 1. Get the app")
     real.copy_and_paste(get.replace("v1.0.0", "v1.1.0"))

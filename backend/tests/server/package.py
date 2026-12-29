@@ -270,6 +270,14 @@ class Package:
         if volumes:
             self.docker("volume", "rm", "-f", *volumes)
 
+    def forget_versions(self) -> None:
+        """The images of made-up versions. A tag never moves on a server, so the script does not
+        build one twice, and ``v1.1.0`` of another test would be taken for the one of this."""
+        for image in ("fieldops-app", "fieldops-web"):
+            for tag in self.docker("image", "ls", image, "--format", "{{.Tag}}").split():
+                if tag[:2] in {f"v{number}" for number in range(10)}:
+                    self.docker("image", "rm", "-f", f"{image}:{tag}")
+
     def write_secret(self, name: str, text: str) -> None:
         folder = self.home / "secrets"
         folder.mkdir(mode=0o700, exist_ok=True)

@@ -151,8 +151,8 @@ new_backup_key() {
     folder=$(mktemp -d)
     chown "$APP" "$folder"
     docker run --rm --network none --user "$APP" -v "$folder:/new" "fieldops-app:$VERSION" \
-        python -m app.commands backup new-key --to /new/key >/dev/null
-    cat "$folder/key"
+        python -m app.commands backup new-key --to /new/key >/dev/null &&
+        cat "$folder/key"
     rm -rf "$folder"
 }
 
@@ -160,6 +160,7 @@ make_backup_key() {
     [ -s "$SECRETS/backup_key" ] && return
     local key
     key=$(new_backup_key)
+    [ -n "$key" ] || stop_with "The key for the backups was not made."
     printf '%s\n' "$key" | save_secret backup_key "$APP"
     # Said at the end, also when this installation breaks off and the next one gets there.
     touch "$FIELDOPS_HOME/key-is-new"
@@ -196,6 +197,7 @@ secret() {
     "new redis") save_redis_password ;;
     "new backup") # The first line is for new backups, and the others open the older ones.
         key=$(new_backup_key)
+        [ -n "$key" ] || stop_with "The new key was not made. Nothing was changed."
         printf '%s\n' "$key" "$(cat "$SECRETS/backup_key")" | save_secret backup_key "$APP"
         echo "Copy $SECRETS/backup_key again to your two other places. Without it the new backups" \
             "cannot be opened."

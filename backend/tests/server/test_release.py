@@ -50,6 +50,7 @@ def server(tmp_path_factory: pytest.TempPathFactory, versions: Versions) -> Iter
         version=None,
     )
     package.end()
+    package.forget_versions()
     package.before_the_first_start()
     for one in looked_after(package):
         one.script("install")
