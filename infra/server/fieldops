@@ -176,7 +176,9 @@ look_at_this_computer() {
     docker compose version >/dev/null 2>&1 || stop_with "The plugin 'docker compose' is missing."
     local free memory
     free=$(df --output=avail -BG / | tail -n 1 | tr -dc 0-9)
-    [ "$free" -ge 20 ] || stop_with "Only $free GB of the disk are free. It needs at least 20."
+    # FIELDOPS_LEAST_GB: the computers of CI have less, and only for some minutes.
+    [ "$free" -ge "${FIELDOPS_LEAST_GB:-20}" ] ||
+        stop_with "Only $free GB of the disk are free. It needs at least ${FIELDOPS_LEAST_GB:-20}."
     memory=$(awk '/^MemTotal/ { print int($2 / 1000000) }' /proc/meminfo)
     [ "$memory" -ge 7 ] || echo "Only $memory GB of memory. A server should have 8 or more." >&2
 }

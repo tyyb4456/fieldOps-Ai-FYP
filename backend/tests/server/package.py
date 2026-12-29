@@ -148,6 +148,7 @@ class Package:
             # The signatures of the image are enough here.
             "CLAMAV_NO_FRESHCLAMD": "true",
             "FIELDOPS_TRIES": "5",
+            "FIELDOPS_LEAST_GB": "4",
             "FIELDOPS_BUILD_OPTIONS": BUILD_OPTIONS,
         }
 
@@ -246,10 +247,11 @@ class Package:
         return sorted(one.name for one in folder.iterdir() if one.stat().st_size)
 
     def alerts(self) -> set[str]:
-        """Without the one about old signatures: a test does not ask for new ones."""
+        """Without two: a test does not ask for new signatures, and the disk belongs to the computer
+        that runs the tests."""
         _, said = self.code("state", "--json")
         found = json.loads(said[said.index("{") :])
-        return {one["code"] for one in found["alerts"]} - {"signatures_old"}
+        return {one["code"] for one in found["alerts"]} - {"signatures_old", "disk_full"}
 
     # --- Its containers ---------------------------------------------------------------------
 

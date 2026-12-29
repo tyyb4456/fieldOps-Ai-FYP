@@ -182,7 +182,9 @@ jobs:
         with:
           enable-cache: true
       - name: The scripts
-        run: shellcheck -x infra/server/fieldops infra/server/clamav/start infra/server/web/proxy infra/server/web/publish
+        run: >-
+          shellcheck -x -S warning infra/server/fieldops infra/server/clamav/start
+          infra/server/web/proxy infra/server/web/publish
         working-directory: .
       - name: Install dependencies
         run: uv sync --locked

@@ -43,7 +43,9 @@ if [ "${CLAMAV_NO_FRESHCLAMD:-false}" != "true" ]; then
 fi
 trap 'kill $(jobs -p) 2>/dev/null; wait; exit 0' TERM INT
 # When one of them ends, the container ends, and Docker starts both again.
+# shellcheck disable=SC3045  # BusyBox, the shell of the image, knows it
 wait -n || true
 echo "clamd or freshclam has ended" >&2
+# shellcheck disable=SC2046  # one word for each of them
 kill $(jobs -p) 2>/dev/null || true
 exit 1
