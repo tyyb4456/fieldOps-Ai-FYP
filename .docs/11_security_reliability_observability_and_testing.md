@@ -507,7 +507,8 @@ known to others. Every program reads the settings only when it starts, so restar
 containers can read. They are not in the environment, because everybody who may look at a container can read that. Each program
 gets only those of the table below, and the worker that opens the files of strangers none of anybody else. The passwords of
 the database and Redis are made by `fieldops install`. Whoever is root there, or may use Docker, can read all of them.
-`fieldops secret set NAME` and `fieldops secret new database|redis` replace one, and `fieldops start` takes it over.
+`fieldops secret set NAME` and `fieldops secret new database|redis|backup` replace one, and `fieldops start` takes it over.
+`guides/replace-a-secret.md` says it step by step.
 
 | Secret | Who uses it | How to replace it |
 |---|---|---|
@@ -1056,7 +1057,8 @@ there is a copy of the backups in another place (Doc 12, "After development is c
 - Verify rollback or forward-fix strategy.
 - Keep application and migration compatibility explicit.
 
-The rules as built, and the command for a server, are in Doc 03 §13.
+The rules as built, and the command for a server, are in Doc 03 §13. Each migration says which app still works with it, and a
+release uses that (§24).
 
 ### 15.5 Backup and restore as built (Phase 12, Part F, ADR 0016)
 
@@ -1637,6 +1639,10 @@ AI quality thresholds should be measurable and defined as the evaluation dataset
 
 Establish a practical incident process.
 
+**As built (Phase 12, Part I, ADR 0016).** `guides/incident.md` has who decides (the owner), three steps of how bad it is, the
+first 15 minutes, how to find out who has seen or changed something, and a form. The names and phone numbers in it are empty:
+the owner fills them in before the first real customer.
+
 ### 22.1 Incident categories
 
 Examples:
@@ -1682,29 +1688,28 @@ If an agent or tool behaves unsafely:
 
 ## 23. Operational runbooks
 
-What to do first for each alert of the background work is in `guides/when-something-is-wrong.md`, and how to bring
-everything back in `guides/restore-a-backup.md`. How to delete data is in `guides/delete-data.md`. The rest comes with the package for a server (Phase 12, Part I).
+Every one of these has a place in `guides/` (Phase 12, Part I, ADR 0016):
 
-Create runbooks for:
-
-- API outage.
-- Database outage.
-- Redis outage.
-- LLM provider outage.
-- Celery queue backlog.
-- Workflow stuck.
-- Approval queue backlog.
-- Outbox backlog.
-- Evidence upload/processing failure.
-- Storage outage.
-- Migration failure.
-- Restore from backup.
-- Credential rotation.
-- Security incident.
-- Agent/tool disablement.
-- Failed task replay.
-- Tenant data access investigation.
-- LLM trace leak and trace deletion (§16.6).
+| Runbook | Where |
+|---|---|
+| API outage | `when-something-is-wrong.md`: `api_silent`, `api_errors`, `api_slow` |
+| Database outage | the same: `database_away` |
+| Redis outage | the same: `redis_away` |
+| LLM provider outage | the same: "The assistant does not answer" |
+| Celery queue backlog | the same: `queue_without_worker`, "Work waits for long, and there is no alert" |
+| Workflow stuck | the same: `workflow_given_up`, `workflow_stalled` |
+| Approval queue backlog | the same: "Complaints wait for an admin" |
+| Outbox backlog | the same: `events_wait`, `dispatcher_silent` |
+| Evidence upload/processing failure | the same: "Somebody cannot add or open a file", `scanner_away` |
+| Storage outage | the same: `disk_full`, `files_missing`, "Somebody cannot add or open a file" |
+| Migration failure | `release.md`: "Do it", "When it breaks off" |
+| Restore from backup | `restore-a-backup.md` |
+| Credential rotation | `replace-a-secret.md` |
+| Security incident | `incident.md` |
+| Agent/tool disablement | `incident.md`: "The first 15 minutes" |
+| Failed task replay | `when-something-is-wrong.md`: `tasks_failed`, `workflow_given_up` |
+| Tenant data access investigation | `incident.md`: "Find out what has happened". A test runs its questions |
+| LLM trace leak and trace deletion (§16.6) | Not needed: tracing is off, and nothing in the app switches it on |
 
 Runbooks should identify dashboards, commands/actions, owners, escalation paths, safety checks, and recovery verification.
 
@@ -1743,8 +1748,25 @@ script. `guides/install-a-server.md` says how to use it.
 | A missing or weak setting | Nothing starts, and it is named. A running server stays as it is |
 | An API that hangs | Is ended after 30 seconds by its watchdog, and started again. Until then every second request waits, and is then answered by the other one |
 
-`tests/server` installs it on an empty place, attacks it, kills every program, loses everything and brings it back. CI does so for
+`tests/server/test_package.py` installs it on an empty place, attacks it, kills every program, loses everything and brings it back. CI does so for
 every pull request.
+
+**A new version (Phase 12, Part I, ADR 0016, decisions 146 to 156).** `fieldops release VERSION` brings a tag of Git to the
+server, and `fieldops back` the version before. `guides/release.md` says how to use both.
+
+| Step | What | When it fails |
+|---|---|---|
+| 1. Look | State, disk, settings, changes of the database | Nothing has changed |
+| 2. Build | The images, and the settings of each program. Then: does the old app work with the new database? | Nothing has changed |
+| 3. Backup | With a restore as a test | Nothing has changed |
+| 4. Database | `migrate`, while people work | The old app goes on |
+| 5. Programs | Pages, workers, dispatcher and beat, then one API after the other | The old version comes back |
+| 6. Check | Everybody gave a sign, the versions are right, nothing new is critical after two minutes | The old version comes back |
+
+When the old app does not work with the new database, the script says so before step 3, asks, and stops the app for step 4.
+
+`tests/server/test_release.py` does all of this in CI, with people who work meanwhile. The old version there is the real one
+from before the pull request, or the newest tag.
 
 Use controlled deployment practices:
 

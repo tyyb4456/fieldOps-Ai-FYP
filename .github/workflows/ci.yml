@@ -194,7 +194,32 @@ jobs:
         run: >-
           sudo env "PATH=$PATH" "HOME=$HOME" FIELDOPS_LOG_DRIVER=journald
           RESTART_DOCKER="systemctl restart docker"
-          "$PWD/.venv/bin/python" -m pytest -m server tests/server -rA --durations=10
+          "$PWD/.venv/bin/python" -m pytest -m server tests/server/test_package.py
+          -rA --durations=10
+
+  # A new version on a server where people work, and the way back, with the version that was there
+  # before this change (ADR 0016). It needs the whole history and the tags.
+  release:
+    name: Release (a new version, and the way back)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Tests of a release
+        run: >-
+          sudo env "PATH=$PATH" "HOME=$HOME" FIELDOPS_LOG_DRIVER=journald
+          "$PWD/.venv/bin/python" -m pytest -m server tests/server/test_release.py
+          -rA --durations=30
 
   frontend:
     name: Frontend (lint, types, tests, build)

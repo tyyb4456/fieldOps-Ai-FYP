@@ -21,8 +21,11 @@ Whoever may use `sudo` or Docker on this computer can read and change everything
 
 ```bash
 sudo git clone https://github.com/tyyb4456/fieldOps-Ai-FYP.git /opt/fieldops
+sudo git -C /opt/fieldops checkout v1.0.0
 sudo ln -s /opt/fieldops/infra/server/fieldops /usr/local/bin/fieldops
 ```
+
+Instead of `v1.0.0`, take the newest version: `sudo git -C /opt/fieldops tag --sort=-creatordate | head -n 1` shows it. How to make one is in [A new version](release.md#give-it-a-name).
 
 From now on there is one command for everything: `sudo fieldops`. Without more words it shows what it can do.
 
@@ -102,6 +105,9 @@ Read [Deleting data](delete-data.md) first. The number is the one of the last li
 |---|---|
 | Every day | `sudo fieldops state`. Nobody tells you about a problem yet. Or let a service from outside ask `https://YOUR-NAME/health/background` every five minutes: it answers with 503 when something is critical |
 | Something is wrong | [When something is wrong](when-something-is-wrong.md) |
+| Something bad has happened, for example somebody has seen data of others | [When something bad has happened](incident.md). Fill in its list of names **now** |
+| There is a new version | [`sudo fieldops release`](release.md). Never use `git pull` here |
+| Every year, or when somebody leaves | [Replace the secrets](replace-a-secret.md) |
 | Every week | The updates of Linux. `sudo apt upgrade` may restart Docker, and the app comes back by itself |
 | After a change in `settings.env` | `sudo fieldops start` |
 
@@ -114,7 +120,7 @@ The logs of all programs are in the journal of Linux for 30 days: `sudo fieldops
 | Settings and secrets | `/etc/fieldops` |
 | Backups | `/srv/fieldops/backups` |
 | Database, files, signatures, models, certificates | Volumes of Docker with the names `fieldops_...`. Never change files in them by hand |
-| Logs | The journal of Linux |
+| Logs | The journal of Linux. What a release has said is in `/var/log/fieldops` |
 | The app itself | The images `fieldops-app` and `fieldops-web`, and `/opt/fieldops` |
 
 **Take it away again:** `sudo fieldops compose --profile by-hand down -v` deletes everything but the settings and the backups. There is no way back but a backup.

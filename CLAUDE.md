@@ -48,12 +48,13 @@ Run what `.github/workflows/ci.yml` runs, for the side you changed. Easy to forg
 - After a change to the API: the contract and its types (README, "The API contract").
 - After a change to `allowed_actions` or an endpoint: `tests/integration/test_endpoints.py`.
 - A new tenant table needs a row in `tests/integration/world.py`.
-- A new table needs a place in `devtools/much_data.py`, and a new migration follows the rules in Doc 03 §13 (`test_migration_rules.py`).
+- A new table needs a place in `devtools/much_data.py`, and a new migration follows the rules in Doc 03 §13 (`test_migration_rules.py`) and says with `oldest_app` which app still works with it. Otherwise a release stops the app.
 - A new table, or a new column with text, needs a place in `app/domain/retention/data.py`: what it says about people, how long it stays, and what happens then. Doc 03 §12 has the same list. A new column with words of people must also be emptied (`app/infrastructure/retention/contents.py`).
 - A new list or page needs a place in `tests/integration/test_statements.py`. A list asks the database once, and not again for each row.
 - What a person has typed goes into the audit only as `reason`, never as `code` or in `changes`.
 - A new secret, or a setting that a server must have, needs a place in `infra/server/compose.yml` for the programs that use it, and in `app/config.py` (`NEEDS_CLERK` and the like).
-- A new queue needs a worker in `PROGRAMS` of `app/commands/start.py`.
+- A new queue needs a worker in `PROGRAMS` of `app/commands/start.py`, and a new container a place in `PROGRAMS`, `WORKERS`, `SENDERS` or `APIS` of `infra/server/fieldops`.
+- Another number of `ENVELOPE_VERSION`, `WORKFLOW_ENVELOPE_VERSION` or `LIFECYCLE_VERSION`, or another library of the workflow, means that a release has no way back. Say so in the plan.
 - A row of the audit is never locked or changed: the user of the app has no right for it (`app/infrastructure/database/rights.py`).
 - A new column `storage_key` needs a source in `app/infrastructure/storage/inventory.py`. Otherwise its files are not in the backup.
 
@@ -62,7 +63,7 @@ Integration tests, in `backend/`: `uv run pytest -m integration <files>`. Withou
 - **In a cloud session:** run the related files while you work, and the full suite before the last push of a part.
 - **On the owner's computer:** only the related files, because it is slow. CI runs the full suite.
 
-Tests of the package for a server, with its real images: `uv run pytest -m server`, as root and alone. They need 8 GB of memory and about 10 minutes. In a cloud session `RESTART_DOCKER` stays unset, because that test stops every container.
+Tests of the package for a server, with its real images: `uv run pytest -m server tests/server/test_package.py`, as root and alone. They need 8 GB of memory and about 10 minutes. Those of a release (`test_release.py`, about 30 minutes) take the version before from `origin/main` or the newest tag. In a cloud session `RESTART_DOCKER` stays unset, because that test stops every container.
 
 Say which tests ran, which did not, and why. Run the end-to-end tests alone, not next to the integration tests. At most two groups of integration tests at the same time.
 

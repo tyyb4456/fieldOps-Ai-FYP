@@ -1103,6 +1103,20 @@ that test.
 | A new required column keeps its default until the next release | After 0006, 0007, 0008, 0014, 0015, 0018 and 0030 the old app could not save any more |
 | A column or table goes only in the release after the one that no longer uses it | The old app still reads it |
 
+**Each migration after 0045 says which app works with it** (ADR 0016, decision 148):
+
+```python
+# The oldest app that works with the database after this: the one whose newest migration is this.
+# None: only the new app does. Then a release stops the app, and there is no way back.
+oldest_app = "0045"
+```
+
+`fieldops release` and `fieldops back` read it. Mostly it is the migration before this one, or the same as there. When a
+column goes that no app has used since 0047, it is `"0047"`, and somebody who jumps over a version is stopped instead of
+broken. When the version that stopped using it had no migration of its own, nobody can name it: then write `None`.
+`test_releases` fails when it is missing, `test_migration_rules` tries the rules for every migration that is not `None`, and
+CI runs the version before with the new database (`tests/server/test_release.py`).
+
 A lock is waited for at most 5 seconds. Whoever waits for a heavy lock makes everybody wait who
 comes after: before, one long read held up a migration without end, and all people behind it.
 `migrate` tries again five times.

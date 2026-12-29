@@ -17,18 +17,27 @@ SECRETS=$FIELDOPS_HOME/secrets
 APP=10001 POSTGRES=999 REDIS=999 PROXY=101
 PROGRAMS=(api-1 api-2 dispatcher beat general workflow ingestion backup)
 BEHIND=(general workflow ingestion dispatcher beat)
+# In the order of a release. Whoever gets work is new before whoever sends it: a worker throws away
+# a task that it does not know.
+WORKERS=(general workflow ingestion backup)
+SENDERS=(dispatcher beat)
+APIS=(api-1 api-2)
 
 help() {
     cat <<'HELP'
 fieldops install               make this computer a server, or go on where it broke off
 fieldops start | stop          all programs; start also takes over changed settings
+fieldops release VERSION       a new version of the app: a tag of Git (guides/release.md)
+fieldops back                  the version before, when the database allows it
+fieldops versions              which one runs, and which ones are kept
 fieldops state [--json]        is everything alive? What to do: guides/when-something-is-wrong.md
 fieldops logs PROGRAM [...]    its lines of the last 30 days; more words go to journalctl (-f, -S -1h)
 fieldops run COMMAND [...]     a command of the app, for example: run create-organization --help
 fieldops backup [...]          a backup now; also: list, check
 fieldops restore [ID]          bring everything back from a backup (guides/restore-a-backup.md)
 fieldops secret set NAME       clerk_secret_key, resend_api_key or openai_api_key; asks for it
-fieldops secret new NAME       a new password for database or redis
+fieldops secret new NAME       a new password for database or redis, or a new key for backup
+fieldops secret forget backup  the old key, 30 days after a new one (guides/replace-a-secret.md)
 fieldops certificate           take over new files of CERTIFICATE=files
 fieldops check                 look at the settings, and change nothing
 fieldops psql                  the database, as the superuser. Think before you type
@@ -59,11 +68,30 @@ load() {
         VERSION=$(cat "$FIELDOPS_HOME/version")
     fi
     export VERSION=${VERSION:-none}
+    # A release leaves the proxy alone when nothing about it is new.
+    if [ -z "${PROXY_VERSION:-}" ] && [ -f "$FIELDOPS_HOME/proxy-version" ]; then
+        PROXY_VERSION=$(cat "$FIELDOPS_HOME/proxy-version")
+    fi
+    export PROXY_VERSION=${PROXY_VERSION:-$VERSION}
+}
+
+only_one() { # Two at the same time would take the app apart. The lock ends with its program.
+    [ -d "$FIELDOPS_HOME" ] || return 0
+    exec 9>"$FIELDOPS_HOME/lock"
+    flock -n 9 || stop_with "Another 'fieldops' is at work on this server. Wait until it is done."
+}
+
+no_release_is_open() {
+    [ -f "$FIELDOPS_HOME/release-is-open" ] || return 0
+    local kind from to
+    read -r kind from to <"$FIELDOPS_HOME/release-is-open"
+    stop_with "A change from $from to $to broke off ($kind). First end it. On: fieldops release" \
+        "$to. Or back: fieldops back. See guides/release.md, \"When it breaks off\"."
 }
 
 compose() {
     # FIELDOPS_COMPOSE: one more file, for the tests.
-    docker compose --project-directory "$HERE" -f "$HERE/compose.yml" \
+    ${APART[@]+"${APART[@]}"} docker compose --project-directory "$HERE" -f "$HERE/compose.yml" \
         ${FIELDOPS_COMPOSE:+-f "$FIELDOPS_COMPOSE"} --env-file "$SETTINGS" "$@"
 }
 
@@ -118,15 +146,21 @@ make_secrets() {
     done
 }
 
-make_backup_key() {
-    [ -s "$SECRETS/backup_key" ] && return
+new_backup_key() {
     local folder
     folder=$(mktemp -d)
     chown "$APP" "$folder"
     docker run --rm --network none --user "$APP" -v "$folder:/new" "fieldops-app:$VERSION" \
         python -m app.commands backup new-key --to /new/key >/dev/null
-    save_secret backup_key "$APP" <"$folder/key"
+    cat "$folder/key"
     rm -rf "$folder"
+}
+
+make_backup_key() {
+    [ -s "$SECRETS/backup_key" ] && return
+    local key
+    key=$(new_backup_key)
+    printf '%s\n' "$key" | save_secret backup_key "$APP"
     # Said at the end, also when this installation breaks off and the next one gets there.
     touch "$FIELDOPS_HOME/key-is-new"
 }
@@ -143,7 +177,7 @@ take_over_certificate() {
 }
 
 secret() {
-    local what=${1:-} name=${2:-}
+    local what=${1:-} name=${2:-} key
     case "$what $name" in
     "set clerk_secret_key" | "set resend_api_key" | "set openai_api_key")
         local value
@@ -160,7 +194,22 @@ secret() {
         make_database_users
         ;;
     "new redis") save_redis_password ;;
-    *) stop_with "fieldops secret set clerk_secret_key|resend_api_key|openai_api_key, or: new database|redis" ;;
+    "new backup") # The first line is for new backups, and the others open the older ones.
+        key=$(new_backup_key)
+        printf '%s\n' "$key" "$(cat "$SECRETS/backup_key")" | save_secret backup_key "$APP"
+        echo "Copy $SECRETS/backup_key again to your two other places. Without it the new backups" \
+            "cannot be opened."
+        ;;
+    "forget backup")
+        [ "$(wc -l <"$SECRETS/backup_key")" -gt 1 ] || stop_with "There is only one key."
+        [ -n "$(find "$SECRETS/backup_key" -mtime +30)" ] ||
+            stop_with "There are still backups that only the old key opens. They are gone 30 days" \
+                "after the new key was made: $(date -r "$SECRETS/backup_key" +%Y-%m-%d)."
+        key=$(head -n 1 "$SECRETS/backup_key")
+        printf '%s\n' "$key" | save_secret backup_key "$APP"
+        ;;
+    *) stop_with "fieldops secret set clerk_secret_key|resend_api_key|openai_api_key, or:" \
+        "new database|redis|backup, or: forget backup" ;;
     esac
     say "Saved. It counts after: fieldops start"
     # The programs read it when they start, and so do the containers.
@@ -196,12 +245,24 @@ keep_logs_for_30_days() {
     fi
 }
 
+in_git() { git -c safe.directory="$REPOSITORY" -C "$REPOSITORY" "$@"; }
+
+commit_of() { in_git rev-parse -q --verify "$1^{commit}"; }
+
 version_here() {
-    git -c safe.directory="$REPOSITORY" -C "$REPOSITORY" describe --tags --always --dirty 2>/dev/null ||
+    local runs
+    runs=$(cat "$FIELDOPS_HOME/version" 2>/dev/null || true)
+    # One commit can have two names. Then it is the one that runs already.
+    if [ -n "$runs" ] && [ "$(commit_of "$runs")" = "$(commit_of HEAD)" ] &&
+        [ -z "$(in_git status --porcelain --untracked-files=no 2>&1)" ]; then
+        echo "$runs"
+        return
+    fi
+    in_git describe --tags --always --dirty 2>/dev/null ||
         stop_with "$REPOSITORY is not a clone of the repository, so nobody knows its version."
 }
 
-build() { # build VERSION. FIELDOPS_BUILD_OPTIONS: for a network with a proxy of its own
+build() { # build VERSION, from the files around HERE. FIELDOPS_BUILD_OPTIONS: for a network with a proxy of its own
     local image options=()
     read -ra options <<<"${FIELDOPS_BUILD_OPTIONS:-}"
     for image in app web; do
@@ -212,7 +273,7 @@ build() { # build VERSION. FIELDOPS_BUILD_OPTIONS: for a network with a proxy of
         # Without a record of the build, the same content has the same ID. Otherwise every program
         # would be started again for nothing.
         docker build ${options[@]+"${options[@]}"} --provenance=false --build-arg "VERSION=$1" \
-            -f "$HERE/$image.Dockerfile" -t "fieldops-$image:$1" "$REPOSITORY"
+            -f "$HERE/$image.Dockerfile" -t "fieldops-$image:$1" "$HERE/../.."
     done
 }
 
@@ -232,7 +293,7 @@ make_database_users() {
 }
 
 check_settings() { # each program looks at its own, all at the same time
-    local program folder is_good=yes
+    local program folder is_good=yes looks=()
     compose config -q || return 1
     folder=$(mktemp -d)
     for program in "${PROGRAMS[@]}" commands owner; do
@@ -240,8 +301,10 @@ check_settings() { # each program looks at its own, all at the same time
         [ "$program" = api-2 ] && continue
         by_hand "$program" python -m app.commands.start "${program%-1}" --check \
             </dev/null >"$folder/$program" 2>&1 || touch "$folder/bad" &
+        looks+=("$!")
     done
-    wait
+    # Not for everything: during a release, what writes the log runs until the end.
+    wait "${looks[@]}"
     [ ! -f "$folder/bad" ] || {
         is_good=no
         rm "$folder/bad"
@@ -265,7 +328,6 @@ prepare() { # everything up to an empty database with its users
     done
     VERSION=${FIELDOPS_VERSION:-$(version_here)}
     build "$VERSION"
-    echo "$VERSION" >"$FIELDOPS_HOME/version"
     make_secrets
     make_backup_key
     if [ ! -s "$SECRETS/clerk_secret_key" ] && [ -t 0 ]; then secret set clerk_secret_key; fi
@@ -284,14 +346,43 @@ is_new_database() {
 
 has_backups() { compgen -G "$BACKUPS/2*" >/dev/null; }
 
+save() { # save NAME WORDS...: in one step, so that nobody reads half of it
+    printf '%s\n' "${*:2}" >"$FIELDOPS_HOME/.$1.new"
+    mv "$FIELDOPS_HOME/.$1.new" "$FIELDOPS_HOME/$1"
+}
+
+versions() { cat "$FIELDOPS_HOME/versions" 2>/dev/null || true; }
+
+this_version_runs() { # after an installation or a restore, which take it from the repository
+    local before
+    before=$(cat "$FIELDOPS_HOME/version" 2>/dev/null || true)
+    if [ "$before" != "$VERSION" ]; then
+        rm -f "$FIELDOPS_HOME/proxy-version"
+        PROXY_VERSION=$VERSION
+    fi
+    save version "$VERSION"
+    save database-version "$VERSION"
+    grep -qxF "$VERSION" <<<"$(versions)" || save versions "$(echo "$VERSION" && versions)"
+}
+
+somebody_works_with_it() {
+    [ "$(superuser -d fieldops -Atc 'SELECT count(*) > 0 FROM organizations')" = t ]
+}
+
 install_all() {
-    local is_new=no
+    local is_new=no runs
     prepare
     if is_new_database; then is_new=yes; fi
+    runs=$(cat "$FIELDOPS_HOME/version" 2>/dev/null || echo "$VERSION")
+    if [ "$runs" != "$VERSION" ] && [ "$is_new" = no ] && somebody_works_with_it; then
+        stop_with "This server has the version $runs, and this folder $VERSION. A new version comes" \
+            "with: fieldops release. Nothing was changed."
+    fi
     if [ "$is_new" = yes ] && has_backups; then
         stop_with "The database is empty, but $BACKUPS has backups. To bring them back: fieldops" \
             "restore. For a new beginning, move them to another folder first."
     fi
+    this_version_runs
     say "The tables"
     owner migrate
     if [ "$(setting EMBEDDER)" = local ]; then
@@ -360,6 +451,8 @@ restore() {
     fi
     [ "$answer" = restore ] || stop_with "Nothing was changed."
     now=$(date -u +%Y%m%d%H%M%S)
+    this_version_runs
+    rm -f "$FIELDOPS_HOME/release-is-open"
 
     say "Stopping the app"
     compose stop proxy "${PROGRAMS[@]}"
@@ -385,6 +478,494 @@ SQL
     echo "Everything is back. Now read guides/restore-a-backup.md, step 7: who has to be told what."
 }
 
+# --- A new version, and the way back -----------------------------------------------------------------
+#
+# The old version of this script only gets the new one and hands over to it (take_over), because
+# only the new one knows what the new version needs. OLD and NEW are the two versions, and STAGE is
+# how far it is. When it breaks off, at_the_end puts everything right, or says what a person must do.
+
+NEXT='' OLD='' NEW='' STAGE='' WAY=yes ALREADY_CRITICAL='' APART=()
+
+good_name() { [[ ${1:-} =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]] && [[ $1 != *-dirty ]]; }
+
+release() {
+    local version=${1:-} runs
+    [ $# = 0 ] || shift
+    good_name "$version" || stop_with "Which version? For example: fieldops release v1.2.0"
+    runs=$VERSION
+    commit_of "$runs" >/dev/null ||
+        stop_with "$runs runs here, and Git does not know it. So nobody could go back to it. See" \
+            "guides/release.md, \"When it breaks off\". Nothing was changed."
+    say "Asking for the version $version"
+    in_git fetch --quiet --tags origin ||
+        stop_with "The repository could not be asked, or a tag there has moved. Nothing was changed."
+    in_git rev-parse -q --verify "refs/tags/$version^{commit}" >/dev/null ||
+        stop_with "The repository has no tag $version. Nothing was changed."
+    if [ "$(commit_of "$version")" != "$(commit_of "$runs")" ] &&
+        in_git merge-base --is-ancestor "refs/tags/$version" "$runs"; then
+        stop_with "$version is older than $runs, which runs here. To go back: fieldops back." \
+            "Nothing was changed."
+    fi
+    rm -rf "$FIELDOPS_HOME"/next.*
+    NEXT=$(mktemp -d "$FIELDOPS_HOME/next.XXXXXX")
+    # Not when it hands over.
+    trap 'rm -rf "$NEXT"' EXIT
+    get "$version"
+    grep -q '^take_over()' "$NEXT/infra/server/fieldops" ||
+        stop_with "$version is too old for this. Nothing was changed."
+    unset VERSION PROXY_VERSION
+    exec "$NEXT/infra/server/fieldops" take-over "$REPOSITORY" "$version" "$@"
+}
+
+get() { # get VERSION: its files, into NEXT
+    in_git -c tar.umask=0022 archive "$1" | tar -x -C "$NEXT"
+}
+
+use_old() { HERE=$REPOSITORY/infra/server VERSION=$OLD; }
+use_new() { HERE=$NEXT/infra/server VERSION=$NEW; }
+
+these() { # these SERVICE...: those that this version has
+    local service all
+    all=$(compose config --services)
+    for service in "$@"; do
+        if grep -qxF "$service" <<<"$all"; then echo "$service"; fi
+    done
+}
+
+tool() { # a command of the version that belongs to this script, whichever runs
+    VERSION=$TOOLS by_hand commands python -m app.commands.release "$@" </dev/null
+}
+
+facts_of() {
+    docker run --rm -i --network none "fieldops-app:$1" python - <"$FACTS" 2>/dev/null || echo '{}'
+}
+
+judge() { # judge OLDER NEWER WORDS...: 0 the older app works with it, 3 it does not, 4 impossible
+    local older=$1 newer=$2
+    shift 2
+    { facts_of "$older" && facts_of "$newer"; } |
+        docker run --rm -i --network none "fieldops-app:$TOOLS" \
+            python -m app.commands.release judge "$@"
+}
+
+database_has() { superuser -d fieldops -Atc 'SELECT version_num FROM alembic_version'; }
+
+critical_now() { # the codes of what is critical, but not what no version of the app can change
+    local code=0 said
+    said=$(app state </dev/null 2>&1) || code=$?
+    case $code in
+    0 | 3 | 4) ;;
+    *)
+        printf '%s\n' "$said" >&2
+        echo state_not_known
+        ;;
+    esac
+    printf '%s\n' "$said" | sed -nE 's/^ +CRITICAL +([a-z_]+): .*/\1/p' |
+        grep -vxE 'signatures_old|certificate_ends' | sort -u || true
+}
+
+write_it_down() { # everything from here on, also when the connection of the person is gone
+    local folder=${FIELDOPS_LOGS:-/var/log/fieldops}
+    install -d -m 0700 "$folder"
+    LOG=$folder/$(date -u +%Y%m%dT%H%M%SZ)-$1.log
+    # Ctrl+C and the end of the terminal are not for tee: it says how it ends.
+    # Whoever reads it can go away (-p), and the lock of only_one is not for it.
+    exec > >(trap '' INT HUP && exec tee -p -a "$LOG" 9>&-) 2>&1
+}
+
+the_folder_is_as_it_was() {
+    local changed
+    changed=$(in_git status --porcelain --untracked-files=no)
+    [ -z "$changed" ] || stop_with "Somebody has changed files in $REPOSITORY:" "$changed" \
+        "Take that back first. Nothing was changed."
+    # Somebody has used 'git pull'. What runs belongs to its own version of these files.
+    [ "$(commit_of HEAD)" = "$(commit_of "$VERSION")" ] || in_git checkout -q --detach "$VERSION"
+}
+
+look_first() {
+    local free folder
+    [ ! -f "$FIELDOPS_HOME/restart-all" ] ||
+        stop_with "A new secret does not count yet. First: fieldops start. Nothing was changed."
+    for folder in "$(docker info -f '{{.DockerRootDir}}')" "$BACKUPS"; do
+        free=$(df --output=avail -BG "$folder" | tail -n 1 | tr -dc 0-9)
+        [ "$free" -ge "${FIELDOPS_LEAST_GB:-10}" ] ||
+            stop_with "Only $free GB are free for $folder. It needs ${FIELDOPS_LEAST_GB:-10}. See" \
+                "guides/when-something-is-wrong.md, disk_full. Nothing was changed."
+    done
+    ALREADY_CRITICAL=$(critical_now)
+    if [ -n "$ALREADY_CRITICAL" ]; then
+        echo "Critical: ${ALREADY_CRITICAL//$'\n'/, }. See: fieldops state"
+        [ "$ANYWAY" = yes ] ||
+            stop_with "Put this right first. When $NEW is what puts it right, add --anyway." \
+                "Nothing was changed."
+    fi
+    in_git diff --name-only --diff-filter=A "$OLD" "$NEW" -- backend/migrations/versions |
+        sed -E 's#.*/(.*)\.py#   the database changes: \1#'
+}
+
+proxy_is_the_same() {
+    [ "$PROXY_VERSION" != "$NEW" ] && commit_of "$PROXY_VERSION" >/dev/null &&
+        docker image inspect "fieldops-web:$PROXY_VERSION" >/dev/null 2>&1 &&
+        in_git diff --quiet "$PROXY_VERSION" "$NEW" -- infra/server/web infra/server/web.Dockerfile
+}
+
+take_over() { # take_over CLONE VERSION [--yes] [--anyway]: the new script, started by the old one
+    local yes=no code=0 answer='' resume=no revision kind='' from=''
+    ANYWAY=no NEXT=$REPOSITORY REPOSITORY=$1 NEW=$2
+    shift 2
+    [[ $NEXT == "$FIELDOPS_HOME"/next.* ]] || stop_with "Use: fieldops release VERSION"
+    while [ $# -gt 0 ]; do
+        case $1 in
+        --yes) yes=yes ;;
+        --anyway) ANYWAY=yes ;;
+        *) stop_with "fieldops release VERSION [--yes] [--anyway]" ;;
+        esac
+        shift
+    done
+    load
+    [ ! -f "$FIELDOPS_HOME/release-is-open" ] || read -r kind from _ <"$FIELDOPS_HOME/release-is-open"
+    OLD=$VERSION TOOLS=$NEW FACTS=$NEXT/backend/app/commands/facts.py
+    write_it_down "release-$NEW"
+    STAGE=look
+    trap at_the_end EXIT
+    trap 'exit 130' INT TERM
+    if [ -n "$kind" ]; then
+        echo "The change from $from broke off ($kind), and goes on."
+        # Whatever is critical now can come from that.
+        ANYWAY=yes
+        # The database is ready, and some programs are new already.
+        if [ "$OLD" = "$NEW" ]; then OLD=$from resume=yes; fi
+    fi
+    [ "$OLD" != "$NEW" ] || stop_with "$NEW runs already."
+
+    say "1 of 6: looking. From $OLD to $NEW"
+    the_folder_is_as_it_was
+    use_old
+    [ "$resume" = yes ] || look_first
+    use_new
+    compose config -q || stop_with "A setting is missing. Nothing was changed."
+
+    say "2 of 6: building. The app goes on"
+    build "$NEW"
+    # What the new version needs for the first time. The old one does not look at it.
+    make_secrets
+    check_settings || stop_with "Put these settings right first. Nothing was changed."
+    revision=$(database_has)
+    judge "$OLD" "$NEW" --knows "$revision" || code=$?
+    case $code in
+    0) echo "$OLD works with it, so people can go on, and there is a way back." ;;
+    3)
+        WAY=no
+        cat <<NO_WAY
+
+THERE IS NO WAY BACK from $NEW to $OLD without a backup, for the reasons above.
+The app stops during the change of the database, so that nothing is lost: some minutes, and longer
+with much data. People see that it is not available.
+NO_WAY
+        if [ "$yes" = no ]; then
+            echo "To go on, write: stop the app"
+            read -r answer || true
+            [ "$answer" = "stop the app" ] || stop_with "Nothing was changed."
+        fi
+        ;;
+    *) stop_with "Nothing was changed." ;;
+    esac
+    if [ "$resume" = no ]; then
+        say "3 of 6: a backup, and bringing it back as a test. The app goes on"
+        use_old
+        by_hand backup python -m app.commands backup --before-release </dev/null ||
+            stop_with "Without a backup there is no release."
+        do_not_stop_here
+        if [ "$WAY" = no ]; then stop_the_app; fi
+
+        say "4 of 6: the database"
+        STAGE=database
+        save release-is-open "$([ "$WAY" = yes ] && echo database || echo stopped) $OLD $NEW"
+        save database-version "$NEW"
+        use_new
+        change_the_database
+    fi
+
+    say "5 of 6: the programs"
+    do_not_stop_here
+    STAGE=programs
+    save release-is-open "programs $OLD $NEW"
+    if ! proxy_is_the_same; then PROXY_VERSION=$NEW; fi
+    save version "$NEW"
+    in_git checkout -q --detach "refs/tags/$NEW"
+    HERE=$REPOSITORY/infra/server
+    exchange_forward
+
+    say "6 of 6: checking. This takes two minutes"
+    check_what_runs
+    is_done
+    say "$NEW runs. What was said is in $LOG"
+    STAGE="done"
+}
+
+do_not_stop_here() { # also without the person: a closed connection and Ctrl+C count no more
+    trap '' HUP INT
+    # Docker would listen to both again. In a session of its own it does not get them.
+    APART=(setsid --wait)
+}
+
+is_done() {
+    save proxy-version "$PROXY_VERSION"
+    # The one that ran before comes next, also when others were tried between the two.
+    save versions "$({ echo "$NEW" && echo "$OLD" && versions; } | awk 'NF && !seen[$0]++')"
+    rm -f "$FIELDOPS_HOME/release-is-open"
+    delete_old_images
+}
+
+delete_old_images() { # the last three versions stay, and whatever is in use
+    local image tag keep
+    keep=$({ versions | head -n 3 && echo "$VERSION" && echo "$PROXY_VERSION" &&
+        cat "$FIELDOPS_HOME/database-version"; })
+    for image in app web; do
+        for tag in $(docker image ls "fieldops-$image" --format '{{.Tag}}'); do
+            grep -qxF "$tag" <<<"$keep" ||
+                docker image rm "fieldops-$image:$tag" >/dev/null 2>&1 || true
+        done
+    done
+}
+
+stop_the_app() {
+    say "The app stops now"
+    STAGE=stopped
+    save release-is-open "stopped $OLD $NEW"
+    # First nobody sends new work, and then the workers end what is there. The proxy stays, and says
+    # that the app is not available.
+    compose stop "${APIS[@]}" "${SENDERS[@]}"
+    if [ -n "$(compose ps -q --status running workflow)" ]; then tool drain --seconds 120 || true; fi
+    compose stop "${WORKERS[@]}"
+    say "What was done since the first backup is saved too"
+    by_hand backup python -m app.commands backup </dev/null ||
+        stop_with "Without a backup there is no release."
+}
+
+change_the_database() {
+    local try
+    for try in 1 2 3; do
+        if owner migrate </dev/null; then return 0; fi
+        # A backup or the deletion of old data can be at work. They need a minute or two.
+        [ "$try" = 3 ] || sleep "${FIELDOPS_WAIT:-20}"
+    done
+    stop_with "The database could not be changed."
+}
+
+replace() { # replace SERVICE...: and wait until they are healthy
+    local service
+    [ $# -gt 0 ] || return 0
+    echo "   $*"
+    compose --progress quiet up -d --no-deps --wait --wait-timeout 300 "$@" && return
+    for service in "$@"; do
+        echo "The last lines of $service:"
+        compose logs --no-log-prefix --tail 15 "$service" || true
+    done
+    return 1
+}
+
+replace_the_apis() { # one after the other, so that one always answers
+    local service
+    for service in $(these "${APIS[@]}"); do
+        replace "$service" || return 1
+        # The proxy asks for its new address every five seconds.
+        sleep 8
+    done
+}
+
+exchange_forward() {
+    by_hand publish
+    replace postgres redis
+    # Its start script is a file of the repository.
+    if in_git diff --quiet "$OLD" "$NEW" -- infra/server/clamav; then
+        replace clamav
+    else
+        compose --progress quiet up -d --no-deps --wait --force-recreate clamav
+    fi
+    replace "${WORKERS[@]}"
+    replace "${SENDERS[@]}"
+    replace_the_apis
+    # The proxy when it has changed, and whatever else is new. What is no longer there ends.
+    compose --progress quiet up -d --wait --wait-timeout 300 --remove-orphans
+}
+
+# The other way round. Here every step says by itself when it did not work: Bash does not stop at an
+# error in a function that is asked for its answer.
+exchange_back() {
+    replace_the_apis || return 1
+    # shellcheck disable=SC2046  # one word for each of them
+    replace $(these "${SENDERS[@]}") || return 1
+    # The old workers would throw away a task that only the new version knows.
+    tool drain --seconds 120 || true
+    # shellcheck disable=SC2046
+    replace postgres redis clamav &&
+        replace $(these "${WORKERS[@]}") &&
+        by_hand publish &&
+        compose --progress quiet up -d --wait --wait-timeout 300 --remove-orphans
+}
+
+check_what_runs() {
+    local since=$SECONDS program found now new
+    tool ask || return 1
+    # Everybody gives a sign once a minute.
+    tool alive --seconds "${FIELDOPS_ALIVE:-180}" || return 1
+    while [ $((SECONDS - since)) -lt "${FIELDOPS_SETTLES:-120}" ]; do sleep 2; done
+    for program in $(these "${PROGRAMS[@]}"); do
+        found=$(docker inspect -f '{{.State.Status}} {{.RestartCount}} {{.Config.Image}}' \
+            "$(compose ps -aq "$program")")
+        [ "$found" = "running 0 fieldops-app:$VERSION" ] || {
+            echo "$program is not as it should be: $found"
+            return 1
+        }
+    done
+    now=$(critical_now)
+    new=$(comm -13 <(printf '%s\n' "$ALREADY_CRITICAL") <(printf '%s\n' "$now") | sed '/^$/d')
+    [ -z "$new" ] || {
+        echo "Critical since the change: ${new//$'\n'/, }. See: fieldops state"
+        return 1
+    }
+}
+
+at_the_end() { # of a release, good or bad. Nothing here may stop at an error
+    local code=$? at
+    trap '' INT TERM HUP
+    trap - EXIT
+    set +e
+    [ "$STAGE" = "done" ] || printf '\n== It did not work (%s)\n' "$STAGE"
+    case $STAGE in
+    done) ;;
+    look)
+        if [ -f "$FIELDOPS_HOME/release-is-open" ]; then
+            echo "The change that broke off before is still open: fieldops versions"
+        else
+            echo "$OLD goes on as before."
+        fi
+        ;;
+    stopped)
+        use_old
+        start_again_with_old
+        ;;
+    database)
+        at=$(database_has)
+        if [ "$WAY" = yes ]; then
+            echo "The database is complete at $at, and $OLD goes on with it as before."
+            rm -f "$FIELDOPS_HOME/release-is-open"
+        elif judge "$OLD" "$NEW" --at "$at" --only-database; then
+            use_old
+            start_again_with_old
+        else
+            echo "THE APP IS STOPPED. The database is complete at $at, and $OLD does not work with it."
+            forward_or_backup
+        fi
+        ;;
+    programs)
+        if [ "$WAY" = yes ]; then
+            say "Back to $OLD"
+            NEW_ONE=$NEW
+            if put_back "$OLD"; then
+                echo "$OLD runs again. The database stays as it is, and $OLD works with it."
+            else
+                echo "$OLD COULD NOT BE PUT BACK COMPLETELY. Look: fieldops state. Then once more:" \
+                    "fieldops back, or fieldops release $NEW_ONE"
+            fi
+        else
+            echo "THERE IS NO WAY BACK to $OLD without a backup, so $NEW stays."
+            forward_or_backup
+        fi
+        ;;
+    esac
+    [ -z "$NEXT" ] || rm -rf "$NEXT"
+    [ "$STAGE" = "done" ] || echo "What was said is in $LOG"
+    [ "$STAGE" = "done" ] || [ "$code" != 0 ] || code=1
+    exit "$code"
+}
+
+start_again_with_old() {
+    if compose --progress quiet up -d --wait --wait-timeout 300; then
+        rm -f "$FIELDOPS_HOME/release-is-open"
+        echo "$OLD runs again."
+    else
+        echo "$OLD DID NOT START. Look: fieldops state. Then: fieldops back"
+    fi
+}
+
+forward_or_backup() {
+    cat <<WHAT
+Two ways, and guides/release.md, "When there is no way back", has both:
+  - put the cause right, and once more: fieldops release $NEW (or a newer version)
+  - bring back the backup from before: what people did since then is lost
+WHAT
+}
+
+put_back() { # put_back VERSION: its programs, with the database as it is
+    in_git checkout -q --detach "$1" || return 1
+    HERE=$REPOSITORY/infra/server VERSION=$1
+    save version "$1"
+    if in_git diff --quiet "$PROXY_VERSION" "$1" -- infra/server/web infra/server/web.Dockerfile &&
+        docker image inspect "fieldops-web:$PROXY_VERSION" >/dev/null 2>&1; then
+        :
+    else
+        PROXY_VERSION=$1
+    fi
+    exchange_back || return 1
+    save proxy-version "$PROXY_VERSION"
+    rm -f "$FIELDOPS_HOME/release-is-open"
+}
+
+back() {
+    local kind='' from='' to='' target runs=$VERSION changed_by revision code=0 only=()
+    TOOLS=$VERSION FACTS=$REPOSITORY/backend/app/commands/facts.py
+    if [ -f "$FIELDOPS_HOME/release-is-open" ]; then
+        read -r kind from to <"$FIELDOPS_HOME/release-is-open"
+        target=$from
+        [ "$kind" != back ] || target=$to
+        # The new version may not run yet, but it has changed the database.
+        TOOLS=$(cat "$FIELDOPS_HOME/database-version")
+        [ "$kind" != stopped ] && [ "$kind" != database ] || only=(--only-database)
+    else
+        target=$(versions | awk -v runs="$VERSION" 'found { print; exit } $0 == runs { found = 1 }')
+    fi
+    [ -n "$target" ] || stop_with "There is no version before $VERSION on this server."
+    commit_of "$target" >/dev/null || stop_with "Git does not know $target. Nothing was changed."
+    write_it_down "back-$target"
+    say "From $runs back to $target"
+    [ -z "$(in_git status --porcelain --untracked-files=no)" ] ||
+        stop_with "Somebody has changed files in $REPOSITORY. Take that back first. Nothing was changed."
+    if ! docker image inspect "fieldops-app:$target" "fieldops-web:$target" >/dev/null 2>&1; then
+        NEXT=$(mktemp -d "$FIELDOPS_HOME/next.XXXXXX")
+        get "$target"
+        (HERE=$NEXT/infra/server && build "$target")
+        rm -rf "$NEXT"
+    fi
+    changed_by=$(cat "$FIELDOPS_HOME/database-version" 2>/dev/null || echo "$runs")
+    revision=$(database_has)
+    judge "$target" "$changed_by" --at "$revision" ${only[@]+"${only[@]}"} || code=$?
+    [ "$code" = 0 ] ||
+        stop_with "THERE IS NO WAY BACK from $runs to $target without a backup. Nothing was changed." \
+            "What you can do: guides/release.md, \"When there is no way back\"."
+    ALREADY_CRITICAL=$(critical_now)
+    do_not_stop_here
+    save release-is-open "back $runs $target"
+    put_back "$target" ||
+        stop_with "It did not work. What is above says why. Then once more: fieldops back"
+    say "Checking. This takes two minutes"
+    check_what_runs || stop_with "$target runs, but not everything is well. See: fieldops state"
+    say "$target runs, with the database of $changed_by. What was said is in $LOG"
+}
+
+show_versions() {
+    local one from to runs=$VERSION
+    for one in $(versions); do
+        printf '%s  %s%s\n' "$([ "$one" = "$runs" ] && echo '->' || echo '  ')" "$one" \
+            "$(docker image inspect "fieldops-app:$one" >/dev/null 2>&1 || echo '  (its image is deleted)')"
+    done
+    if [ -f "$FIELDOPS_HOME/release-is-open" ]; then
+        read -r _ from to <"$FIELDOPS_HOME/release-is-open"
+        echo "A change from $from to $to broke off. See guides/release.md, \"When it breaks off\"."
+    fi
+}
+
 # --- Everything else ---------------------------------------------------------------------------------
 
 logs() {
@@ -405,7 +986,14 @@ main() {
         help
         return
         ;;
+    esac
+    [ "$(id -u)" = 0 ] || stop_with "Use sudo: this is for the whole server."
+    case "$command" in
+    install | start | stop | restore | release | back | secret | take-over) only_one ;;
+    esac
+    case "$command" in
     install)
+        no_release_is_open
         install_all
         return
         ;;
@@ -413,16 +1001,27 @@ main() {
         restore "$@"
         return
         ;;
+    take-over)
+        take_over "$@"
+        return
+        ;;
     esac
-    [ "$(id -u)" = 0 ] || stop_with "Use sudo."
     load
     case "$command" in
+    release) release "$@" ;;
+    back) back ;;
+    versions) show_versions ;;
     start)
+        no_release_is_open
         check_settings || stop_with "Nothing was changed. Put this right, and do it again."
         start_all
         ;;
     stop) compose stop ;;
-    state) app state "$@" ;;
+    state)
+        # Whoever reads --json wants nothing else.
+        if [ $# = 0 ]; then show_versions && echo; fi
+        app state "$@"
+        ;;
     logs) logs "$@" ;;
     run) app "$@" ;;
     backup) by_hand backup python -m app.commands backup "$@" ;;

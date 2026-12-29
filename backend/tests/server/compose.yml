@@ -23,15 +23,15 @@ services:
       CLAMAV_MAX_SIGNATURE_DAYS: "365"
 
   outside:
-    image: fieldops-app:${VERSION}
-    pull_policy: never
+    # It has nothing of the app, so that it stays when the app gets a new version.
+    image: python:3.13.18-slim-trixie
     user: "10001:10001"
     init: true
     restart: unless-stopped
     command: ["python", "/outside.py"]
     volumes:
       - ${OUTSIDE}:/outside
-      - ./../../backend/tests/server/outside.py:/outside.py:ro
+      - ${OUTSIDE_PROGRAM}:/outside.py:ro
     networks:
       front: { aliases: [clerk.example.test, api.clerk.com] }
       out: { aliases: [clerk.example.test, api.clerk.com, api.resend.com] }

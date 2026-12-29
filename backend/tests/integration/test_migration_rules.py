@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 
@@ -24,6 +25,9 @@ RULES_SINCE = "0037"
 # By migration and the start of the message: why it is right there. For example after a release in
 # which no program uses the column any more.
 ALLOWED: dict[tuple[str, str], str] = {}
+# Since then each migration says which app works with it (``test_releases``). None: a release stops
+# the app meanwhile, so there is nobody to stop.
+SAY_IT_SINCE = "0045"
 
 
 @pytest.fixture(scope="module")
@@ -69,13 +73,23 @@ def test_the_data_is_as_the_app_would_save_it(much: str) -> None:
     engine.dispose()
 
 
+def _while_people_work(found: list[Seen], config: Config) -> list[Seen]:
+    script = ScriptDirectory.from_config(config)
+    return [
+        one
+        for one in found
+        if one.revision <= SAY_IT_SINCE
+        or script.get_revision(one.revision).module.oldest_app is not None
+    ]
+
+
 def test_new_migrations_stop_nobody(much: str) -> None:
     found = watch(much, back_to=RULES_SINCE)
 
     assert [one.revision for one in found][:2] == ["0038", "0039"]
     broken = [
         f"{one.revision} {rule}"
-        for one in found
+        for one in _while_people_work(found, alembic_config(much))
         for rule in broken_rules(one)
         if not any(one.revision == at and rule.startswith(start) for at, start in ALLOWED)
     ]
@@ -146,7 +160,7 @@ CASES: dict[str, tuple[str, str | None]] = {
 }
 
 
-def _with_one_more(url: str, folder: Path, step: str) -> Config:
+def _with_one_more(url: str, folder: Path, step: str, oldest_app: str = "'0045'") -> Config:
     config = alembic_config(url)
     versions = BACKEND_DIR / "migrations" / "versions"
     config.set_main_option("path_separator", "newline")
@@ -155,7 +169,7 @@ def _with_one_more(url: str, folder: Path, step: str) -> Config:
         "from alembic import op\n"
         "revision = '9999'\n"
         f"down_revision = '{_head(config)}'\n"
-        "branch_labels = None\ndepends_on = None\n\n"
+        f"branch_labels = None\ndepends_on = None\noldest_app = {oldest_app}\n\n"
         f"def upgrade():\n    {step}\n\ndef downgrade():\n    pass\n",
         encoding="utf-8",
     )
@@ -163,8 +177,6 @@ def _with_one_more(url: str, folder: Path, step: str) -> Config:
 
 
 def _head(config: Config) -> str:
-    from alembic.script import ScriptDirectory
-
     head = ScriptDirectory.from_config(config).get_current_head()
     assert head is not None
     return head
@@ -188,3 +200,16 @@ def test_each_rule_finds_what_it_is_for(much: str, tmp_path: Path, case: str) ->
         assert broken == []
     else:
         assert [one for one in broken if one.startswith(expected)], broken
+
+
+def test_a_migration_that_stops_the_app_may_do_more(much: str, tmp_path: Path) -> None:
+    """The script stops the app for it, and says before that there is no way back."""
+    step, _ = CASES["a column that goes"]
+    for oldest_app, counts in (("'0045'", True), ("None", False)):
+        folder = tmp_path / str(counts)
+        folder.mkdir()
+        config = _with_one_more(much, folder, step, oldest_app)
+        found = [Seen("9999"), Seen("0044")]
+        assert [one.revision for one in _while_people_work(found, config)] == (
+            ["9999", "0044"] if counts else ["0044"]
+        )

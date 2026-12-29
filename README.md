@@ -291,7 +291,7 @@ This closes complaints whose customer did not say within 7 days whether the prob
 
 ## A server
 
-`infra/server` has everything for one server: two images, twelve containers, and one script. [Install a server](guides/install-a-server.md) says how, word for word. Do not use `docker-compose.yml` there: it is for your own computer.
+`infra/server` has everything for one server: two images, twelve containers, and one script. [Install a server](guides/install-a-server.md) says how, word for word, and [A new version, and the way back](guides/release.md) what comes afterwards. Do not use `docker-compose.yml` there: it is for your own computer.
 
 | What | Where |
 |---|---|
@@ -301,6 +301,17 @@ This closes complaints whose customer did not say within 7 days whether the prob
 | The proxy | `infra/server/web/` |
 | The users of the database | `infra/server/postgres/users.sql`, `backend/app/infrastructure/database/rights.py` |
 | How each program starts, and what stops it | `backend/app/commands/start.py` |
+| Whether the version before works with a new database | `oldest_app` in each migration, `backend/app/commands/facts.py` and `release.py` |
+
+| Guide | For |
+|---|---|
+| [Install a server](guides/install-a-server.md) | The first day |
+| [A new version, and the way back](guides/release.md) | Each release |
+| [When something is wrong](guides/when-something-is-wrong.md) | Each alert, and what to do first |
+| [When something bad has happened](guides/incident.md) | Somebody has seen what they should not, a key is known, data is lost |
+| [Backups, and the way back](guides/restore-a-backup.md) | The database or the server is lost |
+| [Replace a secret](guides/replace-a-secret.md) | Once a year, and when somebody leaves |
+| [Deleting data](guides/delete-data.md) | Old data, and somebody who asks for it |
 
 No image may be published before the licence is decided (Doc 12).
 
@@ -315,7 +326,8 @@ No image may be published before the licence is decided (Doc 12).
 | Integration tests | `uv run pytest -m integration` (needs Docker services) | — |
 | Workflow proof, with real worker processes | `uv run pytest -m proof` (needs Docker services) | — |
 | A whole server that breaks | `uv run pytest -m failures` (needs Docker; about 10 minutes) | — |
-| The package for a server | `uv run pytest -m server` (needs Docker, root and 8 GB of memory; about 10 minutes) | — |
+| The package for a server | `uv run pytest -m server tests/server/test_package.py` (needs Docker, root and 8 GB of memory; about 10 minutes) | — |
+| A new version, and the way back | `uv run pytest -m server tests/server/test_release.py` (the same; about 30 minutes) | — |
 | Tests with the real ClamAV | `uv run pytest -m clamav` (needs `docker compose --profile clamav up -d --wait`) | — |
 | Build | — | `npm run build` |
 | End-to-end tests | — | `npm run test:e2e` (needs Docker services; once: `npx playwright install chromium`) |
@@ -359,7 +371,7 @@ uv run alembic check                                                 # do models
 
 To see what a migration does to a full database, `uv run python -m devtools.much_data --complaints 200000 --back-to 0037` makes one of its own, measures every later migration, and deletes it. It needs about 8 GB of disk. Use fewer complaints for a quick look.
 
-The rules for a new migration are in Doc 03 §13, and `test_migration_rules.py` checks them. An index on a table with many rows is made with `create_index` of `migrations/steps.py`, in a migration of its own.
+The rules for a new migration are in Doc 03 §13, and `test_migration_rules.py` checks them. Each one says with `oldest_app` which version of the app still works with it. An index on a table with many rows is made with `create_index` of `migrations/steps.py`, in a migration of its own.
 
 Always review a drafted migration: autogenerate misses changes to check constraints, but the integration tests catch them. A new table extends `TenantBase`, and its links to other tenant tables use `tenant_fk` (ADR 0004). Never edit a migration after it is merged.
 
