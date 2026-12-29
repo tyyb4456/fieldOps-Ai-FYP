@@ -16,6 +16,7 @@ pytestmark = pytest.mark.integration
 
 # A failed task may have no organization (ADR 0011).
 NOT_TENANT_SCOPED = {
+    "api_minutes",
     "background_signs",
     "organizations",
     "restores",

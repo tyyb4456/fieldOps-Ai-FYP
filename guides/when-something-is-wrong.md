@@ -271,7 +271,7 @@ Warning when less than 15% or 10 GB are free, critical below 5% or 3 GB.
 
 **Do first.** `df -h` shows the disks, and `sudo du -xh /var/lib/docker /srv /var/log --max-depth=2 | sort -h | tail` what is large. Then, in this order:
 
-1. Old images: `docker image prune -a --filter until=720h` keeps what is used.
+1. Old images: `sudo docker image prune -a --filter until=720h` keeps what is used. An older version of the app then has to be built again before somebody can go back to it.
 2. Copy the older backups to another place. They go by themselves after 30 days. **Never delete files in the volumes of Docker by hand.**
 3. Old data: is the deletion switched on? See `delete-data.md`.
 4. A larger disk. Photos need the most: about 35 GB in two years for 100 complaints a month, and the backups the same again.

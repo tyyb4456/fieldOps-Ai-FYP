@@ -93,6 +93,10 @@ def test_the_images_have_no_root_no_secret_and_no_tool_of_developers(package: Pa
         history = package.docker("history", "--no-trunc", f"{image}:{VERSION}")
         assert "BEGIN CERTIFICATE" not in history
 
+        if image == "fieldops-app":
+            # Otherwise the library of the search reports to Microsoft (ADR 0016).
+            assert "ORT_DISABLE_TELEMETRY=1" in config["Env"]
+
     files = _in_image("fieldops-app", "find / -xdev -not -path '/proc/*' -type f").splitlines()
     assert "/app/app/main.py" in files and "/app/migrations/versions/0045_api_minutes.py" in files
     # Only what is named there. Packages may have parts called "tests".
@@ -629,3 +633,26 @@ def test_everything_is_lost_and_comes_back(server: Package) -> None:
     server.wait(lambda: server.alerts() == set(), "the state is good", 180)
     # Nobody else on this computer may look into the backups.
     assert server.backups.stat().st_mode & 0o077 == 0
+
+
+def test_a_restore_on_a_running_server_keeps_what_was_there(server: Package) -> None:
+    """Somebody can still look into the old database, and nothing is written over."""
+    server.script("backup")
+    before = server.number("SELECT count(*) FROM complaints")
+    late = Way(server, 6)  # type: ignore[arg-type]
+    late.report()
+    code, said = server.code("restore", given="yes\n")
+    assert code == 1 and "Nothing was changed" in said
+    assert server.answers()
+
+    server.script("restore", "--yes")
+    assert server.number("SELECT count(*) FROM complaints") == before
+    ((old,),) = server.sql("SELECT datname FROM pg_database WHERE datname LIKE 'fieldops_old_%'")
+    lost = server.docker(
+        *("exec", server.container("postgres"), "psql", "-U", "postgres", "-d", old, "-Atc"),
+        f"SELECT count(*) FROM complaints WHERE id = '{late.complaint_id}'",  # noqa: S608
+    )
+    assert lost == "1"
+    folders = server.docker("exec", server.container("general"), "ls", "/data/files").split()
+    assert "current" in folders and old.replace("fieldops_old_", "old-") in folders
+    Way(server, 7).whole()  # type: ignore[arg-type]

@@ -26,6 +26,16 @@ sudo fieldops compose run --rm commands sh -c 'ls /data/files'
 sudo fieldops compose run --rm commands rm -r /data/files/old-...
 ```
 
+**When PostgreSQL itself does not start any more,** because its files are broken, `restore` cannot rename the old database. Then keep a copy of its files, and begin with an empty one:
+
+```bash
+sudo fieldops stop
+sudo tar -C /var/lib/docker/volumes -czf /srv/fieldops/broken-database.tgz fieldops_postgres
+sudo fieldops compose rm -f postgres
+sudo docker volume rm fieldops_postgres
+sudo fieldops restore
+```
+
 **The whole server is lost.** On the new one:
 
 1. Steps 1 and 2 of [Install a server](install-a-server.md), with the copy of your settings.

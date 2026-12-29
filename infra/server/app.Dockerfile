@@ -48,7 +48,9 @@ COPY --from=packages /app/venv /app/venv
 COPY backend/alembic.ini /app/
 COPY backend/migrations /app/migrations
 COPY backend/app /app/app
-ENV PATH=/app/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# The last one: ONNX Runtime sends reports about its use to Microsoft otherwise. The app switches
+# this off too.
+ENV PATH=/app/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 ORT_DISABLE_TELEMETRY=1
 RUN python -m compileall -q /app/app /app/migrations && pg_dump --version && pg_restore --version
 WORKDIR /app
 USER 10001:10001

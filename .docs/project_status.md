@@ -9,7 +9,7 @@ Last update: 2026-12-29
 - Phases 0 to 11 are complete and merged to `main`.
 - **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A to H are merged. **Part I** has two pull requests. The first, the package for a server (`infra/server`), is on `feat/p12i-server-package`.
 - **Next: the second half of Part I** on `feat/p12i-release`: `fieldops release` and `fieldops back`, with a backup before, the migration, a check afterwards, and a clear answer whether there is a way back; the guides `release.md`, `replace-a-secret.md` and `incident.md`, and what Doc 11 §23 still misses; a rehearsal from beginning to end with the guides; the exit check of Phase 12 in Doc 12, and Doc 11 §26 point by point. The plan is accepted.
-- Next free numbers: migration `0046`, ADR `0017`, decision `145` in ADR 0016, changelog revision `2.60`.
+- Next free numbers: migration `0046`, ADR `0017`, decision `146` in ADR 0016, changelog revision `2.60`.
 
 ## Phases
 
