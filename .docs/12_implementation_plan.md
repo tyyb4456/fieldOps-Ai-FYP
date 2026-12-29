@@ -1295,7 +1295,12 @@ Doc 11 §26 has the definition of "ready for production" point by point.
 
 **The rehearsal** ran on an empty computer in this order: install, first organization, imports, invitations, a whole complaint;
 release, back, and forward again; a version without a way back, and the backup from before; new secrets; the first 15 minutes
-of a bad day; everything lost, and brought back on an empty place. @@REHEARSAL@@
+of a bad day; everything lost, and brought back on an empty place.
+
+It took 21 minutes, and only the parts that need a person outside of it were made up: Clerk, the certificate, and the address of
+the repository. It found three mistakes, which are repaired: backups that somebody has copied to a new server belonged to that
+person, so no new one could be made; a guide asked for the state directly after a start, when it is still `critical`; and `jq`,
+which the guides use, was missing in the list of what a server needs. CI runs it for every pull request.
 
 **Not shown, because there is no server or no account:** a certificate from Let's Encrypt, the sign-in of the real Clerk behind
 our proxy, a real email, a restart of the whole computer, the copy of the backups in another place, and the measurements for
