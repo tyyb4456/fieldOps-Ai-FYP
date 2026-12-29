@@ -14,12 +14,17 @@ from psycopg import sql
 from app.domain.backups import BackupError, BackupProblem
 from app.infrastructure.backup.folder import BackupFolder, Contents
 from app.infrastructure.backup.postgres import Address, PostgresTools
+from app.infrastructure.database.rights import EMPTY_DATABASE
 
 _TABLES = """
     SELECT schemaname, tablename FROM pg_tables
     WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1, 2
 """
-RESTORE = ("--format=custom", "--exit-on-error", "--single-transaction", "--no-owner")
+# The only comment is the one of the extension "vector", and only a superuser may write it.
+RESTORE = (
+    *("--format=custom", "--exit-on-error", "--single-transaction", "--no-owner"),
+    "--no-comments",
+)
 
 
 class CannotTryError(Exception):
@@ -87,15 +92,25 @@ def drop_test_database(at: Address) -> None:
         connection.execute(drop.format(sql.Identifier(_test_database(at).database)))
 
 
+def _template(connection: psycopg.Connection) -> str:
+    """On a server the user of the backups may not add the extension "vector", so it takes a copy
+    of the empty database that has it."""
+    found = connection.execute(
+        "SELECT FROM pg_database WHERE datname = %s AND datistemplate", (EMPTY_DATABASE,)
+    ).fetchone()
+    return "template0" if found is None else EMPTY_DATABASE
+
+
 def try_to_restore(
     folder: BackupFolder, tools: PostgresTools, at: Address, contents: Contents
 ) -> None:
     """Into a database of its own on the same server, which is deleted afterwards."""
     check = _test_database(at)
-    create = sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(sql.Identifier(check.database))
+    create = sql.SQL("CREATE DATABASE {} TEMPLATE {}")
     try:
         with at.connect(autocommit=True) as connection:
-            connection.execute(create)
+            template = sql.Identifier(_template(connection))
+            connection.execute(create.format(sql.Identifier(check.database), template))
     except psycopg.errors.InsufficientPrivilege as error:
         raise CannotTryError from error
     try:

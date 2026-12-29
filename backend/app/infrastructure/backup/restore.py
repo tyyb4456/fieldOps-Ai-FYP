@@ -32,6 +32,7 @@ from app.infrastructure.checkpointing.factory import setup_checkpointer
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.migrations import knows, upgrade
 from app.infrastructure.database.models import Erasure
+from app.infrastructure.database.rights import EMPTY_DATABASE, OWNER, give_rights
 from app.infrastructure.retention.erasing import Eraser
 from app.infrastructure.storage.inventory import FoundFiles, compare, expected_files, files_in
 from app.infrastructure.storage.local import LocalFileStorage
@@ -113,6 +114,8 @@ class Restorer:
             )
             # Before any program of the app can use it.
             erased = self._erase_again(build_session_factory(engine))
+            with engine.begin() as connected:
+                give_rights(connected)
             with engine.connect() as connected:
                 found = compare(expected_files(connected), self._storage)
         finally:
@@ -171,6 +174,7 @@ class Restorer:
                     " WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
                 ).fetchone()
                 is_alone = _is_alone(connection)
+                extensions = _possible_extensions(connection)
                 roles = {
                     name
                     for (name,) in connection.execute("SELECT rolname FROM pg_roles").fetchall()
@@ -197,6 +201,13 @@ class Restorer:
                 f" {version // 10_000}.",
             )
         self.tools.check_version(self._at, version)
+        if missing := sorted(set(contents.extensions) - extensions):
+            raise BackupError(
+                BackupProblem.CANNOT_BE_RESTORED,
+                f"This user of the database may not add {', '.join(missing)}. On a server, the new"
+                f" database must be a copy of {EMPTY_DATABASE}, and DATABASE_URL the one of"
+                f" {OWNER}.",
+            )
         if missing := sorted(set(contents.roles) - roles):
             raise BackupError(
                 BackupProblem.CANNOT_BE_RESTORED,
@@ -256,6 +267,18 @@ class Restorer:
     def _forget_messages(self) -> None:
         with _redis(self.settings) as client:
             client.flushdb()
+
+
+def _possible_extensions(connection: psycopg.Connection) -> set[str]:
+    """Those that are there, or that this user may add."""
+    rows = connection.execute(
+        "SELECT e.name FROM pg_available_extension_versions e"
+        " JOIN pg_roles r ON r.rolname = current_user"
+        " WHERE r.rolsuper OR e.trusted"
+        " UNION SELECT extname FROM pg_extension"
+    ).fetchall()
+    connection.rollback()
+    return {name for (name,) in rows}
 
 
 def _is_alone(connection: psycopg.Connection) -> bool:

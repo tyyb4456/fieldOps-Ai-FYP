@@ -5,12 +5,18 @@ It looks at all organizations, so these tests have a database of their own.
 
 import json
 import logging
+import socket
+import ssl
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from threading import Thread
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -31,9 +37,10 @@ from app.domain.notifications.enums import EmailStatus
 from app.domain.organizations.enums import InvitationStatus
 from app.domain.setup.imports import ImportProblem, ImportStatus
 from app.domain.workflows.enums import WorkflowExecutionStatus
-from app.infrastructure.background_state import look
+from app.infrastructure.background_state import disks, look
 from app.infrastructure.database.engine import build_engine, build_session_factory
 from app.infrastructure.database.models import (
+    ApiMinute,
     BackgroundSign,
     Erasure,
     EvidenceItem,
@@ -58,6 +65,7 @@ from app.infrastructure.execution.signs import (
     job_sign,
     queue_sign,
 )
+from app.infrastructure.observability.api_minutes import Counted, CountWriter, RequestCounts
 from app.infrastructure.outbox.dispatcher import OutboxDispatcher
 from app.main import create_app
 from app.workers.beat import SigningScheduler
@@ -68,6 +76,7 @@ from app.workers.watched import expected_work
 from tests.clamav import Script, fake_clamav
 from tests.integration.databases import alembic_config, temporary_database
 from tests.integration.world import World, build_world
+from tests.server.package import certificates
 
 pytestmark = pytest.mark.integration
 Factory = sessionmaker[Session]
@@ -87,7 +96,8 @@ class State:
 
     def look(self) -> Facts:
         # Redis has its own test: without it, the state says nothing about what hangs.
-        return replace(look(self.settings, expected_work()), redis=True)
+        # And the disk of the computer that runs the tests is nobody's problem here.
+        return replace(look(self.settings, expected_work()), redis=True, disks={})
 
     def alerts(self) -> dict[tuple[AlertCode, str], Level]:
         return {(one.code, one.about): one.level for one in alerts(self.look())}
@@ -122,6 +132,7 @@ class State:
         signs.give(SCANNER, value=0)
         for job in REGULAR_JOBS:
             signs.good_run(job.name)
+        CountWriter(self.settings, RequestCounts()).write()
 
 
 @pytest.fixture(scope="module")
@@ -175,7 +186,9 @@ def state(own: tuple[Settings, Factory], own_world: World) -> State:
     """Everything works, and nothing is left to do."""
     settings, factory = own
     with factory.begin() as session:
-        for record in (OutboxEvent, TaskFailure, BackgroundSign, RetentionDay, RetentionSwitch):
+        for record in (
+            *(OutboxEvent, TaskFailure, BackgroundSign, RetentionDay, RetentionSwitch, ApiMinute),
+        ):
             session.execute(delete(record))
         for record, values in DONE.items():
             session.execute(update(record).values(**values))
@@ -453,6 +466,134 @@ def test_a_new_job_is_not_late_before_it_can_have_run(state: State) -> None:
         seen = {row.name: row.seen_at for row in session.scalars(select(BackgroundSign))}
     assert seen["job:new"] == old
     assert seen["job:newer"] > _ago(MINUTE)
+
+
+# --- The API, the disk and the certificate ------------------------------------------------
+
+
+def _minutes(state: State) -> list[tuple[int, int, int]]:
+    with state.factory() as session:
+        return [
+            (row.requests, row.failed, row.slow)
+            for row in session.scalars(select(ApiMinute).order_by(ApiMinute.requests))
+        ]
+
+
+def test_the_api_is_missed_after_two_minutes(state: State) -> None:
+    assert (C.API_SILENT, "") not in state.alerts()
+    with state.factory.begin() as session:
+        session.execute(update(ApiMinute).values(seen_at=_ago(3 * MINUTE)))
+    assert state.alerts() == {(C.API_SILENT, ""): Level.CRITICAL}
+    with state.factory.begin() as session:
+        session.execute(delete(ApiMinute))
+    assert state.alerts() == {(C.API_SILENT, ""): Level.CRITICAL}
+    CountWriter(state.settings, RequestCounts()).write()
+    assert state.alerts() == {}
+
+
+def test_errors_and_slow_requests_come_and_go(state: State) -> None:
+    counts = RequestCounts()
+    writer = CountWriter(state.settings, counts)
+    counts.put_back(Counted(requests=100, failed=30, slow=0))
+    writer.write()
+    assert state.alerts() == {(C.API_ERRORS, ""): Level.CRITICAL}
+    # Another process of the API works well, and both together count.
+    CountWriter(state.settings, other := RequestCounts()).write()
+    other.put_back(Counted(requests=300))
+    CountWriter(state.settings, other).write()
+    assert state.alerts() == {(C.API_ERRORS, ""): Level.WARNING}
+    # Nobody has to put anything back: it is over when it is over.
+    with state.factory.begin() as session:
+        session.execute(update(ApiMinute).values(minute=ApiMinute.minute - 6 * MINUTE))
+    assert state.alerts() == {}
+
+    counts.put_back(Counted(requests=100, slow=90))
+    writer.write()
+    assert state.alerts() == {(C.API_SLOW, ""): Level.WARNING}
+    with state.factory.begin() as session:
+        session.execute(update(ApiMinute).values(minute=ApiMinute.minute - 11 * MINUTE))
+    assert state.alerts() == {}
+
+
+def test_the_numbers_of_one_process_add_up_and_go_after_a_day(state: State) -> None:
+    with state.factory.begin() as session:
+        session.execute(delete(ApiMinute))
+        session.add(ApiMinute(minute=_ago(25 * HOUR), process=uuid4(), requests=7))
+        session.add(ApiMinute(minute=_ago(23 * HOUR), process=uuid4(), requests=8))
+    counts = RequestCounts()
+    writer = CountWriter(state.settings, counts)
+    for seconds, failed in ((0.1, False), (3.0, False), (0.2, True)):
+        counts.add(failed=failed, seconds=seconds)
+    writer.write()
+    counts.add(failed=False, seconds=1.5)
+    writer.write()
+    writer.write()
+    found = _minutes(state)
+    assert found[-1] == (8, 0, 0)
+    assert (7, 0, 0) not in found
+    # The minute can have ended between two of them.
+    assert tuple(map(sum, zip(*found[:-1], strict=True))) == (4, 1, 2)
+
+
+def test_without_the_database_no_number_gets_lost(state: State) -> None:
+    counts = RequestCounts()
+    counts.put_back(Counted(requests=5, failed=1, slow=2))
+    away = state.settings.model_copy(
+        update={"database_url": SecretStr("postgresql+psycopg://a:b@localhost:1/c")}
+    )
+    CountWriter(away, counts).write()
+    assert counts.take() == Counted(requests=5, failed=1, slow=2)
+
+
+def test_the_real_api_counts_its_requests(state: State) -> None:
+    """Not the health checks: they come every few seconds, also while nothing works."""
+    app = create_app(state.settings)
+    with TestClient(app) as client:
+        for path in ("/api/v1/me", "/api/v1/nothing", "/health/live", "/health/ready"):
+            client.get(path)
+    assert app.state.counts.take() == Counted(requests=2)
+
+
+def test_the_disk_is_seen_once_and_before_the_folder_is_there(tmp_path: Path) -> None:
+    found = disks({"files": tmp_path / "not" / "yet", "backups": tmp_path, "more": None})
+    assert list(found) == ["files"]
+    assert 0 < found["files"].free < found["files"].total
+
+
+def test_the_certificate_is_read_also_when_it_is_over(tmp_path: Path, state: State) -> None:
+    for days, seen in ((40, 39), (5, 4), (-1, -1)):
+        certificates(tmp_path, "app.example.test", days=days)
+        with _secured(tmp_path) as port:
+            settings = state.settings.model_copy(
+                update={
+                    "proxy_address": f"127.0.0.1:{port}",
+                    "frontend_url": "https://app.example.test",
+                }
+            )
+            facts = look(settings, expected_work())
+        # The first second of the last day is over already.
+        assert facts.certificate_days in (seen, seen - 1)
+    # The proxy is away now. That is no certificate that ends.
+    gone = look(state.settings.model_copy(update={"proxy_address": "127.0.0.1:1"}), expected_work())
+    assert gone.certificate_days is None
+    assert "certificate" in gone.not_known
+
+
+@contextmanager
+def _secured(folder: Path) -> Iterator[int]:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(folder / "fullchain.pem", folder / "privkey.pem")
+    with socket.create_server(("127.0.0.1", 0)) as server:
+
+        def answer() -> None:
+            with suppress(OSError):
+                while True:
+                    plain, _ = server.accept()
+                    with suppress(OSError), context.wrap_socket(plain, server_side=True) as one:
+                        one.recv(1)
+
+        Thread(target=answer, daemon=True).start()
+        yield server.getsockname()[1]
 
 
 # --- Signs of life ------------------------------------------------------------------------

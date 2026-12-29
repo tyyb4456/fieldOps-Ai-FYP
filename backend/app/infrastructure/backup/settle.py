@@ -20,6 +20,7 @@ from app.domain.notifications.enums import EmailStatus
 from app.domain.organizations.enums import InvitationStatus
 from app.domain.organizations.invitations import AFTER_RESTORE as INVITATION_AFTER_RESTORE
 from app.infrastructure.database.models import (
+    ApiMinute,
     BackgroundSign,
     NotificationEmail,
     Organization,
@@ -88,6 +89,7 @@ def settle(
         )
         # They are from before. Who is alive says so again, and a backup is what we came from.
         session.execute(delete(BackgroundSign))
+        session.execute(delete(ApiMinute))
         session.add(BackgroundSign(name=BACKUP, seen_at=data_until))
         organizations = session.scalars(select(Organization.id)).all()
         for organization_id in organizations:

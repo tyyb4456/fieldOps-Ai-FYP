@@ -6,13 +6,19 @@ then is "not known". It has a connection of its own, so a full pool of the app d
 """
 
 import logging
+import shutil
+import socket
+import ssl
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 import redis
+from cryptography import x509
 from redis.backoff import NoBackoff
 from redis.retry import Retry
 from sqlalchemy import ColumnElement, and_, create_engine, exists, func, or_, select
@@ -20,7 +26,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
-from app.application.background_state import EMAIL_TOO_LONG, Facts, Hanging, Work
+from app.application.background_state import (
+    EMAIL_TOO_LONG,
+    Disk,
+    Facts,
+    Hanging,
+    Requests,
+    Work,
+)
 from app.application.imports.events import IMPORT
 from app.application.invitations.events import INVITATION
 from app.application.knowledge.events import JOB
@@ -39,6 +52,7 @@ from app.domain.workflows.enums import WorkflowExecutionStatus
 from app.infrastructure.database.base import TenantBase
 from app.infrastructure.database.limited import limit_answers
 from app.infrastructure.database.models import (
+    ApiMinute,
     Erasure,
     EvidenceItem,
     ImportJob,
@@ -154,6 +168,27 @@ class _Questions:
             "backup_problem": _why(rows.get(BACKUP_FAILED)),
             "restore_test": age(BACKUP_TRIED),
             "lost_files": (rows[LOST_FILES][1] or 0) if LOST_FILES in rows else 0,
+        }
+
+    def api(self) -> dict[str, object]:
+        def in_minutes(minutes: int, what: Any) -> Any:
+            begins = func.now() - timedelta(minutes=minutes)
+            return func.coalesce(func.sum(what).filter(ApiMinute.minute > begins), 0)
+
+        age, counted, failed, counted_long, slow = self.session.execute(
+            select(
+                func.now() - func.max(ApiMinute.seen_at),
+                in_minutes(5, ApiMinute.requests),
+                in_minutes(5, ApiMinute.failed),
+                in_minutes(10, ApiMinute.requests),
+                in_minutes(10, ApiMinute.slow),
+            )
+        ).one()
+        return {
+            "api": None if age is None else max(age, timedelta(0)),
+            "requests": Requests(
+                counted=counted, failed=failed, counted_long=counted_long, slow=slow
+            ),
         }
 
     def restores(self) -> dict[str, object]:
@@ -308,6 +343,45 @@ class _Questions:
         return {Work.FILE_CHECKS: found}
 
 
+def disks(folders: Mapping[str, Path | None]) -> dict[str, Disk]:
+    """Each disk once, with the first thing that is on it."""
+    found: dict[int, tuple[str, Disk]] = {}
+    for name, folder in folders.items():
+        if folder is None:
+            continue
+        # It is made with the first file.
+        there = next((one for one in (folder, *folder.parents) if one.exists()), None)
+        if there is None:
+            continue
+        try:
+            device, usage = there.stat().st_dev, shutil.disk_usage(there)
+        except OSError:
+            continue  # Files that cannot be reached have an alert of their own.
+        found.setdefault(device, (name, Disk(free=usage.free, total=usage.total)))
+    return dict(found.values())
+
+
+def certificate_days(address: str, name: str) -> int | None:
+    """How long the certificate at ``address`` is still good for ``name``. None: no answer. It is
+    not checked here: also one that is over must be seen."""
+    host, _, port = address.partition(":")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        with (
+            socket.create_connection((host, int(port or 443)), timeout=SECONDS_FOR_ONE) as plain,
+            context.wrap_socket(plain, server_hostname=name) as secured,
+        ):
+            certificate = secured.getpeercert(binary_form=True)
+    except (OSError, ValueError):
+        return None
+    if certificate is None:
+        return None
+    ends = x509.load_der_x509_certificate(certificate).not_valid_after_utc
+    return (ends - datetime.now(UTC)).days
+
+
 def look(settings: Settings, expected: Expected) -> Facts:
     """Never raises because something is away: that is an answer too."""
     off = []
@@ -322,7 +396,14 @@ def look(settings: Settings, expected: Expected) -> Facts:
         has_scanner=settings.malware_scanner is MalwareScanner.CLAMAV,
         has_backups=settings.expects_backups,
         switched_off=tuple(off),
+        disks=disks({"files": settings.storage_folder, "backups": settings.backup_folder}),
     )
+    if settings.proxy_address is not None:
+        name = urlsplit(settings.frontend_url).hostname or ""
+        days = certificate_days(settings.proxy_address, name)
+        if days is None:
+            facts = replace(facts, not_known=("certificate",))
+        facts = replace(facts, certificate_days=days)
     engine = create_engine(
         settings.database_url.get_secret_value(),
         poolclass=NullPool,
@@ -354,9 +435,9 @@ def _ask_all(
     hanging: dict[Work, Hanging] = {}
     waits: dict[str, int] = {}
     off: tuple[str, ...] = facts.switched_off
-    not_known: list[str] = []
+    not_known: list[str] = list(facts.not_known)
     for name in (
-        "signs", "events", "failed_tasks", "workflows", "emails", "invitations", "imports",
+        "signs", "api", "events", "failed_tasks", "workflows", "emails", "invitations", "imports",
         "documents", "file_checks", "restores", "deletions",
     ):  # fmt: skip
         if time.monotonic() > end:

@@ -121,6 +121,21 @@ def test_only_these_places_know_the_ai_libraries() -> None:
             assert used == allowed.get(name, set()), name
 
 
+def test_only_one_place_loads_onnx_runtime() -> None:
+    """It switches off the reports to Microsoft first (ADR 0016)."""
+    users = {
+        path.relative_to(BACKEND).as_posix()
+        for folder in ("app", "devtools", "migrations", "tests")
+        for path in (BACKEND / folder).rglob("*.py")
+        if any(m.split(".")[0] == "onnxruntime" for m in _imports(path))
+    }
+    assert users == {"app/infrastructure/knowledge/onnx.py"}
+    # The variable counts only when it is there before the library.
+    text = (BACKEND / "app/infrastructure/knowledge/onnx.py").read_text(encoding="utf-8")
+    switched_off = text.index('os.environ["ORT_DISABLE_TELEMETRY"] = "1"')
+    assert switched_off < text.index("import onnxruntime")
+
+
 def test_only_the_loader_knows_pymupdf() -> None:
     """It is AGPL-3.0 or paid, and must stay replaceable (ADR 0014)."""
     users = {
@@ -151,7 +166,11 @@ ASYNC_FUNCTIONS = {
     # Who is calling is checked before a form is read. The check itself runs in a thread.
     "app/api/dependencies/context.py": {"handle_signed_in"},
     "app/api/middleware/body_limit.py": {"__call__", "receive_within_limit"},
-    "app/api/middleware/request_context.py": {"__call__", "send_with_request_id"},
+    "app/api/middleware/request_context.py": {
+        "__call__",
+        "receive_and_look",
+        "send_with_request_id",
+    },
     # A request that waits must not need a thread (ADR 0016).
     "app/api/middleware/waiting_line.py": {
         "__call__",

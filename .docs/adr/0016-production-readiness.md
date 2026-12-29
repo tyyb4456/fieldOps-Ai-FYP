@@ -218,9 +218,8 @@ have been hundreds of lines for most programs, and the dispatcher ended at once.
 After that, each of these lines comes again every ten minutes. The state needs 0.03 ms for the stalled runs among 200,000
 with the new index, and 83 ms without it.
 
-**What remains:** a worker can still end when Redis goes away in the moment in which it gets a task. This is a fault of
-kombu, the library under Celery (5.7.0): it happened once, and four other busy workers went on. The task is not lost.
-So Part I starts every program again by itself, and the state notices a queue without a worker.
+**What remained:** a worker could still end when Redis went away in the moment in which it got a task, by a fault of kombu
+5.7.0. Part H has repaired this (decision 123), and Part I starts every program again that ends (decision 124).
 
 ### Part F as built
 
@@ -455,6 +454,101 @@ The owner accepted the plan of this part with its defaults on 2026-12-28.
 - Nobody has tried the tests of failures on Windows.
 - There is no alert for a slow API yet (Part I).
 
+### Part I as built: the package
+
+The owner accepted the plan of this part with its defaults on 2026-12-29. It has two pull requests: this one is the package,
+and the second one is release and way back, the other guides, the rehearsal and the exit check.
+
+**One server**
+
+124. **Docker Compose and one script** (`infra/server/fieldops`). There is one way to do each thing, and tests use the same
+     way. 12 containers run all the time: the proxy, two of the API, dispatcher, beat, three workers, the backups, PostgreSQL,
+     Redis and ClamAV. Two more run for a moment: one puts the pages of the web app in place, and one is for commands.
+125. **The images are built on the server,** from the version that lies there. An image in a public place would give out the
+     app and PyMuPDF, and the licence is not decided (decision 2). Three more images are allowed:
+     `python:3.13.18-slim-trixie`, `node:24.24.0-bookworm-slim` (only for building) and `nginx:1.30.9-alpine`.
+126. **Nothing goes into an image but what is named** in its `.dockerignore`. `pg_dump` comes from the image of our PostgreSQL,
+     so it always has its version (decision 73), and no package server of Debian is needed.
+127. **Three users of the database, and none of them is a superuser.** `fieldops_owner` owns the tables: migrations and the
+     way back. `fieldops_app` is all programs that keep running, and `fieldops_backup` reads everything. So the password of
+     the app is no longer enough to switch off the protection of the audit (decision 34). `migrate` gives the rights anew
+     each time, and a new table without rights fails a test. The superuser can sign in only inside of its container.
+128. **An empty database is kept as a template,** because only a superuser may add the extension `vector`. The database of the
+     app, of a restore, and of the test of a backup are copies of it. Without it no backup counted: its test failed.
+129. **Each program has only its own secrets,** as files and not in the environment, which everybody can read who may look at a
+     container. The worker that opens the files of strangers has no key of anybody.
+130. **`start` looks first,** at the settings of one program and at its user of the database. When something is missing or weak,
+     nothing starts, and it says what. `fieldops install` and `start` ask all programs before they change anything.
+131. **As little as possible for each container:** an ordinary user, no rights of the system, a file system that cannot be
+     changed, a limit for the memory. PostgreSQL and Redis have no way out of the server, and neither has the worker that
+     opens the files of strangers.
+132. **A small watchdog above each API,** which asks only `/health/live`. Docker starts a program again that has ended, and
+     does nothing about one that hangs. After 30 seconds without an answer both end.
+133. **ClamAV has a start script of ours.** The way of the image for ordinary users does not read our two settings, without
+     which it says "OK" about files that it has not looked into (decision 22). And its container goes on when the scanner in it
+     has died.
+
+**The proxy**
+
+134. **nginx,** because one official image has HTTPS with certificates from Let's Encrypt, limits for each address, the size
+     of requests, and streams. Its part for certificates is young, so two files of your own work too.
+135. **50 requests a second for each address, 200 at once, and 100 open ones.** A whole office can share one address, so this
+     is only against somebody who wants to keep the app busy. Only the old kind of address (IPv4) is open: with the new one,
+     Docker shows the proxy one address for everybody.
+136. **Each connection to the API is used once.** On the same computer a new one costs nothing. This replaces the rule of
+     decision 116 that uvicorn must wait longer than the proxy; it does that too.
+137. **The proxy writes down only what it refuses itself,** with the address, for 30 days. Its other messages about errors have
+     the address of a person and what they have searched for, so they are off.
+138. **The pages of older versions stay for 30 days** beside the new ones. Before, somebody with an open tab would have asked
+     for a file that is gone.
+139. **One build of the web app for all servers.** What differs is in `/config.js`, which the server writes.
+140. **A rule about scripts (CSP) is only reported** in the console of the browser, until somebody has seen the real sign-in of
+     Clerk with it.
+
+**Logs and alerts**
+
+141. **The logs are in the journal of Linux, for 30 days.** The logs of Docker know no days, and are gone with their container
+     after each release.
+142. **Five new alerts:** `disk_full`, `api_silent`, `api_errors`, `api_slow` and `certificate_ends`. Each process of the API
+     writes its numbers into `api_minutes` every ten seconds (migration 0045), so the state noticed for the first time that no
+     API runs. Uploads and open streams do not count as slow.
+143. **One version of Python,** 3.13, in `backend/.python-version`. Before, the documents said 3.12, the cloud session had
+     3.13, and CI 3.14.
+
+**Repaired on the way**
+
+144. - The regular deletion of audit entries would have failed with the new user, and nobody would have noticed for 36
+       months. It locked the rows first, and PostgreSQL wants the right to change them for that.
+     - `migrate` ended with an error after a first installation that had broken off early.
+     - A password of the database with a space worked for everything but the checkpoints of the workflow.
+     - The bad day of Part H failed once in CI. Making everything older in the test had blocked a person. The app itself never
+       did, and the test now says so.
+
+145. **ONNX Runtime reports nothing to Microsoft.** Its official builds send events about their use by default, also on Linux
+     (its `Privacy.md`). The text of a question is not in them, as far as we know, but ADR 0014 promises that nothing leaves the
+     server. It is switched off before the library is loaded, in one file that everybody has to use, and in the image.
+
+**Measured** on the cloud machine with 4 cores and 16 GB, 2026-12-29:
+
+| What | Result |
+|---|---|
+| Images | Backend 1.1 GB, web app and proxy 103 MB |
+| All 12 containers without work | 2.9 GB of memory. Our eight programs 1.8 GB, ClamAV 0.9 GB |
+| From an empty place to a server that works, with images that are there | 1 minute, and a backup with its test some seconds later |
+| A complaint from the report to the end, through the proxy | 3.3 seconds |
+| A program is killed and works again | 3 to 6 seconds, ClamAV 16 |
+| An API that hangs is ended and works again | 32 seconds. Until then the proxy still gives it every second request, and these people wait, 27 seconds at most. Then the other one answers them |
+| Everything lost: from `fieldops restore` to an open app, with little data | About 1 minute |
+| The models of the search in the container | 140 MB of memory; 20 pieces in order in 0.9 seconds |
+
+**What remains**
+
+- A certificate from Let's Encrypt, the sign-in of the real Clerk, a real email and a restart of the whole computer were not
+  tried. They need a server (Doc 12).
+- Whoever is root on the server, or may use Docker, can read and change everything, also the audit.
+- The tag `pgvector/pgvector:pg17` moves. A newer image can bring a new version of `vector`. The old one goes on working,
+  until somebody uses `ALTER EXTENSION vector UPDATE` in the database and in the template.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -497,6 +591,13 @@ The owner accepted the plan of this part with its defaults on 2026-12-28.
 | A limit in seconds in CI | Finds every slow page | Fails without a reason on a busy computer | Decision 114 |
 | Letting everybody wait | No error message | With 160 people, some waited 9 seconds and more, and tried again | Decision 117 |
 | Reading an answer less often | Half the work | Words come in larger pieces, and the goal is reached without it | Decision 118 |
+| Caddy as the proxy | Certificates are its strength | No limit for each address without building it anew | Decision 134 |
+| Images from a public place | A server needs no build | Gives out the app and PyMuPDF before the licence is decided | Decision 125 |
+| A cloud store or Kubernetes for one server | Known tools | More to run, and more that can fail | Decision 5 |
+| Only a second user for the backups | One password less | The app would still own its tables | Decision 127 |
+| Secrets in the environment | Usual | Everybody who may look at a container reads them | Decision 129 |
+| A container that starts others again when they hang | Works for all | Needs the socket of Docker, and whoever has it is root | Decision 132 |
+| The numbers of the API in Redis | No table | Nothing is known when Redis is away | Decision 142 |
 | Another version of kombu | Its fault may be repaired there | No newer one was tried, and it needs its own tests | Decision 123 |
 
 ## Consequences
@@ -508,7 +609,7 @@ The owner accepted the plan of this part with its defaults on 2026-12-28.
 - **Negative / risks:** a new weak point can stop a pull request that did not cause it. One server means that the app is
   away when the server is.
 - **Positive:** whoever gets into the app cannot remove their traces from the audit with ordinary SQL.
-- **Negative / risks:** until Part I, the password of the database is enough to disable the triggers. An organization or a
+- **Negative / risks:** an organization or a
   person with audit entries cannot be deleted for 36 months. The matrix makes CI about a minute slower.
 - **Positive:** nobody can fill the queues of the admins, or keep the search busy, by themselves.
 - **Negative / risks:** who can stop Redis also stops the limits in it. A person with several accounts has several limits.
@@ -525,7 +626,11 @@ The owner accepted the plan of this part with its defaults on 2026-12-28.
 - **Positive:** we know how many people a server can serve, and that nothing is lost when a part of it breaks.
 - **Negative / risks:** `connection.py` and `limited.py` depend on inner parts of kombu and psycopg. Their tests have to be
   green after each new version.
-- **Follow-up work:** Part I, and the list "After development is complete" in Doc 12.
+- **Positive:** a server is one command, and the same way is tried for every pull request. The password of the app is not
+  enough to switch off the protection of the audit.
+- **Negative / risks:** one server and one disk: when they are away, the app is away. Whoever is root there can do everything.
+  The proxy and its certificates need a new image when nginx has a weak point, and nobody is told of that yet.
+- **Follow-up work:** the second half of Part I, and the list "After development is complete" in Doc 12.
 
 ## Documents updated
 
@@ -614,3 +719,14 @@ For Part H:
 - Doc 12 — the state of the part.
 - `README.md`, `CLAUDE.md`, `backend/.env.example`, `guides/when-something-is-wrong.md`.
 - `00_changelog.md` — revision 2.58.
+
+For Part I, the package:
+
+- Doc 03 §4.15, §12, §13 — `api_minutes`, and the users of the database.
+- Doc 08 §12 — the workers of a server.
+- Doc 10 §3, §19 — one build for all servers.
+- Doc 11 §7.1, §8.2, §8.4, §10.6, §16.5, §17.2, §24 — as built.
+- Doc 12 — the state of the part.
+- `README.md`, `CLAUDE.md`, `backend/.env.example`, the new `guides/install-a-server.md`, `guides/restore-a-backup.md`,
+  `guides/when-something-is-wrong.md`.
+- `00_changelog.md` — revision 2.59.

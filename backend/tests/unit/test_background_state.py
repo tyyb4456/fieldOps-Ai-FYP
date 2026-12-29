@@ -14,9 +14,11 @@ from app.api.health import BackgroundCheck
 from app.application.background_state import (
     WORK_HANGS,
     AlertCode,
+    Disk,
     Facts,
     Hanging,
     Level,
+    Requests,
     Work,
     alerts,
     level_of,
@@ -29,6 +31,7 @@ from app.workers.watched import expected_work
 
 ROOT = Path(__file__).resolve().parents[3]
 NOW = timedelta(seconds=1)
+GB = 10**9
 MINUTE, HOUR, DAY = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
 C = AlertCode
 WARNING, CRITICAL = Level.WARNING, Level.CRITICAL
@@ -46,6 +49,10 @@ GOOD = Facts(
     has_backups=True,
     backup=NOW,
     restore_test=NOW,
+    api=NOW,
+    requests=Requests(counted=1000, failed=2, counted_long=2000, slow=9),
+    disks={"files": Disk(free=60 * GB, total=160 * GB)},
+    certificate_days=60,
     # Normal waiting.
     waits={"workflows that wait for a person": 500},
     switched_off=("emails",),
@@ -73,6 +80,7 @@ def _hangs(work: Work) -> Callable[[timedelta], Facts]:
 AGES: list[tuple[Callable[[timedelta], Facts], AlertCode, str, Mapping[Level, timedelta]]] = [
     (lambda age: replace(GOOD, dispatcher=age), C.DISPATCHER_SILENT, "", {CRITICAL: 2 * MINUTE}),
     (lambda age: replace(GOOD, beat=age), C.BEAT_SILENT, "", {CRITICAL: 3 * MINUTE}),
+    (lambda age: replace(GOOD, api=age), C.API_SILENT, "", {CRITICAL: 2 * MINUTE}),
     (_queue("general"), C.QUEUE_WITHOUT_WORKER, "general", {CRITICAL: 5 * MINUTE}),
     (_queue("notifications"), C.QUEUE_WITHOUT_WORKER, "notifications", {CRITICAL: 5 * MINUTE}),
     (_queue("workflow"), C.QUEUE_WITHOUT_WORKER, "workflow", {CRITICAL: 5 * MINUTE}),
@@ -130,14 +138,32 @@ AGES: list[tuple[Callable[[timedelta], Facts], AlertCode, str, Mapping[Level, ti
         for job in REGULAR_JOBS
     ),
 ]
+
+
+def _failed(n: int) -> Facts:
+    return replace(GOOD, requests=Requests(counted=1000, failed=n))
+
+
+def _slow(n: int) -> Facts:
+    return replace(GOOD, requests=Requests(counted_long=1000, slow=n))
+
+
 NUMBERS: list[tuple[Callable[[int], Facts], AlertCode, Mapping[Level, int]]] = [
     (lambda n: replace(GOOD, failed_tasks={"x": n}), C.TASKS_FAILED, {WARNING: 1, CRITICAL: 10}),
     (lambda n: replace(GOOD, failed_workflows=n), C.WORKFLOW_GIVEN_UP, {CRITICAL: 1}),
     (lambda n: replace(GOOD, refused_emails=n), C.EMAILS_REFUSED, {WARNING: 5}),
     (lambda n: replace(GOOD, lost_files=n), C.FILES_MISSING, {WARNING: 1}),
+    (_failed, C.API_ERRORS, {WARNING: 51, CRITICAL: 251}),
+    (_slow, C.API_SLOW, {WARNING: 101, CRITICAL: 501}),
+    (
+        # The other way round: it speaks when the days get fewer.
+        lambda n: replace(GOOD, certificate_days=60 - n),
+        C.CERTIFICATE_ENDS,
+        {WARNING: 47, CRITICAL: 58},
+    ),
     (lambda n: replace(GOOD, deletion_stopped=("why",) * n), C.DELETION_STOPPED, {WARNING: 1}),
 ]
-OTHERS = {C.DATABASE_AWAY, C.REDIS_AWAY, C.NOT_KNOWN}
+OTHERS = {C.DATABASE_AWAY, C.REDIS_AWAY, C.NOT_KNOWN, C.DISK_FULL}
 
 
 def test_when_everything_works_it_is_quiet() -> None:
@@ -175,6 +201,45 @@ def test_each_number_speaks_from_its_limit_on(
         assert _found(facts(limit)) == {(code, ""): level}
         before = level
     assert _found(facts(0)) == {}
+
+
+@pytest.mark.parametrize(
+    ("free", "total", "level"),
+    [
+        # 15% and 5% of a large disk.
+        (150, 1000, None),
+        (149, 1000, WARNING),
+        (50, 1000, WARNING),
+        (49, 1000, CRITICAL),
+        # 10 GB and 3 GB of a small one.
+        (10, 40, None),
+        (9, 40, WARNING),
+        (3, 40, WARNING),
+        (2, 40, CRITICAL),
+        (0, 40, CRITICAL),
+    ],
+)
+def test_a_disk_speaks_before_it_is_full(free: int, total: int, level: Level | None) -> None:
+    facts = replace(GOOD, disks={"files": Disk(free=free * GB, total=total * GB)})
+    assert _found(facts) == ({} if level is None else {(C.DISK_FULL, "files"): level})
+
+
+def test_a_full_disk_is_said_also_when_the_database_is_away_because_of_it() -> None:
+    full = replace(GOOD, database=False, disks={"files": Disk(free=0, total=160 * GB)})
+    assert set(_found(full)) == {(C.DISK_FULL, "files"), (C.DATABASE_AWAY, "")}
+
+
+def test_a_few_requests_say_nothing() -> None:
+    """One mistake at night is one of one."""
+    few = Requests(counted=19, failed=19, counted_long=19, slow=19)
+    assert _found(replace(GOOD, requests=few)) == {}
+
+
+def test_requests_that_fail_are_not_slow_too() -> None:
+    both = Requests(counted=100, failed=90, counted_long=100, slow=90)
+    assert _found(replace(GOOD, requests=both)) == {(C.API_ERRORS, ""): CRITICAL}
+    # Whoever is not there answers nothing, and what was before does not matter.
+    assert _found(replace(GOOD, requests=both, api=HOUR)) == {(C.API_SILENT, ""): CRITICAL}
 
 
 def test_what_cannot_be_reached_speaks_at_once() -> None:

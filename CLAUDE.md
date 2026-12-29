@@ -36,6 +36,9 @@ Use exactly these tags everywhere. Ask before using another version.
 | Postgres with vector search | `pgvector/pgvector:pg17` |
 | Redis | `redis:7.4-alpine` |
 | Virus scanner | `clamav/clamav:1.5.5` |
+| Base of the backend of a server | `python:3.13.18-slim-trixie` |
+| Building the web app (not in the result) | `node:24.24.0-bookworm-slim` |
+| Proxy of a server, and the web app | `nginx:1.30.9-alpine` |
 
 ## Checks before a push
 
@@ -49,12 +52,17 @@ Run what `.github/workflows/ci.yml` runs, for the side you changed. Easy to forg
 - A new table, or a new column with text, needs a place in `app/domain/retention/data.py`: what it says about people, how long it stays, and what happens then. Doc 03 §12 has the same list. A new column with words of people must also be emptied (`app/infrastructure/retention/contents.py`).
 - A new list or page needs a place in `tests/integration/test_statements.py`. A list asks the database once, and not again for each row.
 - What a person has typed goes into the audit only as `reason`, never as `code` or in `changes`.
+- A new secret, or a setting that a server must have, needs a place in `infra/server/compose.yml` for the programs that use it, and in `app/config.py` (`NEEDS_CLERK` and the like).
+- A new queue needs a worker in `PROGRAMS` of `app/commands/start.py`.
+- A row of the audit is never locked or changed: the user of the app has no right for it (`app/infrastructure/database/rights.py`).
 - A new column `storage_key` needs a source in `app/infrastructure/storage/inventory.py`. Otherwise its files are not in the backup.
 
 Integration tests, in `backend/`: `uv run pytest -m integration <files>`. Without `-m integration` they are skipped. Those of backups need PostgreSQL in a container, because `pg_dump` runs in a second one next to it. Those of a whole server that breaks: `uv run pytest -m failures`, which starts containers of its own. Those with the real ClamAV: `docker compose --profile clamav up -d --wait`, then `uv run pytest -m clamav`.
 
 - **In a cloud session:** run the related files while you work, and the full suite before the last push of a part.
 - **On the owner's computer:** only the related files, because it is slow. CI runs the full suite.
+
+Tests of the package for a server, with its real images: `uv run pytest -m server`, as root and alone. They need 8 GB of memory and about 10 minutes. In a cloud session `RESTART_DOCKER` stays unset, because that test stops every container.
 
 Say which tests ran, which did not, and why. Run the end-to-end tests alone, not next to the integration tests. At most two groups of integration tests at the same time.
 

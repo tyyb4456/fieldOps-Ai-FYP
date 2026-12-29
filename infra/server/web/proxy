@@ -1,0 +1,40 @@
+#!/bin/sh
+# Starts the proxy with the settings of this server.
+set -eu
+
+stop() {
+    echo "The proxy was not started: $1" >&2
+    exit 78
+}
+
+export ACME_SERVER="${ACME_SERVER:-https://acme-v02.api.letsencrypt.org/directory}"
+export ACME_EMAIL="${ACME_EMAIL:-}" CLERK_ISSUER="${CLERK_ISSUER%/}"
+
+echo "${DOMAIN:-}" | grep -qE '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' ||
+    stop "DOMAIN must be a name such as app.example.com, without https://."
+echo "$CLERK_ISSUER" | grep -qE '^https://[a-zA-Z0-9.-]+$' ||
+    stop "CLERK_ISSUER must be an address with https://."
+case "${CERTIFICATE:-}" in
+acme)
+    echo "$ACME_EMAIL" | grep -qE '^[^@ ;]+@[^@ ;]+$' ||
+        stop "ACME_EMAIL must be the address that hears about problems with the certificate."
+    install -d -m 0700 /srv/certificates/acme
+    ;;
+files)
+    for file in fullchain.pem privkey.pem; do
+        [ -r "/run/certificate/$file" ] || stop "certificate/$file is missing, or cannot be read."
+    done
+    ;;
+*) stop "CERTIFICATE must be acme or files." ;;
+esac
+
+mkdir -p /tmp/conf
+for file in nginx.conf certificate.acme.http.conf; do
+    # shellcheck disable=SC2016  # envsubst reads these names
+    envsubst '$DOMAIN $CERTIFICATE $CLERK_ISSUER $ACME_SERVER $ACME_EMAIL' \
+        <"/etc/fieldops/$file" >"/tmp/conf/$file"
+done
+sed -i 's#/etc/fieldops/certificate.acme.http.conf#/tmp/conf/certificate.acme.http.conf#' \
+    /tmp/conf/nginx.conf
+nginx -t -q -c /tmp/conf/nginx.conf || stop "nginx does not accept its settings."
+exec nginx -c /tmp/conf/nginx.conf -g 'daemon off;'

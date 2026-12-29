@@ -1,0 +1,43 @@
+#!/bin/sh
+# Puts the pages of this version into the volume that the proxy reads, and ends.
+#
+# The files in assets/ have names that change with their content, so those of older versions can stay
+# beside them. Somebody whose tab was open before a release goes on with them. index.html comes
+# last and in one step: from then on, everybody who opens the app gets the new version.
+set -eu
+from=/usr/share/fieldops/web
+to=/srv/web
+
+stop() {
+    echo "The web app was not published: $1" >&2
+    exit 78
+}
+
+key="${CLERK_PUBLISHABLE_KEY:-}"
+case "$key" in
+sk_*) stop "CLERK_PUBLISHABLE_KEY is the SECRET key. Everybody could read it. Replace it at Clerk if it was ever published." ;;
+pk_test_*)
+    [ "${APP_ENV:-}" != "production" ] ||
+        stop "CLERK_PUBLISHABLE_KEY is one for development (pk_test_)."
+    ;;
+pk_live_*) ;;
+*) stop "CLERK_PUBLISHABLE_KEY must be set. It begins with pk_live_." ;;
+esac
+echo "$key" | grep -qE '^pk_(test|live)_[A-Za-z0-9+/=_$-]+$' ||
+    stop "CLERK_PUBLISHABLE_KEY has signs that do not belong there."
+
+mkdir -p "$to/assets"
+cp -R "$from/assets/." "$to/assets/"
+for file in "$from"/*; do
+    case "$(basename "$file")" in
+    assets | index.html | config.js) ;;
+    *) cp -R "$file" "$to/" ;;
+    esac
+done
+echo "window.fieldops = { clerkPublishableKey: '$key' }" >"$to/config.js.new"
+mv "$to/config.js.new" "$to/config.js"
+cp "$from/index.html" "$to/index.html.new"
+mv "$to/index.html.new" "$to/index.html"
+# Those of today have the date of today.
+find "$to/assets" -type f -mtime +30 -delete
+echo "The web app has the version $APP_VERSION."

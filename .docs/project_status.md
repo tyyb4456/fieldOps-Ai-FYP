@@ -2,14 +2,14 @@
 
 Where the project stands, for whoever continues it. Update it at the end of each part. Keep it short: the design is in Documents 01 to 12, decisions are in the ADRs, and history is in the changelog.
 
-Last update: 2026-12-28
+Last update: 2026-12-29
 
 ## Now
 
 - Phases 0 to 11 are complete and merged to `main`.
-- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A (scans and secrets), B (safe files), C (access and audit), D (limits and abuse), E (logs and state), F (backup and restore) and G (how long data is kept, and deleting on request) are merged. Part H, load and failures, is on `feat/p12h-load-failures`.
-- **Next: Part I**, the package for a server, release and rollback, runbooks, and the exit check (Doc 12, tasks 10, 18, 19, 20). What Part H needs there: one port for each process of the API and a proxy that shares the requests out, a longer `--timeout-keep-alive` than the proxy, programs that are started again when they end, and an alert for a slow API.
-- Next free numbers: migration `0045`, ADR `0017`, changelog revision `2.59`.
+- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A to H are merged. **Part I** has two pull requests. The first, the package for a server (`infra/server`), is on `feat/p12i-server-package`.
+- **Next: the second half of Part I** on `feat/p12i-release`: `fieldops release` and `fieldops back`, with a backup before, the migration, a check afterwards, and a clear answer whether there is a way back; the guides `release.md`, `replace-a-secret.md` and `incident.md`, and what Doc 11 §23 still misses; a rehearsal from beginning to end with the guides; the exit check of Phase 12 in Doc 12, and Doc 11 §26 point by point. The plan is accepted.
+- Next free numbers: migration `0046`, ADR `0017`, decision `146` in ADR 0016, changelog revision `2.60`.
 
 ## Phases
 
@@ -59,24 +59,26 @@ The owner thinks about these only then. The whole list, with what to consider, i
 
 - **Switches on GitHub that only the owner can turn on:** protection of `main` (CONTRIBUTING says that it is protected, but on 2026-12-27 it was not), secret scanning, and Dependabot alerts.
 - **Before a server is used:** the list in Doc 12, Phase 10, "Open before a server is used".
-- **A server must start each program again when it ends** (Part I). Rarely, a worker ends in the moment when Redis goes away: a fault of kombu 5.7.0 (ADR 0016, Part E).
-- **A server needs ClamAV** (`MALWARE_SCANNER=clamav`), workers that do not run as root, and the API in a container of its own (ADR 0016, for Part I).
 - **The backups are on the disk of the server** until there is a copy in another place (after development). When that disk is lost, everything is lost.
 - **Old data is only counted** until somebody switches the deletion on (`guides/delete-data.md`). On a server this belongs to the first setup.
 - **Audit entries from before migration 0040 can have names and typed reasons,** and nobody can delete them for 36 months. So real customers must not come before it.
 - A name in other words, or a person in a photo, is not found by a deletion on request.
 - An organization that leaves cannot be deleted.
 - **Nobody has tried a backup and a restore on Windows.** The owner can do it once with a throwaway database (README, "Backups").
-- **The package for the server (Part I)** needs `pg_dump` 17 in the image of the app or access to a second container, the program `backup --watch`, and `migrate` instead of `alembic`. The database user of the backups needs the right to read everything and to make a database for the test.
-- **The password of the database is enough to switch off the protection of the audit.** A second database user comes with Part I (ADR 0016, decision 34).
 - Nobody hears of an email that bounced (ADR 0015).
-- **Nobody is told of an alert.** The state has to be asked (`app.commands state`, `/health/background`) until there is a check from outside, after development. The disk and the error rate of the API (Part I) are not in it yet.
+- **Nobody is told of an alert.** The state has to be asked (`fieldops state`, `/health/background`) until there is a check from outside, after development.
 - One of several workers for the same queue can stop without being noticed.
 - **Searches from Urdu questions** are weak when the model writes the search itself: 56 of 80 find the right page (ADR 0014).
+
+- **Not tried, because there is no server:** a certificate from Let's Encrypt, the sign-in of the real Clerk behind our proxy (also the rule about scripts, which is only reported so far), a real email, and a restart of the whole computer.
+- Whoever is root on the server, or may use Docker, can read and change everything, also the audit.
 
 ## Known traps in tests
 
 - A new field in a log line needs a place in `LOG_FIELDS`, a new event a handler or a place in `WITHOUT_RECEIVER`, and a new alert a part in `guides/when-something-is-wrong.md`. Tests say so.
+- Tests of the package (`-m server`) need root, and the ports 18080 and 18443. `KEEP_THE_SERVER=1` leaves the server there to look at. After `docker kill`, Docker does not start a container again, so these tests end the program itself.
+- The package tests with the journal of Linux, as in CI, also run in a cloud session: copy `infra/server/journald.conf` to `/etc/systemd/journald.conf.d/fieldops.conf`, start `/usr/lib/systemd/systemd-journald` in the background, and set `FIELDOPS_LOG_DRIVER=journald`.
+- Make everything older in a test only with `lock_timeout`, as in `house.py`. Otherwise a person can be the one who gives way, and gets an error.
 - Tests of failures need Docker too. They use the number 9 on the Redis server (`HOUSE_REDIS_NUMBER`), and the load tool uses 10. When a run is stopped with force, its programs and its container `fieldops-house-…` stay.
 - A new list needs a row in `test_statements.py`, and enough rows in `devtools/much_data.py` or in `MORE` there.
 - `app/workers/connection.py` and `app/infrastructure/database/limited.py` use inner parts of kombu and psycopg. Look at them when one of the two gets a new version.

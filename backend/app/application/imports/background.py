@@ -289,7 +289,7 @@ class ValidateImport(_WorksOnImport):
         with self._open_unit_of_work(worker) as uow:
             done = uow.imports.last_row_number(job.id)
         left = [row for row in read_rows(job.type, table) if row.number > done]
-        for batch in batched(left, BATCH):
+        for batch in batched(left, BATCH, strict=False):
             checked = [self._check(worker, job.type, row) for row in batch]
             self._save_progress(worker, job.id, claim, *checked)
             yield

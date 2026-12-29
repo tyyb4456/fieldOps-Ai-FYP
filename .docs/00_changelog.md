@@ -1157,3 +1157,20 @@ Part H of Phase 12 (ADR 0016, decisions 112 to 123). Migration 0044. New setting
 | Tests with a whole server that breaks, and a bad day in CI | 11 §14.4, ADR 0016 |
 | A worker no longer ends itself when Redis is away for a moment | 08 §15 |
 | A guide for a slow app | the guide "When something is wrong" |
+
+## Revision 2.59 -- Phase 12, the package for a server
+
+The first half of Part I of Phase 12 (ADR 0016, decisions 124 to 145). Migration 0045. New settings: `PROXY_ADDRESS`, `PROGRAM`, and secrets as files in `/run/secrets`. A server refuses passwords of the database and Redis with fewer than 16 characters. Three new Docker images, no new package. One version of Python everywhere, 3.13.
+
+| Decision | Where |
+|---|---|
+| One server with Docker Compose and one script; the images are built there and not published | 11 §24, ADR 0016, the new guide |
+| Three users of the database; the app can no longer switch off the protection of the audit | 03 §12, §13, ADR 0016 |
+| The earlier documents said that the user of the backups needs to read everything and to make a database. That was not enough: no backup would have counted | 03 §13, ADR 0016 |
+| Each program gets only its own secrets, as files; before, each needed the key of Clerk on a server | 11 §8.4 |
+| nginx in front, with HTTPS, limits for each address and the sizes of requests | 11 §8.2 |
+| One build of the web app for all servers, and old pages stay for open tabs | 10 §3, §19 |
+| Five new alerts: `disk_full`, `api_silent`, `api_errors`, `api_slow`, `certificate_ends` | 11 §16.5, 03 §4.15, the guide |
+| Logs in the journal of Linux, for 30 days | 11 §17.2 |
+| The library of the search no longer reports its use to Microsoft; ADR 0014 said that nothing leaves the server | ADR 0016 |
+| A worker no longer ends when Redis goes away: a note about it was still in three places | ADR 0016, the guide |

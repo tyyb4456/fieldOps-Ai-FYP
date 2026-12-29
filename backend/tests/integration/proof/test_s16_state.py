@@ -9,11 +9,12 @@ minutes here: the signs are made older, and who is alive soon gives a new one.
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -43,6 +44,13 @@ pytestmark = pytest.mark.proof
 OWN_REDIS = REDIS_URL.rsplit("/", 1)[0] + "/13"
 QUEUES = ",".join(queue.value for queue in Queue)
 C = AlertCode
+
+
+def _free_port() -> int:
+    with socket.socket() as one:
+        one.bind(("127.0.0.1", 0))
+        port: int = one.getsockname()[1]
+        return port
 
 
 @dataclass
@@ -111,7 +119,8 @@ class Server:
 
     def look(self) -> Facts:
         settings = self.settings.model_copy(update={"redis_url": SecretStr(self.redis_url)})
-        return look(settings, expected_work())
+        # The disk of the computer that runs the tests is nobody's problem here.
+        return replace(look(settings, expected_work()), disks={})
 
     def alerts(self) -> set[tuple[AlertCode, str]]:
         return {(one.code, one.about) for one in alerts(self.look())}
@@ -159,6 +168,14 @@ def server(tmp_path: Path) -> Iterator[Server]:
                 "-P", "threads", "-c", "2", "-Q", QUEUES, ready=" ready.",
             )  # fmt: skip
             server.start("beat", "celery", "-A", "app.workers.celery_app", "beat", ready="Starting")
+            server.start(
+                "api",
+                "uvicorn",
+                "app.main:app",
+                "--port",
+                str(_free_port()),
+                ready="startup complete",
+            )
             server.ask_the_workers()
             server.wait(lambda: server.alerts() == set(), "everybody is alive")
             yield server
@@ -186,6 +203,14 @@ def test_each_program_that_stops_is_noticed(server: Server) -> None:
     server.stop("dispatcher")
     server.time_passes()
     assert server.alerts() == {(C.BEAT_SILENT, ""), (C.DISPATCHER_SILENT, "")}
+
+    server.stop("api")
+    with server.factory.begin() as session:
+        session.execute(text("UPDATE api_minutes SET seen_at = seen_at - interval '40 minutes'"))
+    assert server.alerts() == {
+        *((C.BEAT_SILENT, ""), (C.DISPATCHER_SILENT, "")),
+        (C.API_SILENT, ""),
+    }
 
 
 def test_without_redis_a_dispatcher_that_stops_is_noticed_too(server: Server) -> None:

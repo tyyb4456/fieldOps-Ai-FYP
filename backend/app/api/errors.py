@@ -44,6 +44,7 @@ _STATUS_BY_ERROR: tuple[tuple[type[AppError], int], ...] = (
     (ServiceUnavailableError, 503),
 )
 
+VERY_BUSY = "VERY_BUSY"
 _HTTP_ERRORS: dict[int, tuple[str, str]] = {
     400: ("INVALID_REQUEST", "The request could not be read."),
     401: ("AUTHENTICATION_REQUIRED", "Sign in to continue."),
@@ -54,7 +55,7 @@ _HTTP_ERRORS: dict[int, tuple[str, str]] = {
     415: ("UNSUPPORTED_MEDIA_TYPE", "This content type is not supported."),
     429: ("RATE_LIMITED", "Too many requests. Try again shortly."),
     # From ``WaitingLineMiddleware``. What cannot be reached is a ``ServiceUnavailableError``.
-    503: ("VERY_BUSY", "Many people are using the app right now. Try again in a moment."),
+    503: (VERY_BUSY, "Many people are using the app right now. Try again in a moment."),
 }
 
 

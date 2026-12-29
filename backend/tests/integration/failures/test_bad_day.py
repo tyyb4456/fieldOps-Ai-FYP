@@ -145,6 +145,7 @@ def _all_is_well(house: House, ways: list[Way]) -> None:
     finished = [way for way in ways if way.number % 3 != 2]
     assert len(finished) >= 5, "too little work to say anything"
     assert house.mistakes == []
+    assert house.postgres.deadlocks_of_the_app() == []
 
     # Each complaint is there once, however often it was sent.
     saved = house.sql("SELECT id::text, description, status FROM complaints")

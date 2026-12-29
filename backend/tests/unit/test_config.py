@@ -83,7 +83,8 @@ def test_deployed_environments_refuse_local_defaults(
     with pytest.raises(ValidationError, match="exact origins"):
         Settings(
             app_env=env,
-            database_url=SecretStr("postgresql+psycopg://app@db/app"),
+            database_url=SecretStr("postgresql+psycopg://app:a-made-up-password@db/app"),
+            redis_url=SecretStr("redis://:a-made-up-password@redis/0"),
             storage_folder=Path(Path(__file__).anchor) / "fieldops-files",
             cors_allowed_origins=["*"],
             _env_file=None,
@@ -93,7 +94,8 @@ def test_deployed_environments_refuse_local_defaults(
 def _deployed(**values: object) -> Settings:
     defaults: dict[str, object] = {
         "app_env": AppEnv.PRODUCTION,
-        "database_url": SecretStr("postgresql+psycopg://app@db/app"),
+        "database_url": SecretStr("postgresql+psycopg://app:a-made-up-password@db/app"),
+        "redis_url": SecretStr("redis://:a-made-up-password@redis/0"),
         "clerk_issuer": "https://clerk.example.test",
         "clerk_jwks_url": "https://clerk.example.test/.well-known/jwks.json",
         "clerk_secret_key": SecretStr("made-up"),

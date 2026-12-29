@@ -16,6 +16,7 @@ import psycopg
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from psycopg import sql
+from psycopg.conninfo import make_conninfo
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 from sqlalchemy.engine import make_url
@@ -28,8 +29,15 @@ CHECKPOINT_SCHEMA = "langgraph"
 
 def checkpoint_conninfo(settings: Settings) -> str:
     """The same database as the app, in the form that psycopg reads."""
-    url = make_url(settings.database_url.get_secret_value()).set(drivername="postgresql")
-    return url.render_as_string(hide_password=False)
+    url = make_url(settings.database_url.get_secret_value())
+    # In single parts, and not as an address: there, a space in the password is an error.
+    return make_conninfo(
+        host=url.host,
+        port=url.port,
+        user=url.username,
+        password=None if url.password is None else str(url.password),
+        dbname=url.database,
+    )
 
 
 def _serializer() -> JsonPlusSerializer:

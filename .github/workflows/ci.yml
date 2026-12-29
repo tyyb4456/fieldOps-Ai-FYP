@@ -167,6 +167,35 @@ jobs:
       - name: Failures
         run: uv run pytest -m failures -rA
 
+  # The package for a server, with the real images, script and containers (ADR 0016). It makes the
+  # images, installs a server on an empty place, breaks it, loses everything and brings it back.
+  server:
+    name: Server package (images, installation, restore)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: The scripts
+        run: >-
+          shellcheck -x -S warning infra/server/fieldops infra/server/clamav/start
+          infra/server/web/proxy infra/server/web/publish
+        working-directory: .
+      - name: Install dependencies
+        run: uv sync --locked
+      # As root, as on a server: it writes secrets for the users of the containers. The logs go to the
+      # journal, which a cloud session does not have.
+      - name: Tests of the package
+        run: >-
+          sudo env "PATH=$PATH" "HOME=$HOME" FIELDOPS_LOG_DRIVER=journald
+          RESTART_DOCKER="systemctl restart docker"
+          "$PWD/.venv/bin/python" -m pytest -m server tests/server -rA --durations=10
+
   frontend:
     name: Frontend (lint, types, tests, build)
     runs-on: ubuntu-latest

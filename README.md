@@ -8,7 +8,7 @@ Architecture and the build plan live in [`.docs/`](.docs/). Start with [01 Syste
 
 | Area | Choice |
 |---|---|
-| Backend | Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, uv |
+| Backend | Python 3.13, FastAPI, Pydantic, SQLAlchemy, Alembic, uv |
 | Data | PostgreSQL 17 + pgvector, Redis 7 |
 | Background work | Celery with Redis |
 | AI (later phases) | LangGraph, LangChain |
@@ -23,7 +23,7 @@ Architecture and the build plan live in [`.docs/`](.docs/). Start with [01 Syste
 backend/          FastAPI app (app/), tests (tests/), Alembic migrations (migrations/)
 frontend/         React + Vite web app for all roles
 guides/           guides for the people who use the app
-infra/            local infrastructure files (PostgreSQL init scripts)
+infra/            PostgreSQL init scripts for your computer, and infra/server: the package for a server
 spikes/           Phase 0.5 throwaway prototypes (never imported by backend/)
 docker-compose.yml  local PostgreSQL + Redis
 ```
@@ -31,7 +31,7 @@ docker-compose.yml  local PostgreSQL + Redis
 ## Prerequisites
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Compose v2)
-- [uv](https://docs.astral.sh/uv/) (installs Python 3.12 for you if needed)
+- [uv](https://docs.astral.sh/uv/) (installs Python 3.13 for you if needed)
 - Node.js 24 and npm
 - Git
 
@@ -289,6 +289,21 @@ uv run python -m app.commands close-unconfirmed
 
 This closes complaints whose customer did not say within 7 days whether the problem is fixed. Each organization can have its own number of days. The worker does the same every hour, and you can also run it yourself as often as you like. It works in all organizations.
 
+## A server
+
+`infra/server` has everything for one server: two images, twelve containers, and one script. [Install a server](guides/install-a-server.md) says how, word for word. Do not use `docker-compose.yml` there: it is for your own computer.
+
+| What | Where |
+|---|---|
+| The script for everything | `infra/server/fieldops` |
+| The containers, their networks, and who gets which secret | `infra/server/compose.yml` |
+| The images | `infra/server/app.Dockerfile`, `infra/server/web.Dockerfile` |
+| The proxy | `infra/server/web/` |
+| The users of the database | `infra/server/postgres/users.sql`, `backend/app/infrastructure/database/rights.py` |
+| How each program starts, and what stops it | `backend/app/commands/start.py` |
+
+No image may be published before the licence is decided (Doc 12).
+
 ## Running checks
 
 | | Backend (`backend/`) | Frontend (`frontend/`) |
@@ -300,6 +315,7 @@ This closes complaints whose customer did not say within 7 days whether the prob
 | Integration tests | `uv run pytest -m integration` (needs Docker services) | — |
 | Workflow proof, with real worker processes | `uv run pytest -m proof` (needs Docker services) | — |
 | A whole server that breaks | `uv run pytest -m failures` (needs Docker; about 10 minutes) | — |
+| The package for a server | `uv run pytest -m server` (needs Docker, root and 8 GB of memory; about 10 minutes) | — |
 | Tests with the real ClamAV | `uv run pytest -m clamav` (needs `docker compose --profile clamav up -d --wait`) | — |
 | Build | — | `npm run build` |
 | End-to-end tests | — | `npm run test:e2e` (needs Docker services; once: `npx playwright install chromium`) |
@@ -350,8 +366,8 @@ Always review a drafted migration: autogenerate misses changes to check constrai
 ## Environment variables
 
 - Backend: [`backend/.env.example`](backend/.env.example). Loaded by `app/config.py` (pydantic-settings). `APP_ENV` is one of `development`, `test`, `staging`, `production`.
-- Frontend: [`frontend/.env.example`](frontend/.env.example). Only `VITE_*` variables reach the browser, so they must never hold secrets.
-- Real `.env` files are gitignored. Staging and production secrets live in the hosting platform's secret store, never in the repository. Each environment has its own database, Redis, Clerk instance, and API keys (Doc 11 §24).
+- Frontend: [`frontend/.env.example`](frontend/.env.example). Only `VITE_*` variables reach the browser, so they must never hold secrets. A server writes its Clerk key for the browser into `/config.js` instead, so one build fits all servers.
+- Real `.env` files are gitignored. On a server, each secret is a file of its own in `/etc/fieldops/secrets`, and the settings are in `/etc/fieldops/settings.env` (`infra/server/settings.example.env`). Each environment has its own database, Redis, Clerk instance, and API keys (Doc 11 §24).
 
 ## Contributing
 

@@ -2,6 +2,55 @@
 
 This guide is for whoever looks after the server. The first part is for a quiet day. The second part is for the day on which something is lost.
 
+**On a server that was made with [Install a server](install-a-server.md)**, `sudo fieldops` does most of this, and the short way is below. What follows after it says the same in single steps, for every other computer. There, a command begins with `uv run python -m app.commands`, in the folder `backend/`.
+
+## On a server: the short way
+
+| What | How |
+|---|---|
+| The key, the settings and the program for the backups | `sudo fieldops install` has made them. Copy the key: [step 4](install-a-server.md#4-keep-the-key) |
+| Which backups are there | `sudo fieldops backup list` |
+| One now | `sudo fieldops backup` |
+| Only files are gone | `sudo fieldops run restore files` |
+| **The database is lost or broken** | `sudo fieldops restore` |
+| **The whole server is lost** | See below |
+
+`sudo fieldops restore` asks before it does something. Read "First stop, and think" below before you answer. It stops the app, keeps the old database as `fieldops_old_...` and the old files as `old-...`, brings back the newest backup, waits until the old work is done, opens the app again, and makes a new backup. When it breaks off, the app stays stopped: read what it says, and use the same command again. For another backup than the newest: `sudo fieldops restore ID`.
+
+Afterwards read step 7: who has to be told what. The old database and files need as much space as the new ones. When everything is right, for example after a week, delete them:
+
+```bash
+sudo fieldops psql -c '\l'                                  # shows the names
+sudo fieldops psql -c 'DROP DATABASE fieldops_old_...'
+sudo fieldops compose run --rm commands sh -c 'ls /data/files'
+sudo fieldops compose run --rm commands rm -r /data/files/old-...
+```
+
+**When PostgreSQL itself does not start any more,** because its files are broken, `restore` cannot rename the old database. Then keep a copy of its files, and begin with an empty one:
+
+```bash
+sudo fieldops stop
+sudo tar -C /var/lib/docker/volumes -czf /srv/fieldops/broken-database.tgz fieldops_postgres
+sudo fieldops compose rm -f postgres
+sudo docker volume rm fieldops_postgres
+sudo fieldops restore
+```
+
+**The whole server is lost.** On the new one:
+
+1. Steps 1 and 2 of [Install a server](install-a-server.md), with the copy of your settings.
+2. Copy the backups to `/srv/fieldops/backups`, with the folder `erasures`.
+3. Put the key back, before anything else makes a new one:
+
+   ```bash
+   sudo install -d -m 0700 /etc/fieldops/secrets
+   sudo install -m 0400 -o 10001 YOUR-COPY-OF-THE-KEY /etc/fieldops/secrets/backup_key
+   ```
+
+4. `sudo fieldops restore`, and not `install`. It asks for the key of Clerk first.
+5. When emails were on: `sudo fieldops secret set resend_api_key`, and `sudo fieldops start`.
+6. Let the name of the app lead to the new server.
+
 ## On a quiet day
 
 ### Once: the key

@@ -1,0 +1,13 @@
+# Nothing goes into the image but what is named here. So a new file with a secret stays out.
+*
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig*.json
+!frontend/vite.config.ts
+!frontend/public
+!frontend/src
+!infra/server/web
+**/.env*
+**/*.test.ts
+**/*.test.tsx

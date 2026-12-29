@@ -17,7 +17,7 @@ from app.common.exceptions import (
     ServiceUnavailableError,
     UnclearOutcomeError,
 )
-from app.config import EmailSenderChoice, Settings
+from app.config import NEEDS_RESEND, EmailSenderChoice, Settings
 from app.domain.notifications.emails import KEY_OF_ANOTHER_TEXT
 from app.infrastructure.external_services.rate_limits import retry_after
 from app.infrastructure.observability.outages import Outage
@@ -114,6 +114,8 @@ def build_email_sender(settings: Settings) -> EmailSender | None:
     """None: nobody sends."""
     if settings.email_sender is EmailSenderChoice.OFF:
         return None
+    if settings.program is not None and settings.program not in NEEDS_RESEND:
+        return None  # It never gets such a job, and so it has no key.
     if settings.resend_api_key is None or settings.email_from is None:
         raise RuntimeError("the settings do not load without them")
     return ResendClient(settings.resend_api_key.get_secret_value(), sender=settings.email_from)

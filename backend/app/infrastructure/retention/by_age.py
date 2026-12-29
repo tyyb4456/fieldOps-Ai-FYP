@@ -488,13 +488,12 @@ class DeletionByAge:
             return self._step_of_chats(at)
         with self.session_factory.begin() as session:
             table, due = self._where(session, kind, at)
-            ids = session.scalars(
-                # Who works on a row at this moment keeps it. The next run comes in an hour.
-                select(table.id)
-                .where(due)
-                .limit(ROWS_AT_ONCE)
-                .with_for_update(skip_locked=True, of=table)
-            ).all()
+            found = select(table.id).where(due).limit(ROWS_AT_ONCE)
+            # Who works on a row at this moment keeps it. The next run comes in an hour. Nobody can
+            # work on an audit entry, and to lock one needs a right that the app does not have.
+            if kind is not Kind.AUDIT:
+                found = found.with_for_update(skip_locked=True, of=table)
+            ids = session.scalars(found).all()
             session.execute(delete(table).where(table.id.in_(ids)))
             if kind is Kind.EVENTS:
                 # Never without their event, and never an event without them: ``resend_lost_events``

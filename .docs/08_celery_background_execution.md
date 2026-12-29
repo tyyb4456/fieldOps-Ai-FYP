@@ -550,6 +550,11 @@ These settings are not a substitute for idempotency. Depending on the
 broker and configuration, a worker crash can cause either redelivery or
 lost work. Test the actual deployment behavior.
 
+**On a server (Phase 12, Part I, ADR 0016)** each queue has one worker, in a container of its own: `general` with
+`notifications` (2 tasks at the same time), `workflow` (2) and `ingestion` (1). `app/commands/start.py` has
+their options, and a test fails when a queue has none. A worker that is stopped gets two minutes for its task. After
+that it is ended, and the task comes back as after a crash.
+
 ### 12.1 Task time limits
 
 -   Use soft limits to permit controlled cleanup where supported.

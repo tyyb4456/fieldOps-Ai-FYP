@@ -6,9 +6,10 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import onnxruntime
 from numpy.typing import NDArray
 from tokenizers import Tokenizer, Truncation
+
+from app.infrastructure.knowledge.onnx import onnxruntime
 
 _MOST_TOKENS = 512
 

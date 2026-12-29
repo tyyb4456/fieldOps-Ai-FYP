@@ -31,6 +31,7 @@ from app.infrastructure.knowledge.embedders import build_embedder
 from app.infrastructure.knowledge.rerankers import build_reranker
 from app.infrastructure.limits import build_limits
 from app.infrastructure.llm.models import build_chat_models
+from app.infrastructure.observability.api_minutes import CountWriter, RequestCounts
 from app.infrastructure.observability.logging import configure_logging, log_crashes
 from app.infrastructure.observability.tracing import turn_tracing_off
 from app.infrastructure.repositories.runs import SqlRunDirectory
@@ -45,7 +46,10 @@ logger = logging.getLogger(__name__)
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     stop_logging_crashes = log_crashes()
     app.state.runs.start()
+    writer = CountWriter(app.state.settings, app.state.counts)
+    writer.start()
     yield
+    writer.stop()
     stop_logging_crashes()
     app.state.runs.stop()
     app.state.limits.close()
@@ -109,6 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Creating the engine opens no connection, so the app starts without a database.
     app.state.settings = settings
     app.state.known_people = {}
+    app.state.counts = RequestCounts()
     app.state.background = health.background_check(settings, expected_work())
     app.state.health_threads = health.health_threads()
     app.state.engine = build_engine(settings)
