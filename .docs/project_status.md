@@ -6,10 +6,10 @@ Last update: 2026-12-29
 
 ## Now
 
-- Phases 0 to 11 are complete and merged to `main`.
-- **Phase 12** (security, reliability and production readiness) has an accepted plan of nine parts, A to I (Doc 12, ADR 0016). Parts A to H are merged. **Part I** has two pull requests. The first, the package for a server (`infra/server`), is on `feat/p12i-server-package`.
-- **Next: the second half of Part I** on `feat/p12i-release`: `fieldops release` and `fieldops back`, with a backup before, the migration, a check afterwards, and a clear answer whether there is a way back; the guides `release.md`, `replace-a-secret.md` and `incident.md`, and what Doc 11 §23 still misses; a rehearsal from beginning to end with the guides; the exit check of Phase 12 in Doc 12, and Doc 11 §26 point by point. The plan is accepted.
-- Next free numbers: migration `0046`, ADR `0017`, decision `146` in ADR 0016, changelog revision `2.60`.
+- Phases 0 to 12 are complete. The last work of Phase 12 (releases, the guides, the rehearsal and the exit check) is on `feat/p12i-release`.
+- **Development is complete**, except for the chat only for questions about manuals. What comes now is a decision of the owner: the list "After development is complete" (Doc 12, Phase 12), and the risks to accept or to close in the exit check there.
+- **The first version:** after the merge, the owner makes the tag `v1.0.0` (`guides/release.md`, "Give it a name"). Without a tag there is nothing to install or to release.
+- Next free numbers: migration `0046`, ADR `0017`, decision `158` in ADR 0016, changelog revision `2.61`.
 
 ## Phases
 
@@ -28,7 +28,7 @@ Last update: 2026-12-29
 | 9 | Technician Agent | ADR 0013 |
 | 10 | Knowledge: documents, search, sources | ADR 0014 |
 | 11 | Evidence, reports, notifications | ADR 0015 |
-| 12 | Security, reliability, production readiness (in work) | ADR 0016 |
+| 12 | Security, reliability, production readiness | ADR 0016 |
 
 ## After development is complete
 
@@ -57,8 +57,10 @@ The owner thinks about these only then. The whole list, with what to consider, i
 
 ## Open
 
-- **Switches on GitHub that only the owner can turn on:** protection of `main` (CONTRIBUTING says that it is protected, but on 2026-12-27 it was not), secret scanning, and Dependabot alerts.
+- **Switches on GitHub that only the owner can turn on:** protection of `main` (CONTRIBUTING says that it is protected, but on 2026-12-29 it was not), secret scanning, and Dependabot alerts.
 - **Before a server is used:** the list in Doc 12, Phase 10, "Open before a server is used".
+- **The list of names in `guides/incident.md` is empty.** The owner fills it in before the first real customer.
+- **The new pages come first in a release** and the new API last, so for about a minute new pages talk to the old API. The contract only gets additions, so at most something new does not work yet. Pages at the end would close this gap: a question to the owner.
 - **The backups are on the disk of the server** until there is a copy in another place (after development). When that disk is lost, everything is lost.
 - **Old data is only counted** until somebody switches the deletion on (`guides/delete-data.md`). On a server this belongs to the first setup.
 - **Audit entries from before migration 0040 can have names and typed reasons,** and nobody can delete them for 36 months. So real customers must not come before it.
@@ -76,6 +78,9 @@ The owner thinks about these only then. The whole list, with what to consider, i
 ## Known traps in tests
 
 - A new field in a log line needs a place in `LOG_FIELDS`, a new event a handler or a place in `WITHOUT_RECEIVER`, and a new alert a part in `guides/when-something-is-wrong.md`. Tests say so.
+- **Tests of a release** (`tests/server/test_release.py`) make a repository of their own with versions. `v1.0.0` is the real version before (the newest tag, or `origin/main`), and `FIELDOPS_OLD` names another one. They need the whole history, so CI fetches it. The tests build on each other: run the file as a whole.
+- **The rehearsal** (`REHEARSAL=1 ... tests/server/test_rehearsal.py`) runs the commands of the guides at their real places. It is only for a computer to throw away, and refuses when there is a container or volume of the project `fieldops`, also that of development. In a cloud session: `docker compose down -v` first, and `infra/cloud/start.sh` afterwards.
+- In `infra/server/fieldops`, a plain `wait` waits for ever during a release, because what writes the log runs until the end.
 - Tests of the package (`-m server`) need root, and the ports 18080 and 18443. `KEEP_THE_SERVER=1` leaves the server there to look at. After `docker kill`, Docker does not start a container again, so these tests end the program itself.
 - The package tests with the journal of Linux, as in CI, also run in a cloud session: copy `infra/server/journald.conf` to `/etc/systemd/journald.conf.d/fieldops.conf`, start `/usr/lib/systemd/systemd-journald` in the background, and set `FIELDOPS_LOG_DRIVER=journald`.
 - Make everything older in a test only with `lock_timeout`, as in `house.py`. Otherwise a person can be the one who gives way, and gets an error.

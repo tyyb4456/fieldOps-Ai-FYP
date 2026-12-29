@@ -1174,3 +1174,20 @@ The first half of Part I of Phase 12 (ADR 0016, decisions 124 to 145). Migration
 | Logs in the journal of Linux, for 30 days | 11 §17.2 |
 | The library of the search no longer reports its use to Microsoft; ADR 0014 said that nothing leaves the server | ADR 0016 |
 | A worker no longer ends when Redis goes away: a note about it was still in three places | ADR 0016, the guide |
+
+## Revision 2.60 -- Phase 12, releases, the guides, and the end of the phase
+
+The second half of Part I of Phase 12 (ADR 0016, decisions 146 to 157). No migration, no new setting, no new package and no new image. Every new migration has `oldest_app` from now on.
+
+| Decision | Where |
+|---|---|
+| A version is a tag of Git, and `fieldops release` brings it in six steps, while people work | 11 §24, ADR 0016, the new guide |
+| `fieldops back` brings the version before, with the database as it is | 11 §24, ADR 0016, the new guide |
+| Each migration says which app works with it. Before, only the rules of Doc 03 §13 said that the old app should | 03 §13, 11 §15.4 |
+| Without a way back the script says so before the backup, stops the app, and makes a second backup | 11 §24, 06 §14, 08 §7 |
+| Workers are exchanged before whoever sends them work | 08 §7 |
+| CI tries a release and the way back with the real version before | 11 §24, ADR 0016 |
+| Every runbook of Doc 11 §23 has a place: new are releases, replacing secrets, and a bad day | 11 §22, §23 |
+| Replacing the key of the backups is a command; before, somebody had to change its file by hand | 11 §8.4, ADR 0016 |
+| CONTRIBUTING said that versions get a tag "once staging deploys start". Now every version for a server has one | CONTRIBUTING |
+| Phase 12 is complete: the exit check, the risks to accept, and Doc 11 §26 point by point | 12, 11 §26 |

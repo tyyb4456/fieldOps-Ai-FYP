@@ -1800,28 +1800,31 @@ Use controlled deployment practices:
 
 ## 26. Definition of done for production readiness
 
-FieldOps AI is not production-ready until the following are true:
+FieldOps AI is not production-ready until all of these are true. **State on 2026-12-29**, at the end of Phase 12 (Doc 12, "Exit
+check" of Phase 12, has the rest, and the risks that the owner has to accept). "Proven" means: a test shows it, and CI runs
+that test for every pull request. The tests are in `backend/tests`, and those that end with `.spec.ts` in `frontend/e2e`.
 
-- Authentication verification is implemented and tested.
-- Authorization is enforced at backend use-case boundaries.
-- Tenant isolation is tested across API, tools, search, jobs, storage, and caches.
-- Agent tool allowlists and strict schemas are implemented.
-- Consequential mutations have validation, audit, and idempotency/concurrency protections.
-- Prompt-injection and unsafe tool-use evaluations exist.
-- Workflow checkpoints and human interrupts are durable.
-- Outbox and background tasks have retry and recovery behavior.
-- Database backup and restore have been tested.
-- Secrets are managed securely.
-- Logs, the state of the background work, and actionable alerts exist. (Metrics, traces and dashboards: ADR 0016 decided
-  against them for one server.)
-- Sensitive information is redacted from telemetry.
-- LLM tracing is off, or its privacy gate has passed (§16.6; Doc 12 §10.3).
-- Critical user journeys have automated tests.
-- AI agent regressions are evaluated before release.
-- Security vulnerabilities are triaged and resolved or formally accepted.
-- Incident response and recovery runbooks exist.
-- Release and migration procedures are documented.
-- Operational owners and escalation paths are defined.
+| Point | State | Where it is proven, or what is missing |
+|---|---|---|
+| Authentication verification is implemented and tested | Proven with a stand-in for Clerk | `test_session_tokens.py`, `test_sign_in.py`, `sign-in.spec.ts`. **Missing:** the real Clerk behind our proxy |
+| Authorization is enforced at backend use-case boundaries | Proven | `test_authorization_guards.py` looks at every use case, and `test_access_matrix.py` calls every endpoint as ten different people |
+| Tenant isolation is tested across API, tools, search, jobs, storage, and caches | Proven | API: `test_access_matrix.py`. Database: `test_tenant_isolation.py`. Tools: `test_attacks.py`. Search and files: `test_knowledge_search.py`, `test_visibility.py`, `test_files.py`. Jobs: `test_invitations.py` (a message with another organization is refused). The only cache with data of people is the list of IDs for the log, and it decides nothing |
+| Agent tool allowlists and strict schemas are implemented | Proven | `test_switches.py`, `test_architecture.py`, `test_agent_runs.py` |
+| Consequential mutations have validation, audit, and idempotency/concurrency protections | Proven | `test_audit_coverage.py`, `test_audit_protection.py`, `test_use_case_pattern.py`, `test_intake.py`, `test_admin_decisions.py`, `test_work.py` |
+| Prompt-injection and unsafe tool-use evaluations exist | They exist, and pass with fake models | `test_attacks.py`, the evaluations in `devtools`. **Missing:** a full run with a real model. So the chat stays off for real customers |
+| Workflow checkpoints and human interrupts are durable | Proven with real processes that are killed | `tests/integration/proof`, `test_workflow_recovery.py`, `test_bad_day.py` |
+| Outbox and background tasks have retry and recovery behavior | Proven with real processes that are killed | `test_dispatcher.py`, `test_lost_events.py`, `tests/integration/failures` |
+| Database backup and restore have been tested | Proven, also for a whole server that is lost | `test_backup.py`, `test_restore_round.py`, `tests/server/test_package.py`, `test_rehearsal.py`. **Missing:** a copy in another place |
+| Secrets are managed securely | Proven | `test_config.py`, `test_server_files.py`, `tests/server/test_package.py`. **Missing:** secret scanning on GitHub, which only the owner can switch on |
+| Logs, the state of the background work, and actionable alerts exist. (Metrics, traces and dashboards: ADR 0016 decided against them for one server.) | Proven | `test_logs.py`, `test_background_state.py`, `test_s16_state.py`. **Missing:** somebody who is told |
+| Sensitive information is redacted from telemetry | Proven | `test_logs.py`: made-up people and secrets go through the whole app, and none is in a log |
+| LLM tracing is off, or its privacy gate has passed (§16.6; Doc 12 §10.3) | It is off | `app/infrastructure/observability/tracing.py` switches it off in the API, and wherever a model is made |
+| Critical user journeys have automated tests | Proven | `customer.spec.ts`, `admin.spec.ts`, `technician.spec.ts`, `test_customer_whole_way.py`, and the whole way through the proxy in `tests/server` |
+| AI agent regressions are evaluated before release | **Not fulfilled** | With fake models for each pull request. With a real model, the Customer Agent reached 82% and not 90% (ADR 0010), and the other two were never evaluated completely. It needs a paid model |
+| Security vulnerabilities are triaged and resolved or formally accepted | Proven for the packages | "Scans" in CI, with one exception that has a reason (ADR 0016, decision 14). **Missing:** a scan of the images |
+| Incident response and recovery runbooks exist | Fulfilled | §23: every runbook has a place. `test_releases.py` and `test_guides.py` try the commands and questions in them |
+| Release and migration procedures are documented | Proven | `guides/release.md`, Doc 03 §13, `tests/server/test_release.py`, `test_migration_rules.py`, `test_migrate.py` |
+| Operational owners and escalation paths are defined | The owner decides. **Missing:** the names | The list in `guides/incident.md` has empty lines |
 
 ## 27. Recommended implementation order
 

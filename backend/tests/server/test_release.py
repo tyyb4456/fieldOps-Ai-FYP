@@ -13,11 +13,13 @@ import signal
 import subprocess
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import httpx2
 import pytest
 
-from tests.integration.failures.way import Way
+from tests.integration.failures.way import ADMIN, Way
 from tests.server.conftest import looked_after
 from tests.server.package import Package
 from tests.server.people import People, nothing_is_lost_and_nothing_twice
@@ -79,6 +81,12 @@ def _ids(server: Package) -> dict[str, str]:
 
 def _database(server: Package) -> str:
     return str(server.sql("SELECT version_num FROM alembic_version")[0][0])
+
+
+def _backups(server: Package) -> list[list[str]]:
+    """The newest first: its ID, "until", day, time, "UTC", kind, and more."""
+    lines = [line.split() for line in server.script("backup", "list").splitlines()]
+    return [line for line in lines if line and re.match(r"\d{8}T", line[0])]
 
 
 def _release(server: Package, version: str, *words: str, given: str = "") -> tuple[int, str]:
@@ -155,6 +163,30 @@ def test_back_to_the_version_before_while_people_work(server: Package) -> None:
     Way(server, 3).whole()  # type: ignore[arg-type]
 
 
+def test_what_has_begun_ends_before_an_api_goes(server: Package) -> None:
+    """As an answer of the assistant, which takes up to two minutes. Here a table is locked, so the
+    requests to both wait while one of them is replaced."""
+    before = server.inspect("api-1")["Id"]
+    headers = server.person(ADMIN).headers
+
+    def ask(_: int) -> int:
+        return httpx2.get(f"{server.address}/api/v1/me", headers=headers, timeout=60).status_code
+
+    with ThreadPoolExecutor(9) as pool:
+        lock = pool.submit(
+            server.sql,
+            "BEGIN; LOCK TABLE users IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(6); COMMIT",
+        )
+        time.sleep(1)
+        waiting = [pool.submit(ask, one) for one in range(8)]
+        time.sleep(0.5)
+        server.script("compose", "up", "-d", "--no-deps", "--force-recreate", "api-1")
+        assert [one.result() for one in waiting] == [200] * 8
+        lock.result()
+    assert server.inspect("api-1")["Id"] != before
+    server.wait(lambda: server.healthy("api-1"), "api-1 is healthy", 60)
+
+
 # --- It breaks off ------------------------------------------------------------------------------
 
 
@@ -198,6 +230,29 @@ def test_somebody_has_changed_a_file_of_the_server(
     assert path.read_text() == text + "# mine\n"
     path.write_text(text)
     assert code == 1 and "compose.yml" in said and "Nothing was changed" in said, said
+
+
+def test_a_tag_that_has_moved(server: Package, versions: Versions, unchanged: None) -> None:
+    """Two versions with one name: nobody could say which one runs."""
+    git(versions.origin, "tag", "moved", "v1.1.0")
+    git(_clone(server), "fetch", "--quiet", "--tags", "origin")
+    git(versions.origin, "tag", "--force", "moved", "v1.2.0")
+    try:
+        code, said = server.code("release", "v1.2.0")
+    finally:
+        git(versions.origin, "tag", "-d", "moved")
+        git(_clone(server), "tag", "-d", "moved")
+    assert code == 1 and "a tag there has moved" in said, said
+
+
+def test_a_new_secret_must_count_first(server: Package, unchanged: None) -> None:
+    """Otherwise a new API would have the new password, and Redis the old one."""
+    (server.home / "restart-all").touch()
+    try:
+        code, said = server.code("release", "v1.2.0")
+    finally:
+        (server.home / "restart-all").unlink()
+    assert code == 1 and "First: fieldops start" in said, said
 
 
 def test_too_little_space_and_something_critical_stop_it_first(
@@ -244,7 +299,7 @@ def test_the_images_cannot_be_built(server: Package, versions: Versions, unchang
         changes={"infra/server/app.Dockerfile": ("USER 10001:10001\n", "RUN false\n")},
     )
     code, said = server.code("release", "v1.2.2")
-    assert code == 1 and "(look)" in said and "v1.1.0 goes on as before" in said, said
+    assert code == 1 and "v1.1.0 goes on as before" in said, said
 
 
 def test_without_a_backup_there_is_no_release(server: Package, unchanged: None) -> None:
@@ -292,21 +347,9 @@ def test_the_program_of_the_migration_is_killed(
     (container,) = server.docker(
         "ps", "-q", "--filter", f"name={server.name}-owner-run"
     ).splitlines()
-    # The next try too: it takes a second until the script begins it.
     server.docker("kill", container)
-    for _ in range(2):
-        server.wait(
-            lambda: [
-                server.docker("kill", one, check=False)
-                for one in server.docker(
-                    "ps", "-q", "--filter", f"name={server.name}-owner-run"
-                ).splitlines()
-            ],
-            "the next try",
-            30,
-        )
     said = going.communicate(timeout=120)[0]
-    assert going.returncode == 1 and "(database)" in said, said
+    assert going.returncode == 1 and "The database is complete at 9001" in said, said
     server.wait(lambda: not server.sql(asleep), "PostgreSQL has noticed it", 90)
     assert _database(server) == "9001" and server.number("SELECT count(*) FROM made_up") == 0
 
@@ -414,7 +457,7 @@ def test_the_script_is_killed_and_the_release_goes_on(server: Package, versions:
 
 def test_only_one_at_a_time(server: Package) -> None:
     lock = str(server.home / "lock")
-    holder = subprocess.Popen(["flock", lock, "sleep", "60"])  # noqa: S603, S607
+    holder = subprocess.Popen(["flock", "--no-fork", lock, "sleep", "60"])  # noqa: S603, S607
     try:
         time.sleep(0.5)
         for command in (("release", "v1.3.0"), ("back",), ("start",), ("restore", "--yes")):
@@ -480,6 +523,9 @@ def test_it_fails_and_the_old_one_cannot_go_on(server: Package, versions: Versio
     assert "fieldops release v2.0.1 (or a newer version)" in said
     assert _database(server) == "9003"
     assert not server.answers()
+    # One while people worked, and one after the stop, so that nothing between is missing.
+    newest, before, *_ = _backups(server)
+    assert (newest[5], before[5]) == ("regular", "release")
     # The pages are there, and say that the app is not available.
     assert server.answers("/")
     code, said = server.code("back")
@@ -503,8 +549,7 @@ def test_the_way_back_with_a_backup(server: Package) -> None:
     lost = Way(server, 10)  # type: ignore[arg-type]
     lost.report()
     # The last one of the version before.
-    backups = [line.split() for line in server.script("backup", "list").splitlines()]
-    (newest, *_) = [line[0] for line in backups if re.match(r"\d{8}T", line[0])]
+    newest = _backups(server)[0][0]
     git(_clone(server), "checkout", "--quiet", "--detach", "v1.3.0")
     said = server.script("restore", "--yes", newest)
     assert "Everything is back" in said, said

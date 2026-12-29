@@ -875,6 +875,9 @@ Therefore:
 -   For a breaking change, keep the old graph version until its threads
     finish, or migrate them explicitly.
 
+**On a server (Phase 12, Part I, ADR 0016).** The old app cannot go on with runs of a newer graph. So a release has no way back
+when `LIFECYCLE_VERSION` or the library of the checkpoints has another version, and the script says so before.
+
 A failed workflow must have an operational recovery path. It should not
 silently remain stuck or automatically make a potentially unsafe
 business decision.

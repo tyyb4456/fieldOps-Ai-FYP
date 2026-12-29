@@ -177,6 +177,69 @@ def test_the_script_uses_words_that_the_app_has() -> None:
     assert used == {"judge", "drain", "alive", "ask"}
 
 
+def _function(name: str) -> str:
+    found = re.search(rf"^{name}\(\) {{.*?^}}", SCRIPT, re.M | re.S)
+    assert found is not None, name
+    return found[0]
+
+
+def test_whoever_gets_work_is_new_before_whoever_sends_it() -> None:
+    """A worker throws a task away that it does not know. Nobody would notice it in a test with
+    versions that have the same tasks, so the order is looked at here."""
+
+    def order(name: str) -> list[str]:
+        words = r"publish|WORKERS|SENDERS|replace_the_apis|drain"
+        return re.findall(words, _function(name))
+
+    assert order("exchange_forward") == ["publish", "WORKERS", "SENDERS", "replace_the_apis"]
+    assert order("exchange_back") == ["replace_the_apis", "SENDERS", "drain", "WORKERS", "publish"]
+    assert re.findall(r"SENDERS|drain|WORKERS|backup python", _function("stop_the_app")) == [
+        *("SENDERS", "drain", "WORKERS", "backup python")
+    ]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a server has Bash, and Windows may not")
+@pytest.mark.parametrize(
+    ("answers", "code", "calls"),
+    [
+        (("good",), 0, 1),
+        # A backup is at work. It ends.
+        (("Try it again.", "Try it again.", "good"), 0, 3),
+        (("Try it again.",) * 9, 1, 4),
+        # A fault of the migration comes again each time.
+        (("A migration failed: DataError.",) * 9, 1, 1),
+    ],
+)
+def test_the_migration_waits_for_a_backup_and_not_for_a_fault(
+    answers: tuple[str, ...], code: int, calls: int, tmp_path: Path
+) -> None:
+    (tmp_path / "answers").write_text("\n".join(answers) + "\n")
+    script = f"""
+        cd {tmp_path}; FIELDOPS_WAIT=0
+        stop_with() {{ echo "$*"; exit 1; }}
+        owner() {{
+            echo call >>calls
+            local one; one=$(sed -n "$(wc -l <calls)p" answers); echo "$one"; [ "$one" = good ]
+        }}
+        {_function("change_the_database")}
+        change_the_database
+    """
+    done = subprocess.run(["bash", "-euc", script], check=False, capture_output=True)  # noqa: S603, S607
+    assert done.returncode == code, done
+    assert (tmp_path / "calls").read_text().count("call") == calls
+
+
+def test_every_program_is_replaced() -> None:
+    def names(of: str) -> list[str]:
+        found = re.search(rf"^{of}=\((.*)\)$", SCRIPT, re.M)
+        assert found is not None
+        return found[1].split()
+
+    assert sorted(names("PROGRAMS")) == sorted(
+        [*names("WORKERS"), *names("SENDERS"), *names("APIS")]
+    )
+
+
 def test_every_command_in_a_guide_is_there() -> None:
     commands = set(re.findall(r"^    (?:([a-z-]+) \| )?([a-z-]+)\)", SCRIPT, re.M))
     known = {word for pair in commands for word in pair if word}

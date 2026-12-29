@@ -313,6 +313,11 @@ Built in Phase 7, Part A (ADR 0011): the task `workflow.run_event` gets a
 event that are short text, numbers, or empty, never a list or an object. A
 router of the workflow turns it into a start, a wake, or a recovery.
 
+**Another version of a message (Phase 12, Part I, ADR 0016).** A worker refuses a version that it does not know, and it throws a
+task away whose name it does not know. So a release exchanges the workers before the dispatcher and beat, and on the way back
+the other way round, after the queues were empty once. When the number of the version is another one, old and new programs
+cannot work side by side: then the script stops the app, lets the old workers end what is there, and there is no way back.
+
 Payloads should contain references, not authority: - IDs. -
 Trigger/event references. - Schema version. - Correlation information.
 

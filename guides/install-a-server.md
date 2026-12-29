@@ -10,6 +10,7 @@ This guide is for whoever sets up the server for FieldOps AI. It takes about an 
 |---|---|
 | A computer with Linux and systemd, for example Ubuntu 24.04 or Debian 13. Only for this app | 4 processors, 8 GB of memory (16 GB for 200 people), 160 GB of disk |
 | Docker, with the plugin `compose` ([how to install it](https://docs.docker.com/engine/install/)) | The newest one |
+| `git` and `jq` | `sudo apt install git jq`. `jq` is for reading the logs |
 | A name such as `app.example.com` that leads to this computer | An A record. **No AAAA record**: with the new kind of address, everybody would share one limit |
 | Ports 80 and 443 open for everybody, and the port for SSH only for you | All other ports stay closed |
 | An account at [Clerk](https://clerk.com), with an instance for production | README, "Sign-in with Clerk", has its settings |

@@ -46,7 +46,7 @@ PROGRAM: api-1 api-2 dispatcher beat general workflow ingestion backup proxy pos
 HELP
 }
 
-say() { printf '%s\n' "== $*"; }
+say() { printf '%s\n' "== ${LOG:+$(date +%H:%M:%S) }$*"; } # with the time, when it is written down
 stop_with() {
     printf '%s\n' "$*" >&2
     exit 1
@@ -265,6 +265,8 @@ version_here() {
 build() { # build VERSION, from the files around HERE. FIELDOPS_BUILD_OPTIONS: for a network with a proxy of its own
     local image options=()
     read -ra options <<<"${FIELDOPS_BUILD_OPTIONS:-}"
+    # Nobody watches it: then only what went wrong is said.
+    [ -t 1 ] || options+=(--quiet)
     for image in app web; do
         if docker image inspect "fieldops-$image:$1" >/dev/null 2>&1 && [[ $1 != *-dirty ]]; then
             continue
@@ -484,7 +486,7 @@ SQL
 # only the new one knows what the new version needs. OLD and NEW are the two versions, and STAGE is
 # how far it is. When it breaks off, at_the_end puts everything right, or says what a person must do.
 
-NEXT='' OLD='' NEW='' STAGE='' WAY=yes ALREADY_CRITICAL='' APART=()
+NEXT='' OLD='' NEW='' STAGE='' WAY=yes ALREADY_CRITICAL='' APART=() LOG=''
 
 good_name() { [[ ${1:-} =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]] && [[ $1 != *-dirty ]]; }
 
@@ -719,9 +721,9 @@ is_done() {
 
 delete_old_images() { # the last three versions stay, and whatever is in use
     local image tag keep
-    keep=$({ versions | head -n 3 && echo "$VERSION" && echo "$PROXY_VERSION" &&
-        cat "$FIELDOPS_HOME/database-version"; })
+    keep=$({ versions | head -n 3 && echo "$VERSION" && cat "$FIELDOPS_HOME/database-version"; })
     for image in app web; do
+        [ "$image" = app ] || keep+=$'\n'$PROXY_VERSION
         for tag in $(docker image ls "fieldops-$image" --format '{{.Tag}}'); do
             grep -qxF "$tag" <<<"$keep" ||
                 docker image rm "fieldops-$image:$tag" >/dev/null 2>&1 || true
@@ -744,11 +746,15 @@ stop_the_app() {
 }
 
 change_the_database() {
-    local try
-    for try in 1 2 3; do
-        if owner migrate </dev/null; then return 0; fi
+    local try said code
+    for try in 1 2 3 4; do
+        code=0
+        said=$(owner migrate </dev/null 2>&1) || code=$?
+        printf '%s\n' "$said"
+        [ "$code" != 0 ] || return 0
         # A backup or the deletion of old data can be at work. They need a minute or two.
-        [ "$try" = 3 ] || sleep "${FIELDOPS_WAIT:-20}"
+        [[ $said == *"Try it again"* && $try != 4 ]] || break
+        sleep "${FIELDOPS_WAIT:-30}"
     done
     stop_with "The database could not be changed."
 }
@@ -756,8 +762,9 @@ change_the_database() {
 replace() { # replace SERVICE...: and wait until they are healthy
     local service
     [ $# -gt 0 ] || return 0
-    echo "   $*"
-    compose --progress quiet up -d --no-deps --wait --wait-timeout 300 "$@" && return
+    echo "   $(date +%H:%M:%S) $*"
+    # A bare "return" would give back what was before at_the_end, and that was an error.
+    compose --progress quiet up -d --no-deps --wait --wait-timeout 300 "$@" && return 0
     for service in "$@"; do
         echo "The last lines of $service:"
         compose logs --no-log-prefix --tail 15 "$service" || true
@@ -832,7 +839,7 @@ at_the_end() { # of a release, good or bad. Nothing here may stop at an error
     trap '' INT TERM HUP
     trap - EXIT
     set +e
-    [ "$STAGE" = "done" ] || printf '\n== It did not work (%s)\n' "$STAGE"
+    [ "$STAGE" = "done" ] || say "It did not work"
     case $STAGE in
     done) ;;
     look)
