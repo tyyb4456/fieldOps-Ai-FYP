@@ -21,6 +21,7 @@ from sqlalchemy import Engine, create_engine, event, text
 from app.api.auth import build_auth
 from app.config import AppEnv, Settings
 from app.infrastructure.checkpointing.factory import setup_checkpointer
+from app.infrastructure.observability.context import current_request_id
 from app.main import create_app
 from devtools.much_data import clerk_id, fill, sign_everybody_in
 from tests.clerk import build_verifier, claims, key_server, sign
@@ -92,7 +93,10 @@ class Pages:
         statements: list[str] = []
 
         def count(_: Any, __: Any, statement: str, *___: Any) -> None:
-            statements.append(statement)
+            # Every few seconds the API looks after its answers, with the same connections. That
+            # belongs to no request.
+            if current_request_id() is not None:
+                statements.append(statement)
 
         event.listen(self.engine, "before_cursor_execute", count)
         try:
@@ -103,6 +107,7 @@ class Pages:
         finally:
             event.remove(self.engine, "before_cursor_execute", count)
         assert answer.status_code == 200, (path, answer.text)
+        assert statements, "no page works without the database"
         return answer.json(), len(statements)
 
 

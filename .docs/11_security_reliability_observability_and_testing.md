@@ -1741,7 +1741,7 @@ script. `guides/install-a-server.md` says how to use it.
 | From outside | Only the proxy, on the ports 80 and 443 |
 | Inside | PostgreSQL, Redis and the worker for files have no way out of the server. Only that worker can reach the scanner |
 | A missing or weak setting | Nothing starts, and it is named. A running server stays as it is |
-| An API that hangs | Is ended after 30 seconds by its watchdog, and started again. The other one works meanwhile |
+| An API that hangs | Is ended after 30 seconds by its watchdog, and started again. Until then every second request waits, and is then answered by the other one |
 
 `tests/server` installs it on an empty place, attacks it, kills every program, loses everything and brings it back. CI does so for
 every pull request.

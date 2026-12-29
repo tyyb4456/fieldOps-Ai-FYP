@@ -537,7 +537,7 @@ and the second one is release and way back, the other guides, the rehearsal and 
 | From an empty place to a server that works, with images that are there | 1 minute, and a backup with its test some seconds later |
 | A complaint from the report to the end, through the proxy | 3.3 seconds |
 | A program is killed and works again | 3 to 6 seconds, ClamAV 16 |
-| An API that hangs is ended and works again | 32 seconds. The other one answers meanwhile |
+| An API that hangs is ended and works again | 32 seconds. Until then the proxy still gives it every second request, and these people wait, 27 seconds at most. Then the other one answers them |
 | Everything lost: from `fieldops restore` to an open app, with little data | About 1 minute |
 | The models of the search in the container | 140 MB of memory; 20 pieces in order in 0.9 seconds |
 

@@ -209,7 +209,9 @@ build() { # build VERSION. FIELDOPS_BUILD_OPTIONS: for a network with a proxy of
             continue
         fi
         say "Building fieldops-$image:$1"
-        docker build ${options[@]+"${options[@]}"} --build-arg "VERSION=$1" \
+        # Without a record of the build, the same content has the same ID. Otherwise every program
+        # would be started again for nothing.
+        docker build ${options[@]+"${options[@]}"} --provenance=false --build-arg "VERSION=$1" \
             -f "$HERE/$image.Dockerfile" -t "fieldops-$image:$1" "$REPOSITORY"
     done
 }
