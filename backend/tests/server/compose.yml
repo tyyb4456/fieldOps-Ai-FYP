@@ -1,0 +1,36 @@
+# What a test of the package adds to infra/server/compose.yml: Clerk and Resend are a stand-in with
+# their names, and its certificate is trusted. Everything else is as on a server.
+
+x-trusts: &trusts
+  environment: &trust
+    SSL_CERT_FILE: /outside/ca.pem
+    # A few people do the work of many here.
+    REQUESTS_PER_MINUTE: "1000000"
+    COMPLAINTS_PER_HOUR: "1000000"
+    FILES_PER_HOUR: "1000000"
+  volumes:
+    - ${OUTSIDE:?}:/outside:ro
+
+services:
+  api-1: *trusts
+  api-2: *trusts
+  general: *trusts
+  commands: *trusts
+
+  ingestion:
+    environment:
+      # Those of the image are some weeks old, and after 7 days no file passes.
+      CLAMAV_MAX_SIGNATURE_DAYS: "365"
+
+  outside:
+    image: fieldops-app:${VERSION}
+    pull_policy: never
+    user: "10001:10001"
+    init: true
+    command: ["python", "/outside.py"]
+    volumes:
+      - ${OUTSIDE}:/outside
+      - ./../../backend/tests/server/outside.py:/outside.py:ro
+    networks:
+      front: { aliases: [clerk.example.test, api.clerk.com] }
+      out: { aliases: [clerk.example.test, api.clerk.com, api.resend.com] }

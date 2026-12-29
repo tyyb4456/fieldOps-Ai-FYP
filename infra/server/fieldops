@@ -1,0 +1,439 @@
+#!/bin/bash
+# Everything that somebody does with a server of FieldOps AI (ADR 0016, Phase 12, Part I).
+#
+#   sudo infra/server/fieldops install          start here: guides/install-a-server.md
+#
+# It is one file, so that there is one way that is tried. The settings are in /etc/fieldops, the
+# backups in the folder BACKUPS, and everything else in volumes of Docker.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+REPOSITORY=$(cd "$HERE/../.." && pwd)
+export FIELDOPS_HOME=${FIELDOPS_HOME:-/etc/fieldops}
+SETTINGS=$FIELDOPS_HOME/settings.env
+SECRETS=$FIELDOPS_HOME/secrets
+
+# The user of each container that reads a file. Compose cannot change it for a file of this computer.
+APP=10001 POSTGRES=999 REDIS=999 PROXY=101
+PROGRAMS=(api-1 api-2 dispatcher beat general workflow ingestion backup)
+BEHIND=(general workflow ingestion dispatcher beat)
+
+help() {
+    cat <<'HELP'
+fieldops install               make this computer a server, or go on where it broke off
+fieldops start | stop          all programs; start also takes over changed settings
+fieldops state [--json]        is everything alive? What to do: guides/when-something-is-wrong.md
+fieldops logs PROGRAM [...]    its lines of the last 30 days; more words go to journalctl (-f, -S -1h)
+fieldops run COMMAND [...]     a command of the app, for example: run create-organization --help
+fieldops backup [...]          a backup now; also: list, check
+fieldops restore [ID]          bring everything back from a backup (guides/restore-a-backup.md)
+fieldops secret set NAME       clerk_secret_key, resend_api_key or openai_api_key; asks for it
+fieldops secret new NAME       a new password for database or redis
+fieldops certificate           take over new files of CERTIFICATE=files
+fieldops check                 look at the settings, and change nothing
+fieldops psql                  the database, as the superuser. Think before you type
+
+PROGRAM: api-1 api-2 dispatcher beat general workflow ingestion backup proxy postgres redis clamav
+HELP
+}
+
+say() { printf '%s\n' "== $*"; }
+stop_with() {
+    printf '%s\n' "$*" >&2
+    exit 1
+}
+
+# --- Settings ------------------------------------------------------------------------------------
+
+setting() { # of the file, without running anything that is in it
+    sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1
+}
+
+load() {
+    [ -f "$SETTINGS" ] || stop_with "There is no $SETTINGS yet. Begin with: fieldops install"
+    BACKUPS=$(setting BACKUPS)
+    export BACKUPS=${BACKUPS:-/srv/fieldops/backups}
+    LOG_DRIVER=${LOG_DRIVER:-$(setting LOG_DRIVER)}
+    export LOG_DRIVER=${LOG_DRIVER:-journald}
+    if [ -z "${VERSION:-}" ] && [ -f "$FIELDOPS_HOME/version" ]; then
+        VERSION=$(cat "$FIELDOPS_HOME/version")
+    fi
+    export VERSION=${VERSION:-none}
+}
+
+compose() {
+    # FIELDOPS_COMPOSE: one more file, for the tests.
+    docker compose --project-directory "$HERE" -f "$HERE/compose.yml" \
+        ${FIELDOPS_COMPOSE:+-f "$FIELDOPS_COMPOSE"} --env-file "$SETTINGS" "$@"
+}
+
+by_hand() { # by_hand SERVICE WORDS...: a container that ends with its command
+    local service=$1 terminal=(-T)
+    shift
+    [ -t 0 ] && [ -t 1 ] && terminal=()
+    compose --progress quiet run --rm --no-deps ${terminal[@]+"${terminal[@]}"} "$service" "$@"
+}
+
+app() { by_hand commands python -m app.commands "$@"; }
+owner() { by_hand owner python -m app.commands "$@"; }
+
+# --- Secrets -------------------------------------------------------------------------------------
+
+random_password() { head -c 48 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 40; }
+
+save_secret() { # save_secret NAME USER, and the secret comes over the standard input
+    local new=$SECRETS/.$1.new
+    (umask 077 && cat >"$new")
+    chown "$2" "$new"
+    chmod 0400 "$new"
+    mv "$new" "$SECRETS/$1"
+}
+
+save_database_password() { # save_database_password owner|app|backup
+    printf 'postgresql+psycopg://fieldops_%s:%s@postgres:5432/fieldops' "$1" "$(random_password)" |
+        save_secret "$1_database_url" "$APP"
+}
+
+save_redis_password() {
+    local password
+    password=$(random_password)
+    printf 'redis://:%s@redis:6379/0' "$password" | save_secret redis_url "$APP"
+    # Messages survive a restart. When it is full it refuses, and never forgets one in silence.
+    printf '%s\n' "requirepass $password" "appendonly yes" "dir /data" "maxmemory 400mb" \
+        "maxmemory-policy noeviction" "protected-mode no" | save_secret redis_conf "$REDIS"
+}
+
+make_secrets() {
+    install -d -m 0700 "$SECRETS"
+    install -d -m 0700 -o "$PROXY" "$FIELDOPS_HOME/certificate"
+    local name
+    for name in owner app backup; do
+        [ -s "$SECRETS/${name}_database_url" ] || save_database_password "$name"
+    done
+    [ -s "$SECRETS/redis_url" ] && [ -s "$SECRETS/redis_conf" ] || save_redis_password
+    [ -s "$SECRETS/postgres_password" ] || random_password | save_secret postgres_password "$POSTGRES"
+    # Empty means: not used. The programs that need one say so.
+    for name in clerk_secret_key resend_api_key openai_api_key; do
+        [ -f "$SECRETS/$name" ] || printf '' | save_secret "$name" "$APP"
+    done
+}
+
+make_backup_key() {
+    [ -s "$SECRETS/backup_key" ] && return
+    local folder
+    folder=$(mktemp -d)
+    chown "$APP" "$folder"
+    docker run --rm --network none --user "$APP" -v "$folder:/new" "fieldops-app:$VERSION" \
+        python -m app.commands backup new-key --to /new/key >/dev/null
+    save_secret backup_key "$APP" <"$folder/key"
+    rm -rf "$folder"
+    # Said at the end, also when this installation breaks off and the next one gets there.
+    touch "$FIELDOPS_HOME/key-is-new"
+}
+
+take_over_certificate() {
+    [ "$(setting CERTIFICATE)" = files ] || return 0
+    local file
+    for file in fullchain.pem privkey.pem; do
+        [ -f "$FIELDOPS_HOME/certificate/$file" ] ||
+            stop_with "CERTIFICATE=files, but $FIELDOPS_HOME/certificate/$file is missing."
+        chown "$PROXY" "$FIELDOPS_HOME/certificate/$file"
+        chmod 0400 "$FIELDOPS_HOME/certificate/$file"
+    done
+}
+
+secret() {
+    local what=${1:-} name=${2:-}
+    case "$what $name" in
+    "set clerk_secret_key" | "set resend_api_key" | "set openai_api_key")
+        local value
+        if [ -t 0 ]; then
+            read -rsp "The new $name (it is not shown): " value
+            echo
+        else
+            read -r value || true
+        fi
+        printf '%s' "$value" | save_secret "$name" "$APP"
+        ;;
+    "new database")
+        for name in owner app backup; do save_database_password "$name"; done
+        make_database_users
+        ;;
+    "new redis") save_redis_password ;;
+    *) stop_with "fieldops secret set clerk_secret_key|resend_api_key|openai_api_key, or: new database|redis" ;;
+    esac
+    say "Saved. It counts after: fieldops start"
+    # The programs read it when they start, and so do the containers.
+    touch "$FIELDOPS_HOME/restart-all"
+}
+
+# --- The pieces of an installation -----------------------------------------------------------------
+
+look_at_this_computer() {
+    [ "$(id -u)" = 0 ] || stop_with "Use sudo: this changes the whole computer."
+    [ "$(uname -s)" = Linux ] || stop_with "A server needs Linux."
+    docker info >/dev/null 2>&1 || stop_with "Docker is not there, or does not run."
+    docker compose version >/dev/null 2>&1 || stop_with "The plugin 'docker compose' is missing."
+    local free memory
+    free=$(df --output=avail -BG / | tail -n 1 | tr -dc 0-9)
+    [ "$free" -ge 20 ] || stop_with "Only $free GB of the disk are free. It needs at least 20."
+    memory=$(awk '/^MemTotal/ { print int($2 / 1000000) }' /proc/meminfo)
+    [ "$memory" -ge 7 ] || echo "Only $memory GB of memory. A server should have 8 or more." >&2
+}
+
+keep_logs_for_30_days() {
+    [ "$LOG_DRIVER" = journald ] || {
+        echo "LOG_DRIVER=$LOG_DRIVER: nobody deletes the logs after 30 days." >&2
+        return 0
+    }
+    [ -d /run/systemd/journal ] || stop_with "The journal of systemd does not run. See LOG_DRIVER."
+    local to=/etc/systemd/journald.conf.d/fieldops.conf
+    if ! cmp -s "$HERE/journald.conf" "$to"; then
+        install -D -m 0644 "$HERE/journald.conf" "$to"
+        systemctl restart systemd-journald
+    fi
+}
+
+version_here() {
+    git -c safe.directory="$REPOSITORY" -C "$REPOSITORY" describe --tags --always --dirty 2>/dev/null ||
+        stop_with "$REPOSITORY is not a clone of the repository, so nobody knows its version."
+}
+
+build() { # build VERSION. FIELDOPS_BUILD_OPTIONS: for a network with a proxy of its own
+    local image options=()
+    read -ra options <<<"${FIELDOPS_BUILD_OPTIONS:-}"
+    for image in app web; do
+        if docker image inspect "fieldops-$image:$1" >/dev/null 2>&1 && [[ $1 != *-dirty ]]; then
+            continue
+        fi
+        say "Building fieldops-$image:$1"
+        docker build ${options[@]+"${options[@]}"} --build-arg "VERSION=$1" \
+            -f "$HERE/$image.Dockerfile" -t "fieldops-$image:$1" "$REPOSITORY"
+    done
+}
+
+superuser() { compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q "$@"; }
+
+make_database_users() {
+    local name
+    {
+        for name in owner app backup; do
+            printf "\\\\set %s_password '%s'\n" "$name" \
+                "$(sed -E 's#.*://[^:]*:([^@]*)@.*#\1#' "$SECRETS/${name}_database_url")"
+        done
+        cat "$HERE/postgres/users.sql"
+        # From now on the superuser can sign in only inside of its container.
+        echo "ALTER ROLE postgres PASSWORD NULL;"
+    } | superuser -f -
+}
+
+check_settings() { # each program looks at its own, all at the same time
+    local program folder is_good=yes
+    compose config -q || return 1
+    folder=$(mktemp -d)
+    for program in "${PROGRAMS[@]}" commands owner; do
+        # Two containers of the API have the same settings.
+        [ "$program" = api-2 ] && continue
+        by_hand "$program" python -m app.commands.start "${program%-1}" --check \
+            </dev/null >"$folder/$program" 2>&1 || touch "$folder/bad" &
+    done
+    wait
+    [ ! -f "$folder/bad" ] || {
+        is_good=no
+        rm "$folder/bad"
+        cat "$folder"/* >&2
+    }
+    rm -rf "$folder"
+    take_over_certificate
+    [ "$is_good" = yes ]
+}
+
+prepare() { # everything up to an empty database with its users
+    look_at_this_computer
+    if [ ! -f "$SETTINGS" ]; then
+        install -D -m 0600 "$HERE/settings.example.env" "$SETTINGS"
+        stop_with "Fill in $SETTINGS, and then do this again."
+    fi
+    load
+    local name
+    for name in DOMAIN CLERK_ISSUER CLERK_PUBLISHABLE_KEY CERTIFICATE; do
+        [ -n "$(setting $name)" ] || stop_with "$name is missing in $SETTINGS."
+    done
+    VERSION=${FIELDOPS_VERSION:-$(version_here)}
+    build "$VERSION"
+    echo "$VERSION" >"$FIELDOPS_HOME/version"
+    make_secrets
+    make_backup_key
+    if [ ! -s "$SECRETS/clerk_secret_key" ] && [ -t 0 ]; then secret set clerk_secret_key; fi
+    install -d -m 0700 -o "$APP" "$BACKUPS"
+    say "Looking at the settings"
+    check_settings || stop_with "Nothing was started. Put this right, and do it again."
+    keep_logs_for_30_days
+    say "PostgreSQL and Redis"
+    compose up -d --wait postgres redis
+    make_database_users
+}
+
+is_new_database() {
+    [ "$(superuser -d fieldops -Atc "SELECT to_regclass('public.organizations') IS NULL")" = t ]
+}
+
+has_backups() { compgen -G "$BACKUPS/2*" >/dev/null; }
+
+install_all() {
+    local is_new=no
+    prepare
+    if is_new_database; then is_new=yes; fi
+    if [ "$is_new" = yes ] && has_backups; then
+        stop_with "The database is empty, but $BACKUPS has backups. To bring them back: fieldops" \
+            "restore. For a new beginning, move them to another folder first."
+    fi
+    say "The tables"
+    owner migrate
+    if [ "$(setting EMBEDDER)" = local ]; then
+        say "The models for the search"
+        app fetch-embedding-model
+    fi
+    start_all
+    if [ "$is_new" = yes ]; then
+        say "Waiting for the first backup and the first signs of life"
+        wait_until_good
+    else
+        app state || true
+    fi
+    if [ -f "$FIELDOPS_HOME/key-is-new" ]; then
+        rm "$FIELDOPS_HOME/key-is-new"
+        cat <<KEY
+
+IMPORTANT: a new key for the backups is in $SECRETS/backup_key.
+Without it nobody can ever open a backup. Copy it now to two places that are not this computer,
+for example a password manager and a USB stick in a drawer. Not next to the backups.
+KEY
+    fi
+    echo
+    echo "The app is at https://$(setting DOMAIN). Next: guides/install-a-server.md, step 5."
+}
+
+start_all() {
+    say "Starting everything"
+    by_hand publish
+    local again=()
+    if [ -f "$FIELDOPS_HOME/restart-all" ]; then again=(--force-recreate); fi
+    compose up -d --wait --remove-orphans ${again[@]+"${again[@]}"}
+    rm -f "$FIELDOPS_HOME/restart-all"
+}
+
+wait_until_good() { # a new server needs some minutes: a backup, new signatures, and one round of beat
+    local left code
+    # FIELDOPS_TRIES: a test has old signatures, and would wait for nothing.
+    for left in $(seq "${FIELDOPS_TRIES:-24}" -1 0); do
+        code=0
+        STATE=$(app state 2>&1) || code=$?
+        [ "$code" = 0 ] && break
+        # Some warnings stay for longer, for example with old signatures.
+        [ "$code" = 3 ] && [ "$left" -lt 18 ] && break
+        [ "$left" = 0 ] || sleep 10
+    done
+    echo "$STATE"
+}
+
+# --- Bringing everything back ------------------------------------------------------------------------
+
+restore() {
+    local wanted=newest answer now
+    if [ "${1:-}" = --yes ]; then
+        answer=restore
+        shift
+    fi
+    [ -n "${1:-}" ] && wanted=$1
+    prepare
+    has_backups || stop_with "There are no backups in $BACKUPS."
+    by_hand backup python -m app.commands backup list || true
+    if [ -z "${answer:-}" ]; then
+        echo "Everything that was done after this backup will be gone: $wanted"
+        read -rp "Read guides/restore-a-backup.md first. To go on, write: restore  " answer
+    fi
+    [ "$answer" = restore ] || stop_with "Nothing was changed."
+    now=$(date -u +%Y%m%d%H%M%S)
+
+    say "Stopping the app"
+    compose stop proxy "${PROGRAMS[@]}"
+    say "The old database becomes fieldops_old_$now, and the old files old-$now"
+    superuser <<SQL
+ALTER DATABASE fieldops RENAME TO fieldops_old_$now;
+CREATE DATABASE fieldops OWNER fieldops_owner TEMPLATE fieldops_empty;
+SQL
+    by_hand owner sh -c "[ ! -e /data/files/current ] || mv /data/files/current /data/files/old-$now"
+    owner restore "$wanted" --empty-redis || stop_with "The app stays stopped. Read what it says" \
+        "above, and do this again. The old database and files are still there."
+    say "The background work goes on"
+    compose up -d --wait clamav "${BEHIND[@]}"
+    app restore finish || stop_with "The API stays stopped until this has worked. See 'fieldops state'," \
+        "and then: fieldops run restore finish, and: fieldops start"
+    if [ "$(setting EMBEDDER)" = local ]; then app fetch-embedding-model; fi
+    start_all
+    by_hand backup python -m app.commands backup
+    echo
+    echo "Everything is back. Now read guides/restore-a-backup.md, step 7: who has to be told what."
+}
+
+# --- Everything else ---------------------------------------------------------------------------------
+
+logs() {
+    local program=${1:?which program? See: fieldops help}
+    shift
+    if [ "$LOG_DRIVER" = journald ]; then
+        journalctl -o cat --no-pager "CONTAINER_NAME=${FIELDOPS_PROJECT:-fieldops}-$program-1" "$@"
+    else
+        compose logs --no-log-prefix "$program" "$@"
+    fi
+}
+
+main() {
+    local command=${1:-help}
+    [ $# = 0 ] || shift
+    case "$command" in
+    help | --help | -h)
+        help
+        return
+        ;;
+    install)
+        install_all
+        return
+        ;;
+    restore)
+        restore "$@"
+        return
+        ;;
+    esac
+    [ "$(id -u)" = 0 ] || stop_with "Use sudo."
+    load
+    case "$command" in
+    start)
+        check_settings || stop_with "Nothing was changed. Put this right, and do it again."
+        start_all
+        ;;
+    stop) compose stop ;;
+    state) app state "$@" ;;
+    logs) logs "$@" ;;
+    run) app "$@" ;;
+    backup) by_hand backup python -m app.commands backup "$@" ;;
+    migrate) owner migrate ;;
+    secret) secret "$@" ;;
+    certificate)
+        take_over_certificate
+        compose exec proxy nginx -s reload -c /tmp/conf/nginx.conf
+        ;;
+    check) check_settings && say "The settings are good." ;;
+    psql) compose exec postgres psql -U postgres -d fieldops "$@" ;;
+    compose) compose "$@" ;;
+    *)
+        help >&2
+        return 2
+        ;;
+    esac
+}
+
+# On one line: a new version of this file can take its place while it runs, and Bash would go on
+# reading in the middle of it.
+main "$@"; exit

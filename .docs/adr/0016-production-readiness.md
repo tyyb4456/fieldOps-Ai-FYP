@@ -218,9 +218,8 @@ have been hundreds of lines for most programs, and the dispatcher ended at once.
 After that, each of these lines comes again every ten minutes. The state needs 0.03 ms for the stalled runs among 200,000
 with the new index, and 83 ms without it.
 
-**What remains:** a worker can still end when Redis goes away in the moment in which it gets a task. This is a fault of
-kombu, the library under Celery (5.7.0): it happened once, and four other busy workers went on. The task is not lost.
-So Part I starts every program again by itself, and the state notices a queue without a worker.
+**What remained:** a worker could still end when Redis went away in the moment in which it got a task, by a fault of kombu
+5.7.0. Part H has repaired this (decision 123), and Part I starts every program again that ends (decision 124).
 
 ### Part F as built
 

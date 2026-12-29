@@ -1,0 +1,49 @@
+#!/bin/sh
+# Starts the virus scanner of a server as an ordinary user (ADR 0016).
+#
+# The image has two ways to start. One needs root. The other does not read our settings, and then
+# ClamAV says "OK" about files that it has not looked into. And with both, the container goes on when
+# the scanner in it has died, so nobody starts it again.
+set -eu
+
+cat >/tmp/clamd.conf <<'CONF'
+Foreground yes
+LogTime yes
+DatabaseDirectory /var/lib/clamav
+LocalSocket /tmp/clamd.sock
+TCPSocket 3310
+# Never "OK" about something that it has not looked into. The app tries both of these.
+AlertExceedsMax yes
+AlertEncryptedDoc yes
+# Half the memory while it loads new signatures. Scans wait that long.
+ConcurrentDatabaseReload no
+# So often, in seconds, it looks for signatures that came while it was starting.
+SelfCheck 60
+EnableShutdownCommand no
+EnableStatsCommand no
+CONF
+cat >/tmp/freshclam.conf <<'CONF'
+Foreground yes
+LogTime yes
+DatabaseDirectory /var/lib/clamav
+DatabaseMirror database.clamav.net
+Checks 12
+NotifyClamd /tmp/clamd.conf
+CONF
+
+# A new volume has those of the image already. Without any, the scanner does not start.
+if [ ! -f /var/lib/clamav/main.cvd ] && [ ! -f /var/lib/clamav/main.cld ]; then
+    freshclam --stdout --config-file=/tmp/freshclam.conf
+fi
+
+rm -f /tmp/clamd.sock
+clamd --config-file=/tmp/clamd.conf &
+if [ "${CLAMAV_NO_FRESHCLAMD:-false}" != "true" ]; then
+    freshclam --daemon --stdout --config-file=/tmp/freshclam.conf &
+fi
+trap 'kill $(jobs -p) 2>/dev/null; wait; exit 0' TERM INT
+# When one of them ends, the container ends, and Docker starts both again.
+wait -n || true
+echo "clamd or freshclam has ended" >&2
+kill $(jobs -p) 2>/dev/null || true
+exit 1

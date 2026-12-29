@@ -410,7 +410,7 @@ The ingestion pipeline should:
 | Refused files | Deleted at once. The version keeps the reason |
 | Audit | `knowledge.document_registered`, `knowledge.version_uploaded`, `knowledge.version_checked`, `knowledge.version_rejected`, `knowledge.check_failed`, `knowledge.check_requested`, `knowledge.version_prepared`, `knowledge.preparation_failed`, `knowledge.preparation_requested`, `knowledge.version_published` (with the warnings that were accepted), `knowledge.version_superseded`, `knowledge.version_revoked` (with the reason), `knowledge.file_deleted`, `knowledge.document_changed` |
 
-**Open before a server is used:** the worker must not run as root, and the API needs a container of its own, because the process that opens a PDF could look into other processes of the same user (Phase 12, Part I). It can still read files that the worker can read. The whole list is in Doc 12, Phase 10.
+On a server the worker is an ordinary user in a container of its own, without a key of anybody and without a way out of the server (Phase 12, Part I). So the process that opens a PDF finds no other program there. It can still read files that the worker can read. The whole list is in Doc 12, Phase 10.
 
 ### 7.2 Retrieval
 
@@ -466,6 +466,12 @@ Use validated request schemas and enforce:
 - Protect administrative endpoints.
 - Keep API and dependency versions managed.
 
+**In front of the app (Phase 12, Part I, ADR 0016).** Only the proxy of a server can be reached from outside
+(`infra/server/web/nginx.conf`). It has HTTPS, at most 50 requests a second for each address (200 at once, 100 open ones), and
+the largest size of a request: 51 MB for a manual, 11 MB for a photo or file, 6 MB for the rest. The app has the same sizes, a
+little lower. Browsers are told to use only HTTPS, not to guess the type of a file, and not to show the app inside of another
+page. A rule about scripts (CSP) is only reported until the real sign-in of Clerk was seen with it.
+
 ### 8.3 Error handling
 
 Return safe, stable errors.
@@ -496,6 +502,12 @@ error and its place in the code, and never its text (§16.1).
 
 **Replacing a secret (Phase 12, Part A).** Once a year, when somebody with access leaves, and at once when one may be
 known to others. Every program reads the settings only when it starts, so restart those in the table afterwards.
+
+**Where they are on a server (Phase 12, Part I).** Each is a file in `/etc/fieldops/secrets` that only the user of its
+containers can read. They are not in the environment, because everybody who may look at a container can read that. Each program
+gets only those of the table below, and the worker that opens the files of strangers none of anybody else. The passwords of
+the database and Redis are made by `fieldops install`. Whoever is root there, or may use Docker, can read all of them.
+`fieldops secret set NAME` and `fieldops secret new database|redis` replace one, and `fieldops start` takes it over.
 
 | Secret | Who uses it | How to replace it |
 |---|---|---|
@@ -737,7 +749,7 @@ As built in Phase 12, Part D (ADR 0016). All numbers are settings.
 - **Redis is away or slow:** the app goes on without the limits in Redis. A request waits 0.1 seconds for a connection
   and for an answer. Then nobody asks Redis for 5 seconds. The log has one warning.
 - **Without a sign-in there is no person to count.** These requests get `401` before anything asks the database, and before
-  a file is read. A limit for each address belongs to the proxy in front of the app (Part I): behind a proxy, the app
+  a file is read. A limit for each address belongs to the proxy in front of the app (§8.2): behind a proxy, the app
   sees only the address of the proxy.
 
 ## 11. Workflow reliability
@@ -1221,10 +1233,12 @@ Alert on actionable conditions, such as:
 
 Alerts should have owners, severity, runbooks, and escalation paths. Avoid alerting on every individual transient failure.
 
-**As built (Phase 12, Part E, ADR 0016).** `python -m app.commands state` gives 20 alerts, each a warning or critical, with
+**As built (Phase 12, Part E, ADR 0016).** `python -m app.commands state` gives 25 alerts, each a warning or critical, with
 its limit in `app/application/background_state.py` and what to do first in `guides/when-something-is-wrong.md`. One problem
 gives one alert. Nobody is told by phone or email yet: that is a check from outside, after development. Part F added
-`backup_old`, `files_missing` and `restore_open`, and Part G `deletion_stopped` and `erasure_open`. Still open: the disk and the error rate of the API (Part I).
+`backup_old`, `files_missing` and `restore_open`, and Part G `deletion_stopped` and `erasure_open`. Part I added `disk_full`, `api_silent`, `api_errors`, `api_slow` and
+`certificate_ends`. For these, each process of the API writes every ten seconds how many requests it had, how many failed, and
+how many needed more than a second (`api_minutes`). Uploads and open streams do not count as slow.
 
 ### 16.6 LLM trace privacy
 
@@ -1322,6 +1336,9 @@ How long each table and file is kept, and what happens then, is in Doc 03 §12. 
 
 **At first it only counts.** Somebody switches the deletion on with a command, and types the total that they have read. It stops
 by itself when the clock looks wrong or when much more is due than usual. What a person does is in `guides/delete-data.md`.
+
+**The logs of a server** are in the journal of Linux, and gone after 30 days (`infra/server/journald.conf`). The proxy writes
+down only the requests that it refuses itself, with their address.
 
 **These times are a decision of the project and no legal advice.** A lawyer has to look at them before real customers use the
 app: how long a service company must keep its records, and what may stay after a request.
@@ -1714,6 +1731,20 @@ Each environment must have separate:
 Production data must not be copied into development environments without a formally approved and privacy-safe process.
 
 LLM tracing uses separate projects and API keys per environment. Development and staging traces contain made-up data only (§16.6).
+
+**As built (Phase 12, Part I, ADR 0016).** `infra/server` is the package for one server: two images, twelve containers and one
+script. `guides/install-a-server.md` says how to use it.
+
+| Part | What holds |
+|---|---|
+| Every container | An ordinary user, no rights of the system, a file system that cannot be changed, a limit for the memory. Docker starts it again when it ends |
+| From outside | Only the proxy, on the ports 80 and 443 |
+| Inside | PostgreSQL, Redis and the worker for files have no way out of the server. Only that worker can reach the scanner |
+| A missing or weak setting | Nothing starts, and it is named. A running server stays as it is |
+| An API that hangs | Is ended after 30 seconds by its watchdog, and started again. The other one works meanwhile |
+
+`tests/server` installs it on an empty place, attacks it, kills every program, loses everything and brings it back. CI does so for
+every pull request.
 
 Use controlled deployment practices:
 

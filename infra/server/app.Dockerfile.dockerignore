@@ -1,0 +1,11 @@
+# Nothing goes into the image but what is named here. So a new file with a secret stays out.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/.python-version
+!backend/alembic.ini
+!backend/app
+!backend/migrations
+**/__pycache__
+**/*.pyc
+**/.env*

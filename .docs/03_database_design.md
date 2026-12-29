@@ -638,6 +638,10 @@ organization. Since Part D, the `workflows` commands show the rows and
 resolve or ignore them (Doc 06 §15). A regular job has an empty reference, so it has one
 open row, however often it fails, and its next good run resolves it (ADR 0016).
 
+**api_minutes** (migration 0045, ADR 0016) - `minute` and `process` (PK together; a process of the
+API makes its ID at its start), `seen_at`, `requests`, `failed`, `slow`. Each process adds its numbers
+every ten seconds. The alerts about the API read them. Not a tenant table.
+
 **background_signs** (migration 0037, ADR 0016) - `name` (PK: `dispatcher`, `beat`,
 `scanner`, `queue:<name>`, or `job:<task name>`), `seen_at`, `value` (only of the
 scanner: how many days old its signatures are). When something in the background was last
@@ -1013,8 +1017,8 @@ Deletion is controlled and in the audit, and never an accidental cascade.
 `UPDATE` and `TRUNCATE`, and every `DELETE` of an entry that is younger than 36 months. This also holds for direct
 SQL and for the owner of the table. So the regular deletion (Part G) needs no way around them. Its own cascades
 cannot reach the entries either: the foreign keys of `audit_events` have no `ON DELETE`, so an organization or a person
-with entries cannot be deleted. Whoever owns the table can still switch a trigger off. Only a second database user
-prevents that (Part I). A migration that has to correct entries switches the trigger off, and says so in its text.
+with entries cannot be deleted. Whoever owns the table can still switch a trigger off, so on a server the app is not the
+owner (§13). A migration that has to correct entries switches the trigger off, and says so in its text.
 
 **No words of people in an entry (Part G).** What a person types as a reason is in `audit_reasons` (§4.19). Names and references
 of customers, serial numbers, and the kind and dates of a leave are not in `changes`. Entries from before migration 0040 keep
@@ -1034,6 +1038,7 @@ complaint last became completed, cancelled or rejected (`status_changed_at`).
 | `completion_reports` | Stay, as the history of the equipment | Emptied on request |
 | `conversations`, `messages`, `agent_runs`, `tool_executions`, `prepared_actions` | 24 months after the end of the complaint and 30 days after the last message; without a complaint 24 months after the last message | Deleted |
 | `agent_run_events` | 24 hours | Deleted |
+| `api_minutes` | 24 hours | Deleted by the API itself. Only numbers |
 | `notifications`, `notification_emails` | 90 days | Deleted |
 | `import_jobs`, `import_rows`, with the file | 30 days after the end of the import | The file, its name and the rows are deleted; the counts stay |
 | `technician_time_off` | 12 months after its last day | Deleted |
@@ -1069,6 +1074,20 @@ database. It wants a backup of the last hour, never runs next to a backup or ano
 and never goes back: a downgrade deletes data, for example all checkpoints (0021) or the
 protection of the audit (0036). Each migration is a transaction of its own. When one fails, the
 database is complete at the version before it.
+
+**Who may do what on a server (Phase 12, Part I, ADR 0016).** On a computer for development there is one user for
+everything. A server has three, made by `infra/server/postgres/users.sql`, and a superuser who can sign in only inside of the
+container of PostgreSQL.
+
+| User | Used by | May |
+|---|---|---|
+| `fieldops_owner` | `migrate`, `restore` | Owns all tables. No program that keeps running has its password |
+| `fieldops_app` | The API, the workers, the dispatcher, beat, and the commands | Read and write rows. In `audit_events` only read, add, and delete (the trigger refuses young ones). `alembic_version` and the versions of the checkpointer only read |
+| `fieldops_backup` | The backups | Read everything, write `background_signs`, and make the database for the test of a backup |
+
+`migrate` and `restore` give the rights anew each time (`app/infrastructure/database/rights.py`), so a new table has them, and
+an old right does not stay. PostgreSQL wants the right `UPDATE` also for locking a row, so nobody may lock audit entries. Every
+new database is a copy of `fieldops_empty`, because only a superuser may add the extension `vector`.
 
 **Rules for a new migration.** The old version of the app still runs when the new version of the
 database is there already, and people go on working. `test_migration_rules` runs every migration
@@ -1143,6 +1162,7 @@ immediately.
   ingestion_jobs             Ingestion progress and errors
   task_failures              Durable failed-task records
   background_signs           Signs of life of the background work
+  api_minutes                Requests, errors and slow requests of the API, minute by minute
   restores                   When the database came back from a backup
   audit_reasons              What people typed beside an audit entry
   erasures                   Deletions that somebody has asked for

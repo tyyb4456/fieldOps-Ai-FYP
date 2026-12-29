@@ -50,6 +50,7 @@ class Rule(StrEnum):
     ADMINS_DECIDE = "an admin decides; nothing about people is expected"
     STAYS = "stays; nothing about people"
     COUNTS = "30 days: deleted"
+    MINUTES = "1 day: deleted; only numbers"
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,6 +207,7 @@ TABLES: Mapping[str, Table] = {
         R.FAILURE, {"task_name": O, "failure_key": O, "reference": O, "error_class": O}
     ),
     "background_signs": Table(R.STAYS, {"name": O}),
+    "api_minutes": Table(R.MINUTES),
     "restores": Table(R.STAYS, {"backup": O}),
     "retention_switch": Table(R.STAYS, {"name": O, "stopped": O}),
     "retention_days": Table(R.COUNTS, {"kind": O}),
@@ -251,7 +253,7 @@ ELSEWHERE: Mapping[str, str] = {
     "files that were only half written": "24 hours: deleted",
     "backups": "BACKUP_KEEP_DAYS (30 days), encrypted; the newest three always stay",
     "requests for a deletion, next to the backups": "12 months, only IDs",
-    "logs": "30 days, only IDs (Phase 12, Part I)",
+    "logs": "30 days, only IDs, and the addresses of refused requests (infra/server/journald.conf)",
     "Clerk": "the account and the invitations, until somebody asks",
     "Resend": "the emails, 30 days, in the USA",
 }

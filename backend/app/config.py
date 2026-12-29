@@ -9,6 +9,7 @@ from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import unquote, urlsplit
 
 from pydantic import BeforeValidator, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -20,6 +21,19 @@ from app.domain.knowledge.documents import UPLOADS_PER_HOUR
 from app.domain.organizations.rules import INVITATIONS_PER_HOUR
 from app.domain.retention.rules import CONTENT_MONTHS
 from app.domain.setup.imports import IMPORTS_PER_HOUR
+
+
+def _nothing(value: object) -> object:
+    """A file of a secret that is not used is empty."""
+    return None if value == "" else value
+
+
+Key = Annotated[SecretStr | None, BeforeValidator(_nothing)]
+
+
+def _password_is_weak(address: SecretStr) -> bool:
+    password = urlsplit(address.get_secret_value()).password or ""
+    return len(unquote(password)) < SHORTEST_PASSWORD
 
 
 def _names(value: object) -> object:
@@ -37,6 +51,30 @@ class AppEnv(StrEnum):
     TEST = "test"
     STAGING = "staging"
     PRODUCTION = "production"
+
+
+class Program(StrEnum):
+    """The programs of a server, each in a container of its own (ADR 0016). ``start`` of
+    ``app.commands`` knows how to start them."""
+
+    API = "api"
+    # The queues for housekeeping, emails and invitations.
+    GENERAL = "general"
+    WORKFLOW = "workflow"
+    # Opens the files of strangers, so it gets no key of anybody.
+    INGESTION = "ingestion"
+    DISPATCHER = "dispatcher"
+    BEAT = "beat"
+    BACKUP = "backup"
+    # What a person starts by hand.
+    COMMANDS = "commands"
+    # The same for migrations and for bringing everything back, with the owner of the database.
+    OWNER = "owner"
+
+
+# Who gets which key on a server. The others start without it, and nobody can take it from them.
+NEEDS_CLERK = frozenset({Program.API, Program.GENERAL, Program.COMMANDS})
+NEEDS_RESEND = frozenset({Program.GENERAL})
 
 
 class LlmTraceMode(StrEnum):
@@ -113,6 +151,11 @@ _XKIRO_RESERVE = "meta/muse-ember-1.1:free"
 _LOCAL_DATABASE_URL = "postgresql+psycopg://fieldops:fieldops@localhost:5432/fieldops"
 _LOCAL_FRONTEND = "http://localhost:5173"
 BACKEND = Path(__file__).resolve().parents[1]
+# On a server the secrets are files here, one for each, with the name of its setting in small
+# letters. Everybody who may look at a container can read its environment, but not these.
+SECRETS = Path("/run/secrets")
+# Of a password that nobody has to remember.
+SHORTEST_PASSWORD = 16
 _LOCAL_STORAGE = BACKEND / "storage"
 
 
@@ -125,10 +168,13 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         # Otherwise the error about one wrong setting would also show the secrets.
         hide_input_in_errors=True,
+        secrets_dir=SECRETS if SECRETS.is_dir() else None,
     )
 
     app_env: AppEnv = AppEnv.DEVELOPMENT
     app_name: str = "FieldOps AI"
+    # Set by ``start``. None: a computer for development, where one file has all secrets.
+    program: Program | None = None
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # Comma-separated list in the environment, e.g. "http://localhost:5173".
@@ -166,7 +212,7 @@ class Settings(BaseSettings):
     # Clerk (ADR 0005). Without these the app starts, but nobody can sign in.
     clerk_issuer: str | None = None
     clerk_jwks_url: str | None = None
-    clerk_secret_key: SecretStr | None = None
+    clerk_secret_key: Key = None
     # Origins whose session tokens we accept (the "azp" claim).
     clerk_authorized_parties: list[str] = Field(default_factory=lambda: [_LOCAL_FRONTEND])
 
@@ -182,10 +228,14 @@ class Settings(BaseSettings):
     email_from: str | None = None
     # When it is set, nobody else gets an email. In development, an empty list means nobody.
     email_only_to: list[str] = Field(default_factory=list)
-    resend_api_key: SecretStr | None = None
+    resend_api_key: Key = None
 
     # Uploaded files. The API and the workers need the same folder.
     storage_folder: Path = _LOCAL_STORAGE
+
+    # Where the proxy can be reached from inside, for example "proxy:8443". The state looks there
+    # how long the certificate is still good. Not set: it does not look.
+    proxy_address: str | None = None
 
     # Backups (ADR 0016). Only the program that makes them needs the first two.
     backup_folder: Path | None = None
@@ -250,8 +300,8 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     # Takes over when the first one cannot be reached.
     llm_reserve_model: str | None = None
-    xkiro_api_key: SecretStr | None = None
-    openai_api_key: SecretStr | None = None
+    xkiro_api_key: Key = None
+    openai_api_key: Key = None
     # Read and written tokens for one day in UTC, for this server and for each person.
     llm_tokens_per_day: int = Field(default=400_000, ge=1)
     llm_tokens_per_person_per_day: int = Field(default=150_000, ge=1)
@@ -276,12 +326,27 @@ class Settings(BaseSettings):
                 raise ValueError("EMBEDDER=fake is only for development (ADR 0014)")
             if self.database_url.get_secret_value() == _LOCAL_DATABASE_URL:
                 raise ValueError("DATABASE_URL must be set outside local development")
+            for name, address in (
+                ("DATABASE_URL", self.database_url),
+                ("REDIS_URL", self.redis_url),
+            ):
+                if _password_is_weak(address):
+                    raise ValueError(
+                        f"{name} needs a password of at least {SHORTEST_PASSWORD} characters"
+                    )
             if self.storage_folder == _LOCAL_STORAGE or not self.storage_folder.is_absolute():
                 raise ValueError("STORAGE_FOLDER must be an absolute path outside the code")
             if "*" in self.cors_allowed_origins:
                 raise ValueError("CORS_ALLOWED_ORIGINS must list exact origins (Doc 11 §8.2)")
-            if not (self.clerk_issuer and self.clerk_jwks_url and self.clerk_secret_key):
-                raise ValueError("CLERK_ISSUER, CLERK_JWKS_URL and CLERK_SECRET_KEY must be set")
+            if not (self.clerk_issuer and self.clerk_jwks_url):
+                raise ValueError("CLERK_ISSUER and CLERK_JWKS_URL must be set")
+            if self.clerk_secret_key is None:
+                if self.program is None or self.program in NEEDS_CLERK:
+                    raise ValueError("CLERK_SECRET_KEY must be set")
+            elif self.is_production and self.clerk_secret_key.get_secret_value().startswith(
+                "sk_test_"
+            ):
+                raise ValueError("CLERK_SECRET_KEY is one for development (sk_test_)")
             for url in (self.frontend_url, *self.clerk_authorized_parties):
                 if not url.startswith("https://"):
                     raise ValueError(
@@ -291,8 +356,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _emails(self) -> "Settings":
+        sends = self.program is None or self.program in NEEDS_RESEND
         if self.email_sender is EmailSenderChoice.RESEND and not (
-            self.resend_api_key and self.email_from
+            self.email_from and (self.resend_api_key or not sends)
         ):
             raise ValueError("EMAIL_SENDER=resend needs RESEND_API_KEY and EMAIL_FROM")
         return self

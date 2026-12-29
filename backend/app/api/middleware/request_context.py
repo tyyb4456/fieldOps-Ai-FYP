@@ -11,8 +11,9 @@ from uuid import UUID, uuid4
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.api.errors import unexpected_error_response
-from app.infrastructure.observability.context import log_fields
+from app.api.errors import VERY_BUSY, unexpected_error_response
+from app.infrastructure.observability.api_minutes import RequestCounts
+from app.infrastructure.observability.context import current_log_fields, log_fields
 
 REQUEST_ID_HEADER = "X-Request-ID"
 # In an address, these names mean something else than in the log.
@@ -54,6 +55,13 @@ def ids_in_path(scope: Scope) -> dict[str, str]:
     return found
 
 
+def _count(scope: Scope, status: int | None, seconds: float) -> None:
+    """For the state. ``VERY_BUSY`` is no error of ours: it means that everybody has to wait."""
+    was_busy = current_log_fields().get("error_code") == VERY_BUSY
+    counts: RequestCounts = scope["app"].state.counts
+    counts.add(failed=(status is None or status >= 500) and not was_busy, seconds=seconds)
+
+
 class RequestContextMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self._app = app
@@ -65,18 +73,29 @@ class RequestContextMiddleware:
 
         request_id = new_request_id()
         started = time.perf_counter()
+        # When the whole request was there, and when its answer began. So a slow phone that sends a
+        # photo, and an open stream, do not count as a slow app.
+        complete, answered = started, None
         status_code: int | None = None
 
+        async def receive_and_look() -> Message:
+            nonlocal complete
+            message = await receive()
+            if message["type"] == "http.request" and answered is None:
+                complete = time.perf_counter()
+            return message
+
         async def send_with_request_id(message: Message) -> None:
-            nonlocal status_code
+            nonlocal status_code, answered
             if message["type"] == "http.response.start":
                 status_code = message["status"]
+                answered = time.perf_counter()
                 MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
             await send(message)
 
         with log_fields(request_id=request_id):
             try:
-                await self._app(scope, receive, send_with_request_id)
+                await self._app(scope, receive_and_look, send_with_request_id)
             except Exception:
                 logger.exception("unhandled error")
                 if status_code is not None:
@@ -86,6 +105,8 @@ class RequestContextMiddleware:
                 route = route_template(scope)
                 # Somebody asks for the health every few seconds, also while something is away.
                 if not route.startswith(_HEALTH):
+                    waited = (answered or time.perf_counter()) - complete
+                    _count(scope, status_code, waited)
                     # Who it was, and why it was refused, was added on the way.
                     logger.info(
                         "request finished",

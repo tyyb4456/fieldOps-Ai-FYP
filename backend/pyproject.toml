@@ -2,7 +2,7 @@
 name = "fieldops-backend"
 version = "0.1.0"
 description = "FieldOps AI backend: FastAPI API, Celery workers, LangGraph workflows"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.20.1",
     "celery>=5.7.0",
@@ -49,7 +49,7 @@ default-groups = ["dev", "knowledge"]
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py313"
 src = ["."]
 
 [tool.ruff.lint]
@@ -75,14 +75,14 @@ known-first-party = ["app", "devtools", "tests"]
 # ---------------------------------------------------------------- mypy
 # Strict from the start on a small codebase; relax per module only with a reason.
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["app", "devtools", "migrations", "tests"]
 
 [[tool.mypy.overrides]]
-# Without types: Celery, kombu, ONNX Runtime, psutil.
-module = ["celery.*", "kombu.*", "onnxruntime.*", "psutil.*"]
+# Without types: Celery, kombu, ONNX Runtime, psutil, PyYAML.
+module = ["celery.*", "kombu.*", "onnxruntime.*", "psutil.*", "yaml"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -93,10 +93,11 @@ disallow_untyped_decorators = false
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers -m \"not integration and not proof and not failures and not clamav\""
+addopts = "-ra --strict-markers -m \"not integration and not proof and not failures and not clamav and not server\""
 markers = [
     "integration: needs PostgreSQL/Redis (docker compose up -d)",
     "clamav: needs the real scanner (docker compose --profile clamav up -d --wait) and PostgreSQL",
     "failures: a whole server with real programs that break; needs Docker and Redis",
+    "server: the package for a server, with its real images; needs Docker, root and 8 GB of memory",
     "proof: Spike A's scenarios with real worker processes; needs PostgreSQL and Redis",
 ]

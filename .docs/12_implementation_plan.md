@@ -1118,7 +1118,7 @@ Technician assistance can retrieve relevant approved documents, cite or identify
 ### Open before a server is used
 
 - Done in Phase 12, Part B: ClamAV, and no network for the processes that open a PDF.
-- **The workers must not run as root,** and the API needs a container of its own (Phase 12, Part I; ADR 0016).
+- Done in Phase 12, Part I: no program runs as root, and each has a container of its own.
 - **A measurement of real manuals on Linux:** time and memory for reading, and the limit of 4 GB of addresses. Only the CI has run it there, with small files.
 - **A licence file that fits the AGPL-3.0** of PyMuPDF, and a link to the source in the app, before other people use it over a network.
 - **A model provider for real data.** xKiro is for made-up data only, and parts of published documents go to the provider.
@@ -1248,7 +1248,7 @@ They need no server, no account and no money.
 | F | Backup, restore test, migrations with much data | 11 to 14 | Built, with migrations 0038 and 0039 |
 | G | How long data is kept, and deleting on request | 6 | Built, with migrations 0040 to 0043 |
 | H | Load and failures | 15, 16 | Built, with migration 0044 |
-| I | Package for a server, release and rollback, runbooks, exit check | 10, 18, 19, 20 | |
+| I | Package for a server, release and rollback, runbooks, exit check | 10, 18, 19, 20 | The package is built, with migration 0045. Release and way back, the other guides, the rehearsal and the exit check follow in a second pull request |
 
 Instead of dashboards there is a command and a health check, and no infrastructure tracing (ADR 0016, decision 8).
 LLM tracing stays off, so its gate (§10.3) is not needed in this phase. Task 3 is done here with fake models. Real models

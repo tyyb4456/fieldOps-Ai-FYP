@@ -1,0 +1,362 @@
+# All programs of one server, each in a container of its own (ADR 0016, Phase 12, Part I).
+#
+# Do not start it by hand: infra/server/fieldops does, with the settings and secrets of the server.
+# guides/install-a-server.md says how.
+#
+# Who can reach whom:
+#   front   the proxy and the API. Only the proxy is open to others.
+#   data    PostgreSQL and Redis, and whoever needs them. No way out of the server.
+#   scan    ClamAV and the worker that opens the files of strangers. That worker has no way out.
+#   out     whoever has to ask Clerk or Resend.
+#   signatures   only ClamAV, for its updates. It knows no password, so nobody else may be there.
+
+name: ${FIELDOPS_PROJECT:-fieldops}
+
+x-logs: &logs
+  # The journal of Linux keeps them for 30 days (infra/server/journald.conf). The logs of Docker
+  # itself know no days, and go away with their container at each release.
+  driver: ${LOG_DRIVER:-journald}
+  options:
+    tag: "{{.Name}}"
+
+x-safe: &safe
+  restart: unless-stopped
+  # A small first program that looks after the others, and passes on the signal to end.
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logs
+  pids_limit: 512
+
+x-app: &app
+  <<: *safe
+  image: fieldops-app:${VERSION:?}
+  pull_policy: never
+  user: "10001:10001"
+  # On the disk and not in the memory: a manual of 50 MB comes through here.
+  volumes: &app-volumes
+    - /tmp
+  environment: &app-environment
+    APP_ENV: ${APP_ENV:-production}
+    FRONTEND_URL: https://${DOMAIN:?}
+    CORS_ALLOWED_ORIGINS: '["https://${DOMAIN}"]'
+    CLERK_AUTHORIZED_PARTIES: '["https://${DOMAIN}"]'
+    CLERK_ISSUER: ${CLERK_ISSUER:?}
+    CLERK_JWKS_URL: ${CLERK_ISSUER}/.well-known/jwks.json
+    STORAGE_FOLDER: /data/files/current
+    MALWARE_SCANNER: clamav
+    CLAMAV_HOST: clamav
+    EMBEDDER: ${EMBEDDER:-local}
+    EMBEDDING_MODELS_FOLDER: /data/models
+    EMAIL_SENDER: ${EMAIL_SENDER:-off}
+    EMAIL_FROM: ${EMAIL_FROM:-}
+    EMAIL_ONLY_TO: ${EMAIL_ONLY_TO:-[]}
+    CHAT_RESPONDER: ${CHAT_RESPONDER:-off}
+    INVESTIGATION_MODEL: ${INVESTIGATION_MODEL:-off}
+    LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+    LLM_MODEL: ${LLM_MODEL:-}
+    LLM_RESERVE_MODEL: ${LLM_RESERVE_MODEL:-}
+    AGENTS_OFF: ${AGENTS_OFF:-}
+    TOOLS_OFF: ${TOOLS_OFF:-}
+    CONTENT_RETENTION_MONTHS: ${CONTENT_RETENTION_MONTHS:-24}
+    PROXY_ADDRESS: proxy:8443
+  # Each waits by itself when one of these is away. This is only the order of the first start.
+  depends_on: &needs-data
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+x-api: &api
+  <<: *app
+  command: ["python", "-m", "app.commands.start", "api"]
+  environment: { <<: *app-environment, PROGRAM: api }
+  networks: [front, data]
+  volumes: [/tmp, "files:/data/files", "models:/data/models:ro"]
+  secrets: &api-secrets
+    - { source: app_database_url, target: database_url }
+    - redis_url
+    - clerk_secret_key
+    - openai_api_key
+  mem_limit: 1g
+  # An answer of the assistant may finish: it takes two minutes at most.
+  stop_grace_period: 140s
+  healthcheck:
+    # Without a new Python every few seconds.
+    test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8000; printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3; head -n 1 <&3 | grep -q ' 200 '"]
+    interval: 5s
+    timeout: 5s
+    retries: 6
+    start_period: 60s
+
+services:
+  # --- Open to others: only this one ----------------------------------------------------------
+  proxy:
+    <<: *safe
+    image: fieldops-web:${PROXY_VERSION:-${VERSION}}
+    pull_policy: never
+    command: ["proxy"]
+    networks: [front]
+    # Only with the old kind of address (IPv4). With the new one, Docker shows the proxy the same
+    # address for everybody, and one person could use up the limit of all.
+    ports:
+      - "0.0.0.0:${HTTP_PORT:-80}:8080"
+      - "0.0.0.0:${HTTPS_PORT:-443}:8443"
+    environment:
+      DOMAIN: ${DOMAIN}
+      CLERK_ISSUER: ${CLERK_ISSUER}
+      CERTIFICATE: ${CERTIFICATE:?}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_SERVER: ${ACME_SERVER:-}
+    volumes:
+      - web:/srv/web:ro
+      - certificates:/srv/certificates
+      - ${FIELDOPS_HOME:?}/certificate:/run/certificate:ro
+      # Uploads wait here until they are complete.
+      - /var/cache/nginx
+    tmpfs: ["/tmp:uid=101,gid=101,mode=0700"]
+    mem_limit: 256m
+    healthcheck:
+      # It answers strangers without a word, and that is an answer.
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8443 && nc -z 127.0.0.1 8080"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  # Puts the pages into the volume, and ends.
+  publish:
+    <<: *safe
+    image: fieldops-web:${VERSION}
+    pull_policy: never
+    command: ["publish"]
+    restart: "no"
+    profiles: [by-hand]
+    network_mode: none
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:?}
+    volumes: ["web:/srv/web"]
+
+  # --- The API --------------------------------------------------------------------------------
+  # Two, because each can use one processor only. And one goes on while the other is replaced.
+  api-1:
+    <<: *api
+  api-2:
+    <<: *api
+
+  # --- The background work --------------------------------------------------------------------
+  dispatcher:
+    <<: *app
+    command: ["python", "-m", "app.commands.start", "dispatcher"]
+    environment: { <<: *app-environment, PROGRAM: dispatcher }
+    networks: [data]
+    secrets: &work-secrets
+      - { source: app_database_url, target: database_url }
+      - redis_url
+    mem_limit: 512m
+
+  beat:
+    <<: *app
+    command: ["python", "-m", "app.commands.start", "beat"]
+    environment: { <<: *app-environment, PROGRAM: beat }
+    networks: [data]
+    secrets: *work-secrets
+    mem_limit: 512m
+
+  # Emails, invitations, imports, and the regular jobs.
+  general:
+    <<: *app
+    command: ["python", "-m", "app.commands.start", "general"]
+    environment: { <<: *app-environment, PROGRAM: general }
+    networks: [data, out]
+    volumes: [/tmp, "files:/data/files", "models:/data/models:ro"]
+    secrets:
+      - { source: app_database_url, target: database_url }
+      - redis_url
+      - clerk_secret_key
+      - resend_api_key
+    mem_limit: 1g
+    stop_grace_period: 120s
+
+  # The way of each complaint. It asks a model only with INVESTIGATION_MODEL=agent.
+  workflow:
+    <<: *app
+    command: ["python", "-m", "app.commands.start", "workflow"]
+    environment: { <<: *app-environment, PROGRAM: workflow }
+    networks: [data, out]
+    volumes: [/tmp, "files:/data/files", "models:/data/models:ro"]
+    secrets:
+      - { source: app_database_url, target: database_url }
+      - redis_url
+      - openai_api_key
+    mem_limit: 1g
+    stop_grace_period: 120s
+
+  # Opens the files of strangers. So it has no key of anybody, and no way out of the server.
+  ingestion:
+    <<: *app
+    command: ["python", "-m", "app.commands.start", "ingestion"]
+    environment: { <<: *app-environment, PROGRAM: ingestion }
+    networks: [data, scan]
+    volumes: [/tmp, "files:/data/files", "models:/data/models:ro"]
+    secrets: *work-secrets
+    mem_limit: 2g
+    stop_grace_period: 120s
+
+  # --- The backups ----------------------------------------------------------------------------
+  backup:
+    <<: *app
+    command: ["python", "-m", "app.commands.start", "backup"]
+    networks: [data]
+    environment: &backup-environment
+      <<: *app-environment
+      PROGRAM: backup
+      BACKUP_FOLDER: /data/backups
+      BACKUP_KEY_FILE: /run/secrets/backup_key
+    volumes: &backup-volumes
+      - /tmp
+      - files:/data/files:ro
+      - ${BACKUPS:?}:/data/backups
+    secrets: &backup-secrets
+      - { source: backup_database_url, target: database_url }
+      - redis_url
+      - backup_key
+    mem_limit: 1g
+    stop_grace_period: 60s
+
+  # --- What a person starts: infra/server/fieldops run, migrate, restore ------------------------
+  commands:
+    <<: *app
+    profiles: [by-hand]
+    restart: "no"
+    environment:
+      <<: *backup-environment
+      PROGRAM: commands
+    networks: [front, data, out]
+    volumes:
+      - /tmp
+      - files:/data/files
+      - models:/data/models
+      - ${BACKUPS}:/data/backups
+    secrets:
+      - { source: app_database_url, target: database_url }
+      - redis_url
+      - clerk_secret_key
+      - backup_key
+
+  # The only one with the password of the owner of the tables.
+  owner:
+    <<: *app
+    profiles: [by-hand]
+    restart: "no"
+    environment:
+      <<: *backup-environment
+      PROGRAM: owner
+    networks: [data]
+    volumes:
+      - /tmp
+      - files:/data/files
+      - ${BACKUPS}:/data/backups
+    secrets:
+      - { source: owner_database_url, target: database_url }
+      - redis_url
+      - backup_key
+
+  # --- What the others need -------------------------------------------------------------------
+  postgres:
+    <<: *safe
+    image: pgvector/pgvector:pg17
+    user: "999:999"
+    command:
+      - postgres
+      # Otherwise the log has the values that broke a rule, for example an email.
+      - -clog_error_verbosity=terse
+      - -cmax_connections=100
+      - -cshared_buffers=${POSTGRES_BUFFERS:-512MB}
+      # A long transaction of a program that hangs would hold everybody up.
+      - -cidle_in_transaction_session_timeout=15min
+    environment:
+      POSTGRES_USER: postgres
+      # Only for the first start. The script takes it away again: then the superuser can sign in
+      # only inside of this container.
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    networks: [data]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    tmpfs: ["/tmp", "/var/run/postgresql:uid=999,gid=999,mode=0775"]
+    shm_size: 256m
+    mem_limit: ${POSTGRES_MEMORY:-3g}
+    # Time to write everything down. Killed, it would have to repair itself at the next start.
+    stop_grace_period: 60s
+    healthcheck:
+      # Not over the socket: the first start has a second server there, for the setup.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+  redis:
+    <<: *safe
+    image: redis:7.4-alpine
+    user: "999:1000"
+    command: ["redis-server", "/run/secrets/redis_conf"]
+    secrets: [redis_conf]
+    networks: [data]
+    volumes: ["redis:/data"]
+    mem_limit: 512m
+    healthcheck:
+      # Without the password it says so, and that is an answer.
+      test: ["CMD-SHELL", "redis-cli ping | grep -q NOAUTH"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  clamav:
+    <<: *safe
+    image: clamav/clamav:1.5.5
+    user: "100:101"
+    entrypoint: ["sh", "/start"]
+    environment:
+      # A test does not ask for new signatures.
+      CLAMAV_NO_FRESHCLAMD: ${CLAMAV_NO_FRESHCLAMD:-false}
+    networks: [scan, signatures]
+    volumes:
+      - signatures:/var/lib/clamav
+      - ./clamav/start:/start:ro
+    tmpfs: ["/tmp:uid=100,gid=101"]
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD-SHELL", "echo PING | nc 127.0.0.1 3310 | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+networks:
+  front:
+  out:
+  signatures:
+  data: { internal: true }
+  scan: { internal: true }
+
+volumes:
+  postgres:
+  redis:
+  files:
+  models:
+  web:
+  certificates:
+  signatures:
+
+# Files of the server, each readable only for the user of the containers that need it.
+secrets:
+  app_database_url: { file: "${FIELDOPS_HOME}/secrets/app_database_url" }
+  owner_database_url: { file: "${FIELDOPS_HOME}/secrets/owner_database_url" }
+  backup_database_url: { file: "${FIELDOPS_HOME}/secrets/backup_database_url" }
+  redis_url: { file: "${FIELDOPS_HOME}/secrets/redis_url" }
+  redis_conf: { file: "${FIELDOPS_HOME}/secrets/redis_conf" }
+  postgres_password: { file: "${FIELDOPS_HOME}/secrets/postgres_password" }
+  clerk_secret_key: { file: "${FIELDOPS_HOME}/secrets/clerk_secret_key" }
+  resend_api_key: { file: "${FIELDOPS_HOME}/secrets/resend_api_key" }
+  openai_api_key: { file: "${FIELDOPS_HOME}/secrets/openai_api_key" }
+  backup_key: { file: "${FIELDOPS_HOME}/secrets/backup_key" }

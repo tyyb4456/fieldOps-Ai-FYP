@@ -1,10 +1,23 @@
 # When something is wrong
 
-This guide is for whoever looks after the server. It says what each alert of the state means, and what to do first. The detailed instructions for a server come with the package for it (Phase 12, Part I).
+This guide is for whoever looks after the server. It says what each alert of the state means, and what to do first.
+
+**On a server** that was made with [Install a server](install-a-server.md), there is one command for everything. In this guide, read it like this:
+
+| In this guide | On a server |
+|---|---|
+| `uv run python -m app.commands state` | `sudo fieldops state` |
+| `uv run python -m app.commands ...` | `sudo fieldops run ...` |
+| `uv run python -m app.commands backup ...` | `sudo fieldops backup ...` |
+| Start a program again | `sudo fieldops compose restart general`. Normally Docker has done it already |
+| Look at the log of a program | `sudo fieldops logs general -S -1h`. The names: `api-1`, `api-2`, `dispatcher`, `beat`, `general` (also `notifications`), `workflow`, `ingestion`, `backup`, `proxy`, `postgres`, `redis`, `clamav` |
+| `api.log`, `worker.log` with `jq` | `sudo fieldops logs api-1 \| jq ...` |
+
+`sudo fieldops compose ps` shows all containers, and how long each has been running. One that was started some seconds ago, again and again, ends by itself: its log says why.
 
 ## Look at the state
 
-In `backend/`, on the server:
+In `backend/`, or `sudo fieldops state` on a server:
 
 ```bash
 uv run python -m app.commands state
@@ -27,9 +40,9 @@ Nothing is lost while something is away. The work waits in the database and goes
 
 ## The app is slow, or says that many people use it
 
-There is no alert for this yet. People see "Many people are using the app right now", or wait for seconds.
+The alert is `api_slow`. People see "Many people are using the app right now", or wait for seconds.
 
-1. **Is it the number of people?** Look at the load of the processors (`top`, or the Task Manager). One process of the API can use one processor, and serves about 100 people who have the app open. Start one more process, each with a port of its own, and let the proxy share the requests out. Not `uvicorn --workers`: there one process gets nearly everybody.
+1. **Is it the number of people?** Look at the load of the processors (`top`, or the Task Manager). One process of the API can use one processor, and serves about 100 people who have the app open. A server has two, for 200 people. A third one needs a place in `infra/server/compose.yml` (beside `api-2`), in the list of `infra/server/web/nginx.conf`, and in `PROGRAMS` of `infra/server/fieldops`. Not `uvicorn --workers`: there one process gets nearly everybody.
 2. **Is it one page?** The log has a line for each request with `route` and `duration_ms`. When always the same route is slow, that is a fault of the app. Report it with the route.
 3. **Is it the chat?** Eight answers for each process are written at the same time, and the others wait in line. `AGENTS_OFF` in the README switches the assistant off, and the forms still work.
 4. **Is it the database?** When requests end with 503 and the log says "requests get no answer from the database", go on with `database_away`.
@@ -54,7 +67,7 @@ Critical, at once.
 
 **What it means.** People can go on working, and their changes are saved. But no worker gets a task: no complaint goes on after a decision, and no email or invitation is sent. The limits for one person in Redis do not count.
 
-**Do first.** Start Redis, and look at its log and its memory. Workers, beat and dispatcher try again by themselves. Rarely, a worker ends in the moment when Redis goes away. Then start it again.
+**Do first.** Start Redis, and look at its log and its memory. Workers, beat and dispatcher try again by themselves.
 
 **It is over when** the alert is gone. Events that waited are sent within a minute. What was already on its way to a worker is sent again after at most 40 minutes, also when Redis has forgotten everything. Then look at `queue_without_worker` and `beat_silent` after two minutes.
 
@@ -249,6 +262,64 @@ Warning after 1 hour, critical after 3 days.
 - `here: OPEN`: a complaint of this person is open again after a restore. `erase person ID` names it. An admin has to cancel it in the app, and then the rest goes by itself.
 
 **It is over when** both parts say `done`.
+
+### `disk_full`
+
+Warning when less than 15% or 10 GB are free, critical below 5% or 3 GB.
+
+**What it means.** When the disk is full, PostgreSQL stops, and nobody can work. Backups stop before that.
+
+**Do first.** `df -h` shows the disks, and `sudo du -xh /var/lib/docker /srv /var/log --max-depth=2 | sort -h | tail` what is large. Then, in this order:
+
+1. Old images: `docker image prune -a --filter until=720h` keeps what is used.
+2. Copy the older backups to another place. They go by themselves after 30 days. **Never delete files in the volumes of Docker by hand.**
+3. Old data: is the deletion switched on? See `delete-data.md`.
+4. A larger disk. Photos need the most: about 35 GB in two years for 100 complaints a month, and the backups the same again.
+
+**It is over when** more is free again. When the database had stopped, it starts again by itself.
+
+### `api_silent`
+
+Critical after 2 minutes.
+
+**What it means.** No process of the API runs, or none reaches the database. Nobody can work.
+
+**Do first.** On a server: `sudo fieldops logs api-1 -n 50` says why it ended. "was not started" is followed by the setting that is wrong. After a repair: `sudo fieldops start`. When it does not come back after a new version, `sudo fieldops state` and the last lines of `api-1` are what somebody needs who helps you.
+
+**It is over when** a process of the API was seen some seconds ago.
+
+### `api_errors`
+
+Warning when more than 5% of the requests of 5 minutes fail, critical above 25%. Only from 20 requests on.
+
+**What it means.** People see "Something went wrong" or "not available right now". It is a fault of the app or of something that it needs, and not of the person.
+
+**Do first.** See which code it is: `sudo fieldops logs api-1 -S -10m | jq -r 'select(.status >= 500) | [.route, .status, .error_code] | @tsv' | sort | uniq -c`, and the same for `api-2`.
+
+- `SERVICE_UNAVAILABLE`: something does not answer. Look for "requests get no answer from the database", "clerk request failed", or another alert.
+- `INTERNAL_ERROR`: a fault of the app. The line "unhandled error" with the same `request_id` has its place in the code. Report it. When it began with a new version, think about going back.
+
+**It is over when** 5 minutes have passed without so many of them.
+
+### `api_slow`
+
+Warning when more than 10% of the requests of 10 minutes need more than a second, critical above 50%.
+
+**What it means.** People wait. Uploads and answers of the assistant do not count here.
+
+**Do first.** "The app is slow" at the beginning of this guide.
+
+**It is over when** 10 minutes have passed without so many of them.
+
+### `certificate_ends`
+
+Warning when fewer than 14 days are left, critical below 3.
+
+**What it means.** After its end, every browser refuses to open the app.
+
+**Do first.** With `CERTIFICATE=acme` the proxy renews it a month before the end, so this did not work: `sudo fieldops logs proxy | grep -i acme` says why. Mostly port 80 is closed, or the name leads to another server. When it is right again, `sudo fieldops compose restart proxy` tries it at once. With `CERTIFICATE=files`, put the new files in place and use `sudo fieldops certificate`.
+
+**It is over when** the new certificate is in use.
 
 ## Look into the logs
 

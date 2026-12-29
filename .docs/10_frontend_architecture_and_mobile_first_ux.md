@@ -50,7 +50,7 @@ Use a TypeScript-first React ecosystem, delivered as a responsive, mobile-first 
 | Testing | Vitest + React Testing Library (jsdom) + MSW for API mocking; Playwright for E2E with mobile viewports | Unit, component, and realistic browser workflows |
 | Lint / format | oxlint + Prettier (with `prettier-plugin-tailwindcss`) | Fast lint, consistent formatting |
 | Observability | Sentry (or equivalent) with privacy filtering | Capture frontend errors and performance |
-| Build and release | `vite build` static assets per environment (`.env.[mode]`), served by a static host/CDN | Reproducible builds and instant rollback by redeploying a previous build |
+| Build and release | `vite build`, once for all servers. What differs is in `/config.js`, which the server writes. nginx gives the files out (Phase 12, Part I) | What was tested is what is released |
 
 **Important styling note:** shadcn/ui components are source code generated into the repository, not a dependency. Restyle them through the design tokens (§15) rather than by editing colors in each feature. Mobile-first means base classes target phones and `md:`/`lg:` variants add tablet and desktop layouts.
 
@@ -808,10 +808,10 @@ Tests must verify backend-confirmed outcomes, not merely UI text.
 
 Use separate development, staging, and production environments:
 - Distinct API base URLs and Clerk configurations.
-- Vite modes and `.env.[mode]` files (`VITE_` prefix for values exposed to the browser; never secrets).
+- On a server `/config.js` has the Clerk key for the browser, and on your own computer `.env.local` (`VITE_` prefix). Never secrets.
 - Feature flags for unfinished capabilities.
 - No production data in test fixtures.
-- Immutable, content-hashed builds; rollback by redeploying the previous build.
+- Immutable, content-hashed builds. The files of older versions stay on the server for 30 days, so an open tab goes on working after a release.
 - Service-worker update policy (prompt to reload) once the PWA is enabled.
 - Release checklist and environment verification.
 

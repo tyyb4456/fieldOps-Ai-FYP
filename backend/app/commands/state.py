@@ -53,7 +53,7 @@ def as_text(facts: Facts, found: tuple[Alert, ...]) -> str:
     if not facts.database:
         return "\n".join(lines)
     lines += ["", "Last seen:"]
-    seen = {"dispatcher": facts.dispatcher, "beat": facts.beat}
+    seen = {"API": facts.api, "dispatcher": facts.dispatcher, "beat": facts.beat}
     seen |= {f"worker for {queue}": age for queue, age in facts.queues.items()}
     if facts.has_scanner:
         seen["virus scanner"] = facts.scanner
@@ -63,6 +63,18 @@ def as_text(facts: Facts, found: tuple[Alert, ...]) -> str:
     lines += [
         f"  {name:<27}{spoken(age)}{'' if age is None else ' ago'}" for name, age in seen.items()
     ]
+    lines += ["", "Now:"]
+    if facts.requests.counted_long:
+        lines.append(
+            f"  {'requests in 10 minutes':<27}{facts.requests.counted_long},"
+            f" {facts.requests.slow} of them slow"
+        )
+        lines.append(f"  {'errors in 5 minutes':<27}{facts.requests.failed}")
+    for name, disk in facts.disks.items():
+        free = f"{disk.free / 1e9:.0f} of {disk.total / 1e9:.0f} GB"
+        lines.append(f"  {f'free, disk with {name}':<27}{free}")
+    if facts.certificate_days is not None:
+        lines.append(f"  {'certificate':<27}{facts.certificate_days} more days")
     lines += ["", "Waiting:"]
     if facts.events is not None:
         lines.append(

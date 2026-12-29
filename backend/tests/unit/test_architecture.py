@@ -151,7 +151,11 @@ ASYNC_FUNCTIONS = {
     # Who is calling is checked before a form is read. The check itself runs in a thread.
     "app/api/dependencies/context.py": {"handle_signed_in"},
     "app/api/middleware/body_limit.py": {"__call__", "receive_within_limit"},
-    "app/api/middleware/request_context.py": {"__call__", "send_with_request_id"},
+    "app/api/middleware/request_context.py": {
+        "__call__",
+        "receive_and_look",
+        "send_with_request_id",
+    },
     # A request that waits must not need a thread (ADR 0016).
     "app/api/middleware/waiting_line.py": {
         "__call__",

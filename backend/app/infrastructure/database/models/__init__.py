@@ -44,6 +44,7 @@ from app.infrastructure.database.models.knowledge import (
 )
 from app.infrastructure.database.models.notifications import Notification, NotificationEmail
 from app.infrastructure.database.models.reliability import (
+    ApiMinute,
     AuditEvent,
     BackgroundSign,
     EventReceipt,
@@ -82,6 +83,7 @@ from app.infrastructure.database.models.work_orders import (
 __all__ = [
     "AgentRun",
     "AgentRunEvent",
+    "ApiMinute",
     "ApprovalDecision",
     "ApprovalRequest",
     "Asset",

@@ -64,9 +64,29 @@ def test_a_new_server_needs_no_backup(settings: Settings) -> None:
     assert run(["migrate"], settings=settings) == 0
 
 
+def _somebody_works(settings: Settings) -> None:
+    _sql(
+        settings,
+        "INSERT INTO organizations (id, name, status) VALUES (gen_random_uuid(), 'Acme', 'active')",
+    )
+
+
+@pytest.mark.parametrize("revision", ["0001", "0029", "0043"])
+def test_a_first_installation_that_broke_off_goes_on(settings: Settings, revision: str) -> None:
+    """Before, it ended with an error: the table with the last backup was not there yet. And a
+    backup of a half database is not possible."""
+    _to(settings, revision)
+    assert run(["migrate"], settings=settings) == 0
+    assert _version(settings) == NEWEST
+
+
 def test_without_a_fresh_backup_nothing_changes(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    _to(settings, "0036")
+    _somebody_works(settings)
+    # At this version there is no table that knows of a backup.
+    assert run(["migrate"], settings=settings) == 1
     _to(settings, "0037")
     assert run(["migrate"], settings=settings) == 1
     assert "backup --before-release" in capsys.readouterr().err
@@ -222,7 +242,9 @@ def test_alembic_itself_does_nothing_on_a_server(settings: Settings) -> None:
             env={
                 "PATH": "",
                 "APP_ENV": "staging",
-                "DATABASE_URL": settings.database_url.get_secret_value(),
+                # Nobody listens there. It ends before it asks.
+                "DATABASE_URL": "postgresql+psycopg://app:a-made-up-password@localhost:1/fieldops",
+                "REDIS_URL": "redis://:a-made-up-password@localhost:1/0",
                 "STORAGE_FOLDER": "/srv/fieldops",
                 "CLERK_ISSUER": "https://clerk.example.test",
                 "CLERK_JWKS_URL": "https://clerk.example.test/keys",

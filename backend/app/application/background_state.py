@@ -47,6 +47,11 @@ class AlertCode(StrEnum):
     RESTORE_OPEN = "restore_open"
     DELETION_STOPPED = "deletion_stopped"
     ERASURE_OPEN = "erasure_open"
+    DISK_FULL = "disk_full"
+    API_SILENT = "api_silent"
+    API_ERRORS = "api_errors"
+    API_SLOW = "api_slow"
+    CERTIFICATE_ENDS = "certificate_ends"
 
 
 class Work(StrEnum):
@@ -100,8 +105,57 @@ RESTORE_TEST_OLD = Limit(2 * _DAY)
 RESTORE_OPEN = Limit(10 * _MINUTE, 4 * _HOUR)
 # People were promised that. The part at Clerk can take some tries.
 ERASURE_OPEN = Limit(_HOUR, 3 * _DAY)
+# Each process of the API writes every ten seconds.
+API_SILENT = Limit(None, 2 * _MINUTE)
+# Of so many requests, or one mistake at night would be an alert.
+FEWEST_REQUESTS = 20
 FAILED_TASKS_CRITICAL = 10
 REFUSED_EMAILS = 5
+
+
+@dataclass(frozen=True, slots=True)
+class Part:
+    """A problem is more than this part of all requests."""
+
+    warning: float
+    critical: float
+
+
+# In the last 5 minutes.
+API_ERRORS = Part(0.05, 0.25)
+# In the last 10 minutes.
+API_SLOW = Part(0.10, 0.50)
+
+
+@dataclass(frozen=True, slots=True)
+class Room:
+    """A problem is less than one of the two. PostgreSQL stops when the disk is full."""
+
+    part: float
+    bytes: float
+
+
+DISK_WARNING = Room(0.15, 10e9)
+DISK_CRITICAL = Room(0.05, 3e9)
+# In days. The proxy renews a certificate a month before its end.
+CERTIFICATE_WARNING = 14
+CERTIFICATE_CRITICAL = 3
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Requests:
+    """Of all processes of the API. ``counted`` in 5 minutes, and ``counted_long`` in 10."""
+
+    counted: int = 0
+    failed: int = 0
+    counted_long: int = 0
+    slow: int = 0
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Disk:
+    free: int
+    total: int
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -150,6 +204,13 @@ class Facts:
     deletion_stopped: tuple[str, ...] = ()
     # Somebody has asked for the deletion of their data, and it is not done everywhere.
     erasures: Hanging | None = None
+    # Since the last sign of any process of the API, and how its requests went.
+    api: timedelta | None = None
+    requests: Requests = Requests()
+    # Each disk that this app writes on, by what is on it.
+    disks: Mapping[str, Disk] = field(default_factory=dict)
+    # How long the certificate of the proxy is still good. None: nobody looks here.
+    certificate_days: int | None = None
     # Normal waiting, and what is switched off. Only to look at.
     waits: Mapping[str, int] = field(default_factory=dict)
     switched_off: tuple[str, ...] = ()
@@ -201,7 +262,67 @@ def _too_old(
         yield Alert(code=code, level=level, about=about, text=text)
 
 
+def _of_the_disks(facts: Facts) -> Iterator[Alert]:
+    for name, disk in facts.disks.items():
+        for level, least in ((Level.CRITICAL, DISK_CRITICAL), (Level.WARNING, DISK_WARNING)):
+            if disk.free < max(least.part * disk.total, least.bytes):
+                part = disk.free / disk.total if disk.total else 0
+                yield Alert(
+                    code=AlertCode.DISK_FULL,
+                    level=level,
+                    about=name,
+                    text=f"The disk with the {name} has {disk.free / 1e9:.1f} GB left, {part:.0%}.",
+                )
+                break
+
+
+def _of_the_api(facts: Facts) -> Iterator[Alert]:
+    silent = list(_silent(AlertCode.API_SILENT, "The API", facts.api, API_SILENT))
+    yield from silent
+    if silent:
+        return
+    requests = facts.requests
+    failed = _part(requests.failed, requests.counted, API_ERRORS)
+    if failed is not None:
+        yield Alert(
+            code=AlertCode.API_ERRORS,
+            level=failed,
+            text=f"Requests that failed in 5 minutes: {requests.failed} of {requests.counted}.",
+        )
+        return  # Many of them are slow too, for the same reason.
+    slow = _part(requests.slow, requests.counted_long, API_SLOW)
+    if slow is not None:
+        yield Alert(
+            code=AlertCode.API_SLOW,
+            level=slow,
+            text=f"Requests that needed more than a second in 10 minutes: {requests.slow} of"
+            f" {requests.counted_long}.",
+        )
+
+
+def _part(some: int, of: int, limit: Part) -> Level | None:
+    if of < FEWEST_REQUESTS:
+        return None
+    if some / of > limit.critical:
+        return Level.CRITICAL
+    return Level.WARNING if some / of > limit.warning else None
+
+
+def _of_the_certificate(facts: Facts) -> Iterator[Alert]:
+    days = facts.certificate_days
+    if days is not None and days < CERTIFICATE_WARNING:
+        yield Alert(
+            code=AlertCode.CERTIFICATE_ENDS,
+            level=Level.CRITICAL if days < CERTIFICATE_CRITICAL else Level.WARNING,
+            text=f"The certificate of the app is good for {max(days, 0)} more days. After that no"
+            " browser opens it.",
+        )
+
+
 def _alerts(facts: Facts) -> Iterator[Alert]:
+    # A full disk is often the reason why the database is away, so it is said first.
+    yield from _of_the_disks(facts)
+    yield from _of_the_certificate(facts)
     if not facts.redis:
         yield Alert(
             code=AlertCode.REDIS_AWAY,
@@ -224,6 +345,8 @@ def _alerts(facts: Facts) -> Iterator[Alert]:
             text=f"There was no answer in time about: {question}.",
         )
     signs_known = "signs" not in facts.not_known
+    if "api" not in facts.not_known:
+        yield from _of_the_api(facts)
     dispatcher = list(
         _silent(AlertCode.DISPATCHER_SILENT, "The dispatcher", facts.dispatcher, DISPATCHER_SILENT)
         if signs_known

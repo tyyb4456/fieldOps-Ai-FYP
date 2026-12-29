@@ -41,6 +41,7 @@ BIG = 1000
 SMALL = frozenset(
     {
         "agent_run_events",  # Deleted after a day.
+        "api_minutes",  # Deleted after a day.
         "audit_reasons",
         "background_signs",
         "erasures",

@@ -159,6 +159,22 @@ class BackgroundSign(Base):
     value: Mapped[int | None]
 
 
+class ApiMinute(Base):
+    """What one process of the API did in one minute (ADR 0016). For the whole server, so this is
+    not a tenant table."""
+
+    __tablename__ = "api_minutes"
+
+    minute: Mapped[datetime] = mapped_column(primary_key=True)
+    # Made at its start.
+    process: Mapped[UUID] = mapped_column(primary_key=True)
+    seen_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    requests: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Those that ended with an error of ours, and those that somebody had to wait for.
+    failed: Mapped[int] = mapped_column(default=0, server_default="0")
+    slow: Mapped[int] = mapped_column(default=0, server_default="0")
+
+
 class Restore(IdMixin, Base):
     """The database was brought back from a backup (ADR 0016). For the whole server, so this is not
     a tenant table.
