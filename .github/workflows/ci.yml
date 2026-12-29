@@ -142,6 +142,31 @@ jobs:
         if: failure()
         run: docker compose --profile clamav logs clamav
 
+  # A whole server with real programs that are killed, and a PostgreSQL of its own for each test
+  # (ADR 0016).
+  failures:
+    name: Failures (a whole server that breaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      BAD_DAY_SECONDS: "120"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Redis, and the image of PostgreSQL
+        run: |
+          docker compose up -d --wait redis
+          docker pull -q pgvector/pgvector:pg17
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Failures
+        run: uv run pytest -m failures -rA
+
   frontend:
     name: Frontend (lint, types, tests, build)
     runs-on: ubuntu-latest

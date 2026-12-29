@@ -821,6 +821,10 @@ Built in Phase 12, Part G (ADR 0016), on `general`:
 - `finish_erasures` every 10 minutes. It goes on with deletions on request that broke off, and deletes the account and the
   invitations at Clerk, until it has worked (`erasure_open`).
 
+**When Redis is away for a moment (Phase 12, Part H, ADR 0016).** A worker connects again and goes on. With kombu 5.7 it
+ended itself in 1 of 20 cases, when it still held a message of the lost connection. `app/workers/connection.py` prevents
+that. The same message can then come a second time, as after every loss, and changes nothing.
+
 **Backups have no task here.** They have a program of their own, `backup --watch` (ADR 0016).
 Beat and the workers can be away exactly when a backup matters, and no worker needs the key.
 

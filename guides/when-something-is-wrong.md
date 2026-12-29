@@ -25,6 +25,17 @@ The state shows one alert for one problem. For example, without Redis it says no
 
 Nothing is lost while something is away. The work waits in the database and goes on by itself. When Redis has lost its messages, a regular job sends them again after at most 40 minutes. Only when the database or the files themselves are lost, `restore-a-backup.md` is the way.
 
+## The app is slow, or says that many people use it
+
+There is no alert for this yet. People see "Many people are using the app right now", or wait for seconds.
+
+1. **Is it the number of people?** Look at the load of the processors (`top`, or the Task Manager). One process of the API can use one processor, and serves about 100 people who have the app open. Start one more process, each with a port of its own, and let the proxy share the requests out. Not `uvicorn --workers`: there one process gets nearly everybody.
+2. **Is it one page?** The log has a line for each request with `route` and `duration_ms`. When always the same route is slow, that is a fault of the app. Report it with the route.
+3. **Is it the chat?** Eight answers for each process are written at the same time, and the others wait in line. `AGENTS_OFF` in the README switches the assistant off, and the forms still work.
+4. **Is it the database?** When requests end with 503 and the log says "requests get no answer from the database", go on with `database_away`.
+
+Restarting does not help against too many people. `GET /health/live` answers at once also with much to do, so a watchdog may restart the API only when this check fails.
+
 ## The alerts
 
 ### `database_away`

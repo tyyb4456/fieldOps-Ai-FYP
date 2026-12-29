@@ -10,7 +10,7 @@ from app.application.ports import UnitOfWorkFactory
 from app.application.reviews.read import visible_types
 from app.domain.approvals.enums import ApprovalType
 from app.domain.complaints.enums import ComplaintStatus, Severity
-from app.domain.lifecycle import FINISHED
+from app.domain.lifecycle import FINISHED, UNFINISHED
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -33,14 +33,16 @@ class GetOperationsSummary:
         actor.require(self.required_permission)
         with self._open_unit_of_work(actor) as uow:
             complaints = uow.lifecycle.count_by_status()
-            safety_risks = uow.lifecycle.count_by_status(severity=Severity.SAFETY_RISK)
+            safety_risks = uow.lifecycle.count_by_status(
+                statuses=UNFINISHED, severity=Severity.SAFETY_RISK
+            )
             reviews = uow.reviews.count_pending()
         types = visible_types(actor)
         return OperationsSummary(
             pending_reviews={kind: reviews.get(kind, 0) for kind in ApprovalType if kind in types},
             complaints={status: complaints.get(status, 0) for status in ComplaintStatus},
             open_complaints=_open(complaints),
-            open_safety_risks=_open(safety_risks),
+            open_safety_risks=sum(safety_risks.values()),
         )
 
 

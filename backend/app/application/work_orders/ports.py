@@ -145,6 +145,10 @@ class WorkRepository(Protocol):
         """Who is responsible now: ``approved`` or ``active``."""
         ...
 
+    def open_assignments(self, work_order_ids: Collection[UUID]) -> Mapping[UUID, AssignmentRecord]:
+        """By work order. The three with a plural are for lists, which ask the database once."""
+        ...
+
     def assignment(self, assignment_id: UUID) -> AssignmentRecord:
         """As it is now, also a cancelled one. Raises ``NotFoundError``."""
         ...
@@ -183,6 +187,8 @@ class WorkRepository(Protocol):
         """At most one."""
         ...
 
+    def open_blockers(self, work_order_ids: Collection[UUID]) -> Mapping[UUID, BlockerRecord]: ...
+
     def blockers(self, work_order_id: UUID) -> Sequence[BlockerRecord]:
         """Oldest first, also the ones that ended."""
         ...
@@ -203,5 +209,9 @@ class WorkRepository(Protocol):
     def submissions(self, work_order_id: UUID) -> Sequence[SubmissionRecord]:
         """Oldest first."""
         ...
+
+    def latest_submissions(
+        self, work_order_ids: Collection[UUID]
+    ) -> Mapping[UUID, SubmissionRecord]: ...
 
     def latest_submission(self, work_order_id: UUID) -> SubmissionRecord | None: ...

@@ -120,7 +120,7 @@ class SqlInformationRequestRepository:
         if not request_ids:
             return {}
         rows = self._session.scalars(self._visible().where(InformationRequest.id.in_(request_ids)))
-        return {row.id: self._record(row) for row in rows.all()}
+        return {record.id: record for record in self._records(rows.all())}
 
     def insert(self, request: NewInformationRequest) -> InformationRequestRecord:
         return self._record(
@@ -213,7 +213,7 @@ class SqlInformationRequestRepository:
         rows = self._session.scalars(
             statement.order_by(InformationRequest.created_at, InformationRequest.id).limit(limit)
         )
-        return [self._record(row) for row in rows]
+        return self._records(rows.all())
 
     def answered(
         self, complaint_id: UUID, kind: InformationRequestKind
@@ -252,31 +252,44 @@ class SqlInformationRequestRepository:
         ]
 
     def _record(self, row: InformationRequest) -> InformationRequestRecord:
-        reference, account_id = self._session.execute(
-            select(Complaint.reference, Complaint.customer_account_id).where(
-                Complaint.organization_id == self._actor.organization_id,
-                Complaint.id == row.complaint_id,
+        return self._records([row])[0]
+
+    def _records(self, rows: Sequence[InformationRequest]) -> Sequence[InformationRequestRecord]:
+        """Asks for the complaints of all of them at once."""
+        if not rows:
+            return []
+        complaints = {
+            complaint_id: (reference, account_id)
+            for complaint_id, reference, account_id in self._session.execute(
+                select(Complaint.id, Complaint.reference, Complaint.customer_account_id).where(
+                    Complaint.organization_id == self._actor.organization_id,
+                    Complaint.id.in_({row.complaint_id for row in rows}),
+                )
             )
-        ).one()
-        return InformationRequestRecord(
-            id=row.id,
-            complaint_id=row.complaint_id,
-            complaint_reference=reference,
-            customer_account_id=account_id,
-            work_order_id=row.work_order_id,
-            kind=row.kind,
-            addressee_user_id=row.addressee_user_id,
-            addressee_role=row.addressee_role,
-            approval_request_id=row.approval_request_id,
-            completion_submission_id=row.completion_submission_id,
-            prompt=row.prompt,
-            fields=[_spec(stored) for stored in row.fields],
-            status=row.status,
-            version=row.version,
-            due_at=row.due_at,
-            created_at=row.created_at,
-            reminder_count=row.reminder_count,
-        )
+        }
+        return [_record(row, *complaints[row.complaint_id]) for row in rows]
+
+
+def _record(row: InformationRequest, reference: str, account_id: UUID) -> InformationRequestRecord:
+    return InformationRequestRecord(
+        id=row.id,
+        complaint_id=row.complaint_id,
+        complaint_reference=reference,
+        customer_account_id=account_id,
+        work_order_id=row.work_order_id,
+        kind=row.kind,
+        addressee_user_id=row.addressee_user_id,
+        addressee_role=row.addressee_role,
+        approval_request_id=row.approval_request_id,
+        completion_submission_id=row.completion_submission_id,
+        prompt=row.prompt,
+        fields=[_spec(stored) for stored in row.fields],
+        status=row.status,
+        version=row.version,
+        due_at=row.due_at,
+        created_at=row.created_at,
+        reminder_count=row.reminder_count,
+    )
 
 
 class SqlQuestionDirectory:

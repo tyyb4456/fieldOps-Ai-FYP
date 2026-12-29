@@ -28,7 +28,6 @@ from sqlalchemy import (
     func,
     or_,
     select,
-    text,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert
@@ -54,6 +53,7 @@ from app.domain.retention.rules import (
     problem_of_the_clock,
 )
 from app.infrastructure.database.base import TenantBase
+from app.infrastructure.database.limited import allow_longer
 from app.infrastructure.database.models import (
     AgentRun,
     AuditEvent,
@@ -129,11 +129,6 @@ def _moments(session: Session, content_months: int) -> Moments:
         technical=technical,
         silent=silent,
     )
-
-
-def _give_time(session: Session) -> None:
-    """For this transaction. The normal limit is for people who wait for a page."""
-    session.execute(text(f"SET LOCAL statement_timeout = '{SECONDS_FOR_COUNTING}s'"))
 
 
 # --- What is due --------------------------------------------------------------------------
@@ -310,7 +305,7 @@ class DeletionByAge:
     def show(self) -> Look:
         """Changes nothing at all."""
         with self.session_factory() as session:
-            _give_time(session)
+            allow_longer(session, seconds=SECONDS_FOR_COUNTING)
             at = _moments(session, self.content_months)
             found = {kind: self._look(session, kind, at) for kind in Kind}
             due = {kind: count for kind, (count, _) in found.items()}
@@ -461,7 +456,7 @@ class DeletionByAge:
 
     def _one_kind(self, kind: Kind, at: Moments, *, is_on: bool) -> int:
         with self.session_factory.begin() as session:
-            _give_time(session)
+            allow_longer(session, seconds=SECONDS_FOR_COUNTING)
             due, most = self._look(session, kind, at)
             is_fine = not is_on or not self._is_much_more(session, kind, at, due, most)
             self._note(session, kind, at, due, is_fine=is_fine)

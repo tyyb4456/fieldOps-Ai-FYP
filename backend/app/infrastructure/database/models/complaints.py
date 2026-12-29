@@ -52,6 +52,7 @@ class Complaint(VersionMixin, TimestampMixin, TenantBase):
         CheckConstraint("reopen_count >= 0", name="reopen_count_not_negative"),
         Index(None, "organization_id", "customer_account_id", "created_at"),
         Index(None, "organization_id", "status", "created_at"),
+        Index(None, "organization_id", "created_at", "id"),
         Index(None, "organization_id", "status", "status_changed_at"),
         Index(None, "organization_id", "asset_id"),
         Index(None, "related_complaint_id"),

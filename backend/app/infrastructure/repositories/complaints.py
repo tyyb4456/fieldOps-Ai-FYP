@@ -1,5 +1,6 @@
 """Complaints with their history, references, and links."""
 
+from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import asdict, fields
 from typing import Any
@@ -24,6 +25,7 @@ from app.application.complaints.ports import (
     WorkOrderLink,
 )
 from app.application.context import ActorContext
+from app.common.exceptions import NotFoundError
 from app.domain.assets.enums import AssetStatus
 from app.domain.complaints.enums import ComplaintStatus, Severity
 from app.domain.information_requests.enums import (
@@ -283,9 +285,11 @@ class SqlComplaintLifecycleRepository:
 
     def note(self, note_id: UUID) -> NoteRecord:
         row = self._rows(ComplaintNote).get(note_id)
-        return self._notes(ComplaintNote.id == row.id)[0]
+        ((_, note),) = self._notes(ComplaintNote.id == row.id)
+        return note
 
-    def _notes(self, *filters: Any) -> Sequence[NoteRecord]:
+    def _notes(self, *filters: Any) -> Sequence[tuple[UUID, NoteRecord]]:
+        """Each with the ID of its complaint, oldest first."""
         rows = self._session.execute(
             self._rows(ComplaintNote)
             .query()
@@ -295,7 +299,10 @@ class SqlComplaintLifecycleRepository:
             .order_by(ComplaintNote.created_at, ComplaintNote.id)
         )
         return [
-            NoteRecord(id=row.id, body=row.body, author_name=name, created_at=row.created_at)
+            (
+                row.complaint_id,
+                NoteRecord(id=row.id, body=row.body, author_name=name, created_at=row.created_at),
+            )
             for row, name in rows
         ]
 
@@ -318,50 +325,91 @@ class SqlComplaintLifecycleRepository:
         return [complaint_record(row) for row in rows]
 
     def view(self, complaint_id: UUID) -> ComplaintView:
-        complaint = self._complaints.get(complaint_id)
-        account = self._rows(CustomerAccount).get(complaint.customer_account_id)
-        reporter = self._session.get_one(User, complaint.created_by_user_id)
-        related = (
-            None
-            if complaint.related_complaint_id is None
-            else self._complaints.find(complaint.related_complaint_id)
-        )
-        follow_ups = self._session.scalars(
+        found = self.views([complaint_id]).get(complaint_id)
+        if found is None:
+            raise NotFoundError()
+        return found
+
+    def views(self, complaint_ids: Collection[UUID]) -> Mapping[UUID, ComplaintView]:
+        if not complaint_ids:
+            return {}
+        rows = self._session.execute(
             self._complaints.query()
-            .where(Complaint.related_complaint_id == complaint_id)
+            .with_only_columns(
+                Complaint, CustomerAccount.name, User.display_name, Asset, AssetType.name
+            )
+            .join(CustomerAccount, CustomerAccount.id == Complaint.customer_account_id)
+            .join(User, User.id == Complaint.created_by_user_id)
+            .outerjoin(Asset, Asset.id == Complaint.asset_id)
+            .outerjoin(AssetType, AssetType.id == Asset.asset_type_id)
+            .where(Complaint.id.in_(complaint_ids))
+        ).all()
+        ids = [complaint.id for complaint, *_ in rows]
+        related_ids = {one.related_complaint_id for one, *_ in rows} - {None}
+        related: dict[UUID | None, ComplaintLink] = {
+            row.id: _link(row)
+            for row in self._session.scalars(
+                self._complaints.query().where(Complaint.id.in_(related_ids))
+            )
+        }
+        follow_ups: dict[UUID | None, list[ComplaintLink]] = defaultdict(list)
+        for row in self._session.scalars(
+            self._complaints.query()
+            .where(Complaint.related_complaint_id.in_(ids))
             .order_by(Complaint.created_at, Complaint.id)
-        )
-        work_orders = self._session.scalars(
+        ):
+            follow_ups[row.related_complaint_id].append(_link(row))
+        work_orders: dict[UUID, list[WorkOrderLink]] = defaultdict(list)
+        for order in self._session.scalars(
             self._work_orders.query()
-            .where(WorkOrder.complaint_id == complaint_id)
+            .where(WorkOrder.complaint_id.in_(ids))
             .order_by(WorkOrder.created_at, WorkOrder.id)
+        ):
+            work_orders[order.complaint_id].append(
+                WorkOrderLink(id=order.id, reference=order.reference, status=order.status)
+            )
+        # Also when the actor may not see the work order.
+        started = set(
+            self._session.scalars(
+                self._rows(WorkOrder)
+                .query()
+                .with_only_columns(WorkOrder.complaint_id)
+                .where(
+                    WorkOrder.complaint_id.in_(ids),
+                    WorkOrder.status.not_in(CLOSED_WORK),
+                    WorkOrder.started_at.is_not(None),
+                )
+            )
         )
-        return ComplaintView(
-            complaint=complaint_record(complaint),
-            account_name=account.name,
-            reported_by=reporter.display_name,
-            asset=None if complaint.asset_id is None else self.asset_summary(complaint.asset_id),
-            work_started=self._exists(
-                WorkOrder.complaint_id == complaint_id,
-                WorkOrder.status.not_in(CLOSED_WORK),
-                WorkOrder.started_at.is_not(None),
-            ),
-            confirmation_due_at=self._session.scalar(
-                select(InformationRequest.due_at).where(
+        due = {
+            complaint_id: due_at
+            for complaint_id, due_at in self._session.execute(
+                select(InformationRequest.complaint_id, InformationRequest.due_at).where(
                     InformationRequest.organization_id == self._organization_id,
-                    InformationRequest.complaint_id == complaint_id,
+                    InformationRequest.complaint_id.in_(ids),
                     InformationRequest.kind == InformationRequestKind.RESOLUTION_CONFIRMATION,
                     InformationRequest.status == InformationRequestStatus.OPEN,
                 )
-            ),
-            related_to=None if related is None else _link(related),
-            follow_ups=[_link(row) for row in follow_ups],
-            work_orders=[
-                WorkOrderLink(id=row.id, reference=row.reference, status=row.status)
-                for row in work_orders
-            ],
-            notes=self._notes(ComplaintNote.complaint_id == complaint_id),
-        )
+            )
+        }
+        notes: dict[UUID, list[NoteRecord]] = defaultdict(list)
+        for complaint_id, note in self._notes(ComplaintNote.complaint_id.in_(ids)):
+            notes[complaint_id].append(note)
+        return {
+            complaint.id: ComplaintView(
+                complaint=complaint_record(complaint),
+                account_name=account_name,
+                reported_by=reporter,
+                asset=None if asset is None else _asset_summary(asset, type_name),
+                work_started=complaint.id in started,
+                confirmation_due_at=due.get(complaint.id),
+                related_to=related.get(complaint.related_complaint_id),
+                follow_ups=follow_ups[complaint.id],
+                work_orders=work_orders[complaint.id],
+                notes=notes[complaint.id],
+            )
+            for complaint, account_name, reporter, asset, type_name in rows
+        }
 
     def page(
         self, wanted: ComplaintFilter, *, after_id: UUID | None, limit: int
@@ -407,12 +455,19 @@ class SqlComplaintLifecycleRepository:
             for row, account_name, asset_type, asset_reference in rows
         ]
 
-    def count_by_status(self, *, severity: Severity | None = None) -> Mapping[ComplaintStatus, int]:
+    def count_by_status(
+        self,
+        *,
+        statuses: Collection[ComplaintStatus] | None = None,
+        severity: Severity | None = None,
+    ) -> Mapping[ComplaintStatus, int]:
         statement = (
             self._complaints.query()
             .with_only_columns(Complaint.status, func.count())
             .group_by(Complaint.status)
         )
+        if statuses is not None:
+            statement = statement.where(Complaint.status.in_(statuses))
         if severity is not None:
             statement = statement.where(Complaint.severity == severity)
         return {status: number for status, number in self._session.execute(statement)}

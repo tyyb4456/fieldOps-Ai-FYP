@@ -23,7 +23,7 @@ from app.application.operations.ports import (
     TroubledRun,
 )
 from app.domain.complaints.enums import ComplaintStatus, Priority, Severity
-from app.domain.lifecycle import FINISHED
+from app.domain.lifecycle import FINISHED, UNFINISHED
 from app.domain.work_orders.enums import WorkOrderStatus
 from app.domain.work_orders.rules import CLOSED_WORK
 from app.domain.workflows.enums import WorkflowExecutionStatus
@@ -193,7 +193,7 @@ class SqlOperationalQueries:
 
     def statistics(self, *, since: datetime) -> ComplaintStatistics:
         visible = self._complaints.query()
-        open_ = Complaint.status.not_in(FINISHED)
+        open_ = Complaint.status.in_(UNFINISHED)
 
         def counted(column: Any) -> dict[Any, int]:
             statement = (
@@ -343,7 +343,7 @@ class SqlOperationalQueries:
         open_complaints = (
             self._complaints.query()
             .with_only_columns(Complaint.id)
-            .where(Complaint.status.not_in(FINISHED))
+            .where(Complaint.status.in_(UNFINISHED))
         )
         statement = (
             select(WorkflowRun)

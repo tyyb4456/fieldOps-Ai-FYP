@@ -211,6 +211,13 @@ class SqlWorkRepository:
         )
         return found[0] if found else None
 
+    def open_assignments(self, work_order_ids: Collection[UUID]) -> Mapping[UUID, AssignmentRecord]:
+        found = self._assignments(
+            TechnicianAssignment.work_order_id.in_(work_order_ids),
+            TechnicianAssignment.status.in_(OPEN_ASSIGNMENTS),
+        )
+        return {one.work_order_id: one for one in found}
+
     def assignment(self, assignment_id: UUID) -> AssignmentRecord:
         found = self._assignments(TechnicianAssignment.id == assignment_id)
         if not found:
@@ -294,7 +301,8 @@ class SqlWorkRepository:
                 reported_by_user_id=self._author(),
             )
         )
-        return self._blockers(WorkOrderBlocker.id == row.id)[0]
+        ((_, blocker),) = self._blockers(WorkOrderBlocker.id == row.id)
+        return blocker
 
     def end_blocker(self, work_order_id: UUID, how: BlockerEnd) -> BlockerRecord | None:
         row = self._session.scalars(
@@ -310,18 +318,26 @@ class SqlWorkRepository:
         row.ended_at, row.ended_how = datetime.now(UTC), how
         row.ended_by_user_id = self._actor.user_id
         self._session.flush()
-        return self._blockers(WorkOrderBlocker.id == row.id)[0]
+        ((_, blocker),) = self._blockers(WorkOrderBlocker.id == row.id)
+        return blocker
 
     def open_blocker(self, work_order_id: UUID) -> BlockerRecord | None:
-        found = self._blockers(
-            WorkOrderBlocker.work_order_id == work_order_id, WorkOrderBlocker.ended_at.is_(None)
+        return self.open_blockers([work_order_id]).get(work_order_id)
+
+    def open_blockers(self, work_order_ids: Collection[UUID]) -> Mapping[UUID, BlockerRecord]:
+        return dict(
+            self._blockers(
+                WorkOrderBlocker.work_order_id.in_(work_order_ids),
+                WorkOrderBlocker.ended_at.is_(None),
+            )
         )
-        return found[0] if found else None
 
     def blockers(self, work_order_id: UUID) -> Sequence[BlockerRecord]:
-        return self._blockers(WorkOrderBlocker.work_order_id == work_order_id)
+        found = self._blockers(WorkOrderBlocker.work_order_id == work_order_id)
+        return [blocker for _, blocker in found]
 
-    def _blockers(self, *filters: Any) -> Sequence[BlockerRecord]:
+    def _blockers(self, *filters: Any) -> Sequence[tuple[UUID, BlockerRecord]]:
+        """Each with the ID of its work order, oldest first."""
         ender = aliased(User)
         rows = self._session.execute(
             self._rows(WorkOrderBlocker)
@@ -333,15 +349,18 @@ class SqlWorkRepository:
             .order_by(WorkOrderBlocker.created_at, WorkOrderBlocker.id)
         )
         return [
-            BlockerRecord(
-                id=row.id,
-                reason=row.reason,
-                description=row.description,
-                reported_by=reporter,
-                reported_at=row.created_at,
-                ended_at=row.ended_at,
-                ended_how=row.ended_how,
-                ended_by=ended_by,
+            (
+                row.work_order_id,
+                BlockerRecord(
+                    id=row.id,
+                    reason=row.reason,
+                    description=row.description,
+                    reported_by=reporter,
+                    reported_at=row.created_at,
+                    ended_at=row.ended_at,
+                    ended_how=row.ended_how,
+                    ended_by=ended_by,
+                ),
             )
             for row, reporter, ended_by in rows
         ]
@@ -389,6 +408,13 @@ class SqlWorkRepository:
 
     def submissions(self, work_order_id: UUID) -> Sequence[SubmissionRecord]:
         return self._submissions(CompletionSubmission.work_order_id == work_order_id)
+
+    def latest_submissions(
+        self, work_order_ids: Collection[UUID]
+    ) -> Mapping[UUID, SubmissionRecord]:
+        # By version, so the last one of each work order stays.
+        found = self._submissions(CompletionSubmission.work_order_id.in_(work_order_ids))
+        return {one.work_order_id: one for one in found}
 
     def latest_submission(self, work_order_id: UUID) -> SubmissionRecord | None:
         found = self.submissions(work_order_id)

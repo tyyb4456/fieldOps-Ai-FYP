@@ -17,6 +17,7 @@ from app.api.auth import build_auth, build_identity_provider, build_session_veri
 from app.api.errors import register_error_handlers
 from app.api.middleware.body_limit import BodyLimitMiddleware
 from app.api.middleware.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.api.middleware.waiting_line import WaitingLineMiddleware
 from app.api.router import api_router
 from app.application.conversations.run_ports import Responder
 from app.application.conversations.stand_in import StandInResponder
@@ -109,6 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.known_people = {}
     app.state.background = health.background_check(settings, expected_work())
+    app.state.health_threads = health.health_threads()
     app.state.engine = build_engine(settings)
     app.state.session_factory = build_session_factory(app.state.engine)
     # Neither does this open one, and without Redis there are no limits.
@@ -136,6 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # The last one added is the outermost: CORS headers must also reach error responses.
     app.add_middleware(BodyLimitMiddleware)
+    app.add_middleware(WaitingLineMiddleware, at_once=settings.requests_at_once)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,

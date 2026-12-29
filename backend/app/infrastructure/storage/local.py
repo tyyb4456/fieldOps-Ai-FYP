@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import shutil
+import sys
 import time
 from contextlib import suppress
 from pathlib import Path
@@ -36,9 +37,14 @@ class LocalFileStorage:
         unfinished = path.with_name(f"{uuid4().hex}.part")
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            # Nobody ever reads half a file, also after a crash.
-            unfinished.write_bytes(content)
+            # Nobody ever reads half a file, also after a crash. And it is really on the disk
+            # before somebody saves its row: a power cut would leave the row and an empty file.
+            with unfinished.open("wb") as file:
+                file.write(content)
+                file.flush()
+                os.fsync(file.fileno())
             os.replace(unfinished, path)
+            _keep_name(path.parent)
         except OSError as error:
             # The folder itself can be the problem. Then there is nothing to tidy up.
             with suppress(OSError):
@@ -66,6 +72,18 @@ class LocalFileStorage:
             self._path(key).unlink(missing_ok=True)
         except OSError as error:
             raise _unavailable(error) from error
+
+
+def _keep_name(folder: Path) -> None:
+    """The name of a file is in its folder, which has to be on the disk too. Windows has no such
+    step."""
+    if sys.platform == "win32":
+        return
+    opened = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(opened)
+    finally:
+        os.close(opened)
 
 
 def delete_old_folders(folder: Path) -> None:

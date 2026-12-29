@@ -256,13 +256,23 @@ class ComplaintLifecycleRepository(Protocol):
 
     def view(self, complaint_id: UUID) -> ComplaintView: ...
 
+    def views(self, complaint_ids: Collection[UUID]) -> Mapping[UUID, ComplaintView]:
+        """All at once, so a list does not ask the database for each of its rows. What the actor
+        may not see is left out."""
+        ...
+
     def page(
         self, wanted: ComplaintFilter, *, after_id: UUID | None, limit: int
     ) -> Sequence[ListedComplaint]:
         """Newest first."""
         ...
 
-    def count_by_status(self, *, severity: Severity | None = None) -> Mapping[ComplaintStatus, int]:
+    def count_by_status(
+        self,
+        *,
+        statuses: Collection[ComplaintStatus] | None = None,
+        severity: Severity | None = None,
+    ) -> Mapping[ComplaintStatus, int]:
         """Statuses without a complaint are left out."""
         ...
 

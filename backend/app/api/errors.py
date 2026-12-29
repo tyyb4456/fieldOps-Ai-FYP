@@ -53,6 +53,8 @@ _HTTP_ERRORS: dict[int, tuple[str, str]] = {
     413: ("PAYLOAD_TOO_LARGE", "The request is too large."),
     415: ("UNSUPPORTED_MEDIA_TYPE", "This content type is not supported."),
     429: ("RATE_LIMITED", "Too many requests. Try again shortly."),
+    # From ``WaitingLineMiddleware``. What cannot be reached is a ``ServiceUnavailableError``.
+    503: ("VERY_BUSY", "Many people are using the app right now. Try again in a moment."),
 }
 
 
@@ -140,10 +142,16 @@ async def _handle_validation_error(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
+def http_error_response(exc: HTTPException) -> JSONResponse:
+    code, message = _HTTP_ERRORS.get(exc.status_code, ("REQUEST_FAILED", "The request failed."))
+    seconds = (exc.headers or {}).get("Retry-After")
+    details = None if seconds is None else {"retry_after_seconds": int(seconds)}
+    return error_response(exc.status_code, code, message, details, headers=exc.headers)
+
+
 async def _handle_http_exception(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, HTTPException)  # noqa: S101
-    code, message = _HTTP_ERRORS.get(exc.status_code, ("REQUEST_FAILED", "The request failed."))
-    return error_response(exc.status_code, code, message, headers=exc.headers)
+    return http_error_response(exc)
 
 
 def register_error_handlers(app: FastAPI) -> None:

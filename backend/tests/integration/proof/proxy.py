@@ -14,6 +14,8 @@ class TcpProxy:
         self._server.listen(64)
         self.port: int = self._server.getsockname()[1]
         self._up = True
+        self._flows = threading.Event()
+        self._flows.set()
         self._closed = False
         self._lock = threading.Lock()
         self._sockets: set[socket.socket] = set()
@@ -42,6 +44,7 @@ class TcpProxy:
     def _pipe(self, source: socket.socket, target: socket.socket) -> None:
         try:
             while data := source.recv(65536):
+                self._flows.wait()
                 target.sendall(data)
         except OSError:
             pass
@@ -62,8 +65,17 @@ class TcpProxy:
     def restore(self) -> None:
         self._up = True
 
+    def stand_still(self) -> None:
+        """Every connection stays open, and nothing goes through. As with a database whose disk
+        does not answer."""
+        self._flows.clear()
+
+    def go_on(self) -> None:
+        self._flows.set()
+
     def close(self) -> None:
         self._closed = True
+        self._flows.set()
         self.cut()
         self._server.close()
 

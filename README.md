@@ -298,6 +298,8 @@ This closes complaints whose customer did not say within 7 days whether the prob
 | Types | `uv run mypy` | `npm run typecheck` |
 | Unit tests | `uv run pytest` | `npm test` |
 | Integration tests | `uv run pytest -m integration` (needs Docker services) | — |
+| Workflow proof, with real worker processes | `uv run pytest -m proof` (needs Docker services) | — |
+| A whole server that breaks | `uv run pytest -m failures` (needs Docker; about 10 minutes) | — |
 | Tests with the real ClamAV | `uv run pytest -m clamav` (needs `docker compose --profile clamav up -d --wait`) | — |
 | Build | — | `npm run build` |
 | End-to-end tests | — | `npm run test:e2e` (needs Docker services; once: `npx playwright install chromium`) |
@@ -312,7 +314,19 @@ Integration tests create their own temporary databases and drop them. They never
 
 The tests of backups need PostgreSQL in a container of this computer (`docker compose up -d`), because they use `pg_dump` in a second one.
 
-CI (`.github/workflows/ci.yml`) runs all of the above on every pull request. `.github/workflows/scans.yml` also looks for known weak points in the packages, and does so every Monday too. To look yourself, run `uv audit` in `backend/` and `npm audit` in `frontend/`.
+The tests of failures start a PostgreSQL container of their own for each test, kill programs, and tidy up afterwards. `BAD_DAY_SECONDS=600` makes the bad day longer, and `BAD_DAY_SEED=5` repeats one. When you stop them with force, remove what is left: `docker rm -f $(docker ps -q --filter name=fieldops-house-)`.
+
+**How many people the app can serve** is measured by hand, and not in CI, because every computer is different:
+
+```bash
+uv run python -m devtools.load --people 200 600 --processes 2   # the first time it makes 6 GB of data
+uv run python -m devtools.load --people 200 --chats 24 --processes 3
+uv run python -m devtools.load --delete
+```
+
+It ends with 1 when more than 5 of 100 pages need longer than half a second. What we have measured is in Doc 11 §14.4.
+
+CI (`.github/workflows/ci.yml`) runs all of the above on every pull request, except the load. `.github/workflows/scans.yml` also looks for known weak points in the packages, and does so every Monday too. To look yourself, run `uv audit` in `backend/` and `npm audit` in `frontend/`.
 
 ## Database migrations
 

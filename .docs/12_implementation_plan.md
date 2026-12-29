@@ -1247,7 +1247,7 @@ They need no server, no account and no money.
 | E | Logs, state of the background work, alert rules | 8, 9, 10 | Built, with migration 0037 |
 | F | Backup, restore test, migrations with much data | 11 to 14 | Built, with migrations 0038 and 0039 |
 | G | How long data is kept, and deleting on request | 6 | Built, with migrations 0040 to 0043 |
-| H | Load and failures | 15, 16 | |
+| H | Load and failures | 15, 16 | Built, with migration 0044 |
 | I | Package for a server, release and rollback, runbooks, exit check | 10, 18, 19, 20 | |
 
 Instead of dashboards there is a command and a health check, and no infrastructure tracing (ADR 0016, decision 8).
