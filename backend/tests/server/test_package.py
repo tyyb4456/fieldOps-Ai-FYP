@@ -325,7 +325,9 @@ def test_a_program_with_the_wrong_user_does_not_start(server: Package) -> None:
             *("-v", f"{secrets}/app_database_url:/run/secrets/database_url:ro"),
             *("-v", f"{secrets}/redis_url:/run/secrets/redis_url:ro"),
             *(f"-e{one}" for one in server.inspect("beat")["Config"]["Env"]),
-            *(f"fieldops-app:{VERSION}", "python", "-m", "app.commands.start", "beat"),
+            # It ends at once. If not, it would run for ever.
+            *(f"fieldops-app:{VERSION}", "timeout", "40"),
+            *("python", "-m", "app.commands.start", "beat"),
             check=False,
         )
     finally:
