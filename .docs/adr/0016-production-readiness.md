@@ -596,11 +596,15 @@ The owner accepted the plan on 2026-12-29. This is the second pull request of th
 158. **The owner decides** in an incident. Whoever looks after the server may stop something from getting worse without asking.
      `incident.md` has empty lines for names, and the owner fills them in before the first real customer. Every runbook that Doc
      11 §23 names has a place now, and tests look whether the commands and the questions to the database in the guides exist.
+     CI also runs the commands of the guides word for word, from the first installation to a server that is lost and comes back
+     (`test_rehearsal.py`).
 
 **Found and repaired on the way**
 
 - A script that puts things right after an error runs in a trap of Bash, and there a bare `return` gives back the error from
   before. So the old version came back only half. The test with a broken API found it.
+- Backups that somebody had copied to a new server belonged to that person. Everything came back from them, but no new backup
+  could be made. The rehearsal found it.
 - What asks the database took the answer that a person had typed for a later question. The test with typed answers found it.
 
 **Measured** on the cloud machine with 4 cores and 16 GB, 2026-12-29, with little data, and images of which only our own code was

@@ -328,6 +328,7 @@ No image may be published before the licence is decided (Doc 12).
 | A whole server that breaks | `uv run pytest -m failures` (needs Docker; about 10 minutes) | — |
 | The package for a server | `uv run pytest -m server tests/server/test_package.py` (needs Docker, root and 8 GB of memory; about 10 minutes) | — |
 | A new version, and the way back | `uv run pytest -m server tests/server/test_release.py` (the same; about 30 minutes) | — |
+| The rehearsal, word for word with the guides | `REHEARSAL=1 uv run pytest -m server tests/server/test_rehearsal.py -s` (only on a computer to throw away; about 25 minutes) | — |
 | Tests with the real ClamAV | `uv run pytest -m clamav` (needs `docker compose --profile clamav up -d --wait`) | — |
 | Build | — | `npm run build` |
 | End-to-end tests | — | `npm run test:e2e` (needs Docker services; once: `npx playwright install chromium`) |

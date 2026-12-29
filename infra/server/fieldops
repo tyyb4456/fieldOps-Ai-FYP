@@ -337,6 +337,9 @@ prepare() { # everything up to an empty database with its users
     make_backup_key
     if [ ! -s "$SECRETS/clerk_secret_key" ] && [ -t 0 ]; then secret set clerk_secret_key; fi
     install -d -m 0700 -o "$APP" "$BACKUPS"
+    # Those that somebody has copied to a new server belong to that person, and then no new one could
+    # be made.
+    chown -R "$APP" "$BACKUPS"
     say "Looking at the settings"
     check_settings || stop_with "Nothing was started. Put this right, and do it again."
     keep_logs_for_30_days

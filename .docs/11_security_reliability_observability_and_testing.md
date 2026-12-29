@@ -1766,7 +1766,7 @@ server, and `fieldops back` the version before. `guides/release.md` says how to 
 When the old app does not work with the new database, the script says so before step 3, asks, and stops the app for step 4.
 
 `tests/server/test_release.py` does all of this in CI, with people who work meanwhile. The old version there is the real one
-from before the pull request, or the newest tag.
+from before the pull request, or the newest tag. `test_rehearsal.py` runs the commands of the guides, word for word.
 
 Use controlled deployment practices:
 
