@@ -44,7 +44,7 @@ Nothing is lost while something is away. The work waits in the database and goes
 
 The alert is `api_slow`. People see "Many people are using the app right now", or wait for seconds.
 
-1. **Is it the number of people?** Look at the load of the processors (`top`, or the Task Manager). One process of the API can use one processor, and serves about 100 people who have the app open. A server has two, for 200 people. A third one needs a place in `infra/server/compose.yml` (beside `api-2`), in the list of `infra/server/web/nginx.conf`, and in `PROGRAMS` of `infra/server/fieldops`. Not `uvicorn --workers`: there one process gets nearly everybody.
+1. **Is it the number of people?** Look at the load of the processors (`top`, or the Task Manager). One process of the API can use one processor, and serves about 100 people who have the app open. A server has two, for 200 people. A third one needs a place in `infra/server/compose.yml` (beside `api-2`), in the list of `infra/server/web/nginx.conf`, and in `PROGRAMS` and `APIS` of `infra/server/fieldops`. That is a change of the app, so it comes as a [new version](release.md). Not `uvicorn --workers`: there one process gets nearly everybody.
 2. **Is it one page?** The log has a line for each request with `route` and `duration_ms`. When always the same route is slow, that is a fault of the app. Report it with the route.
 3. **Is it the chat?** Eight answers for each process are written at the same time, and the others wait in line. `AGENTS_OFF` in the README switches the assistant off, and the forms still work.
 4. **Is it the database?** When requests end with 503 and the log says "requests get no answer from the database", go on with `database_away`.

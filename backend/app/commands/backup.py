@@ -38,7 +38,7 @@ from app.domain.backups import (
 )
 from app.domain.retention.rules import HALF_FILE_HOURS
 from app.infrastructure.backup.check import read_everything
-from app.infrastructure.backup.folder import BackupFolder
+from app.infrastructure.backup.folder import BackupFolder, SavedBackup
 from app.infrastructure.backup.make import BackupMaker, MadeBackup
 from app.infrastructure.backup.postgres import Address, PostgresTools
 from app.infrastructure.backup.restore import ErasedAgain, NotEmptyError, Restorer
@@ -51,6 +51,7 @@ from app.infrastructure.backup.settle import (
 )
 from app.infrastructure.backup.written_down import WrittenDown
 from app.infrastructure.database.engine import build_engine, build_session_factory
+from app.infrastructure.database.migrations import knows
 from app.infrastructure.database.models import Erasure
 from app.infrastructure.database.one_at_a_time import SomebodyElseError
 from app.infrastructure.execution.signs import (
@@ -97,6 +98,11 @@ def add_parsers(commands: Any) -> None:
         "what", help="newest, the ID of a backup, finish (at the end), or files (only those lost)"
     )
     restore.add_argument(
+        "--only-look",
+        action="store_true",
+        help="say whether this version of the app can use the backup, and change nothing",
+    )
+    restore.add_argument(
         "--empty-redis", action="store_true", help="delete the old messages in Redis"
     )
     restore.add_argument(
@@ -135,7 +141,7 @@ def run_backup(options: argparse.Namespace, settings: Settings) -> int:
         if options.what == "new-key":
             return _new_key(options.to)
         if options.what == "list":
-            return _list(_folder(settings))
+            return _list(settings, _folder(settings))
         if options.what == "check":
             return _check(settings, options.id)
         program = BackupProgram(settings)
@@ -185,16 +191,24 @@ def _new_key(path: Path | None) -> int:
     return 0
 
 
-def _list(folder: BackupFolder) -> int:
+def _too_new(settings: Settings, backup: SavedBackup) -> str:
+    """Empty, or what to say about one that a newer version of the app has made."""
+    revision = str(backup.details["revision"])
+    return "" if knows(settings, revision) else f"too new for this version of the app ({revision})"
+
+
+def _list(settings: Settings, folder: BackupFolder) -> int:
     backups = folder.backups()
     for backup in backups:
         details = backup.details
+        too_new = _too_new(settings, backup)
         print(
             f"{backup.id}  until {backup.info.data_until:%Y-%m-%d %H:%M} UTC"
             f"  {backup.info.kind.value:<8}"
             f"  database {_size(details['database_bytes'])}"
             f"  {details['files']} files, {_size(details['files_bytes'])}"
             f"{'  was restored in a test' if backup.info.was_restored else ''}"
+            f"{f'  {too_new}' if too_new else ''}"
         )
     if not backups:
         print("There is no backup.", file=sys.stderr)
@@ -346,6 +360,8 @@ def run_restore(options: argparse.Namespace, settings: Settings) -> int:
     try:
         if options.what == "finish":
             return _finish(settings, wait_s=options.wait)
+        if options.only_look:
+            return _look_at(settings, _folder(settings), options.what)
         restorer = Restorer(
             settings=settings,
             folder=_folder(settings),
@@ -366,6 +382,22 @@ def run_restore(options: argparse.Namespace, settings: Settings) -> int:
             file=sys.stderr,
         )
         return 1
+
+
+def _look_at(settings: Settings, folder: BackupFolder, wanted: str) -> int:
+    """Before the app is stopped for it."""
+    backup = folder.find(wanted)
+    # The key fits, and the backup is not from another place.
+    folder.contents(backup.id)
+    if not (too_new := _too_new(settings, backup)):
+        return 0
+    fits = [one.id for one in folder.backups() if not _too_new(settings, one)]
+    print(
+        f"{backup.id} is {too_new}. Use a newer version, or"
+        f" {f'the backup {fits[0]}, which is older' if fits else 'nothing: no other one fits'}.",
+        file=sys.stderr,
+    )
+    return 1
 
 
 def _restore(restorer: Restorer, wanted: str, *, empty_redis: bool) -> int:

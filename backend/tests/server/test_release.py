@@ -548,10 +548,20 @@ def test_the_way_back_with_a_backup(server: Package) -> None:
     assert _runs(server) == "v2.0.2"
     lost = Way(server, 10)  # type: ignore[arg-type]
     lost.report()
-    # The last one of the version before.
-    newest = _backups(server)[0][0]
+    # The newest ones are of the new version, also some that the old one made of a half changed
+    # database. The script names the one that fits before it stops anything.
+    server.script("backup")
     git(_clone(server), "checkout", "--quiet", "--detach", "v1.3.0")
-    said = server.script("restore", "--yes", newest)
+    code, said = server.code("restore", given="restore\n")
+    assert code == 1 and "Nothing was changed" in said, said
+    assert server.answers()
+    fits = re.search(r"or the backup (\S+), which is older", said)
+    assert fits is not None, said
+    # "start" belongs to the version that runs, whatever the folder shows.
+    server.script("start")
+    assert _runs(server) == "v2.0.2"
+    git(_clone(server), "checkout", "--quiet", "--detach", "v1.3.0")
+    said = server.script("restore", "--yes", fits[1])
     assert "Everything is back" in said, said
     assert _runs(server) == "v1.3.0" and _database(server) == "9002"
     gone = f"SELECT count(*) FROM complaints WHERE id = '{lost.complaint_id}'"  # noqa: S608

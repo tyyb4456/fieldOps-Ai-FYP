@@ -80,12 +80,11 @@ You need the old version, and `fieldops back` says that there is no way. There a
 **2. The old version with a backup from before.** Everything that people have done since then is lost. Read "First stop, and think" in [Backups, and the way back](restore-a-backup.md) before.
 
 ```bash
-sudo fieldops backup list
 sudo git -C /opt/fieldops checkout v1.0.0
-sudo fieldops restore ID
+sudo fieldops restore
 ```
 
-Take the ID of the last backup before the release. The backups after it are from the new version, and the old one cannot read them. When the script said that the app stops, this backup was made after the stop, and nothing between is missing.
+It shows all backups. Those of the new version are "too new for this version of the app", because the old one cannot read their database. When the newest one is too new, it changes nothing, and names the newest one that fits. Then use the second line once more with this ID: `sudo fieldops restore ID`. When the script had said before the release that the app stops, this backup was made after the stop, and nothing between is missing.
 
 ## When it breaks off
 

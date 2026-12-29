@@ -839,4 +839,22 @@ def test_the_list_and_a_folder_without_backups(
     made = place.make()
     (place.folder.path / "something else").mkdir()
     assert run(["backup", "list"], settings=place.settings) == 0
-    assert capsys.readouterr().out.count(made.backup.id) == 1
+    said = capsys.readouterr().out
+    assert said.count(made.backup.id) == 1 and "too new" not in said
+
+
+def test_one_of_a_newer_app_is_named_before_anything_stops(
+    place: Place, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """After ``fieldops back`` the old app has backups of a database that it does not know."""
+    old, new = place.make(), place.make()
+    path = place.folder.path / new.backup.id / "backup.json"
+    path.write_text(path.read_text().replace(new.backup.details["revision"], "9999"))
+    capsys.readouterr()
+
+    assert run(["backup", "list"], settings=place.settings) == 0
+    newest, before = capsys.readouterr().out.splitlines()
+    assert "too new for this version of the app (9999)" in newest and "too new" not in before
+    assert run(["restore", "newest", "--only-look"], settings=place.settings) == 1
+    assert old.backup.id in capsys.readouterr().err
+    assert run(["restore", old.backup.id, "--only-look"], settings=place.settings) == 0

@@ -450,6 +450,9 @@ restore() {
     has_backups || stop_with "There are no backups in $BACKUPS."
     # Otherwise this container would take the answer below.
     by_hand backup python -m app.commands backup list </dev/null || true
+    # Before anything stops: one of a newer version of the app cannot be used.
+    by_hand backup python -m app.commands restore "$wanted" --only-look </dev/null ||
+        stop_with "Nothing was changed. See guides/release.md, \"When there is no way back\"."
     if [ -z "${answer:-}" ]; then
         echo "Everything that was done after this backup will be gone: $wanted"
         read -rp "Read guides/restore-a-backup.md first. To go on, write: restore  " answer || true
@@ -939,7 +942,11 @@ back() {
     [ -n "$target" ] || stop_with "There is no version before $VERSION on this server."
     commit_of "$target" >/dev/null || stop_with "Git does not know $target. Nothing was changed."
     write_it_down "back-$target"
-    say "From $runs back to $target"
+    if [ -n "$kind" ] && [ "$runs" = "$target" ]; then
+        say "The change from $from to $to broke off ($kind). Back to $target"
+    else
+        say "From $runs back to $target"
+    fi
     [ -z "$(in_git status --porcelain --untracked-files=no)" ] ||
         stop_with "Somebody has changed files in $REPOSITORY. Take that back first. Nothing was changed."
     if ! docker image inspect "fieldops-app:$target" "fieldops-web:$target" >/dev/null 2>&1; then
@@ -1023,6 +1030,11 @@ main() {
     versions) show_versions ;;
     start)
         no_release_is_open
+        # Somebody can have looked at another version in this folder. This does nothing to files that
+        # somebody has changed.
+        if commit_of "$VERSION" >/dev/null && [ "$(commit_of HEAD)" != "$(commit_of "$VERSION")" ]; then
+            the_folder_is_as_it_was
+        fi
         check_settings || stop_with "Nothing was changed. Put this right, and do it again."
         start_all
         ;;

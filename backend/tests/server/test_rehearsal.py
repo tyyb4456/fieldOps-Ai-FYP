@@ -380,11 +380,15 @@ def test_4_a_version_without_a_way_back_and_the_backup_from_before(real: Real) -
     (back,) = blocks("release.md", "## The way back")
     assert "THERE IS NO WAY BACK" in real.copy_and_paste(back, code=1)
     (with_backup,) = blocks("release.md", "## When there is no way back")
-    look, checkout, restore = with_backup.splitlines()
-    lines = [one.split() for one in real.copy_and_paste(look).splitlines()]
-    newest = next(one[0] for one in lines if one and re.match(r"\d{8}T", one[0]))
+    # The new version has made a backup too, as it does every four hours.
+    real.copy_and_paste("sudo fieldops backup")
+    checkout, restore = with_backup.splitlines()
     real.copy_and_paste(checkout.replace("v1.0.0", "v1.1.0"))
-    said = real.copy_and_paste(restore.replace(" ID", f" {newest}"), typed="restore\n")
+    said = real.copy_and_paste(restore, code=1)
+    assert "too new for this version of the app" in said and "Nothing was changed" in said
+    fits = re.search(r"or the backup (\S+), which is older", said)
+    assert fits is not None
+    said = real.copy_and_paste(f"{restore} {fits[1]}", typed="restore\n")
     assert "Everything is back" in said
     assert (real.home / "version").read_text().strip() == "v1.1.0"
     _whole_way(real, "It is warm again.")
