@@ -581,9 +581,10 @@ write_it_down() { # everything from here on, also when the connection of the per
     local folder=${FIELDOPS_LOGS:-/var/log/fieldops}
     install -d -m 0700 "$folder"
     LOG=$folder/$(date -u +%Y%m%dT%H%M%SZ)-$1.log
-    # Ctrl+C and the end of the terminal are not for tee: it says how it ends.
+    # Ctrl+C and the end of the terminal are not for tee: without it, this script would end at its
+    # next word. A trap is not enough: Bash 5.3 (Ubuntu 26.04) gives Ctrl+C back to it.
     # Whoever reads it can go away (-p), and the lock of only_one is not for it.
-    exec > >(trap '' INT HUP && exec tee -p -a "$LOG" 9>&-) 2>&1
+    exec > >(exec setsid tee -p -a "$LOG" 9>&-) 2>&1
 }
 
 the_folder_is_as_it_was() {

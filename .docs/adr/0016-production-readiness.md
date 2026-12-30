@@ -605,6 +605,9 @@ The owner accepted the plan on 2026-12-29. This is the second pull request of th
   before. So the old version came back only half. The test with a broken API found it.
 - Backups that somebody had copied to a new server belonged to that person. Everything came back from them, but no new backup
   could be made. The rehearsal found it.
+- With Bash 5.3, as in Ubuntu 26.04, Ctrl+C ended the program that writes the log, although it was told to ignore it. Then
+  the script died in the middle of the release. CI found it, because its computers are newer. Now this program has a session of
+  its own, which Ctrl+C does not reach.
 - What asks the database took the answer that a person had typed for a later question. The test with typed answers found it.
 
 **Measured** on the cloud machine with 4 cores and 16 GB, 2026-12-29, with little data, and images of which only our own code was

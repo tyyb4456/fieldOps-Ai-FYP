@@ -2,9 +2,12 @@
 files promise each other. With a real server: ``tests/server/test_release.py``."""
 
 import json
+import os
 import re
+import signal
 import subprocess
 import sys
+import time
 from collections.abc import Iterable
 from datetime import timedelta
 from pathlib import Path
@@ -227,6 +230,38 @@ def test_the_migration_waits_for_a_backup_and_not_for_a_fault(
     done = subprocess.run(["bash", "-euc", script], check=False, capture_output=True)  # noqa: S603, S607
     assert done.returncode == code, done
     assert (tmp_path / "calls").read_text().count("call") == calls
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a server has Bash, and Windows may not")
+def test_the_log_goes_on_after_ctrl_c_and_without_a_terminal(tmp_path: Path) -> None:
+    """With Bash 5.3, Ctrl+C ended what writes the log, and at its next word the script died in the
+    middle of a release."""
+    script = f"""
+        FIELDOPS_LOGS={tmp_path}
+        {_function("write_it_down")}
+        write_it_down test
+        trap '' INT HUP
+        for number in 1 2 3 4 5 6 7 8; do echo "word $number"; sleep 0.25; done
+        echo "the end"
+    """
+    going = subprocess.Popen(  # noqa: S603
+        ["bash", "-euo", "pipefail", "-c", script],  # noqa: S607
+        stdout=subprocess.PIPE,
+        start_new_session=True,
+    )
+    assert going.stdout is not None
+    assert going.stdout.readline() == b"word 1\n"
+    os.killpg(going.pid, signal.SIGINT)
+    time.sleep(0.3)
+    os.killpg(going.pid, signal.SIGHUP)
+    going.stdout.close()
+    assert going.wait(20) == 0
+    (log,) = tmp_path.glob("*-test.log")
+    for _ in range(50):
+        if log.read_text().endswith("the end\n"):
+            return
+        time.sleep(0.1)
+    pytest.fail(log.read_text())
 
 
 def test_every_program_is_replaced() -> None:
