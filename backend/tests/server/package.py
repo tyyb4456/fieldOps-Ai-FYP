@@ -6,6 +6,7 @@ It has a name and folders of its own, and ports that nobody else uses. ``end`` t
 import json
 import os
 import shutil
+import signal
 import subprocess
 import time
 from collections.abc import Callable
@@ -113,6 +114,11 @@ def certificates(folder: Path, *names: str, days: int = 90) -> None:
 class Package:
     folder: Path
     name: str = "fieldops-test"
+    program: Path = SCRIPT
+    # None: whatever Git says about the folder of the program, as on a server.
+    version: str | None = VERSION
+    # For the script, and only from here on.
+    more: dict[str, str] = field(default_factory=dict)
     key: SigningKey = field(default_factory=SigningKey.new)
     # For ``Person``: what the server should have known.
     mistakes: list[str] = field(default_factory=list)
@@ -140,9 +146,11 @@ class Package:
             **{name: one for name, one in os.environ.items() if name in _FROM_OUTSIDE},
             "FIELDOPS_HOME": str(self.home),
             "FIELDOPS_PROJECT": self.name,
-            "FIELDOPS_VERSION": VERSION,
+            **({} if self.version is None else {"FIELDOPS_VERSION": self.version}),
             "FIELDOPS_COMPOSE": str(BACKEND / "tests" / "server" / "compose.yml"),
+            "FIELDOPS_LOGS": str(self.folder / "logs"),
             "OUTSIDE": str(self.outside),
+            "OUTSIDE_PROGRAM": str(BACKEND / "tests" / "server" / "outside.py"),
             "HTTP_PORT": str(HTTP_PORT),
             "HTTPS_PORT": str(HTTPS_PORT),
             # The signatures of the image are enough here.
@@ -150,6 +158,7 @@ class Package:
             "FIELDOPS_TRIES": "5",
             "FIELDOPS_LEAST_GB": "4",
             "FIELDOPS_BUILD_OPTIONS": BUILD_OPTIONS,
+            **self.more,
         }
 
     # --- The script -------------------------------------------------------------------------
@@ -157,7 +166,7 @@ class Package:
     def script(self, *words: str, given: str = "", check: bool = True, seconds: int = 900) -> str:
         """As a person would use it. Returns everything that it says."""
         done = subprocess.run(  # noqa: S603 - our own script
-            [str(SCRIPT), *words],
+            [str(self.program), *words],
             env=self.environment,
             input=given,
             stdout=subprocess.PIPE,
@@ -170,9 +179,23 @@ class Package:
             raise AssertionError(f"fieldops {' '.join(words)}: {done.returncode}\n{done.stdout}")
         return done.stdout
 
+    def begin(self, *words: str) -> subprocess.Popen[str]:
+        """In a group of its own, as a terminal has it. And it hears when the terminal closes: with
+        ``nohup`` before the tests, it would not, and nobody could notice what is wrong."""
+        return subprocess.Popen(  # noqa: S603 - our own script
+            [str(self.program), *words],
+            env=self.environment,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            start_new_session=True,
+            preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_DFL),
+        )
+
     def code(self, *words: str, given: str = "") -> tuple[int, str]:
         done = subprocess.run(  # noqa: S603 - our own script
-            [str(SCRIPT), *words],
+            [str(self.program), *words],
             env=self.environment,
             input=given,
             stdout=subprocess.PIPE,
@@ -230,7 +253,30 @@ class Package:
             self.write_secret(name, f"sk_live_made_up_{name}")
 
     def end(self) -> None:
-        self.script("compose", "--profile", "by-hand", "down", "-v", "-t", "2", check=False)
+        """Also what is left of a run that was stopped with force."""
+        mine = ("-q", "--filter", f"label=com.docker.compose.project={self.name}")
+        # Those without a name are not deleted with a container that got them from the one before.
+        used = '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}'
+        containers = self.docker("container", "ls", "-a", *mine).split()
+        volumes = self.docker("inspect", "-f", used, *containers).split() if containers else []
+        for kind, *delete in (
+            ("container", "rm", "-f", "-v"),
+            ("volume", "rm", "-f"),
+            ("network", "rm"),
+        ):
+            everything = ("-a",) if kind == "container" else ()
+            if found := self.docker(kind, "ls", *everything, *mine).split():
+                self.docker(kind, *delete, *found)
+        if volumes:
+            self.docker("volume", "rm", "-f", *volumes)
+
+    def forget_versions(self) -> None:
+        """The images of made-up versions. A tag never moves on a server, so the script does not
+        build one twice, and ``v1.1.0`` of another test would be taken for the one of this."""
+        for image in ("fieldops-app", "fieldops-web"):
+            for tag in self.docker("image", "ls", image, "--format", "{{.Tag}}").split():
+                if tag[:2] in {f"v{number}" for number in range(10)}:
+                    self.docker("image", "rm", "-f", f"{image}:{tag}")
 
     def write_secret(self, name: str, text: str) -> None:
         folder = self.home / "secrets"

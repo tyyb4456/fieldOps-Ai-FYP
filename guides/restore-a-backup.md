@@ -17,6 +17,8 @@ This guide is for whoever looks after the server. The first part is for a quiet 
 
 `sudo fieldops restore` asks before it does something. Read "First stop, and think" below before you answer. It stops the app, keeps the old database as `fieldops_old_...` and the old files as `old-...`, brings back the newest backup, waits until the old work is done, opens the app again, and makes a new backup. When it breaks off, the app stays stopped: read what it says, and use the same command again. For another backup than the newest: `sudo fieldops restore ID`.
 
+**The version of the app must fit.** A backup can only be brought back by the version that made it, or by a newer one. After `fieldops back` that matters: the backups since then have the database of the newer version. When it says that a backup is "too new for this version of the app", nothing was changed. Take the newer version: `sudo git -C /opt/fieldops checkout VERSION`, and once more `sudo fieldops restore`. `sudo fieldops versions` shows which ones were here.
+
 Afterwards read step 7: who has to be told what. The old database and files need as much space as the new ones. When everything is right, for example after a week, delete them:
 
 ```bash
@@ -38,7 +40,7 @@ sudo fieldops restore
 
 **The whole server is lost.** On the new one:
 
-1. Steps 1 and 2 of [Install a server](install-a-server.md), with the copy of your settings.
+1. Steps 1 and 2 of [Install a server](install-a-server.md), with the copy of your settings. Take the version that was on the lost server, or a newer one.
 2. Copy the backups to `/srv/fieldops/backups`, with the folder `erasures`.
 3. Put the key back, before anything else makes a new one:
 
@@ -80,6 +82,8 @@ All backups of the last 3 days stay, and after that the last one of each day for
 The folder `erasures` next to the backups has the requests of people whose data was deleted. **When you copy the backups to another place, copy it too.** Without it, a restore would bring this data back.
 
 ### Before each release
+
+On a server, `sudo fieldops release` does this by itself ([A new version](release.md)). Elsewhere:
 
 ```bash
 uv run python -m app.commands backup --before-release

@@ -1248,7 +1248,7 @@ They need no server, no account and no money.
 | F | Backup, restore test, migrations with much data | 11 to 14 | Built, with migrations 0038 and 0039 |
 | G | How long data is kept, and deleting on request | 6 | Built, with migrations 0040 to 0043 |
 | H | Load and failures | 15, 16 | Built, with migration 0044 |
-| I | Package for a server, release and rollback, runbooks, exit check | 10, 18, 19, 20 | The package is built, with migration 0045. Release and way back, the other guides, the rehearsal and the exit check follow in a second pull request |
+| I | Package for a server, release and rollback, runbooks, exit check | 10, 18, 19, 20 | Built, with migration 0045, in two pull requests: the package, and then release and way back, the guides, the rehearsal and the exit check |
 
 Instead of dashboards there is a command and a health check, and no infrastructure tracing (ADR 0016, decision 8).
 LLM tracing stays off, so its gate (§10.3) is not needed in this phase. Task 3 is done here with fake models. Real models
@@ -1266,6 +1266,64 @@ follow after development.
 ### Exit criteria
 
 Critical security, recovery, observability, and operational controls are implemented and verified. Any remaining risk is documented and formally accepted by the responsible owner.
+
+### Exit check (2026-12-29)
+
+No real email was sent, no real model was called, and there is no server yet. "On a server" means: the real script, the real
+images and twelve containers on one computer, with a stand-in for Clerk and Resend.
+
+| Task | Result | Shown by |
+|---|---|---|
+| 1. Access and tenant isolation | Met | `test_access_matrix.py`, `test_authorization_guards.py`, `test_tenant_isolation.py` |
+| 2. AI tools and permissions | Met | `test_switches.py`, `test_attacks.py` |
+| 3. Prompt injection and adversarial evaluations | Met with fake models. With real ones: open | `test_attacks.py`; ADR 0010 has the only real run |
+| 4. Limits and abuse | Met | `test_limits.py`, `limits.spec.ts`, the limits of the proxy in `test_package.py` |
+| 5. Secrets and their replacement | Met | `test_config.py`, `test_package.py::test_new_passwords_count_after_a_start`, `test_rehearsal.py::test_5_new_secrets`, `guides/replace-a-secret.md` |
+| 6. Storage | Met | `test_files.py`, `test_file_checks.py`, `test_scanners.py`, the real ClamAV in `test_package.py` |
+| 7. Audit | Met | `test_audit_coverage.py`, `test_audit_protection.py`, `test_package.py::test_the_app_cannot_switch_off_the_protection_of_the_audit` |
+| 8, 9, 10. Logs, state, alerts, runbooks | Met. No dashboards and traces (ADR 0016, decision 8). Nobody is told of an alert yet | `test_logs.py`, `test_background_state.py`, `guides/when-something-is-wrong.md` |
+| 11, 12, 13. Backups, restore test, RPO and RTO | Met while the disk is alive: 6 hours and 4 hours | `test_backup.py`, `test_restore_round.py`, `test_package.py::test_everything_is_lost_and_comes_back` |
+| 14. Migrations | Met | `test_migration_rules.py`, `test_migrate.py` |
+| 15. Load | Met: 200 people with 200,000 complaints | Doc 11 §14.4, measured by hand |
+| 16. Failures of queues and workflow | Met | `tests/integration/failures`, `tests/integration/proof` |
+| 17. Scans | Met, with one exception that has a reason | `.github/workflows/scans.yml` |
+| 18. Way back, or forward | Met | `test_release.py`: with the real version before, while people work, and broken off at every step |
+| 19. Rehearsal of a release | Met | `test_rehearsal.py`: the commands of the guides, word for word |
+| 20. Incident response and who decides | Met, but the names are empty | `guides/incident.md` |
+
+Doc 11 §26 has the definition of "ready for production" point by point.
+
+**The rehearsal** ran on an empty computer in this order: install, first organization, imports, invitations, a whole complaint;
+release, back, and forward again; a version without a way back, and the backup from before; new secrets; the first 15 minutes
+of a bad day; everything lost, and brought back on an empty place.
+
+It took 21 minutes, and only the parts that need a person outside of it were made up: Clerk, the certificate, and the address of
+the repository. It found three mistakes, which are repaired: backups that somebody has copied to a new server belonged to that
+person, so no new one could be made; a guide asked for the state directly after a start, when it is still `critical`; and `jq`,
+which the guides use, was missing in the list of what a server needs. CI runs it for every pull request.
+
+**Not shown, because there is no server or no account:** a certificate from Let's Encrypt, the sign-in of the real Clerk behind
+our proxy, a real email, a restart of the whole computer, the copy of the backups in another place, and the measurements for
+real manuals. They are in the list "After development is complete" below.
+
+**Risks that the owner has to accept, or to close before real customers come.** The exit criteria are met when the owner has
+accepted those with "To accept". Accepted on: ____________
+
+| | Risk | What makes it smaller | Before real customers? |
+|---|---|---|---|
+| 1 | One server and one disk. When the disk is lost, everything is lost | A copy of `/srv/fieldops/backups` in another place, every day (point 7 below) | **Must be closed** |
+| 2 | Nobody is told when something breaks. Somebody has to look | A check from outside that asks `/health/background` every five minutes (point 7) | **Must be closed** |
+| 3 | The parts that need a real server were never tried | One release, way back and restore on a server for trying things (point 7) | **Must be closed** |
+| 4 | The licence, and the questions for a lawyer, are open | Points 1 and 4 below | **Must be closed** |
+| 5 | The assistant was not evaluated enough with a real model, and its results were below the target | The chat stays off. The form does everything (point 10) | Closed while the chat is off |
+| 6 | The names and phone numbers for a bad day are missing | Fill in the list in `guides/incident.md` | **Must be closed** |
+| 7 | Up to 6 hours of work can be lost, and the app can be away for up to 4 hours | More would need a second server | To accept |
+| 8 | Whoever is root on the server, or may use Docker, can read and change everything, also the audit | As few people as possible, and new secrets when one leaves | To accept |
+| 9 | Nobody looks for weak points in the images: Python, nginx, PostgreSQL, Redis, ClamAV. They get new versions only by hand | A scan of the images (point 7), and the newest images with each release | To accept until then |
+| 10 | A version can have no way back but a backup, and then the app stops for some minutes | The script says so before, and makes a second backup after the stop | To accept |
+| 11 | An organization that leaves cannot be deleted. A name in other words, or a person in a photo, is not found by a deletion on request | An admin looks for them by hand (`guides/delete-data.md`) | To accept, after the lawyer |
+| 12 | A question in Urdu finds the right page of a manual in 56 of 80 cases, when the model writes the search | The search page itself is in English | To accept |
+| 13 | On GitHub, `main` is not protected, and secret scanning and Dependabot alerts are off | Three switches that only the owner can turn on | **Must be closed.** It costs nothing |
 
 ### After development is complete
 

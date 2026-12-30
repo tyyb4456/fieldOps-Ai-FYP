@@ -549,6 +549,83 @@ and the second one is release and way back, the other guides, the rehearsal and 
 - The tag `pgvector/pgvector:pg17` moves. A newer image can bring a new version of `vector`. The old one goes on working,
   until somebody uses `ALTER EXTENSION vector UPDATE` in the database and in the template.
 
+### Part I as built: release, way back, guides
+
+The owner accepted the plan on 2026-12-29. This is the second pull request of the part, and the last work of Phase 12.
+
+**A new version**
+
+146. **A version is a tag of Git,** and `fieldops release VERSION` brings it. The old script on the server only gets the new
+     one, and hands over to it. Only the new one knows which containers, settings and secrets the new version has. It works from
+     a copy in `/etc/fieldops/next...`, so the folder of the app stays as it is until the programs are exchanged.
+147. **Six steps, and nothing has changed before the fourth:** look, build, backup, database, programs, check. The settings of
+     each program can only be looked at with its new image, so that comes directly after the build, and still changes nothing.
+148. **Each migration after 0045 says which app works with it** (`oldest_app`, Doc 03 §13). It names the oldest one and not only
+     yes or no. So a server that jumps over a version, or goes back twice, is judged rightly. The workflow, the library of its
+     checkpoints, and the messages to the workers must have the same version too. Both images are asked, and the old one gets the
+     question over its standard input, because it may not know it. What nobody knows is no yes.
+149. **Without a way back the script says so before the backup,** asks, and stops the app for the change of the database. First
+     nobody sends new work, then the workers end what is there. Then there is a **second backup**. The first one was made while
+     people worked, and going back to it would lose what they did until the stop.
+150. **Whoever gets work is new before whoever sends it:** the pages, the workers, the dispatcher and beat, then one API after
+     the other. A worker throws a task away that it does not know. On the way back it is the other way round, and before the old
+     workers come, the new ones end what is in the queues.
+151. **PostgreSQL, Redis, ClamAV and the proxy are left alone** when nothing about them is new. Exchanging the proxy would send
+     everybody away for some seconds.
+152. **The check asks each program for a sign of life** from after the change. Docker thinks that a worker runs which ends again
+     and again, or does nothing, and the alerts wait up to five minutes. Then the state after two minutes: only what is critical
+     now and was not before counts. When the check fails, the old version comes back by itself.
+153. **From the change of the database on, it goes to its end,** also when the connection is closed or somebody presses Ctrl+C.
+     Everything that it says is in `/var/log/fieldops`. Before each step it writes down what it is doing. When the computer goes
+     away in the middle, `fieldops release` with the same version goes on, and `fieldops back` goes back. `start` and `install`
+     refuse until one of them was done.
+154. **The last three versions stay on the server,** and what is in use. `fieldops install` no longer brings a new version to a
+     server where people work: it knows none of the steps above.
+155. **CI tries the real version before.** `test_release.py` installs the newest tag, or without one what was on `main` before the
+     pull request, releases this version on it, and goes back, while people work. So a pull request that breaks the way back, and
+     does not say so, fails.
+156. **A new key for the backups** is made by `fieldops secret new backup`, and `forget backup` takes the old one away after 30
+     days, not earlier. Before, somebody had to change this file by hand, and a mistake there means that no backup can be read.
+
+157. **A restore looks first whether this version of the app can read the backup.** After `fieldops back`, or after a release that
+     broke off, the newest backups can have a newer database. Before, it said so only when the app was stopped and the old
+     database had another name. Now it changes nothing, and names the newest backup that fits.
+
+**Guides**
+
+158. **The owner decides** in an incident. Whoever looks after the server may stop something from getting worse without asking.
+     `incident.md` has empty lines for names, and the owner fills them in before the first real customer. Every runbook that Doc
+     11 §23 names has a place now, and tests look whether the commands and the questions to the database in the guides exist.
+     CI also runs the commands of the guides word for word, from the first installation to a server that is lost and comes back
+     (`test_rehearsal.py`).
+
+**Found and repaired on the way**
+
+- A script that puts things right after an error runs in a trap of Bash, and there a bare `return` gives back the error from
+  before. So the old version came back only half. The test with a broken API found it.
+- Backups that somebody had copied to a new server belonged to that person. Everything came back from them, but no new backup
+  could be made. The rehearsal found it.
+- With Bash 5.3, as in Ubuntu 26.04, Ctrl+C ended the program that writes the log, although it was told to ignore it. Then
+  the script died in the middle of the release. CI found it, because its computers are newer. Now this program has a session of
+  its own, which Ctrl+C does not reach.
+- What asks the database took the answer that a person had typed for a later question. The test with typed answers found it.
+
+**Measured** on the cloud machine with 4 cores and 16 GB, 2026-12-29, with little data, and images of which only our own code was
+new:
+
+| What | Result |
+|---|---|
+| A release, until everything is new | 70 seconds, of them 43 for the programs. Then 2 minutes of checking |
+| People who work meanwhile, four without a pause | 259 complaints from the report to the end. None of 1,683 further requests was refused. The longest time without an answer was 0.4 seconds |
+| The way back to the real version before | 65 seconds, and the check. 252 complaints, none of 1,642 requests refused, 0.3 seconds |
+| A new API that does not start | Noticed after 13 seconds, and the old version runs again 40 seconds later. 53 complaints meanwhile, nobody was refused |
+| A version without a way back | The app is away for about 20 seconds |
+| Everything of `test_release.py` | 28 minutes |
+
+New packages take some minutes more to build. With 200,000 complaints the backup with its
+test takes 3 minutes (Part F). People notice nothing of it. But for a version without a way back, the second backup is part of
+the time without the app, and there it took 42 seconds.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |
@@ -598,6 +675,11 @@ and the second one is release and way back, the other guides, the rehearsal and 
 | Secrets in the environment | Usual | Everybody who may look at a container reads them | Decision 129 |
 | A container that starts others again when they hang | Works for all | Needs the socket of Docker, and whoever has it is root | Decision 132 |
 | The numbers of the API in Redis | No table | Nothing is known when Redis is away | Decision 142 |
+| `git pull` and `fieldops install` for a new version | No new command | No backup, no way back, and the app is away | Decision 146 |
+| Two complete servers, and the proxy changes between them | The app is never away | Twice the memory, and still one database | Too much for one server; one API after the other is enough |
+| `alembic downgrade` for the way back | The database is as before | It deletes data, for example all checkpoints | Doc 03 §13 |
+| A migration says only yes or no | Simpler | Wrong for whoever jumps over a version | Decision 148 |
+| A release without a check of its own | Quicker | Docker thinks that a worker runs which does nothing | Decision 152 |
 | Another version of kombu | Its fault may be repaired there | No newer one was tried, and it needs its own tests | Decision 123 |
 
 ## Consequences
@@ -630,7 +712,11 @@ and the second one is release and way back, the other guides, the rehearsal and 
   enough to switch off the protection of the audit.
 - **Negative / risks:** one server and one disk: when they are away, the app is away. Whoever is root there can do everything.
   The proxy and its certificates need a new image when nginx has a weak point, and nobody is told of that yet.
-- **Follow-up work:** the second half of Part I, and the list "After development is complete" in Doc 12.
+- **Positive:** a release needs one command, and people notice nothing of it. When it fails at any step, the old version runs.
+- **Negative / risks:** somebody has to write `oldest_app` in each migration, and can be wrong. The rules of Doc 03 §13 and the
+  test with the real version before find most of it, but only for one version back. CI needs about 25 minutes more, next to
+  the others.
+- **Follow-up work:** the list "After development is complete", and the risks in the exit check of Phase 12, both in Doc 12.
 
 ## Documents updated
 
@@ -730,3 +816,13 @@ For Part I, the package:
 - `README.md`, `CLAUDE.md`, `backend/.env.example`, the new `guides/install-a-server.md`, `guides/restore-a-backup.md`,
   `guides/when-something-is-wrong.md`.
 - `00_changelog.md` — revision 2.59.
+
+For Part I, releases and guides:
+
+- Doc 03 §13 — `oldest_app`.
+- Doc 06 §14, Doc 08 §7 — another version of the graph or of a message.
+- Doc 11 §8.4, §15.4, §22, §23, §24, §26 — as built, and the definition of done point by point.
+- Doc 12 — the exit check of Phase 12.
+- `README.md`, `CLAUDE.md`, `CONTRIBUTING.md`, the new `guides/release.md`, `guides/replace-a-secret.md` and
+  `guides/incident.md`, and `guides/install-a-server.md`, `guides/restore-a-backup.md`, `guides/when-something-is-wrong.md`.
+- `00_changelog.md` — revision 2.60.

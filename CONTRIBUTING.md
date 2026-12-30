@@ -10,7 +10,7 @@
   - `docs/<short-name>`
   - `spike/<name>` — Phase 0.5 prototypes, code under `spikes/` only
 - Squash-merge pull requests. Delete the branch after merging.
-- Tag releases `vMAJOR.MINOR.PATCH` once staging deploys start.
+- A version for a server is a tag `vMAJOR.MINOR.PATCH` on `main` ([guides/release.md](guides/release.md)). A tag never moves.
 
 ## Commit messages
 
@@ -27,7 +27,7 @@
 - Every protected use case checks authorization and tenant scope (Doc 04). Actor and organization come from the trusted context, never from request bodies or model output.
 - Ruff and mypy (strict) must pass. Prefer explicit types over `Any`.
 - New tables come with an Alembic migration. Migrations are never edited after they are merged.
-- A migration must not stop people who work, nor the version of the app that is still running (Doc 03 §13).
+- A migration must not stop people who work, nor the version of the app that is still running (Doc 03 §13). It says with `oldest_app` which version still works with it.
 
 **Frontend**
 - Layout follows Doc 10 §5. Route modules are thin; logic lives in `src/features/`.

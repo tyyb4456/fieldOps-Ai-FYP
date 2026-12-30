@@ -36,18 +36,52 @@ The state shows one alert for one problem. For example, without Redis it says no
 
 **No alert** is given for normal waiting: an event for a later time, a workflow that waits for a person, and what is switched off. The command shows these as information.
 
+**Did it begin with a new version?** `sudo fieldops versions` shows which one runs, and `sudo fieldops back` brings the one before: [A new version, and the way back](release.md). **Has somebody seen or done what they should not?** Then go on with [When something bad has happened](incident.md).
+
 Nothing is lost while something is away. The work waits in the database and goes on by itself. When Redis has lost its messages, a regular job sends them again after at most 40 minutes. Only when the database or the files themselves are lost, `restore-a-backup.md` is the way.
 
 ## The app is slow, or says that many people use it
 
 The alert is `api_slow`. People see "Many people are using the app right now", or wait for seconds.
 
-1. **Is it the number of people?** Look at the load of the processors (`top`, or the Task Manager). One process of the API can use one processor, and serves about 100 people who have the app open. A server has two, for 200 people. A third one needs a place in `infra/server/compose.yml` (beside `api-2`), in the list of `infra/server/web/nginx.conf`, and in `PROGRAMS` of `infra/server/fieldops`. Not `uvicorn --workers`: there one process gets nearly everybody.
+1. **Is it the number of people?** Look at the load of the processors (`top`, or the Task Manager). One process of the API can use one processor, and serves about 100 people who have the app open. A server has two, for 200 people. A third one needs a place in `infra/server/compose.yml` (beside `api-2`), in the list of `infra/server/web/nginx.conf`, and in `PROGRAMS` and `APIS` of `infra/server/fieldops`. That is a change of the app, so it comes as a [new version](release.md). Not `uvicorn --workers`: there one process gets nearly everybody.
 2. **Is it one page?** The log has a line for each request with `route` and `duration_ms`. When always the same route is slow, that is a fault of the app. Report it with the route.
 3. **Is it the chat?** Eight answers for each process are written at the same time, and the others wait in line. `AGENTS_OFF` in the README switches the assistant off, and the forms still work.
 4. **Is it the database?** When requests end with 503 and the log says "requests get no answer from the database", go on with `database_away`.
 
 Restarting does not help against too many people. `GET /health/live` answers at once also with much to do, so a watchdog may restart the API only when this check fails.
+
+## Problems without an alert
+
+### The assistant does not answer
+
+People see that it is not available, or its answers break off. The rest of the app works, and the forms can do everything that the assistant can.
+
+1. **Is it only one person?** Each has limits for messages and tokens in a day. The app says so to them.
+2. **Is it the provider of the model?** Look at its page about its state, and search the log for how the answers ended: `sudo fieldops logs api-1 -S -1h | grep -i model`, and the same for `api-2`. With `LLM_RESERVE_MODEL` in the settings, a second model of the same provider answers when the first one is away.
+3. **Is it the money or the key?** Look at the account at the provider. A new key: [Replace a secret](replace-a-secret.md).
+4. **It takes longer than a day?** Switch the chat off with `CHAT_RESPONDER=off` in the settings and `sudo fieldops start`. Then nobody waits for something that does not come. The investigation before an assignment needs nothing: without a model it writes down what the database knows, and the work goes on.
+
+### The assistant does something wrong
+
+Switch off only what is wrong: "The first 15 minutes" in [When something bad has happened](incident.md).
+
+### Work waits for long, and there is no alert
+
+The workers run, and there is only very much to do, for example after a large import. `sudo fieldops state` shows under "Waiting" how much. Look again after ten minutes: when the number goes down, wait. When it does not, look at `sudo fieldops logs general -S -10m`, and for complaints at `workflow`. A task that hangs is ended after ten minutes and tried again.
+
+### Complaints wait for an admin
+
+This is no fault of the app, so it gives no alert. The admins see the oldest first under "Reviews". When there are too many, another admin has to help: an admin invites them in the app.
+
+### Somebody cannot add or open a file
+
+| What they see | Why |
+|---|---|
+| "Too large", or "not possible" when they add it | Photos and PDF files up to 10 MB, 20 for each complaint. A PDF with a password does not pass |
+| "Being checked", for longer than some minutes | The virus scanner: `scanner_away`, `signatures_old` or `queue_without_worker` below |
+| Nobody can add anything, and there are errors | The disk is full (`disk_full`), or the folder of the files cannot be written. `sudo fieldops compose exec general sh -c 'touch /data/files/current/.try && rm /data/files/current/.try'` must say nothing. If it says "Read-only file system", the disk has a fault: make a copy of the backups first, and then call the provider of the server |
+| "This item was not found" | `files_missing` below |
 
 ## The alerts
 
@@ -271,7 +305,7 @@ Warning when less than 15% or 10 GB are free, critical below 5% or 3 GB.
 
 **Do first.** `df -h` shows the disks, and `sudo du -xh /var/lib/docker /srv /var/log --max-depth=2 | sort -h | tail` what is large. Then, in this order:
 
-1. Old images: `sudo docker image prune -a --filter until=720h` keeps what is used. An older version of the app then has to be built again before somebody can go back to it.
+1. What Docker keeps for building: `sudo docker builder prune`. The next release then takes some minutes longer. The images of the last three versions stay for the way back, and older ones go by themselves.
 2. Copy the older backups to another place. They go by themselves after 30 days. **Never delete files in the volumes of Docker by hand.**
 3. Old data: is the deletion switched on? See `delete-data.md`.
 4. A larger disk. Photos need the most: about 35 GB in two years for 100 complaints a month, and the backups the same again.
@@ -284,7 +318,7 @@ Critical after 2 minutes.
 
 **What it means.** No process of the API runs, or none reaches the database. Nobody can work.
 
-**Do first.** On a server: `sudo fieldops logs api-1 -n 50` says why it ended. "was not started" is followed by the setting that is wrong. After a repair: `sudo fieldops start`. When it does not come back after a new version, `sudo fieldops state` and the last lines of `api-1` are what somebody needs who helps you.
+**Do first.** On a server: `sudo fieldops logs api-1 -n 50` says why it ended. "was not started" is followed by the setting that is wrong. After a repair: `sudo fieldops start`. When it does not come back after a new version: `sudo fieldops back`.
 
 **It is over when** a process of the API was seen some seconds ago.
 
@@ -297,7 +331,7 @@ Warning when more than 5% of the requests of 5 minutes fail, critical above 25%.
 **Do first.** See which code it is: `sudo fieldops logs api-1 -S -10m | jq -r 'select(.status >= 500) | [.route, .status, .error_code] | @tsv' | sort | uniq -c`, and the same for `api-2`.
 
 - `SERVICE_UNAVAILABLE`: something does not answer. Look for "requests get no answer from the database", "clerk request failed", or another alert.
-- `INTERNAL_ERROR`: a fault of the app. The line "unhandled error" with the same `request_id` has its place in the code. Report it. When it began with a new version, think about going back.
+- `INTERNAL_ERROR`: a fault of the app. The line "unhandled error" with the same `request_id` has its place in the code. Report it. When it began with a new version, think about going back: `sudo fieldops back`.
 
 **It is over when** 5 minutes have passed without so many of them.
 
