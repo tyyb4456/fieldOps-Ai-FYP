@@ -1192,3 +1192,11 @@ The second half of Part I of Phase 12 (ADR 0016, decisions 146 to 158). No migra
 | Replacing the key of the backups is a command; before, somebody had to change its file by hand | 11 §8.4, ADR 0016 |
 | CONTRIBUTING said that versions get a tag "once staging deploys start". Now every version for a server has one | CONTRIBUTING |
 | Phase 12 is complete: the exit check, the risks to accept, and Doc 11 §26 point by point | 12, 11 §26 |
+
+## Revision 2.61 -- Pages last in a release, later
+
+Only a plan: nothing is built yet.
+
+| Decision | Where |
+|---|---|
+| In a release the pages will come last, and on the way back first. The owner accepted it, to be built after Phase 13 | 12 (Phase 13), ADR 0016 (decision 159) |

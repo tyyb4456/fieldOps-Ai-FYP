@@ -599,6 +599,12 @@ The owner accepted the plan on 2026-12-29. This is the second pull request of th
      CI also runs the commands of the guides word for word, from the first installation to a server that is lost and comes back
      (`test_rehearsal.py`).
 
+**Decided afterwards**
+
+159. **The pages come last in a release, from after Phase 13 on.** The owner accepted this on 2026-12-30. It changes decision 150,
+     which holds until then. The API only gets additions, so old pages work with a new API, but a new page may need something
+     that the old API does not have. Today that gap is about 40 seconds. What to build is in Doc 12, Phase 13, "After Phase 13".
+
 **Found and repaired on the way**
 
 - A script that puts things right after an error runs in a trap of Bash, and there a bare `return` gives back the error from

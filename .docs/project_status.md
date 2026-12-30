@@ -2,15 +2,15 @@
 
 Where the project stands, for whoever continues it. Update it at the end of each part. Keep it short: the design is in Documents 01 to 12, decisions are in the ADRs, and history is in the changelog.
 
-Last update: 2026-12-29
+Last update: 2026-12-30
 
 ## Now
 
-- Phases 0 to 11 are complete, and everything of Phase 12 is built. The last work of it (releases, the guides, the rehearsal and the exit check) is on `feat/p12i-release`.
+- Phases 0 to 11 are complete, and everything of Phase 12 is built. The last work of it (releases, the guides, the rehearsal and the exit check) is merged to `main`.
 - **Phase 12 ends when the owner has accepted the risks** in its exit check (Doc 12, Phase 12). There is a line for the date.
 - **Development is complete**, except for the chat only for questions about manuals. What comes now is a decision of the owner: the list "After development is complete" (Doc 12, Phase 12), and the risks to accept or to close in the exit check there.
-- **The first version:** after the merge, the owner makes the tag `v1.0.0` (`guides/release.md`, "Give it a name"). Without a tag there is nothing to install or to release.
-- Next free numbers: migration `0046`, ADR `0017`, decision `159` in ADR 0016, changelog revision `2.61`.
+- **The first version:** when CI is green on `main`, the owner makes the tag `v1.0.0` (`guides/release.md`, "Give it a name"). Without a tag there is nothing to install or to release.
+- Next free numbers: migration `0046`, ADR `0017`, decision `160` in ADR 0016, changelog revision `2.62`.
 
 ## Phases
 
@@ -42,6 +42,10 @@ The owner thinks about these only then. The whole list, with what to consider, i
 - The chat only for questions about manuals.
 - What costs money or needs an account: a server, a domain, one real email, and the evaluation with a paid model.
 
+## After Phase 13
+
+- **The pages last in a release** (accepted by the owner on 2026-12-30). Until then new pages talk to the old API for about 40 seconds. What to build is in Doc 12, Phase 13, "After Phase 13".
+
 ## Left by Phase 11
 
 - Nobody is told when an import has ended, or that a customer has answered a question. Neither was in the plan of Phase 11 (ADR 0015).
@@ -61,7 +65,6 @@ The owner thinks about these only then. The whole list, with what to consider, i
 - **Switches on GitHub that only the owner can turn on:** protection of `main` (CONTRIBUTING says that it is protected, but on 2026-12-29 it was not), secret scanning, and Dependabot alerts.
 - **Before a server is used:** the list in Doc 12, Phase 10, "Open before a server is used".
 - **The list of names in `guides/incident.md` is empty.** The owner fills it in before the first real customer.
-- **The new pages come first in a release** and the new API last, so for about a minute new pages talk to the old API. The contract only gets additions, so at most something new does not work yet. Pages at the end would close this gap: a question to the owner.
 - **The backups are on the disk of the server** until there is a copy in another place (after development). When that disk is lost, everything is lost.
 - **Old data is only counted** until somebody switches the deletion on (`guides/delete-data.md`). On a server this belongs to the first setup.
 - **Audit entries from before migration 0040 can have names and typed reasons,** and nobody can delete them for 36 months. So real customers must not come before it.

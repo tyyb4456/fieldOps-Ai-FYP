@@ -1402,6 +1402,18 @@ Validate the product with a limited group and real operational scenarios before 
 
 Critical workflows are usable in the intended environment, major risks have been addressed, and the product owner has evidence to decide whether to expand rollout.
 
+### After Phase 13
+
+Accepted by the owner, and not built before the pilot is over.
+
+1. **The pages come last in a release** (accepted on 2026-12-30, ADR 0016, decision 159). Today `fieldops release` publishes the
+   new pages first and exchanges the APIs last. So for about 40 seconds new pages talk to the old API, and something new may not
+   work yet. To build:
+   - `exchange_forward` in `infra/server/fieldops`: workers, dispatcher and beat, the APIs, and then the pages.
+   - `exchange_back`: the old pages first, and then the rest as today. Otherwise the new pages would talk to the old API there.
+   - The order in `test_releases.py`, and a test that new pages never meet an old API. Doc 11 §24, ADR 0016 and `guides/release.md`.
+   - No migration, no new package, and nothing for the owner to run.
+
 ---
 
 ## 5. Critical dependency graph
