@@ -1200,3 +1200,14 @@ Only a plan: nothing is built yet.
 | Decision | Where |
 |---|---|
 | In a release the pages will come last, and on the way back first. The owner accepted it, to be built after Phase 13 | 12 (Phase 13), ADR 0016 (decision 159) |
+
+## Revision 2.62 -- A livelier look, the base
+
+The first of five parts (ADR 0017). One new package, `@fontsource-variable/gabarito`. No migration, and no change to the API.
+
+| Decision | Where |
+|---|---|
+| Each role has a color, and a phone has a floating navigation of glass | 10 §15, ADR 0017 |
+| Glass is never behind text to read, and amber keeps its one meaning | 10 §15, ADR 0017 |
+| Headings use Gabarito | 10 §15, ADR 0017 |
+| The drawings of equipment and the pipe that shows progress are there, and used from the next part on | 10 §15, ADR 0017 |

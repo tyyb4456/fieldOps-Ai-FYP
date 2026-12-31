@@ -24,7 +24,7 @@ export function SegmentedFilter<Value extends string>({
           onClick={() => onChange(value)}
           className={cn(
             'min-h-11 flex-1 rounded-md px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-9',
-            chosen === value ? 'bg-background font-medium shadow-sm' : 'hover:bg-background/60',
+            chosen === value ? 'bg-card font-medium shadow-sm' : 'hover:bg-card/60',
           )}
         >
           {name}

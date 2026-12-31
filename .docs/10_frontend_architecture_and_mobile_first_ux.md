@@ -745,6 +745,13 @@ Establish a small design system:
 
 The main color is a deep petrol, used for navigation and main actions. Amber (`attention`) is only for what waits for the person, so that it keeps its meaning. Buttons are at least 44px high on a phone.
 
+The look follows ADR 0017:
+- Each role has a color (`area`): customers aqua, technicians orange, admins blue. It marks the current page, and the background has a light tint of it. `data-area` on the shell chooses it.
+- `glass` is only for the navigation of a phone and what a person presses or slides, never behind text to read.
+- Headings use Gabarito (`font-heading`), everything else Geist.
+- `EquipmentPicture` draws the equipment by words in the name of its type. The name always stands beside it.
+- `ProgressPipe` shows how far a repair is. A new status needs a place in `features/complaints/progress.ts`. The status always stands beside it in words.
+
 Do not hardcode arbitrary colors and spacing in every feature. Tokens are CSS variables in `src/index.css` exposed to Tailwind through `@theme` (the shadcn/ui convention), and utility classes reference them (`bg-primary`, `text-muted-foreground`). Component styling must remain consistent across role-specific shells.
 
 ## 16. Security and privacy on the frontend
