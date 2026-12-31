@@ -43,7 +43,7 @@ export function VersionCard({ documentId, version, published }: VersionProps) {
     version.status !== 'quarantined'
   const dialog = { documentId, version, onClose: () => setOpen(null) }
   return (
-    <li className="flex flex-col items-start gap-3 rounded-lg border bg-card p-4">
+    <li className="flex flex-col items-start gap-3 rounded-2xl border bg-card p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="font-semibold wrap-anywhere">{name}</h3>
         {/* A screen reader says it when a job comes to its end. */}

@@ -69,7 +69,7 @@ export function DuplicatePrompt({
             {candidates.map((candidate) => {
               const { complaint_id: id, display_reference: reference, allowed_actions } = candidate
               return (
-                <li key={id} className="rounded-lg border bg-card p-4 text-card-foreground">
+                <li key={id} className="rounded-2xl border bg-card p-4 text-card-foreground">
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                     <h3 className="font-medium">{reference}</h3>
                     <StatusBadge {...STATUS[candidate.status]} />

@@ -87,7 +87,7 @@ export function CustomerFilter({ value, onChange }: CustomerFilterProps) {
         <Button
           variant="outline"
           aria-label={`Customer: ${current}`}
-          className="min-w-0 flex-1 justify-start border-input font-normal"
+          className="min-w-0 flex-1 justify-start rounded-lg border-input font-normal"
           onClick={() => setOpen(true)}
         >
           <span className="truncate">{current}</span>

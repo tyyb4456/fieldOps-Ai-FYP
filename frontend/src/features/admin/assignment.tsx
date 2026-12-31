@@ -40,7 +40,7 @@ export function Assignment({
           </p>
         ))}
         {eligible.length === 0 ? (
-          <div className="flex flex-col gap-2 rounded-lg border border-dashed p-6">
+          <div className="flex flex-col gap-2 rounded-2xl border border-dashed bg-card p-6">
             <p className="font-medium">Nobody can take this job now</p>
             <p className="max-w-prose text-muted-foreground">
               Below you see why. The job waits here until somebody is free again: for example when
@@ -53,7 +53,7 @@ export function Assignment({
             {eligible.map((technician) => (
               <li
                 key={technician.technician_id}
-                className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-start sm:justify-between"
+                className="flex flex-col gap-3 rounded-2xl border bg-card p-4 sm:flex-row sm:items-start sm:justify-between"
               >
                 <div className="min-w-0">
                   <h3 className="font-medium wrap-anywhere">
@@ -79,7 +79,7 @@ export function Assignment({
       </Section>
       {not_eligible.length > 0 && (
         <Section title="Who cannot do it">
-          <ul className="divide-y rounded-lg border">
+          <ul className="divide-y rounded-2xl border bg-card">
             {not_eligible.map((technician) => (
               <li key={technician.technician_id} className="px-4 py-3">
                 <h3 className="font-medium wrap-anywhere">{technician.name}</h3>

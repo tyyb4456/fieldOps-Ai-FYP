@@ -5,6 +5,7 @@ import { LoadMore } from '@/components/load-more'
 import { SearchField } from '@/components/search-field'
 import { QueryState } from '@/components/states'
 import { assetFacts } from '@/features/complaints/words'
+import { EquipmentPicture } from '@/features/equipment/picture'
 import type { Schemas } from '@/lib/api/client'
 import { useOwnAssets } from './queries'
 import { NOT_LISTED, type Report } from './report'
@@ -36,6 +37,7 @@ export function AssetPicker({ control, first, onChange }: AssetPickerProps) {
       value={value}
       title={title}
       detail={detail}
+      picture={asset && <EquipmentPicture type={asset.type_name} />}
       checked={field.value === value}
       onChange={() => choose(value, asset)}
       onBlur={field.onBlur}

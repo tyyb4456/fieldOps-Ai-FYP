@@ -18,6 +18,8 @@ interface RecordListProps<Item> {
   link: (item: Item) => { to: string; text: string }
   linkTitle: string
   columns: Column<Item>[]
+  /** A drawing before the link. */
+  picture?: (item: Item) => ReactNode
   /** Below the link, on a phone. */
   card: (item: Item) => ReactNode
 }
@@ -27,26 +29,32 @@ const COVER = 'font-medium outline-none after:absolute after:inset-0'
 
 /** A table where there is room, and cards on a phone (Doc 10 §6.2). */
 export function RecordList<Item>(props: RecordListProps<Item>) {
-  const { label, items, keyOf, link, linkTitle, columns, card } = props
+  const { label, items, keyOf, link, linkTitle, columns, picture, card } = props
   if (!useIsWide()) {
     return (
       <ul aria-label={label} className="flex flex-col gap-3">
         {items.map((item) => (
           <li
             key={keyOf(item)}
-            className={cn('relative rounded-lg border bg-card p-4 hover:border-primary/50', FOCUS)}
+            className={cn(
+              'relative flex gap-4 rounded-2xl border bg-card p-4 transition-colors hover:border-primary/50',
+              FOCUS,
+            )}
           >
-            <Link to={link(item).to} className={COVER}>
-              {link(item).text}
-            </Link>
-            {card(item)}
+            {picture && <div className="w-16 shrink-0">{picture(item)}</div>}
+            <div className="min-w-0 flex-1">
+              <Link to={link(item).to} className={COVER}>
+                {link(item).text}
+              </Link>
+              {card(item)}
+            </div>
           </li>
         ))}
       </ul>
     )
   }
   return (
-    <div className="rounded-lg border bg-card">
+    <div className="overflow-x-auto rounded-2xl border bg-card">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{label}</caption>
         <thead className="border-b text-muted-foreground">
@@ -64,10 +72,19 @@ export function RecordList<Item>(props: RecordListProps<Item>) {
               key={keyOf(item)}
               className={cn('relative hover:bg-muted/50 has-focus-visible:ring-inset', FOCUS)}
             >
-              <th scope="row" className="min-w-24 px-4 py-3 align-top font-medium">
-                <Link to={link(item).to} className={COVER}>
-                  {link(item).text}
-                </Link>
+              <th
+                scope="row"
+                className={cn(
+                  'px-4 py-3 align-top font-medium',
+                  picture ? 'min-w-24 2xl:min-w-36' : 'min-w-24',
+                )}
+              >
+                <div className="flex items-start gap-2.5">
+                  {picture && <div className="w-10 shrink-0 max-2xl:hidden">{picture(item)}</div>}
+                  <Link to={link(item).to} className={COVER}>
+                    {link(item).text}
+                  </Link>
+                </div>
               </th>
               {columns.map(({ title, cell, className }) => (
                 <td key={title} className={cn('px-4 py-3 align-top wrap-anywhere', className)}>

@@ -6,6 +6,7 @@ import { Facts } from '@/components/facts'
 import { Section } from '@/components/section'
 import { LoadingState, QueryState } from '@/components/states'
 import { Button } from '@/components/ui/button'
+import { Journey } from '@/features/complaints/journey'
 import { Notes, Problem } from '@/features/complaints/problem'
 import { staffFacts } from '@/features/complaints/staff-facts'
 import { symptomName, symptomValue } from '@/features/complaints/words'
@@ -45,6 +46,7 @@ export function ReviewDetail({ review, onCheckAgain, isChecking }: ReviewDetailP
   return (
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
       <div className="flex min-w-0 flex-col gap-8">
+        <Journey complaint={complaint} />
         {type === 'cancellation_request' && (
           <Quote title="Why the customer wants to cancel" text={review.reason} />
         )}

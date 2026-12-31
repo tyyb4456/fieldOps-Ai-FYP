@@ -26,6 +26,7 @@ export function AppShell({ area }: { area: Role }) {
 
   return (
     <div
+      data-area={area}
       className={cn(
         'md:grid md:grid-cols-[15rem_1fr] print:block',
         isFull ? 'flex h-dvh flex-col md:grid-rows-[minmax(0,1fr)]' : 'min-h-svh',
@@ -37,10 +38,10 @@ export function AppShell({ area }: { area: Role }) {
       >
         Skip to content
       </a>
-      <header className="bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:flex md:h-svh md:flex-col md:gap-6 md:p-4 print:hidden">
+      <header className="bg-sidebar text-sidebar-foreground max-md:rounded-b-3xl md:sticky md:top-0 md:flex md:h-svh md:flex-col md:gap-6 md:p-4 print:hidden">
         <div className="flex min-h-14 items-center justify-between gap-x-3 gap-y-1 px-4 py-2 max-md:flex-wrap md:flex-col md:items-stretch md:gap-3 md:p-0">
           <p className="min-w-28 flex-1 md:min-w-0 md:flex-none md:px-3 md:pt-2">
-            <span className="block truncate font-semibold">FieldOps AI</span>
+            <span className="block truncate font-heading text-lg font-semibold">FieldOps AI</span>
             <OrganizationName />
           </p>
           <Bell area={area} />
@@ -61,7 +62,7 @@ export function AppShell({ area }: { area: Role }) {
             isFull
               ? 'flex min-h-0 flex-1 flex-col'
               : // Room for the navigation at the bottom of a phone.
-                'mx-auto px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:py-8',
+                'mx-auto px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:py-8',
             !isFull && (area === 'admin' ? 'max-w-7xl' : 'max-w-3xl'),
           )}
         >
@@ -149,7 +150,7 @@ function Navigation({ area, isHiddenOnPhone }: NavigationProps) {
     <nav
       aria-label="Main"
       className={cn(
-        'fixed inset-x-0 bottom-0 z-40 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:static md:flex-1 md:border-0 md:pb-0',
+        'max-md:fixed max-md:inset-x-2 max-md:bottom-[calc(0.5rem+env(safe-area-inset-bottom))] max-md:z-40 max-md:rounded-3xl max-md:p-1 max-md:text-foreground max-md:glass md:flex-1',
         isHiddenOnPhone && 'max-md:hidden',
       )}
     >
@@ -162,7 +163,7 @@ function Navigation({ area, isHiddenOnPhone }: NavigationProps) {
             <Link
               to={item.to}
               aria-current={isCurrent(item, pathname) ? 'page' : undefined}
-              className="flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs opacity-80 ring-sidebar-ring outline-none ring-inset hover:opacity-100 focus-visible:ring-3 aria-[current=page]:font-semibold aria-[current=page]:opacity-100 aria-[current=page]:shadow-[inset_0_3px_0_var(--sidebar-ring)] md:min-h-11 md:flex-row md:justify-start md:gap-3 md:rounded-lg md:px-3 md:text-sm md:hover:bg-sidebar-accent md:aria-[current=page]:bg-sidebar-accent md:aria-[current=page]:shadow-none"
+              className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.25rem] text-xs ring-ring outline-none ring-inset focus-visible:ring-3 aria-[current=page]:bg-area aria-[current=page]:font-medium aria-[current=page]:text-area-foreground max-md:tracking-tight md:min-h-11 md:flex-row md:justify-start md:gap-3 md:rounded-lg md:px-3 md:text-sm md:ring-sidebar-ring md:not-aria-[current=page]:opacity-80 md:not-aria-[current=page]:hover:bg-sidebar-accent md:not-aria-[current=page]:hover:opacity-100"
             >
               <Icon aria-hidden className="size-5 shrink-0" />
               {item.label}

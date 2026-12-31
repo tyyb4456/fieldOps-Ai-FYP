@@ -31,6 +31,7 @@ Last update: 2026-12-31
 | 10 | Knowledge: documents, search, sources | ADR 0014 |
 | 11 | Evidence, reports, notifications | ADR 0015 |
 | 12 | Security, reliability, production readiness | ADR 0016 |
+| – | A livelier look | ADR 0017 |
 
 ## After development is complete
 

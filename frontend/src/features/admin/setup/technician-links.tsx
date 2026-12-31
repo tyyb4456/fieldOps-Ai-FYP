@@ -101,7 +101,7 @@ export function TechnicianSkillsDialog({ technician, onClose }: DialogProps) {
       ) : (
         <ul aria-label="Chosen skills" className="flex flex-col gap-3">
           {fields.map(({ id, name }, index) => (
-            <li key={id} className="rounded-lg border p-3">
+            <li key={id} className="rounded-lg border bg-card p-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 font-medium wrap-anywhere">{name}</p>
                 <Button

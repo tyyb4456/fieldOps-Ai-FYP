@@ -28,7 +28,7 @@ export function SetupHome() {
               {ready_for_assignments ? <Ready /> : <NotReady blockers={blockers} />}
               {warnings.length > 0 && (
                 <Section title="Worth a look">
-                  <ul className="divide-y rounded-lg border bg-card">
+                  <ul className="divide-y rounded-2xl border bg-card">
                     {warnings.map((issue) => (
                       <li key={issue.code} className="px-4 py-3">
                         <IssueLink issue={issue} />
@@ -45,7 +45,7 @@ export function SetupHome() {
                 <Section title="Many records at once">
                   <Link
                     to={setupPath.imports}
-                    className={`flex flex-col rounded-lg border bg-card p-4 hover:border-primary/50 ${FOCUS}`}
+                    className={`flex flex-col rounded-2xl border bg-card p-4 hover:border-primary/50 ${FOCUS}`}
                   >
                     <span className="font-medium">Import</span>
                     <span className="text-sm text-muted-foreground">
@@ -57,7 +57,7 @@ export function SetupHome() {
               <Section title="Sign-in">
                 <Link
                   to={setupPath.invitations}
-                  className={`flex flex-col rounded-lg border bg-card p-4 hover:border-primary/50 ${FOCUS}`}
+                  className={`flex flex-col rounded-2xl border bg-card p-4 hover:border-primary/50 ${FOCUS}`}
                 >
                   <span className="font-medium">Invitations</span>
                   <span className="text-sm text-muted-foreground">
@@ -68,7 +68,7 @@ export function SetupHome() {
               <Section title="Notifications">
                 <Link
                   to={setupPath.emails}
-                  className={`flex flex-col rounded-lg border bg-card p-4 hover:border-primary/50 ${FOCUS}`}
+                  className={`flex flex-col rounded-2xl border bg-card p-4 hover:border-primary/50 ${FOCUS}`}
                 >
                   <span className="font-medium">Failed emails</span>
                   <span className="text-sm text-muted-foreground">
@@ -144,7 +144,7 @@ function Counts({ counts }: { counts: Status['counts'] }) {
         <li key={to}>
           <Link
             to={to}
-            className={`flex h-full flex-col rounded-lg border bg-card p-4 hover:border-primary/50 ${FOCUS}`}
+            className={`flex h-full flex-col rounded-2xl border bg-card p-4 hover:border-primary/50 ${FOCUS}`}
           >
             <span className="text-3xl font-semibold tabular-nums">{count}</span> {label}
             {more && <span className="text-sm text-muted-foreground"> {more}</span>}

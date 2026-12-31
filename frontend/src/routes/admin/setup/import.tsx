@@ -285,7 +285,7 @@ function Counts({ job }: { job: Job }) {
   return (
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {numbers.map(({ label, count }) => (
-        <div key={label} className="flex flex-col-reverse rounded-lg border bg-card p-4">
+        <div key={label} className="flex flex-col-reverse rounded-2xl border bg-card p-4">
           <dt>{label}</dt>
           <dd className="text-3xl font-semibold tabular-nums">{formatCount(count)}</dd>
         </div>
@@ -319,7 +319,7 @@ function Rows({ job }: { job: Job }) {
       >
         {(rows) => (
           <>
-            <ul aria-label="Rows of the file" className="divide-y rounded-lg border bg-card">
+            <ul aria-label="Rows of the file" className="divide-y rounded-2xl border bg-card">
               {rows.map((row) => (
                 <Row key={row.id} row={row} />
               ))}

@@ -82,6 +82,10 @@ export const REVIEWS: Record<
   },
 }
 
+/** One that was opened again has been checked before. */
+export const titleOf = ({ type, kind }: Pick<Schemas['PendingReviewItem'], 'type' | 'kind'>) =>
+  kind === 'reopen' ? 'Check it again' : REVIEWS[type].title
+
 export const REVIEW_TYPES = Object.keys(REVIEWS) as ReviewType[]
 
 export const DECIDED: Record<Schemas['Decision'], string> = {

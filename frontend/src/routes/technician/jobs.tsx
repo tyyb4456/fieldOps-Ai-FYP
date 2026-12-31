@@ -1,3 +1,4 @@
+import { CircleCheck } from 'lucide-react'
 import { LoadMore } from '@/components/load-more'
 import { Page } from '@/components/layout/page'
 import { Section } from '@/components/section'
@@ -6,8 +7,9 @@ import { EmptyState, QueryState } from '@/components/states'
 import { useOpenQuestions } from '@/features/questions/queries'
 import { Waiting, WaitingCard } from '@/features/questions/waiting'
 import { JobCards } from '@/features/technician/job-cards'
+import { nextJob } from '@/features/technician/next-job'
 import { jobPath } from '@/features/technician/paths'
-import { useJobs } from '@/features/technician/queries'
+import { useJobs, type Job } from '@/features/technician/queries'
 import { QUESTIONS } from '@/features/technician/words'
 import { useFilters } from '@/lib/use-filters'
 
@@ -23,13 +25,16 @@ export function Jobs() {
   const jobs = useJobs(state)
   // Also while the finished ones are shown.
   const open = useJobs('active')
-  const newJobs =
-    open.data?.filter(({ allowed_actions }) => allowed_actions.includes('start')) ?? []
+  const isNew = ({ allowed_actions }: Job) => allowed_actions.includes('start')
+  // It is big in the list below, and can be started there.
+  const shown = state === 'active' ? nextJob(open.data ?? []) : undefined
+  const newJobs = open.data?.filter((job) => isNew(job) && job !== shown) ?? []
   return (
     <Page title="My jobs">
       <div className="flex flex-col gap-10">
         <Waiting
           query={questions}
+          empty={shown && isNew(shown) ? 'Only your next job, below.' : undefined}
           first={newJobs.map(({ work_order_id, display_reference, complaint }) => (
             <WaitingCard
               key={work_order_id}
@@ -65,7 +70,7 @@ export function Jobs() {
             isEmpty={(items) => items.length === 0}
             empty={
               state === 'active' ? (
-                <EmptyState title="You have no open jobs">
+                <EmptyState title="You have no open jobs" icon={CircleCheck}>
                   New jobs appear here by themselves as soon as our team gives you one.
                 </EmptyState>
               ) : (

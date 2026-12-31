@@ -36,7 +36,7 @@ interface InvitationListProps {
 
 export function InvitationList({ invitations, marked, onMark, onChoose }: InvitationListProps) {
   return (
-    <ul aria-label="Invitations" className="divide-y rounded-lg border bg-card">
+    <ul aria-label="Invitations" className="divide-y rounded-2xl border bg-card">
       {invitations.map((invitation) => {
         const { id, user_id, name, email, role, customer_name, status } = invitation
         const canInvite = invitation.allowed_actions.includes('invite')

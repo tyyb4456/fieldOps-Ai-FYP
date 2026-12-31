@@ -84,7 +84,7 @@ export function TechnicianDetail({ technician }: { technician: Technician }) {
         </Section>
         <Section title="Skills" action={change('skills', 'Change the skills')}>
           {skills.length > 0 ? (
-            <ul className="divide-y rounded-lg border bg-card">
+            <ul className="divide-y rounded-2xl border bg-card">
               {skills.map((skill) => (
                 <li key={skill.id} className="px-4 py-3">
                   <p className="font-medium wrap-anywhere">{skill.name}</p>
