@@ -84,7 +84,7 @@ export function DetailsFields({ form, children }: DetailsFieldsProps) {
               key={field.id}
               role="group"
               aria-label={`Model ${at + 1}`}
-              className="grid w-full items-start gap-4 rounded-lg border p-4 sm:grid-cols-2"
+              className="grid w-full items-start gap-4 rounded-2xl border bg-card p-4 sm:grid-cols-2"
             >
               <Field label="Manufacturer" error={wrong?.manufacturer?.message}>
                 {(control) => (

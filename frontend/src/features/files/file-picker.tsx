@@ -128,7 +128,7 @@ function ChosenFile({
   return (
     <li
       className={cn(
-        'flex min-w-0 flex-wrap items-start gap-3 rounded-lg border p-3',
+        'flex min-w-0 flex-wrap items-start gap-3 rounded-lg border bg-card p-3',
         wrong && 'border-destructive/50',
       )}
     >

@@ -26,7 +26,7 @@ export function NextStep({ complaint }: { complaint: Complaint }) {
   }
   const background = runsInBackground(complaint)
   return (
-    <div role="status" className="flex flex-col items-start gap-2 rounded-lg border bg-card p-4">
+    <div role="status" className="flex flex-col items-start gap-2 rounded-2xl border bg-card p-4">
       {background ? (
         <>
           <p className="flex items-center gap-2 font-medium">

@@ -5,9 +5,9 @@ export function Attention({ title, children }: { title: string; children: ReactN
   return (
     <section
       aria-label={title}
-      className="flex flex-col items-start gap-3 rounded-lg bg-attention p-4 text-attention-foreground"
+      className="flex flex-col items-start gap-3 rounded-2xl bg-attention p-4 text-attention-foreground"
     >
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="text-xl font-semibold">{title}</h2>
       {children}
     </section>
   )

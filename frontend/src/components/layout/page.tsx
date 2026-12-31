@@ -28,7 +28,7 @@ export function Page({ title, back, action, hasOwnTitle = true, children }: Page
         </Link>
       )}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight break-words">{title}</h1>
+        <h1 className="text-3xl font-semibold break-words">{title}</h1>
         {action}
       </div>
       {children}

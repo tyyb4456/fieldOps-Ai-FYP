@@ -141,7 +141,7 @@ export function InvitationDialog({ chosen, latest, onClose }: InvitationDialogPr
 export function InvitationAccess({ invitation }: { invitation: Invitation }) {
   const [chosen, setChosen] = useState<ChosenStep | null>(null)
   return (
-    <div className="flex flex-col items-start gap-3 rounded-lg border px-4 py-3">
+    <div className="flex flex-col items-start gap-3 rounded-lg border bg-card px-4 py-3">
       <StatusBadge {...invitationStatus(invitation.status)} />
       <p className="text-sm text-muted-foreground empty:hidden">
         <InvitationNote invitation={invitation} />

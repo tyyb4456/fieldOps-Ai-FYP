@@ -5,10 +5,7 @@ import { Alerts, Severity } from '@/features/complaints/severity'
 import { PRIORITIES } from '@/features/complaints/words'
 import { reviewPath } from './paths'
 import type { PendingReview } from './queries'
-import { REVIEWS } from './words'
-
-const titleOf = ({ type, kind }: PendingReview) =>
-  kind === 'reopen' ? 'Check it again' : REVIEWS[type].title
+import { titleOf } from './words'
 
 const COLUMNS: Column<PendingReview>[] = [
   { title: 'Problem', cell: ({ description }) => <p className="line-clamp-2">{description}</p> },

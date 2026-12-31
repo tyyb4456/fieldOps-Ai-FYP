@@ -181,3 +181,37 @@ test('loses the job while writing the report, but not the text', async ({ page, 
   await page.getByRole('link', { name: 'Go to my jobs' }).click()
   await expect(title(page, 'My jobs')).toBeVisible()
 })
+
+test('starts the next job with a finger, and not by a touch', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'phone', 'Only a phone has a finger.')
+  const others = new Others(request)
+  const { complaint_id: id } = await others.report('The air conditioner blows warm air.')
+  await others.decide(id, 'complaint', 'approve')
+  await others.assign(id)
+  await signIn(page)
+  const slide = page.getByRole('button', { name: 'Start the work' })
+  // Not below the navigation.
+  await slide.evaluate((button) => button.scrollIntoView({ block: 'center' }))
+  const { x, y, width, height } = (await slide.boundingBox())!
+  const middle = y + height / 2
+
+  await page.touchscreen.tap(x + width / 2, middle)
+  await expect(page.getByRole('button', { name: 'Tap again to do it' })).toBeVisible()
+  await expectGood(page)
+  // The question goes away by itself.
+  await expect(slide).toBeVisible({ timeout: 10_000 })
+
+  const browser = await page.context().newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', to?: number) =>
+    browser.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: to === undefined ? [] : [{ x: x + to, y: middle }],
+    })
+  await touch('touchStart', 30)
+  for (let to = 45; to < width; to += 15) await touch('touchMove', to)
+  await touch('touchEnd')
+
+  await expect(page.getByText('The work has started.')).toBeVisible()
+  await expect(slide).toBeHidden()
+  await others.cancel(id)
+})

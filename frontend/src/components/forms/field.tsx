@@ -83,16 +83,19 @@ export function ChoiceField({ label, hint, error, optional, children }: ChoiceFi
 interface ChoiceProps extends ComponentProps<'input'> {
   title: string
   detail?: string
+  /** A drawing of what can be chosen. */
+  picture?: ReactNode
 }
 
-export function Choice({ title, detail, ...input }: ChoiceProps) {
+export function Choice({ title, detail, picture, ...input }: ChoiceProps) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border bg-background px-3 py-2.5 has-checked:border-primary has-checked:bg-accent has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border bg-card px-3 py-2.5 has-checked:border-primary has-checked:bg-accent has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
       <input
         type="radio"
         className="mt-0.5 size-5 shrink-0 accent-primary outline-none"
         {...input}
       />
+      {picture && <span className="w-14 shrink-0">{picture}</span>}
       <span className="min-w-0">
         <span className="block font-medium wrap-anywhere">{title}</span>
         {detail && (

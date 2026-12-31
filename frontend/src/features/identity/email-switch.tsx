@@ -17,7 +17,7 @@ export function EmailSwitch() {
   const isOn = change.isPending ? change.variables : me.user.emails_enabled
   return (
     <Section title="Emails">
-      <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border px-4 py-3">
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border bg-card px-4 py-3">
         <input
           type="checkbox"
           role="switch"

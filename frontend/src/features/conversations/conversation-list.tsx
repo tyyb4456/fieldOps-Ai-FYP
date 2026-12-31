@@ -1,3 +1,4 @@
+import { SearchX, MessagesSquare } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { DateTime } from '@/components/date-time'
 import { LoadMore } from '@/components/load-more'
@@ -58,7 +59,7 @@ function Item({ item, isOpen }: { item: ListedConversation; isOpen: boolean }) {
   const { area, conversation_id, title, last_message_preview, last_activity_at } = item
   const about = item.linked_work_order_reference ?? item.linked_complaint_reference
   return (
-    <li className="relative rounded-lg border bg-card p-3 hover:border-primary/50 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-aria-[current=page]:border-primary has-aria-[current=page]:bg-accent">
+    <li className="relative rounded-2xl border bg-card p-3 hover:border-primary/50 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-aria-[current=page]:border-primary has-aria-[current=page]:bg-accent">
       <Link
         to={{ pathname: conversationPath(area, conversation_id), search }}
         aria-current={isOpen ? 'page' : undefined}
@@ -79,7 +80,7 @@ function Item({ item, isOpen }: { item: ListedConversation; isOpen: boolean }) {
 }
 
 const NothingFound = ({ text }: { text: string }) => (
-  <EmptyState title="Nothing was found">
+  <EmptyState title="Nothing was found" icon={SearchX}>
     No chat fits “{text}”. Try another name, or the number of the complaint or job.
   </EmptyState>
 )
@@ -89,6 +90,7 @@ function NoneYet({ area }: { area: Role }) {
     return (
       <EmptyState
         title="No conversations yet"
+        icon={MessagesSquare}
         action={
           <Button asChild variant="outline">
             <Link to="/customer/complaints">Go to my complaints</Link>
@@ -100,7 +102,7 @@ function NoneYet({ area }: { area: Role }) {
     )
   }
   return (
-    <EmptyState title="No chats yet">
+    <EmptyState title="No chats yet" icon={MessagesSquare}>
       Start a new chat, or open a {area === 'admin' ? 'complaint' : 'job'} to chat about it.
     </EmptyState>
   )

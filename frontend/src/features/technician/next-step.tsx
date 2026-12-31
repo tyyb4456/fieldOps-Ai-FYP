@@ -1,12 +1,10 @@
 import type { ReactNode } from 'react'
-import { toast } from 'sonner'
 import { Attention } from '@/components/attention'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import type { WorkOrder } from '@/features/work-orders/queries'
-import { messageOf } from '@/lib/api/errors'
-import { useStart } from './queries'
 import { questionsOf, type JobDialog } from './questions'
+import { StartSlide } from './start-slide'
 import { JOB_STATUS, QUESTIONS } from './words'
 
 const TEXTS: Record<WorkOrder['status'], string> = {
@@ -79,7 +77,7 @@ export function NextStep({ job, onOpen }: NextStepProps) {
   }
 
   return (
-    <div role="status" className="flex flex-col items-start gap-3 rounded-lg border bg-card p-4">
+    <div role="status" className="flex flex-col items-start gap-3 rounded-2xl border bg-card p-4">
       <StatusBadge {...JOB_STATUS[status]} />
       <p>{TEXTS[status]}</p>
       <Buttons>
@@ -90,28 +88,8 @@ export function NextStep({ job, onOpen }: NextStepProps) {
   )
 }
 
-function Start({ job }: { job: WorkOrder }) {
-  const start = useStart(job.work_order_id)
-  const send = () =>
-    start.mutate(
-      { expected_version: job.version },
-      {
-        onSuccess: () => {
-          toast.success('The work has started.')
-          document.getElementById('content')?.focus()
-        },
-        // As a toast: after a conflict this button may be gone.
-        onError: (error) => void toast.error(messageOf(error)),
-      },
-    )
-  return (
-    <Attention title="This is a new job for you">
-      <p>Start it when you are there. From then on, the customer has to ask us to cancel it.</p>
-      <Buttons>
-        <Button disabled={start.isPending} onClick={send}>
-          {start.isPending ? 'Sending…' : 'Start the work'}
-        </Button>
-      </Buttons>
-    </Attention>
-  )
-}
+const Start = ({ job }: { job: WorkOrder }) => (
+  <Attention title="This is a new job for you">
+    <StartSlide job={job} />
+  </Attention>
+)

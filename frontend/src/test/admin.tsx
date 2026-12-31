@@ -174,6 +174,8 @@ export const summary = (
 })
 
 export function emptyAdmin() {
+  // The overview opens the first one that waits. Before the list, which has the same shape.
+  answerGet('/reviews/:id', () => Response.json(review()))
   for (const path of [
     '/complaints',
     '/reviews/pending',

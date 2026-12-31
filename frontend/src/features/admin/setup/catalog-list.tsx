@@ -30,7 +30,7 @@ export function CatalogList({ kind, label, entries }: CatalogListProps) {
   const dialog = open && { kind, entry: open.entry, onClose: () => setOpen(null) }
   return (
     <>
-      <ul aria-label={label} className="divide-y rounded-lg border bg-card">
+      <ul aria-label={label} className="divide-y rounded-2xl border bg-card">
         {entries.map((entry) => (
           <li
             key={entry.id}

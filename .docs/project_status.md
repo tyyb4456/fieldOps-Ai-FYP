@@ -2,7 +2,7 @@
 
 Where the project stands, for whoever continues it. Update it at the end of each part. Keep it short: the design is in Documents 01 to 12, decisions are in the ADRs, and history is in the changelog.
 
-Last update: 2026-12-30
+Last update: 2026-12-31
 
 ## Now
 
@@ -10,7 +10,8 @@ Last update: 2026-12-30
 - **Phase 12 ends when the owner has accepted the risks** in its exit check (Doc 12, Phase 12). There is a line for the date.
 - **Development is complete**, except for the chat only for questions about manuals. What comes now is a decision of the owner: the list "After development is complete" (Doc 12, Phase 12), and the risks to accept or to close in the exit check there.
 - **The first version:** when CI is green on `main`, the owner makes the tag `v1.0.0` (`guides/release.md`, "Give it a name"). Without a tag there is nothing to install or to release.
-- Next free numbers: migration `0046`, ADR `0017`, decision `160` in ADR 0016, changelog revision `2.62`.
+- **A livelier look** (ADR 0017), accepted by the owner on 2026-12-31, is built, all five parts on the branch `feat/ui1-new-look`. Left for later: the times of a job, which nothing sets yet, and a dark mode.
+- Next free numbers: migration `0046`, ADR `0018`, decision `160` in ADR 0016, changelog revision `2.63`.
 
 ## Phases
 
@@ -30,6 +31,7 @@ Last update: 2026-12-30
 | 10 | Knowledge: documents, search, sources | ADR 0014 |
 | 11 | Evidence, reports, notifications | ADR 0015 |
 | 12 | Security, reliability, production readiness | ADR 0016 |
+| – | A livelier look | ADR 0017 |
 
 ## After development is complete
 

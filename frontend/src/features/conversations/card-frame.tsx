@@ -18,7 +18,7 @@ export function Frame({ title, at, icon: Icon, waits = false, children }: FrameP
       role="group"
       aria-labelledby={id}
       className={cn(
-        'flex w-full flex-col items-start gap-2 rounded-lg px-4 py-3',
+        'flex w-full flex-col items-start gap-2 rounded-2xl px-4 py-3',
         // Amber is only for what waits for this person (Doc 10 §15).
         waits ? 'bg-attention text-attention-foreground' : 'border bg-card',
       )}

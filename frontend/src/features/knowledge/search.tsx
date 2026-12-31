@@ -91,7 +91,7 @@ function Part({ part, area }: { part: FoundPart; area: KnowledgeArea }) {
   const pages = pagesOf(part.page_start, part.page_end)
   const models = part.equipment.map(({ manufacturer, model }) => `${manufacturer} ${model}`)
   return (
-    <li className="flex flex-col items-start gap-3 rounded-lg border bg-card p-4">
+    <li className="flex flex-col items-start gap-3 rounded-2xl border bg-card p-4">
       <div>
         <h2 className="font-semibold wrap-anywhere">{part.title}</h2>
         <p className="text-sm wrap-anywhere text-muted-foreground">

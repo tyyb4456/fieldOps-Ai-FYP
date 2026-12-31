@@ -4,6 +4,7 @@ import { DateTime } from '@/components/date-time'
 import { Section } from '@/components/section'
 import { Button } from '@/components/ui/button'
 import { History } from '@/features/complaints/history'
+import { Journey } from '@/features/complaints/journey'
 import { Notes, Problem } from '@/features/complaints/problem'
 import type { Complaint } from '@/features/complaints/queries'
 import { Related } from '@/features/complaints/related'
@@ -42,6 +43,7 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
     <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
       <div className="flex min-w-0 flex-col gap-8">
         <div className="flex flex-col gap-3">
+          <Journey complaint={complaint} />
           <NextStep complaint={complaint} />
           {related.duplicate_of && (
             <p>
@@ -65,7 +67,7 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
               {questions.map((question) => (
                 <li
                   key={question.id}
-                  className="flex flex-col items-start gap-2 rounded-lg border p-4"
+                  className="flex flex-col items-start gap-2 rounded-2xl border bg-card p-4"
                 >
                   <p className="text-sm text-muted-foreground">
                     {ASKED[question.kind]} · <DateTime at={question.created_at} />

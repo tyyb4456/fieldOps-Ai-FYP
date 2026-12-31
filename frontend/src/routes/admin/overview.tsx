@@ -1,11 +1,14 @@
+import { CircleCheck } from 'lucide-react'
 import { Link } from 'react-router'
+import { IconSpot } from '@/components/icon-spot'
 import { LoadingState, QueryState } from '@/components/states'
 import { Page } from '@/components/layout/page'
 import { Section } from '@/components/section'
 import { Button } from '@/components/ui/button'
+import { DecideNext } from '@/features/admin/decide-next'
 import { usePendingReviews, useSummary } from '@/features/admin/queries'
-import { ReviewList } from '@/features/admin/review-list'
 import { REVIEW_TYPES, REVIEWS, STATUS } from '@/features/admin/words'
+import { ProgressPipe } from '@/features/complaints/progress-pipe'
 import type { Schemas } from '@/lib/api/client'
 import { cn } from '@/lib/utils'
 
@@ -37,9 +40,14 @@ export function Overview() {
           <QueryState
             query={next}
             isEmpty={(items) => items.length === 0}
-            empty={<p className="text-muted-foreground">Nothing waits for a decision.</p>}
+            empty={
+              <div className="flex items-center gap-4 rounded-3xl border bg-card p-5">
+                <IconSpot icon={CircleCheck} />
+                <p className="font-heading text-xl font-semibold">Nothing waits for a decision.</p>
+              </div>
+            }
           >
-            {(items) => <ReviewList reviews={items} />}
+            {(items) => <DecideNext reviews={items} />}
           </QueryState>
         </Section>
         <Section title="Complaints">
@@ -54,7 +62,7 @@ export function Overview() {
 function Waiting({ summary }: { summary: Summary }) {
   const types = REVIEW_TYPES.filter((type) => type in summary.pending_reviews)
   return (
-    <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-1.5 overflow-hidden rounded-3xl lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
       {types.map((type) => {
         const number = summary.pending_reviews[type] ?? 0
         const { waiting, filter } = REVIEWS[type]
@@ -63,14 +71,15 @@ function Waiting({ summary }: { summary: Summary }) {
             <Link
               to={`/admin/reviews?type=${filter}`}
               className={cn(
-                'flex h-full flex-col rounded-lg border p-4 hover:underline',
+                'flex h-full flex-col rounded-md border p-4 ring-inset hover:underline lg:p-5',
                 number > 0
                   ? 'border-transparent bg-attention text-attention-foreground'
                   : 'bg-card text-muted-foreground',
                 FOCUS,
               )}
             >
-              <span className="text-3xl font-semibold tabular-nums">{number}</span> {waiting}
+              <span className="font-heading text-4xl font-semibold tabular-nums">{number}</span>{' '}
+              {waiting}
             </Link>
           </li>
         )
@@ -94,12 +103,15 @@ function Numbers({ summary }: { summary: Summary }) {
               <Link
                 to={`/admin/complaints?${new URLSearchParams({ state: 'all', status })}`}
                 className={cn(
-                  'flex min-h-11 items-center justify-between gap-3 rounded-lg border bg-card px-4 py-2 hover:border-primary/50',
+                  'flex min-h-11 items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3 transition-colors hover:border-primary/50',
                   FOCUS,
                 )}
               >
-                {STATUS[status].label}{' '}
-                <span className="font-semibold tabular-nums">{summary.complaints[status]}</span>
+                <span className="flex-1">{STATUS[status].label}</span>{' '}
+                <ProgressPipe status={status} isDecoration className="w-20 shrink-0" />
+                <span className="min-w-6 text-right font-heading text-xl font-semibold tabular-nums">
+                  {summary.complaints[status]}
+                </span>
               </Link>
             </li>
           ))}

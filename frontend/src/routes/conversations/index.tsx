@@ -1,4 +1,6 @@
+import { MessagesSquare } from 'lucide-react'
 import { Route, Routes, useParams } from 'react-router'
+import { IconSpot } from '@/components/icon-spot'
 import { Page } from '@/components/layout/page'
 import { Chat } from '@/features/conversations/chat'
 import { ConversationList } from '@/features/conversations/conversation-list'
@@ -51,9 +53,10 @@ function Conversations({ area }: AreaProps) {
       {(isWide || chat) && (
         <div className={isWide ? 'flex min-h-0 min-w-0 flex-col' : 'contents'}>
           {chat || (
-            <p className="m-auto p-8 text-center text-muted-foreground">
-              Choose a chat from the list.
-            </p>
+            <div className="m-auto flex flex-col items-center gap-3 p-8 text-center text-muted-foreground">
+              <IconSpot icon={MessagesSquare} className="size-16" />
+              <p>Choose a chat from the list.</p>
+            </div>
           )}
         </div>
       )}

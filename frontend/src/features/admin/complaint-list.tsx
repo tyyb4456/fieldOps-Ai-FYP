@@ -4,12 +4,17 @@ import { StatusBadge } from '@/components/status-badge'
 import type { ListedComplaint } from '@/features/complaints/queries'
 import { Alerts, Severity } from '@/features/complaints/severity'
 import { PRIORITIES } from '@/features/complaints/words'
+import { EquipmentPicture } from '@/features/equipment/picture'
 import { complaintPath } from './paths'
 import { STATUS } from './words'
 
 const COLUMNS: Column<ListedComplaint>[] = [
   { title: 'Status', cell: ({ status }) => <StatusBadge {...STATUS[status]} /> },
-  { title: 'Problem', cell: ({ description }) => <p className="line-clamp-2">{description}</p> },
+  {
+    title: 'Problem',
+    cell: ({ description }) => <p className="line-clamp-2">{description}</p>,
+    className: '2xl:min-w-48',
+  },
   {
     title: 'Customer',
     cell: ({ account_name, asset_type }) => (
@@ -48,6 +53,7 @@ export function ComplaintList({ complaints }: { complaints: ListedComplaint[] })
       })}
       linkTitle="Number"
       columns={COLUMNS}
+      picture={({ asset_type }) => <EquipmentPicture type={asset_type} />}
       card={({ status, description, severity, priority, account_name, created_at }) => (
         <>
           <p className="mt-1 line-clamp-2 wrap-anywhere">{description}</p>

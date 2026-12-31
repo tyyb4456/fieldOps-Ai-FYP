@@ -153,7 +153,10 @@ function SimilarOnes({ complaints }: { complaints: Prepared['similar_complaints'
       </p>
       <ul className="flex flex-col gap-2">
         {complaints.map((one) => (
-          <li key={one.complaint_id} className="rounded-lg border bg-card p-3 text-card-foreground">
+          <li
+            key={one.complaint_id}
+            className="rounded-2xl border bg-card p-3 text-card-foreground"
+          >
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <Link to={complaintPath(one.complaint_id)} className={LINK}>
                 {one.display_reference}
