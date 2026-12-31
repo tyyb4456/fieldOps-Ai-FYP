@@ -1200,3 +1200,12 @@ Only a plan: nothing is built yet.
 | Decision | Where |
 |---|---|
 | In a release the pages will come last, and on the way back first. The owner accepted it, to be built after Phase 13 | 12 (Phase 13), ADR 0016 (decision 159) |
+
+## Revision 2.63 -- Trying the app on Railway
+
+No migration and no new package. `infra/server` is not changed. (ADR 0017 and revision 2.62 are the livelier look, on a branch of its own.)
+
+| Decision | Where |
+|---|---|
+| Railway is a place to try everything with made-up data: five services, and all programs of the backend in one container | 11 §24, ADR 0018, the new guide |
+| `staging` may use the free models of xKiro; before, only development could. `production` still refuses them | ADR 0018, ADR 0010 |

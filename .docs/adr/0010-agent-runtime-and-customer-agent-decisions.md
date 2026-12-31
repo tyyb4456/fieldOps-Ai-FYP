@@ -26,7 +26,7 @@ Each decision names the part that builds it.
 
 1. **The provider is a setting.** During development the free models of xKiro answer (`qwen/qwen3.7-max:free`, in reserve
    `meta/muse-ember-1.1:free`). xKiro passes the text on to other providers, and it says nothing about their use of it. So
-   **only made-up data may go there**: staging and production refuse it, and only models with `:free` are allowed. A paid
+   **only made-up data may go there**: production refuses it (and staging too, until ADR 0018), and only models with `:free` are allowed. A paid
    provider is chosen after Part E, with the results of the evaluation. (A)
 2. **One factory builds every agent with LangChain's `create_agent`** (Doc 05 §4.1). No Deep Agents: a few tools and short
    answers need no planning, files or sub-agents, and their extra instructions cost tokens. Only `app/ai` and the factory

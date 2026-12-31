@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+echo "${REDIS_PASSWORD:-}" | grep -qE '^[A-Za-z0-9]{16,}$' || {
+    echo "Redis was not started: REDIS_PASSWORD needs 16 or more letters and digits." >&2
+    exit 78
+}
+# In a file, so that the password is not in the list of processes. When Redis is full it refuses,
+# and never forgets a message in silence.
+umask 077
+printf '%s\n' "requirepass $REDIS_PASSWORD" "appendonly yes" "dir /data" "maxmemory 400mb" \
+    "maxmemory-policy noeviction" "protected-mode no" >/tmp/redis.conf
+chown redis:redis /tmp/redis.conf
+exec docker-entrypoint.sh redis-server /tmp/redis.conf

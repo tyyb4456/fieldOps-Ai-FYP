@@ -2,7 +2,7 @@
 
 Where the project stands, for whoever continues it. Update it at the end of each part. Keep it short: the design is in Documents 01 to 12, decisions are in the ADRs, and history is in the changelog.
 
-Last update: 2026-12-30
+Last update: 2026-12-31
 
 ## Now
 
@@ -10,7 +10,8 @@ Last update: 2026-12-30
 - **Phase 12 ends when the owner has accepted the risks** in its exit check (Doc 12, Phase 12). There is a line for the date.
 - **Development is complete**, except for the chat only for questions about manuals. What comes now is a decision of the owner: the list "After development is complete" (Doc 12, Phase 12), and the risks to accept or to close in the exit check there.
 - **The first version:** when CI is green on `main`, the owner makes the tag `v1.0.0` (`guides/release.md`, "Give it a name"). Without a tag there is nothing to install or to release.
-- Next free numbers: migration `0046`, ADR `0017`, decision `160` in ADR 0016, changelog revision `2.62`.
+- **Trying the app on Railway** (ADR 0018) is built on the branch `feat/railway-staging`. It was not deployed yet: the owner does that with `guides/deploy-on-railway.md`, after the merge. The first deployment shows whether the guide is right.
+- Next free numbers: migration `0046`, ADR `0019`, decision `160` in ADR 0016, changelog revision `2.64`. ADR 0017 and revision 2.62 are on `feat/ui1-new-look`.
 
 ## Phases
 
@@ -52,7 +53,7 @@ The owner thinks about these only then. The whole list, with what to consider, i
 
 ## Decisions of the owner that still count
 
-- No money is spent on models or embeddings during development. The free Qwen model through xKiro is for made-up data only.
+- No money is spent on models or embeddings during development. The free Qwen model through xKiro is for made-up data only, also on Railway.
 - All agents are evaluated again with a paid model when the app is complete, before real customers use the chat. Until then the form stays the first way to report a problem.
 - The provider of the model must stay exchangeable by settings.
 - Customers write English, Urdu, and mostly Roman Urdu.

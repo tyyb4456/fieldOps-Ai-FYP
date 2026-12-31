@@ -1,0 +1,27 @@
+#!/bin/sh
+# Writes the pages with the key of this place, and starts nginx.
+set -eu
+
+stop() {
+    echo "The web app was not started: $1" >&2
+    exit 78
+}
+
+export PORT="${PORT:-8080}" APP_HOST="${APP_HOST:-app.railway.internal}"
+export CLERK_ISSUER="${CLERK_ISSUER:-}" DOMAIN="${DOMAIN:-}"
+CLERK_ISSUER="${CLERK_ISSUER%/}"
+echo "$DOMAIN" | grep -qE '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' ||
+    stop "DOMAIN must be a name such as app.example.com, without https://."
+echo "$CLERK_ISSUER" | grep -qE '^https://[a-zA-Z0-9.-]+$' ||
+    stop "CLERK_ISSUER must be an address with https://."
+
+# The DNS server for the private names. An address of the new kind needs brackets.
+RESOLVER=$(awk '$1 == "nameserver" { print ($2 ~ /:/ ? "[" $2 "]" : $2); exit }' /etc/resolv.conf)
+[ -n "$RESOLVER" ] || stop "/etc/resolv.conf names no DNS server."
+export RESOLVER
+
+publish
+# shellcheck disable=SC2016  # envsubst reads these names
+envsubst '$PORT $APP_HOST $CLERK_ISSUER $DOMAIN $RESOLVER' </etc/fieldops/nginx.conf >/tmp/nginx.conf
+nginx -t -q -c /tmp/nginx.conf || stop "nginx does not accept its settings."
+exec nginx -c /tmp/nginx.conf -g 'daemon off;'

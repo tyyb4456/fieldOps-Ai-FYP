@@ -1779,6 +1779,10 @@ Use controlled deployment practices:
 - Gradual rollout when feasible.
 - Post-deployment verification.
 
+**To try things without a server** there is Railway (ADR 0018, `guides/deploy-on-railway.md`): `APP_ENV=staging`, made-up data
+only, and all programs of the backend in one container. That container is less separate than a server, so real customers do
+not belong there.
+
 ## 25. Reliability principles and failure behavior
 
 | Failure | Required behavior |

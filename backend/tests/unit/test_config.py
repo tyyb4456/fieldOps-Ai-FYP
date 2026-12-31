@@ -34,14 +34,16 @@ def _agent(**values: object) -> Settings:
     return Settings(_env_file=None, chat_responder=ChatResponder.AGENT, **values)  # type: ignore[arg-type]
 
 
-def test_xkiro_is_free_and_only_for_development() -> None:
+def test_xkiro_is_free_and_never_for_production() -> None:
     assert _agent().llm_main_model.endswith(":free")
     for values in ({"llm_model": "openai/gpt-6-luna"}, {"llm_reserve_model": "qwen/qwen3.7-max"}):
         with pytest.raises(ValidationError, match=":free"):
             _agent(**values)
-    for env in (AppEnv.STAGING, AppEnv.PRODUCTION):
-        with pytest.raises(ValidationError, match="only for development"):
-            _deployed(app_env=env, chat_responder=ChatResponder.AGENT)
+    with pytest.raises(ValidationError, match="not allowed in production"):
+        _deployed(app_env=AppEnv.PRODUCTION, chat_responder=ChatResponder.AGENT)
+    # A place to try things, with made-up data (ADR 0018).
+    staging = _deployed(app_env=AppEnv.STAGING, chat_responder=ChatResponder.AGENT)
+    assert staging.llm_main_model.endswith(":free")
 
 
 def test_a_provider_that_costs_money_needs_a_chosen_model() -> None:
@@ -62,8 +64,8 @@ def test_the_investigation_asks_no_model_by_default() -> None:
     agent = Settings(_env_file=None, investigation_model=InvestigationModel.AGENT)
     assert agent.chat_responder is ChatResponder.OFF
     assert agent.llm_main_model.endswith(":free")
-    with pytest.raises(ValidationError, match="only for development"):
-        _deployed(investigation_model=InvestigationModel.AGENT)
+    with pytest.raises(ValidationError, match="not allowed in production"):
+        _deployed(app_env=AppEnv.PRODUCTION, investigation_model=InvestigationModel.AGENT)
 
 
 def test_addresses_with_a_password_are_not_leaked_in_repr() -> None:
