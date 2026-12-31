@@ -2,6 +2,7 @@ import { DateTime } from '@/components/date-time'
 import { Facts, type Fact } from '@/components/facts'
 import { Section } from '@/components/section'
 import { Button } from '@/components/ui/button'
+import { Journey } from '@/features/complaints/journey'
 import { Notes, Problem } from '@/features/complaints/problem'
 import { staffFacts } from '@/features/complaints/staff-facts'
 import { OpenChatButton } from '@/features/conversations/open-chat-button'
@@ -39,6 +40,13 @@ export function JobDetail({ job, onOpen }: JobDetailProps) {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
+        <Journey complaint={complaint}>
+          <p className="font-heading text-xl leading-snug font-semibold wrap-anywhere">
+            {[complaint.account_name, complaint.asset?.site_address, complaint.asset?.location]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </Journey>
         <NextStep job={job} onOpen={onOpen} />
         <Blocker job={job} onOpen={onOpen} />
         <OpenChatButton
