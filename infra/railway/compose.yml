@@ -1,0 +1,45 @@
+# Only to try the images of Railway on a computer, with the names that they have there (ADR 0018).
+# Railway does not read it. guides/deploy-on-railway.md says how to use it.
+
+name: fieldops-railway
+
+services:
+  web:
+    build: { context: ../.., dockerfile: infra/railway/web.Dockerfile }
+    environment:
+      APP_ENV: staging
+      DOMAIN: ${DOMAIN:?}
+      CLERK_ISSUER: ${CLERK_ISSUER:?}
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:?}
+    ports: ["127.0.0.1:18081:8080"]
+    networks: [default]
+
+  app:
+    build: { context: ../.., dockerfile: infra/server/app.Dockerfile }
+    user: "0:0"
+    command: ["python", "-m", "app.commands.railway", "start"]
+    env_file: [{ path: "${RAILWAY_TRY_ENV:?}" }]
+    volumes: ["app:/data"]
+    networks: { default: { aliases: [app.railway.internal] } }
+    stop_grace_period: 140s
+
+  postgres:
+    build: { context: ../.., dockerfile: infra/railway/postgres.Dockerfile }
+    env_file: [{ path: "${RAILWAY_TRY_ENV}" }]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    networks: { default: { aliases: [postgres.railway.internal] } }
+
+  redis:
+    build: { context: ../.., dockerfile: infra/railway/redis.Dockerfile }
+    env_file: [{ path: "${RAILWAY_TRY_ENV}" }]
+    volumes: ["redis:/data"]
+    networks: { default: { aliases: [redis.railway.internal] } }
+
+  clamav:
+    build: { context: ../.., dockerfile: infra/railway/clamav.Dockerfile }
+    networks: { default: { aliases: [clamav.railway.internal] } }
+
+volumes:
+  app:
+  postgres:
+  redis:

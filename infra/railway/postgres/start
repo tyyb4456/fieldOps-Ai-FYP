@@ -1,0 +1,20 @@
+#!/bin/sh
+# Looks at the passwords before the first start makes the database with them.
+set -eu
+for name in POSTGRES_PASSWORD OWNER_PASSWORD APP_PASSWORD BACKUP_PASSWORD; do
+    eval "value=\${$name:-}"
+    # shellcheck disable=SC2154  # eval sets it
+    echo "$value" | grep -qE '^[A-Za-z0-9]{16,}$' || {
+        echo "PostgreSQL was not started: $name needs 16 or more letters and digits." >&2
+        exit 78
+    }
+done
+# Without the values that broke a rule in the log. And no parallel work: the shared memory of a
+# container at Railway is small.
+exec docker-entrypoint.sh postgres \
+    -clog_error_verbosity=terse \
+    -cmax_connections=100 \
+    -cshared_buffers="${POSTGRES_BUFFERS:-256MB}" \
+    -cmax_parallel_workers_per_gather=0 \
+    -cmax_parallel_maintenance_workers=0 \
+    -cidle_in_transaction_session_timeout=15min

@@ -313,6 +313,8 @@ This closes complaints whose customer did not say within 7 days whether the prob
 | [Replace a secret](guides/replace-a-secret.md) | Once a year, and when somebody leaves |
 | [Deleting data](guides/delete-data.md) | Old data, and somebody who asks for it |
 
+**To try the app without a server,** there is [Railway](guides/deploy-on-railway.md), for made-up data only (`infra/railway`, ADR 0018).
+
 No image may be published before the licence is decided (Doc 12).
 
 ## Running checks

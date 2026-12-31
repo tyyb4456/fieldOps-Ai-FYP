@@ -139,7 +139,7 @@ class EmailSenderChoice(StrEnum):
 
 
 class LlmProvider(StrEnum):
-    # Free models, for development with made-up data only.
+    # Free models, for made-up data only: development and staging. Production refuses it.
     XKIRO = "xkiro"
     OPENAI = "openai"
 
@@ -371,8 +371,9 @@ class Settings(BaseSettings):
         ):
             return self
         if self.llm_provider is LlmProvider.XKIRO:
-            if self.is_deployed:
-                raise ValueError("LLM_PROVIDER=xkiro is only for development (ADR 0010)")
+            if self.is_production:
+                # Staging has made-up data only (ADR 0018).
+                raise ValueError("LLM_PROVIDER=xkiro is not allowed in production (ADR 0010, 0018)")
             if self.llm_model is None:
                 self.llm_model = _XKIRO_MODEL
                 self.llm_reserve_model = self.llm_reserve_model or _XKIRO_RESERVE

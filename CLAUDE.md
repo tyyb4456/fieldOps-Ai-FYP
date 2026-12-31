@@ -53,6 +53,7 @@ Run what `.github/workflows/ci.yml` runs, for the side you changed. Easy to forg
 - A new list or page needs a place in `tests/integration/test_statements.py`. A list asks the database once, and not again for each row.
 - What a person has typed goes into the audit only as `reason`, never as `code` or in `changes`.
 - A new secret, or a setting that a server must have, needs a place in `infra/server/compose.yml` for the programs that use it, and in `app/config.py` (`NEEDS_CLERK` and the like).
+- The same secret, setting or program also needs a look at `app/commands/railway.py` and `guides/deploy-on-railway.md` (ADR 0018).
 - A new queue needs a worker in `PROGRAMS` of `app/commands/start.py`, and a new container a place in `PROGRAMS`, `WORKERS`, `SENDERS` or `APIS` of `infra/server/fieldops`.
 - Another number of `ENVELOPE_VERSION`, `WORKFLOW_ENVELOPE_VERSION` or `LIFECYCLE_VERSION`, or another library of the workflow, means that a release has no way back. Say so in the plan.
 - A row of the audit is never locked or changed: the user of the app has no right for it (`app/infrastructure/database/rights.py`).

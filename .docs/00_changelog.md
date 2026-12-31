@@ -1201,16 +1201,11 @@ Only a plan: nothing is built yet.
 |---|---|
 | In a release the pages will come last, and on the way back first. The owner accepted it, to be built after Phase 13 | 12 (Phase 13), ADR 0016 (decision 159) |
 
-## Revision 2.62 -- A livelier look
+## Revision 2.63 -- Trying the app on Railway
 
-All five parts (ADR 0017). One new package, `@fontsource-variable/gabarito`. No migration, and no change to the API.
+No migration and no new package. `infra/server` is not changed. (ADR 0017 and revision 2.62 are the livelier look, on a branch of its own.)
 
 | Decision | Where |
 |---|---|
-| Each role has a color, and a phone has a floating navigation of glass | 10 §15, ADR 0017 |
-| Glass is never behind text to read, and amber keeps its one meaning | 10 §15, ADR 0017 |
-| Headings use Gabarito | 10 §15, ADR 0017 |
-| Cards begin with a drawing of the equipment and the words of the person, and a pipe shows how far a repair is | 10 §15, ADR 0017 |
-| A technician sees the next job big, and starts it with a slide | 10 §15, ADR 0017 |
-| An admin decides the first complaint on the overview; everything else has to be opened | 10 §15, ADR 0017 |
-| Sign-in, chat, empty and loading screens have the same look | 10 §15, ADR 0017 |
+| Railway is a place to try everything with made-up data: five services, and all programs of the backend in one container | 11 §24, ADR 0018, the new guide |
+| `staging` may use the free models of xKiro; before, only development could. `production` still refuses them | ADR 0018, ADR 0010 |

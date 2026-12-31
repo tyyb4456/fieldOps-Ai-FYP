@@ -184,7 +184,8 @@ jobs:
       - name: The scripts
         run: >-
           shellcheck -x -S warning infra/server/fieldops infra/server/clamav/start
-          infra/server/web/proxy infra/server/web/publish
+          infra/server/web/proxy infra/server/web/publish infra/railway/web/start
+          infra/railway/postgres/start infra/railway/postgres/users.sh infra/railway/redis/start
         working-directory: .
       - name: Install dependencies
         run: uv sync --locked
@@ -196,6 +197,77 @@ jobs:
           RESTART_DOCKER="systemctl restart docker"
           "$PWD/.venv/bin/python" -m pytest -m server tests/server/test_package.py
           -rA --durations=10
+
+  # The images for Railway, with the names that they have there (ADR 0018). Nobody is contacted: all
+  # keys are made up. Only the models of the search and new signatures are downloaded.
+  railway:
+    name: Railway (images, first start, second start)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOMAIN: try.example.test
+      CLERK_ISSUER: https://clerk.example.test
+      CLERK_PUBLISHABLE_KEY: pk_test_bWFkZXVw
+      COMPOSE_FILE: infra/railway/compose.yml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Made-up secrets
+        run: |
+          file="$RUNNER_TEMP/try.env"
+          {
+            echo "DOMAIN=$DOMAIN"
+            echo "CLERK_ISSUER=$CLERK_ISSUER"
+            echo "CLERK_SECRET_KEY=sk_test_madeup"
+            for name in POSTGRES OWNER APP BACKUP REDIS; do
+              echo "${name}_PASSWORD=$(openssl rand -hex 20)"
+            done
+            echo "BACKUP_KEY=fieldops-backup-key-1:$(openssl rand -base64 32)"
+            echo "CHAT_RESPONDER=agent"
+            echo "INVESTIGATION_MODEL=agent"
+            echo "LLM_PROVIDER=xkiro"
+            echo "XKIRO_API_KEY=made-up"
+            echo "EMAIL_SENDER=resend"
+            echo "RESEND_API_KEY=made-up"
+            echo "EMAIL_FROM=FieldOps <hello@fieldops.test>"
+          } >"$file"
+          echo "RAILWAY_TRY_ENV=$file" >>"$GITHUB_ENV"
+      - name: The images
+        run: docker compose build
+      - name: Everything starts, and again with the same volumes
+        run: |
+          ask() { curl -fsS -m 5 -H "Host: $DOMAIN" "http://127.0.0.1:18081$1"; }
+          comes() {
+            for _ in $(seq 100); do
+              if ask /health/live 2>/dev/null; then return; fi
+              sleep 3
+            done
+            return 1
+          }
+          docker compose up -d
+          comes
+          docker compose restart app
+          comes
+          curl -fsS http://127.0.0.1:18081/healthz
+          ask /config.js | grep -q "$CLERK_PUBLISHABLE_KEY"
+          ask / | grep -qi "<!doctype html>"
+          # Nobody is signed in, and the API says so itself.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" \
+            http://127.0.0.1:18081/api/v1/me)" = 401
+      - name: All programs are at work, and a backup was made
+        run: |
+          for _ in $(seq 40); do
+            code=0
+            docker compose exec -T app python -m app.commands.railway run state || code=$?
+            # 0: ok. 3: a warning, for example about signatures that are not new.
+            if [ "$code" = 0 ] || [ "$code" = 3 ]; then exit 0; fi
+            sleep 6
+          done
+          exit 1
+      - name: What they said
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 150
 
   # A new version on a server where people work, and the way back, with the version that was there
   # before this change (ADR 0016). It needs the whole history and the tags.
