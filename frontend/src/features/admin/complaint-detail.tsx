@@ -67,7 +67,7 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
               {questions.map((question) => (
                 <li
                   key={question.id}
-                  className="flex flex-col items-start gap-2 rounded-lg border p-4"
+                  className="flex flex-col items-start gap-2 rounded-2xl border bg-card p-4"
                 >
                   <p className="text-sm text-muted-foreground">
                     {ASKED[question.kind]} · <DateTime at={question.created_at} />

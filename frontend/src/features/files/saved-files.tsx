@@ -56,7 +56,7 @@ function FileCard({ file, showBy }: { file: SavedFile; showBy: boolean }) {
   const save = () =>
     download.mutate(undefined, { onError: (error) => void toast.error(messageOf(error)) })
   return (
-    <li className="flex min-w-0 break-inside-avoid flex-col overflow-hidden rounded-lg border">
+    <li className="flex min-w-0 break-inside-avoid flex-col overflow-hidden rounded-lg border bg-card">
       {file.has_preview && !closed ? (
         <FilePreview file={file} />
       ) : (

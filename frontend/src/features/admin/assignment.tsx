@@ -40,7 +40,7 @@ export function Assignment({
           </p>
         ))}
         {eligible.length === 0 ? (
-          <div className="flex flex-col gap-2 rounded-lg border border-dashed p-6">
+          <div className="flex flex-col gap-2 rounded-2xl border border-dashed bg-card p-6">
             <p className="font-medium">Nobody can take this job now</p>
             <p className="max-w-prose text-muted-foreground">
               Below you see why. The job waits here until somebody is free again: for example when
