@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode, Ref } from 'react'
-import { CircleAlert, Pencil, Search } from 'lucide-react'
+import { CircleAlert, MessagesSquare, Pencil, Search, Sparkles } from 'lucide-react'
 import { DateTime } from '@/components/date-time'
+import { IconSpot } from '@/components/icon-spot'
 import { LoadMore } from '@/components/load-more'
 import { Sources } from '@/features/knowledge/sources'
 import { ChatCard } from './cards'
@@ -57,8 +58,13 @@ export function Messages({
           />
         )}
         {entries.length === 0 && (
-          <div className="py-8 text-center text-muted-foreground">
-            {empty || <p>There are no messages yet. Write the first one below.</p>}
+          <div className="flex flex-col items-center gap-3 py-8 text-center text-muted-foreground">
+            <IconSpot icon={MessagesSquare} className="size-16" />
+            {empty ? (
+              <div>{empty}</div>
+            ) : (
+              <p>There are no messages yet. Write the first one below.</p>
+            )}
           </div>
         )}
         {entries.map(({ key, ...entry }) => {
@@ -140,42 +146,45 @@ interface ReplyProps {
 
 function Reply({ text, tools, sources, note, at, isGrowing = false }: ReplyProps) {
   return (
-    <div className="mr-auto flex max-w-[85%] min-w-0 flex-col gap-1.5 rounded-2xl rounded-bl-sm border bg-card px-4 py-2.5">
-      <span className="sr-only">The assistant wrote:</span>
-      {text && <p className={TEXT}>{text}</p>}
-      {!text && isGrowing && (
-        <p aria-hidden className="animate-pulse text-muted-foreground motion-reduce:animate-none">
-          …
-        </p>
-      )}
-      {sources && sources.length > 0 && <Sources sources={sources} />}
-      {sources?.length === 0 && (
-        <p className="text-sm text-muted-foreground">This answer names no source.</p>
-      )}
-      {tools.length > 0 && (
-        <ul aria-label="What was done for this answer" className="text-sm text-muted-foreground">
-          {tools.map((tool) => {
-            const Icon = changesSomething(tool.name) ? Pencil : Search
-            return (
-              <li key={tool.id} className="flex items-start gap-1.5">
-                <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
-                {toolText(tool)}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {note && (
-        <p className="flex items-start gap-1.5 text-sm font-medium">
-          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {note}
-        </p>
-      )}
-      {at && (
-        <p className="text-xs text-muted-foreground">
-          <DateTime at={at} />
-        </p>
-      )}
+    <div className="mr-auto flex max-w-[92%] min-w-0 items-end gap-2">
+      <IconSpot icon={Sparkles} className="size-8" />
+      <div className="flex min-w-0 flex-col gap-1.5 rounded-2xl rounded-bl-sm border bg-card px-4 py-2.5">
+        <span className="sr-only">The assistant wrote:</span>
+        {text && <p className={TEXT}>{text}</p>}
+        {!text && isGrowing && (
+          <div aria-hidden className="my-2 h-2.5 w-16 overflow-hidden rounded-full bg-muted">
+            <div className="h-full w-2/5 rounded-full bg-liquid motion-safe:animate-flow" />
+          </div>
+        )}
+        {sources && sources.length > 0 && <Sources sources={sources} />}
+        {sources?.length === 0 && (
+          <p className="text-sm text-muted-foreground">This answer names no source.</p>
+        )}
+        {tools.length > 0 && (
+          <ul aria-label="What was done for this answer" className="text-sm text-muted-foreground">
+            {tools.map((tool) => {
+              const Icon = changesSomething(tool.name) ? Pencil : Search
+              return (
+                <li key={tool.id} className="flex items-start gap-1.5">
+                  <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
+                  {toolText(tool)}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {note && (
+          <p className="flex items-start gap-1.5 text-sm font-medium">
+            <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+            {note}
+          </p>
+        )}
+        {at && (
+          <p className="text-xs text-muted-foreground">
+            <DateTime at={at} />
+          </p>
+        )}
+      </div>
     </div>
   )
 }

@@ -18,7 +18,7 @@ import { AnswerDialog } from '@/features/questions/answer-dialog'
 import type { Question } from '@/features/questions/use-answer'
 import { CompletionReports } from '@/features/reports/completion-report'
 import type { Schemas } from '@/lib/api/client'
-import { messageOf } from '@/lib/api/errors'
+import { messageOf, type ApiError } from '@/lib/api/errors'
 import { complaintPath, reportPath } from './paths'
 import { CancelDialog, NoteDialog, NotFixedDialog, ReopenDialog } from './dialogs'
 import { useResolve } from './queries'
@@ -170,21 +170,21 @@ const AllGood = () => (
 
 function IsItFixed({ complaint, onNo }: { complaint: Complaint; onNo: () => void }) {
   const resolve = useResolve()
+  // Not the callbacks of `mutate`: they are lost when this question is gone.
   const confirm = () =>
-    resolve.mutate(
-      {
+    void resolve
+      .mutateAsync({
         complaintId: complaint.complaint_id,
         body: { outcome: 'fixed', expected_version: complaint.version },
-      },
-      {
-        onSuccess: () => {
+      })
+      .then(
+        () => {
           toast.success('Thank you. The complaint is completed.')
           document.getElementById('content')?.focus()
         },
         // As a toast: after a conflict this question may be gone.
-        onError: (error) => void toast.error(messageOf(error)),
-      },
-    )
+        (error: ApiError) => void toast.error(messageOf(error)),
+      )
   return (
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
       <Button disabled={resolve.isPending} onClick={confirm}>

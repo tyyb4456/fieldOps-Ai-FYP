@@ -1,3 +1,4 @@
+import { CircleCheck } from 'lucide-react'
 import { Link } from 'react-router'
 import { DateOnly } from '@/components/date-time'
 import { Hero } from '@/components/hero'
@@ -72,7 +73,7 @@ export function CustomerHome() {
             query={recent}
             isEmpty={(items) => items.length === 0}
             empty={
-              <EmptyState title="No complaints yet">
+              <EmptyState title="No complaints yet" icon={CircleCheck}>
                 When something is broken, report it here and follow what happens.
               </EmptyState>
             }

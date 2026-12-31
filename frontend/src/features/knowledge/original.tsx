@@ -62,6 +62,10 @@ function Frame({ content, page }: { content: Blob; page: number }) {
     [content, page],
   )
   return (
-    <iframe ref={show} title="The document" className="h-[80vh] w-full rounded-lg border bg-card" />
+    <iframe
+      ref={show}
+      title="The document"
+      className="h-[80vh] w-full rounded-2xl border bg-card"
+    />
   )
 }

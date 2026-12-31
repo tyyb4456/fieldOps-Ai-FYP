@@ -59,7 +59,7 @@ function ChooseOrganization({ me, onChoose }: { me: Me; onChoose: (id: string) =
   return (
     <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-4 p-4">
       <title>Choose an organization – FieldOps AI</title>
-      <h1 className="text-2xl font-semibold tracking-tight">Choose an organization</h1>
+      <h1 className="text-3xl font-semibold">Choose an organization</h1>
       <p className="text-muted-foreground">
         You belong to several. You can switch later on your profile page.
       </p>
@@ -68,7 +68,7 @@ function ChooseOrganization({ me, onChoose }: { me: Me; onChoose: (id: string) =
           <li key={id}>
             <Button
               variant="outline"
-              className="h-auto min-h-14 w-full flex-col items-start gap-0 py-2 whitespace-normal"
+              className="h-auto min-h-14 w-full flex-col items-start gap-0 rounded-2xl py-2 whitespace-normal"
               onClick={() => onChoose(id)}
             >
               <span className="text-left break-words">{name}</span>

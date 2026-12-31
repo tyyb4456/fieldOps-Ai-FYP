@@ -750,7 +750,10 @@ The look follows ADR 0017:
 - `glass` is only for the navigation of a phone and what a person presses or slides, never behind text to read.
 - Headings use Gabarito (`font-heading`), everything else Geist.
 - `EquipmentPicture` draws the equipment by words in the name of its type. The name always stands beside it.
-- `ProgressPipe` shows how far a repair is. A new status needs a place in `features/complaints/progress.ts`. The status always stands beside it in words.
+- `ProgressPipe` shows how far a repair is. A new status needs a place in `features/complaints/progress.ts`. The status always stands beside it in words. `Journey` puts both on top of a complaint, job or review.
+- `Hero` has the strong color of the role (`strong`), for the most important thing of a page: at most one on a page. Buttons on it are `light` and `light-outline`.
+- `Slide` is only for an action that a touch in a pocket must not do. It is a button for the keyboard, a mouse and a screen reader, and two taps do it too.
+- On a card, the drawing and the words of the person come first. The link is still named by the number.
 
 Do not hardcode arbitrary colors and spacing in every feature. Tokens are CSS variables in `src/index.css` exposed to Tailwind through `@theme` (the shadcn/ui convention), and utility classes reference them (`bg-primary`, `text-muted-foreground`). Component styling must remain consistent across role-specific shells.
 

@@ -20,7 +20,7 @@ export function ProfileRoute({ children }: { children?: ReactNode }) {
 
   return (
     <Page title="Profile">
-      <dl className="divide-y rounded-lg border">
+      <dl className="divide-y rounded-2xl border bg-card">
         {facts.map(([label, value]) => (
           <div key={label} className="grid gap-x-6 gap-y-1 px-4 py-3 sm:grid-cols-[10rem_1fr]">
             <dt className="text-muted-foreground">{label}</dt>

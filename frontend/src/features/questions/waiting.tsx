@@ -11,11 +11,18 @@ interface WaitingProps {
   query: ReturnType<typeof useOpenQuestions>
   /** `WaitingCard`s that are no questions. They come first. */
   first?: ReactNode[]
+  /** When there is nothing here, but something else on the page waits. */
+  empty?: string
   children: (question: Question) => ReactNode
 }
 
 /** "Needs your attention" on the home of a customer or a technician. */
-export function Waiting({ query, first = [], children }: WaitingProps) {
+export function Waiting({
+  query,
+  first = [],
+  empty = 'Nothing waits for you.',
+  children,
+}: WaitingProps) {
   return (
     <Section title="Needs your attention">
       <QueryState
@@ -25,7 +32,7 @@ export function Waiting({ query, first = [], children }: WaitingProps) {
         empty={
           <p className="flex items-center gap-2 text-muted-foreground">
             <CircleCheck aria-hidden className="size-5 shrink-0 text-success-foreground" />
-            <span>Nothing waits for you.</span>
+            <span>{empty}</span>
           </p>
         }
       >

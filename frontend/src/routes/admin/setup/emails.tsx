@@ -40,7 +40,7 @@ export function Emails() {
       >
         {(emails) => (
           <>
-            <ul aria-label="Failed emails" className="divide-y rounded-lg border bg-card">
+            <ul aria-label="Failed emails" className="divide-y rounded-2xl border bg-card">
               {emails.map((email) => (
                 <Row
                   key={email.email_id}

@@ -48,7 +48,7 @@ export function TimeOff({ title, whose, mayChange }: TimeOffProps) {
             {entries.length === 0 ? (
               <p className="text-muted-foreground">There is no time off.</p>
             ) : (
-              <ul aria-label={title} className="divide-y rounded-lg border bg-card">
+              <ul aria-label={title} className="divide-y rounded-2xl border bg-card">
                 {entries.map((entry) => {
                   const when = describe(entry, usableZone(ownZone))
                   return (

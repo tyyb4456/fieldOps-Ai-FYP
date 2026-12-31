@@ -78,10 +78,11 @@ export function EquipmentPicture({ type, className }: EquipmentPictureProps) {
     <svg
       aria-hidden
       data-kind={kind}
-      viewBox="0 0 120 90"
+      // With room around the drawing. A padding in percent would depend on what is around it.
+      viewBox="-16 -12 152 114"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={cn('block h-auto w-full rounded-lg bg-area p-[10%]', className)}
+      className={cn('block h-auto w-full rounded-lg bg-area', className)}
     >
       {DRAWINGS[kind]}
     </svg>

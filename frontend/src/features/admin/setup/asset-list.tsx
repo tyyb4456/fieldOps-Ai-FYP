@@ -1,5 +1,6 @@
 import { RecordList, type Column } from '@/components/record-list'
 import { StatusBadge } from '@/components/status-badge'
+import { EquipmentPicture } from '@/features/equipment/picture'
 import { setupPath } from './paths'
 import type { Asset } from './queries'
 import { ASSET_STATUS, assetName } from './words'
@@ -28,6 +29,7 @@ export function AssetList({ assets, withCustomer = true }: AssetListProps) {
       keyOf={({ id }) => id}
       link={(asset) => ({ to: setupPath.asset(asset.id), text: assetName(asset) })}
       linkTitle="Equipment"
+      picture={({ asset_type_name }) => <EquipmentPicture type={asset_type_name} />}
       columns={withCustomer ? [CUSTOMER, PRODUCT, ...REST] : [PRODUCT, ...REST]}
       card={(asset) => (
         <div className="mt-1 text-sm text-muted-foreground">

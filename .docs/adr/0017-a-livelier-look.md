@@ -24,7 +24,15 @@ and fast on a cheap phone.
 5. **Amber keeps its one meaning:** this waits for you.
 6. **Headings use Gabarito** (`@fontsource-variable/gabarito`, OFL-1.1), served by us like Geist. It is the only new package.
 
-It is built in five parts: the base, customers, technicians, admins, and last the chat, sign-in, empty and loading screens.
+7. **The equipment and the person's own words come first** on a card. The number stays, smaller, and it is still the name of the
+   link, so that a screen reader says the same as before.
+8. **A technician starts a job with a slide**, on the job and on the list. A touch in a pocket must not do it, because from then on
+   the customer has to ask us to cancel. A finger slides it or taps twice (WCAG 2.5.7). The keyboard, a screen reader and a mouse
+   press it like any button. The next job is big: what was begun first, then what is planned first, then what has waited longest.
+9. **An admin decides the first complaint on the overview.** The dialog is the same as on the page of the review. Reports, the choice
+   of a technician and requests to cancel have to be opened, because there is something to read first.
+
+It was built in five parts: the base, customers, technicians, admins, and last the chat, sign-in, empty and loading screens.
 
 ## Alternatives considered
 
@@ -32,6 +40,7 @@ It is built in five parts: the base, customers, technicians, admins, and last th
 |---|---|---|---|
 | Glass on all cards | Striking | Hard to read, slow on cheap phones | Technicians work in sunlight |
 | One color for all roles | Simpler | Areas still look the same | People with several roles do not see where they are |
+| The ready slide of Liquid Glass UI | Real refraction | About 480 KB of source, and two more packages that are in beta | Too heavy for a cheap phone |
 | A type of drawing chosen by the admin | Always right | A new column and a new form | Words in the name are enough for now |
 
 ## Consequences
@@ -44,5 +53,5 @@ It is built in five parts: the base, customers, technicians, admins, and last th
 
 ## Documents updated
 
-- Doc 10 §15 — colors of the roles, glass, headings, drawings and the pipe.
+- Doc 10 §15 — colors of the roles, glass, headings, drawings, the pipe, the slide, and what is big on a page.
 - `00_changelog.md` — revision 2.62.

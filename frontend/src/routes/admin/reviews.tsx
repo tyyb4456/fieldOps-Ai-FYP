@@ -1,3 +1,4 @@
+import { CircleCheck } from 'lucide-react'
 import { FilterSelect } from '@/components/filter-select'
 import { LoadMore } from '@/components/load-more'
 import { Page } from '@/components/layout/page'
@@ -31,7 +32,7 @@ export function Reviews() {
         query={query}
         isEmpty={(items) => items.length === 0}
         empty={
-          <EmptyState title="Nothing waits for a decision">
+          <EmptyState title="Nothing waits for a decision" icon={CircleCheck}>
             {type && 'There may be other reviews. Choose “Everything” to see them.'}
           </EmptyState>
         }

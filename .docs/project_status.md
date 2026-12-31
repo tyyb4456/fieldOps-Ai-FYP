@@ -10,7 +10,7 @@ Last update: 2026-12-31
 - **Phase 12 ends when the owner has accepted the risks** in its exit check (Doc 12, Phase 12). There is a line for the date.
 - **Development is complete**, except for the chat only for questions about manuals. What comes now is a decision of the owner: the list "After development is complete" (Doc 12, Phase 12), and the risks to accept or to close in the exit check there.
 - **The first version:** when CI is green on `main`, the owner makes the tag `v1.0.0` (`guides/release.md`, "Give it a name"). Without a tag there is nothing to install or to release.
-- **A livelier look** (ADR 0017), accepted by the owner on 2026-12-31, in five parts. Part 1, the base, is built: colors of the roles, headings, glass navigation, drawings and the pipe. Next: 2 customers, 3 technicians, 4 admins, 5 chat, sign-in, empty and loading screens. One branch for each part.
+- **A livelier look** (ADR 0017), accepted by the owner on 2026-12-31, is built, all five parts on the branch `feat/ui1-new-look`. Left for later: the times of a job, which nothing sets yet, and a dark mode.
 - Next free numbers: migration `0046`, ADR `0018`, decision `160` in ADR 0016, changelog revision `2.63`.
 
 ## Phases
@@ -31,7 +31,7 @@ Last update: 2026-12-31
 | 10 | Knowledge: documents, search, sources | ADR 0014 |
 | 11 | Evidence, reports, notifications | ADR 0015 |
 | 12 | Security, reliability, production readiness | ADR 0016 |
-| – | A livelier look, in five parts | ADR 0017 |
+| – | A livelier look | ADR 0017 |
 
 ## After development is complete
 

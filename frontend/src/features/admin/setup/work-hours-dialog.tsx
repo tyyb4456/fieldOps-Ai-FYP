@@ -149,7 +149,7 @@ const describeWeek = (shifts: Shift[]) =>
 /** Every day of the week, also those without work. */
 export function Week({ technician }: { technician: Technician }) {
   return (
-    <dl className="divide-y rounded-lg border bg-card">
+    <dl className="divide-y rounded-2xl border bg-card">
       {describeWeek(toShifts(technician.work_hours)).map(({ label, value }) => (
         <div key={label} className="grid grid-cols-[6.5rem_1fr] gap-x-4 px-4 py-2">
           <dt className="text-muted-foreground">{label}</dt>

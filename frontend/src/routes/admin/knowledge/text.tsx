@@ -53,7 +53,7 @@ export function DocumentText() {
                 {text.text ? (
                   <div
                     dir="auto"
-                    className="rounded-lg border bg-card p-4 font-mono text-sm wrap-anywhere whitespace-pre-wrap"
+                    className="rounded-2xl border bg-card p-4 font-mono text-sm wrap-anywhere whitespace-pre-wrap"
                   >
                     {text.text}
                   </div>

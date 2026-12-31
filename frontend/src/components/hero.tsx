@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 interface HeroProps {
-  /** A drawing, beside the words where there is room. */
+  /** A drawing, beside the words where there is room. On a phone it is small. */
   picture: ReactNode
   children: ReactNode
   className?: string
@@ -18,7 +18,7 @@ export function Hero({ picture, children, className }: HeroProps) {
         className,
       )}
     >
-      <div className="max-sm:mx-auto max-sm:w-40 sm:order-last">{picture}</div>
+      <div className="max-sm:w-28 sm:order-last">{picture}</div>
       <div className="flex min-w-0 flex-col items-start gap-3">{children}</div>
     </div>
   )

@@ -89,7 +89,7 @@ export function CustomerDetail({ customer }: { customer: Customer }) {
         >
           {(items) => (
             <>
-              <ul aria-label="Contact people" className="divide-y rounded-lg border bg-card">
+              <ul aria-label="Contact people" className="divide-y rounded-2xl border bg-card">
                 {items.map((contact) => (
                   <li
                     key={contact.user_id}

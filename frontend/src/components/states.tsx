@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { SignOutButton } from '@clerk/react'
+import { Inbox, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { IconSpot } from '@/components/icon-spot'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { messageOf, type ApiError } from '@/lib/api/errors'
@@ -10,7 +12,10 @@ export function LoadingState({ rows = 3 }: { rows?: number }) {
     <div role="status" className="flex flex-col gap-3">
       <span className="sr-only">Loading…</span>
       {Array.from({ length: rows }, (_, row) => (
-        <Skeleton key={row} className="h-20 w-full motion-reduce:animate-none" />
+        <Skeleton
+          key={row}
+          className="h-24 w-full rounded-2xl bg-area/30 motion-reduce:animate-none"
+        />
       ))}
     </div>
   )
@@ -18,14 +23,16 @@ export function LoadingState({ rows = 3 }: { rows?: number }) {
 
 interface EmptyStateProps {
   title: string
+  icon?: LucideIcon
   children?: ReactNode
   action?: ReactNode
 }
 
-export function EmptyState({ title, children, action }: EmptyStateProps) {
+export function EmptyState({ title, icon = Inbox, children, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed p-6">
-      <p className="font-medium">{title}</p>
+    <div className="flex flex-col items-start gap-3 rounded-3xl border bg-card p-6">
+      <IconSpot icon={icon} />
+      <p className="font-heading text-xl font-semibold">{title}</p>
       {children && <div className="max-w-prose text-muted-foreground">{children}</div>}
       {action}
     </div>
@@ -37,9 +44,10 @@ export function ErrorState({ error, onRetry }: { error: ApiError; onRetry?: () =
   return (
     <div
       role="alert"
-      className="flex flex-col items-start gap-3 rounded-lg border border-destructive/40 p-6"
+      className="flex flex-col items-start gap-3 rounded-3xl border border-destructive/40 bg-card p-6"
     >
-      <p className="font-medium">
+      <TriangleAlert aria-hidden className="size-8 text-destructive" />
+      <p className="font-heading text-xl font-semibold">
         {error.status === 404 ? 'This was not found' : 'This could not be loaded'}
       </p>
       <p className="max-w-prose text-muted-foreground">
