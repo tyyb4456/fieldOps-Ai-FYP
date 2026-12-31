@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Check } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Attention } from '@/components/attention'
@@ -6,6 +7,7 @@ import { DateOnly, DateTime } from '@/components/date-time'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { History } from '@/features/complaints/history'
+import { Journey } from '@/features/complaints/journey'
 import { Notes, Problem } from '@/features/complaints/problem'
 import type { Complaint } from '@/features/complaints/queries'
 import { Related } from '@/features/complaints/related'
@@ -41,7 +43,8 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col items-start gap-2">
+      <Journey complaint={complaint}>
+        {status === 'completed' && complaint.closed_by === 'customer' && <AllGood />}
         <StatusBadge {...STATUS[status]} />
         <p>
           {status === 'completed' && complaint.closed_by
@@ -49,7 +52,7 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
             : STATUS[status].text}
         </p>
         <Cancelled complaint={complaint} />
-      </div>
+      </Journey>
 
       {can('confirm_resolution') && (
         <Attention title="Is it fixed?">
@@ -155,6 +158,16 @@ export function ComplaintDetail({ complaint }: { complaint: Complaint }) {
   )
 }
 
+/** The good end: the customer said so. The pipe fills at the same moment. */
+const AllGood = () => (
+  <p className="flex items-center gap-2 font-heading text-xl font-semibold">
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground duration-500 motion-safe:animate-in motion-safe:zoom-in-50">
+      <Check aria-hidden className="size-5" strokeWidth={3} />
+    </span>
+    Good to hear!
+  </p>
+)
+
 function IsItFixed({ complaint, onNo }: { complaint: Complaint; onNo: () => void }) {
   const resolve = useResolve()
   const confirm = () =>
@@ -209,7 +222,7 @@ function CancellationRequest({ request }: { request: Complaint['cancellation_req
   if (!request || request.status === 'approved') return null
   const waits = request.status === 'pending'
   return (
-    <section aria-label="Your request to cancel" className="rounded-lg border p-4">
+    <section aria-label="Your request to cancel" className="rounded-2xl border bg-card p-4">
       <p className="font-medium">
         {waits ? 'You asked to cancel this' : 'Your request to cancel was not carried out'}
       </p>

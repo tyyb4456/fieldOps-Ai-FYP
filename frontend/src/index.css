@@ -14,6 +14,8 @@
   --color-success-foreground: var(--success-foreground);
   --color-area: var(--area);
   --color-area-foreground: var(--area-foreground);
+  --color-strong: var(--strong);
+  --color-strong-foreground: var(--strong-foreground);
   --color-liquid: var(--liquid);
   --color-liquid-light: var(--liquid-light);
   --color-liquid-deep: var(--liquid-deep);
@@ -104,6 +106,9 @@
   /* The color of the role. Each area has its own, below. */
   --area: oklch(0.88 0.065 188);
   --area-foreground: oklch(0.22 0.03 215);
+  /* Below the most important thing of a page, and also different for each role. */
+  --strong: oklch(0.36 0.065 210);
+  --strong-foreground: oklch(0.99 0.004 215);
   /* What fills the pipe of a repair. */
   --liquid: oklch(0.69 0.115 190);
   --liquid-light: oklch(0.89 0.095 180);
@@ -121,10 +126,12 @@
 }
 :root:has([data-area='technician']) {
   --area: oklch(0.77 0.15 50);
+  --strong: oklch(0.25 0.035 215);
   --background: oklch(0.985 0.009 60);
 }
 :root:has([data-area='admin']) {
   --area: oklch(0.87 0.055 270);
+  --strong: oklch(0.42 0.17 268);
   --background: oklch(0.977 0.01 270);
 }
 

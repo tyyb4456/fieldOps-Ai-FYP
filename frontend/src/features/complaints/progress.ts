@@ -10,6 +10,10 @@ export interface Progress {
   filled: number
 }
 
+/** For example "Step 3 of 5: Technician found". */
+export const stepText = ({ step }: Progress) =>
+  `Step ${step} of ${STEPS.length}: ${STEPS[step - 1]}`
+
 const at = (step: number, filled: number): Progress => ({ step, filled })
 
 /** Null: the way ended before its end, so there is nothing to fill. */
