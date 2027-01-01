@@ -152,10 +152,33 @@ def test_the_proxy_treats_requests_as_the_one_of_a_server() -> None:
 def test_the_images_are_those_of_a_server() -> None:
     allowed = set(re.findall(r"\| `([\w./-]+:[\w.-]+)` \|", _text("CLAUDE.md")))
     files = sorted((ROOT / "infra/railway").glob("*.Dockerfile"))
-    assert [one.name.split(".")[0] for one in files] == ["clamav", "postgres", "redis", "web"]
+    assert [one.name.split(".")[0] for one in files] == [
+        "app",
+        "clamav",
+        "postgres",
+        "redis",
+        "web",
+    ]
     for file in files:
         named = re.findall(r"^FROM (\S+)", file.read_text(encoding="utf-8"), re.M)
         assert named and set(named) <= allowed, file.name
+
+
+def _steps(path: str) -> str:
+    """From the first image to the end, without the secret that Railway refuses."""
+    text = _text(path)
+    text = text[text.index("\nFROM ") :]
+    return re.sub(
+        r"RUN --mount=type=secret,\S+ \\\n +if \[ -s /run/ca\.pem \].*\\\n +", "RUN ", text
+    )
+
+
+def test_the_image_of_the_backend_is_the_one_of_a_server() -> None:
+    ours = "infra/railway/app.Dockerfile"
+    theirs = "infra/server/app.Dockerfile"
+    assert "--mount=" not in _text(ours)[_text(ours).index("\nFROM ") :]
+    assert _steps(ours) == _steps(theirs)
+    assert _text(f"{ours}.dockerignore") == _text(f"{theirs}.dockerignore")
 
 
 def test_the_guide_names_every_variable_that_is_needed() -> None:

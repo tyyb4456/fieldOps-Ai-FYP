@@ -15,7 +15,7 @@ services:
     networks: [default]
 
   app:
-    build: { context: ../.., dockerfile: infra/server/app.Dockerfile }
+    build: { context: ../.., dockerfile: infra/railway/app.Dockerfile }
     user: "0:0"
     command: ["python", "-m", "app.commands.railway", "start"]
     env_file: [{ path: "${RAILWAY_TRY_ENV:?}" }]

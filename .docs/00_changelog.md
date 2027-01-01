@@ -1209,3 +1209,11 @@ No migration and no new package. `infra/server` is not changed. (ADR 0017 and re
 |---|---|
 | Railway is a place to try everything with made-up data: five services, and all programs of the backend in one container | 11 §24, ADR 0018, the new guide |
 | `staging` may use the free models of xKiro; before, only development could. `production` still refuses them | ADR 0018, ADR 0010 |
+
+## Revision 2.64 -- The first deployment on Railway
+
+No migration and no new package. `infra/server` is not changed.
+
+| Decision | Where |
+|---|---|
+| The backend has a Dockerfile of its own for Railway, without the secret for certificates: Railway refuses to build it otherwise. A test compares it with the one of a server | ADR 0018, the guide for Railway |

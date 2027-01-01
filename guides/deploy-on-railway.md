@@ -33,7 +33,7 @@ Make an empty project. Then five times **Create → GitHub Repo**, always with t
 | `postgres` | `infra/railway/postgres.Dockerfile` | `/var/lib/postgresql/data` |
 | `redis` | `infra/railway/redis.Dockerfile` | `/data` |
 | `clamav` | `infra/railway/clamav.Dockerfile` | none |
-| `app` | `infra/server/app.Dockerfile` | `/data` |
+| `app` | `infra/railway/app.Dockerfile` | `/data` |
 | `web` | `infra/railway/web.Dockerfile` | none |
 
 The first deployments fail, because the variables are not there yet. That is all right.
@@ -90,7 +90,7 @@ CLERK_PUBLISHABLE_KEY=<pk_test_...>
 **`app`**
 
 ```
-RAILWAY_DOCKERFILE_PATH=infra/server/app.Dockerfile
+RAILWAY_DOCKERFILE_PATH=infra/railway/app.Dockerfile
 RAILWAY_RUN_UID=0
 RAILWAY_DEPLOYMENT_DRAINING_SECONDS=140
 PORT=8000
