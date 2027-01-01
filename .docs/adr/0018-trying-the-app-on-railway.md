@@ -15,7 +15,7 @@ the same files.
 ## Decision
 
 1. **Railway is a place to try things, with made-up data.** `infra/server` stays the way for real customers, and nothing in it changes.
-2. **All programs of the backend run in one container** with one volume. It is the same image as on a server.
+2. **All programs of the backend run in one container** with one volume. It is built like the image of a server. It has a Dockerfile of its own only because Railway refuses `--mount=type=secret`, and a test compares the two.
    `python -m app.commands.railway start` prepares the volume and the database, and starts each program again when it ends.
 3. **Each program still gets only its own secrets,** and its own user of the database. A test compares this with `infra/server/compose.yml`.
 4. **PostgreSQL, Redis, ClamAV and the web app are services of their own.** Only the web app has a public address.
