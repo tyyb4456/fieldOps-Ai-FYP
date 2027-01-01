@@ -1,0 +1,64 @@
+<template>
+<style>
+@font-face{font-family:'Gabarito Variable';src:url('assets/fonts/gabarito-latin-wght-normal.woff2') format('woff2');font-weight:400 900}
+@font-face{font-family:'Geist Variable';src:url('assets/fonts/geist-latin-wght-normal.woff2') format('woff2');font-weight:100 900}
+
+#root{position:absolute;inset:0;overflow:hidden;font-family:'Geist Variable',sans-serif;color:#0f1d20}
+#root *{box-sizing:border-box;margin:0;padding:0}
+#root .world{position:absolute;inset:0;overflow:hidden}
+#root .say{position:absolute;left:250px;top:330px;width:720px;font:700 84px/1.06 'Gabarito Variable',sans-serif;letter-spacing:-.015em}
+#root .say span{display:inline-block;white-space:pre}
+#root .h{font-family:'Gabarito Variable',sans-serif}
+#root .btn{display:flex;align-items:center;justify-content:center;border-radius:999px;height:88px;font-size:30px;font-weight:500}
+#root .pri{background:#005766;color:#f9fcfd}
+#root .out{background:#fff;color:#362607;box-shadow:inset 0 0 0 2px #d7e0e2}
+
+#fixed-world{background:#a6e6df}
+#fixed-ask{position:absolute;left:1000px;top:150px;width:800px;background:#fddb72;color:#362607;border-radius:48px;padding:48px}
+#fixed-ask .h,#fixed-good .h{font-size:64px;font-weight:600}
+#fixed-ask .d{font-size:34px;line-height:1.4;margin:18px 0 38px}
+#fixed-ask .btn{height:104px;font-size:34px;margin-top:18px}
+#fixed-good{position:absolute;left:1000px;top:150px;width:800px;background:#fff;border-radius:48px;padding:48px}
+#fixed-good .top{display:flex;align-items:center;gap:28px}
+#fixed-good .ok{width:96px;height:96px;border-radius:50%;background:#d5f5de;color:#0e492a;display:flex;align-items:center;justify-content:center}
+#fixed-good .d{font-size:34px;line-height:1.4;margin:26px 0 30px}
+#fixed-good dl{border-top:2px solid #d7e0e2}
+#fixed-good dl div{display:flex;justify-content:space-between;align-items:center;height:92px;font-size:32px;border-bottom:2px solid #d7e0e2}
+#fixed-good dl div:last-child{border:0;margin-bottom:-24px}
+#fixed-good dt{color:#516165}
+#fixed-good .b{background:#d5f5de;color:#0e492a;border-radius:99px;padding:8px 24px;font-size:28px;font-weight:500}
+</style>
+<div id="root" data-composition-id="fixed" data-width="1920" data-height="1080">
+<div class="world" id="fixed-world">
+<p class="say" id="fixed-say"><span>The</span> <span>customer</span> <span>gets</span><br><span>the</span> <span>last</span> <span>word.</span></p>
+<div id="fixed-ask"><p class="h">Is it fixed?</p><p class="d">Please tell us whether the problem is gone.</p><div class="btn pri" id="fixed-yes">Yes, it’s fixed</div><div class="btn out">No, still a problem</div></div>
+<div id="fixed-good"><div class="top"><div class="ok"><svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="fixed-check"><path d="M5 13l4.500 4.500L19 7.500"/></svg></div><p class="h">Good to hear!</p></div><p class="d">You told us that the problem is fixed.</p>
+<dl><div><dt>Result</dt><dd class="b">Fixed</dd></div><div><dt>Work done</dt><dd>Cleaned the drain line.</dd></div></dl></div>
+<div id="fixed-finger" style="position:absolute;left:0;top:0;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;background:rgba(15,29,32,.32);border:4px solid #fff;opacity:0" data-layout-ignore></div>
+</div>
+</div>
+<script>
+(function () {
+const tl = gsap.timeline({ paused: true });
+// Words of a caption sharpen one after the other; a landed caption does not move.
+const say = (sel, at) => tl.fromTo(sel + " span", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, stagger: 0.07, ease: "power2.out" }, at);
+const hush = (sel, at) => tl.to(sel, { opacity: 0, filter: "blur(8px)", duration: 0.16, ease: "power2.in" }, at);
+const press = (sel, at) => tl.to(sel, { scale: 0.95, duration: 0.09, ease: "power2.out" }, at - 0.09).to(sel, { scale: 1, duration: 0.2, ease: "power3.out" }, at);
+// The world opens from the button that was pressed.
+const iris = (x, y) => tl.fromTo("#fixed-world", { clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(2050px at ${x}px ${y}px)`, duration: 0.55, ease: "power2.in" }, 0);
+
+// beat-locked: 17.47 is inside of the iris. Times are 17.28 less than in the film.
+iris(1400, 715);
+tl.fromTo("#fixed-ask", { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.45, ease: "expo.out" }, 0.34);
+say("#fixed-say", 0.74);
+tl.fromTo("#fixed-finger", { opacity: 0, x: 1640, y: 960, scale: 1.1 }, { opacity: 1, x: 1540, y: 434, scale: 1.1, duration: 0.6, ease: "power3.out" }, 1.55);
+tl.to("#fixed-finger", { scale: 0.85, duration: 0.1 }, 2.3).to("#fixed-finger", { opacity: 0, duration: 0.15 }, 2.42);
+press("#fixed-yes", 2.38); // the bar at 19.66
+tl.to("#fixed-ask", { opacity: 0, scale: 0.96, filter: "blur(8px)", duration: 0.16, ease: "power2.in" }, 2.6);
+hush("#fixed-say", 4.2);
+tl.fromTo("#fixed-good", { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.4)" }, 2.66);
+
+window.__timelines["fixed"] = tl;
+})();
+</script>
+</template>

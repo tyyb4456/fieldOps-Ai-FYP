@@ -1,0 +1,75 @@
+<template>
+<style>
+@font-face{font-family:'Gabarito Variable';src:url('assets/fonts/gabarito-latin-wght-normal.woff2') format('woff2');font-weight:400 900}
+@font-face{font-family:'Geist Variable';src:url('assets/fonts/geist-latin-wght-normal.woff2') format('woff2');font-weight:100 900}
+
+#root{position:absolute;inset:0;overflow:hidden;font-family:'Geist Variable',sans-serif;color:#0f1d20}
+#root *{box-sizing:border-box;margin:0;padding:0}
+#root .world{position:absolute;inset:0;overflow:hidden}
+#root .say{position:absolute;left:250px;top:330px;width:720px;font:700 84px/1.06 'Gabarito Variable',sans-serif;letter-spacing:-.015em}
+#root .say span{display:inline-block;white-space:pre}
+#root .h{font-family:'Gabarito Variable',sans-serif}
+#root .btn{display:flex;align-items:center;justify-content:center;border-radius:999px;height:88px;font-size:30px;font-weight:500}
+#root .pri{background:#005766;color:#f9fcfd}
+#root .out{background:#fff;color:#362607;box-shadow:inset 0 0 0 2px #d7e0e2}
+
+#report-world{background:#a6e6df}
+#report-bubble{position:absolute;right:120px;top:318px;width:max-content;background:#005766;color:#f9fcfd;border-radius:92px 92px 18px 92px;padding:50px 84px 54px;font-size:96px;line-height:1.36;font-weight:500;letter-spacing:-.02em}
+#report-bubble p{white-space:pre}
+#report-gloss{position:absolute;right:130px;top:706px;font-size:50px;font-weight:500}
+#report-note{position:absolute;left:1000px;top:212px;display:flex;align-items:center;gap:18px;background:#fff;border-radius:32px;padding:14px 30px 14px 24px;font-size:28px;color:#516165}
+#report-card{position:absolute;left:1000px;top:304px;width:800px;height:500px;background:#fddb72;color:#362607;border-radius:36px;padding:32px 36px}
+#report-card .t{display:flex;gap:16px;align-items:center;font-size:36px;font-weight:600}
+#report-card .box{margin-top:22px;border-left:4px solid rgba(54,38,7,.35);padding-left:24px;font-size:32px;line-height:1.35}
+#report-card .box small{display:block;font-size:28px}
+#report-card .box b{display:block;font-size:28px;font-weight:600;margin-bottom:8px}
+#report-card .box p+small{margin-top:10px}
+#report-card .row{position:absolute;left:36px;right:36px;bottom:32px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+</style>
+<div id="root" data-composition-id="report" data-width="1920" data-height="1080">
+<div class="world" id="report-world">
+<div id="report-bubble"><p id="report-l1">AC se pani tapak raha hai.</p><p id="report-l2">Kamra 204.</p></div>
+<p id="report-gloss">“The AC is dripping. Room 204.”</p>
+<p class="say" id="report-say"><span>Nothing</span> <span>happens</span><br><span>until</span> <span>you</span> <span>decide.</span></p>
+<div id="report-note"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ><path d="M21.200 6.800a2.800 2.800 0 0 0-4-4L3.800 16.200a2 2 0 0 0-.5.8l-1.300 4.400a.5.5 0 0 0 .6.600l4.400-1.300a2 2 0 0 0 .8-.5z"/></svg>Prepared a card to report the problem</div>
+<div id="report-card">
+  <p class="t"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ><circle cx="12" cy="12" r="10"/><path d="M9 9.500a3 2.500 0 0 1 6 0c0 2-2 2-3 3.500"/><path d="M12 17h.01"/></svg>Report this problem?</p>
+  <div class="box"><b>This will be saved:</b><small>Equipment</small><p>Air conditioning unit · CoolCo CC-200</p><small>What is wrong</small><p>AC se pani tapak raha hai. Kamra 204.</p></div>
+  <div class="row"><div class="btn pri" id="report-send">Send report</div><div class="btn out">Don’t send it</div></div>
+</div>
+<div id="report-finger" style="position:absolute;left:0;top:0;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;background:rgba(15,29,32,.32);border:4px solid #fff;opacity:0" data-layout-ignore></div>
+</div>
+</div>
+<script>
+(function () {
+const tl = gsap.timeline({ paused: true });
+// Words of a caption sharpen one after the other; a landed caption does not move.
+const say = (sel, at) => tl.fromTo(sel + " span", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, stagger: 0.07, ease: "power2.out" }, at);
+const hush = (sel, at) => tl.to(sel, { opacity: 0, filter: "blur(8px)", duration: 0.16, ease: "power2.in" }, at);
+const press = (sel, at) => tl.to(sel, { scale: 0.95, duration: 0.09, ease: "power2.out" }, at - 0.09).to(sel, { scale: 1, duration: 0.2, ease: "power3.out" }, at);
+// The world opens from the button that was pressed.
+const iris = (x, y) => tl.fromTo("#report-world", { clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(2050px at ${x}px ${y}px)`, duration: 0.55, ease: "power2.in" }, 0);
+
+// Typed letter by letter, with a key sound on the same times (index.html).
+const letters = [];
+for (const id of ["#report-l1", "#report-l2"]) {
+  const p = document.querySelector(id), text = p.textContent;
+  p.textContent = "";
+  for (const c of text) { const s = document.createElement("span"); s.textContent = c; p.appendChild(s); letters.push(s); }
+}
+letters.forEach((s, i) => { if (i > 1) { tl.set(s, { opacity: 0 }, 0); tl.set(s, { opacity: 1 }, 0.3 + (i - 2) * 0.05 + (i > 25 ? 0.14 : 0)); } });
+tl.fromTo("#report-gloss", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 2.19);
+// The message becomes a message in the chat.
+tl.to("#report-gloss", { opacity: 0, filter: "blur(8px)", duration: 0.16, ease: "power2.in" }, 3.98);
+tl.fromTo("#report-bubble", { scale: 1, y: 0, transformOrigin: "100% 0%" }, { scale: 0.345, y: -254, duration: 0.55, ease: "power3.inOut" }, 4.0);
+tl.fromTo("#report-note", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.3, ease: "power4.out" }, 4.55);
+tl.fromTo("#report-card", { opacity: 0, scale: 0.9, transformOrigin: "0% 0%" }, { opacity: 1, scale: 1, duration: 0.45, ease: "expo.out" }, 4.88); // beat-grid: 4.91
+say("#report-say", 5.34); // beat-grid
+tl.fromTo("#report-finger", { opacity: 0, x: 1500, y: 980, scale: 1.1 }, { opacity: 1, x: 1330, y: 735, scale: 1.1, duration: 0.6, ease: "power3.out" }, 7.35);
+tl.to("#report-finger", { scale: 0.85, duration: 0.1 }, 8.1).to("#report-finger", { opacity: 0, scale: 1.1, duration: 0.2 }, 8.24);
+press("#report-send", 8.19); // beat-grid
+
+window.__timelines["report"] = tl;
+})();
+</script>
+</template>
