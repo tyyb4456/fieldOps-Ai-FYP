@@ -1217,3 +1217,11 @@ No migration and no new package. `infra/server` is not changed.
 | Decision | Where |
 |---|---|
 | The backend has a Dockerfile of its own for Railway, without the secret for certificates: Railway refuses to build it otherwise. A test compares it with the one of a server | ADR 0018, the guide for Railway |
+
+## Revision 2.65 -- A demo on Railway with less memory
+
+No migration and no new package. Without `RAILWAY_MODE` nothing changes.
+
+| Decision | Where |
+|---|---|
+| `RAILWAY_MODE=demo` runs three programs in place of seven, without backups and without search in manuals | ADR 0018, the guide for Railway |

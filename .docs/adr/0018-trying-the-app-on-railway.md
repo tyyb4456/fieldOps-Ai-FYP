@@ -23,6 +23,10 @@ the same files.
    them (ADR 0010). `production` still does.
 6. **Before the database changes, a backup is made,** as in a release.
 
+7. **A demo with less memory** (the owner decided it on 2027-01-01). With `RAILWAY_MODE=demo` one worker with threads takes
+   all queues and has beat in it. There are no backups, and no search in manuals. Without the variable everything runs, as
+   before. The worker of the demo has the keys of all workers, which is another reason for made-up data only.
+
 ## Alternatives considered
 
 | Option | Pros | Cons | Why not chosen |

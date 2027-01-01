@@ -9,6 +9,9 @@ It is the first process of the container and starts as root, because a volume of
 root. It prepares the folders, changes the database for this version, and starts each program as an
 ordinary user, with only the secrets that this program needs. A program that ends is started again.
 
+With ``RAILWAY_MODE=demo`` it needs much less memory: one worker for all queues, with beat in it, no
+backups, and no search in manuals. Without it, everything runs.
+
 ``python -m app.commands.railway run state`` is for a person: a command of ``app.commands`` with the
 same settings.
 """
@@ -25,7 +28,7 @@ from urllib.parse import quote
 
 import psycopg
 
-from app.commands.start import BAD_SETTINGS, PROGRAMS, problems_with_settings
+from app.commands.start import BAD_SETTINGS, PROGRAMS, _worker, problems_with_settings
 from app.config import NEEDS_CLERK, NEEDS_RESEND, Program, Settings
 from app.infrastructure.database.migrations import current_revision, newest_revision
 from app.infrastructure.database.rights import APP, BACKUP, OWNER
@@ -48,6 +51,13 @@ _KEYS = {
 _PASSWORDS = {"OWNER_PASSWORD": OWNER, "APP_PASSWORD": APP, "BACKUP_PASSWORD": BACKUP}
 REQUIRED = ("DOMAIN", "CLERK_ISSUER", *_PASSWORDS, "REDIS_PASSWORD", "BACKUP_KEY")
 
+# Each program loads the same 200 MB, so the demo has as few as possible. Threads and not processes,
+# for the same reason. A test looks that no queue is missing.
+_DEMO_WORKER = (
+    *_worker("general,notifications,workflow,ingestion", 3, "demo"),
+    *("--pool", "threads", "--beat"),
+)
+
 # Railway kills everything after RAILWAY_DEPLOYMENT_DRAINING_SECONDS, which must be a little longer.
 _PATIENCE_S = 130.0
 _PAUSE_S = 5.0
@@ -56,6 +66,10 @@ _DATABASE_COMES_S = 180.0
 
 def missing(given: Mapping[str, str]) -> list[str]:
     return [name for name in REQUIRED if not given.get(name)]
+
+
+def is_demo(given: Mapping[str, str]) -> bool:
+    return given.get("RAILWAY_MODE", "") == "demo"
 
 
 def environment_of(program: Program, given: Mapping[str, str]) -> dict[str, str]:
@@ -82,6 +96,11 @@ def environment_of(program: Program, given: Mapping[str, str]) -> dict[str, str]
         # The image has APP_VERSION=unknown.
         if made.get(name, "") in ("", "unknown"):
             made[name] = value
+
+    if is_demo(given):
+        made["EMBEDDER"] = "off"
+        # With threads, the C library keeps much memory that nobody uses.
+        made["MALLOC_ARENA_MAX"] = "2"
 
     user = {Program.OWNER: "OWNER_PASSWORD", Program.BACKUP: "BACKUP_PASSWORD"}.get(
         program, "APP_PASSWORD"
@@ -112,6 +131,8 @@ def problems(given: Mapping[str, str]) -> list[str]:
     """Each with the name of the setting, and never with its value."""
     if names := missing(given):
         return [f"{name} must be set" for name in names]
+    if given.get("RAILWAY_MODE", "") not in ("", "full", "demo"):
+        return ["RAILWAY_MODE must be full or demo"]
     found: list[str] = []
     before = dict(os.environ)
     try:
@@ -121,6 +142,24 @@ def problems(given: Mapping[str, str]) -> list[str]:
     finally:
         _use(before)
     return found
+
+
+def commands(given: Mapping[str, str]) -> dict[str, tuple[Sequence[str], Mapping[str, str]]]:
+    """What runs all the time, each with its own variables."""
+
+    def one(program: Program) -> tuple[Sequence[str], Mapping[str, str]]:
+        command = [sys.executable, "-m", "app.commands.start", program.value]
+        return command, environment_of(program, given)
+
+    if not is_demo(given):
+        return {program.value: one(program) for program in PROGRAMS}
+    # It does the work of all workers, so it needs the keys of all.
+    everything = environment_of(Program.WORKFLOW, given) | environment_of(Program.GENERAL, given)
+    return {
+        Program.API.value: one(Program.API),
+        "worker": (_DEMO_WORKER, everything),
+        Program.DISPATCHER.value: one(Program.DISPATCHER),
+    }
 
 
 def _say(text: str) -> None:
@@ -262,18 +301,11 @@ def start(given: Mapping[str, str]) -> int:
     is_local = environment_of(Program.COMMANDS, given)["EMBEDDER"] == "local"
     if is_local and _command(Program.COMMANDS, given, "fetch-embedding-model") != 0:
         return 1
-    programs = Programs(
-        {
-            program.value: (
-                [sys.executable, "-m", "app.commands.start", program.value],
-                environment_of(program, given),
-            )
-            for program in PROGRAMS
-        }
-    )
+    everything = commands(given)
+    programs = Programs(everything)
     signal.signal(signal.SIGTERM, programs.stop)
     signal.signal(signal.SIGINT, programs.stop)
-    _say(f"starts {', '.join(program.value for program in PROGRAMS)}")
+    _say(f"starts {', '.join(everything)}")
     return programs.run()
 
 
