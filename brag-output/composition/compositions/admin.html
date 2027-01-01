@@ -1,0 +1,83 @@
+<template>
+<style>
+@font-face{font-family:'Gabarito Variable';src:url('assets/fonts/gabarito-latin-wght-normal.woff2') format('woff2');font-weight:400 900}
+@font-face{font-family:'Geist Variable';src:url('assets/fonts/geist-latin-wght-normal.woff2') format('woff2');font-weight:100 900}
+
+#root{position:absolute;inset:0;overflow:hidden;font-family:'Geist Variable',sans-serif;color:#0f1d20}
+#root *{box-sizing:border-box;margin:0;padding:0}
+#root .world{position:absolute;inset:0;overflow:hidden}
+#root .say{position:absolute;left:250px;top:330px;width:720px;font:700 84px/1.06 'Gabarito Variable',sans-serif;letter-spacing:-.015em}
+#root .say span{display:inline-block;white-space:pre}
+#root .h{font-family:'Gabarito Variable',sans-serif}
+#root .btn{display:flex;align-items:center;justify-content:center;border-radius:999px;height:88px;font-size:30px;font-weight:500}
+#root .pri{background:#005766;color:#f9fcfd}
+#root .out{background:#fff;color:#362607;box-shadow:inset 0 0 0 2px #d7e0e2}
+
+#admin-world{background:#c6d3fa}
+#admin-next{position:absolute;left:1000px;top:150px;width:800px}
+#admin-next>.h{font-size:40px;font-weight:600;margin-bottom:22px}
+#admin-job{background:#273fa8;color:#f9fcfd;border-radius:48px;padding:44px 48px 48px}
+#admin-job .r{font-size:30px;text-decoration:underline;text-underline-offset:8px;text-decoration-thickness:2px}
+#admin-job .p{font:600 54px/1.15 'Gabarito Variable',sans-serif;margin:20px 0 16px}
+#admin-job .c{font-size:30px}
+#admin-job .row{display:flex;gap:16px;margin-top:34px}
+#admin-job .btn{height:80px;padding:0 34px;box-shadow:inset 0 0 0 2px rgba(249,252,253,.55)}
+#admin-job #admin-ok{background:#fff;color:#0f1d20;box-shadow:none}
+#admin-list{position:absolute;left:1000px;top:96px;width:800px}
+#admin-list .h{font-size:40px;font-weight:600;margin:0 0 20px}
+#admin-who,#admin-not{background:#fff;border-radius:40px;padding:6px 36px}
+#admin-not{margin-top:0;padding:22px 36px}
+#admin-list .tr{display:flex;align-items:center;justify-content:space-between;height:126px}
+#admin-list .tr+.tr{border-top:2px solid #d7e0e2}
+#admin-list .n{font-size:34px;font-weight:600}
+#admin-list .n i{font-style:normal;color:#516165;margin-right:14px}
+#admin-list .w{font-size:28px;color:#516165;margin-top:6px}
+#admin-list .btn{height:76px;padding:0 30px;font-size:28px}
+#admin-list .x{display:flex;justify-content:space-between;font-size:30px}
+#admin-list .x span{color:#516165}
+</style>
+<div id="root" data-composition-id="admin" data-width="1920" data-height="1080">
+<div class="world" id="admin-world">
+<p class="say" id="admin-say1"><span>An</span> <span>admin</span><br><span>approves</span> <span>it.</span></p>
+<p class="say" id="admin-say2"><span>And</span> <span>picks</span><br><span>who</span> <span>goes.</span></p>
+<div id="admin-next"><p class="h">Decide next</p><div id="admin-job">
+  <p class="r">FO-1 · Check the complaint</p><p class="p">AC se pani tapak raha hai. Kamra 204.</p><p class="c">Green Valley Hotel</p>
+  <div class="row"><div class="btn" id="admin-ok">Approve</div><div class="btn">Reject</div><div class="btn">Ask the customer</div></div></div></div>
+<div id="admin-list"><p class="h">Who can do it, best fit first</p><div id="admin-who">
+<div class="tr" id="admin-r1"><div><p class="n"><i>1.</i>Amir Raza</p><p class="w">Expert in 1 required skill</p></div><div class="btn pri" id="admin-choose">Choose Amir Raza</div></div>
+<div class="tr" id="admin-r2"><div><p class="n"><i>2.</i>Deniz Kaya</p><p class="w">No open jobs</p></div></div>
+<div class="tr" id="admin-r3"><div><p class="n"><i>3.</i>Bilal Ahmed</p><p class="w">No open jobs</p></div></div>
+</div><p class="h" style="margin:34px 0 20px">Who cannot do it</p><div id="admin-not"><p class="x">Emma Olsen<span>Has time off.</span></p></div></div>
+<svg id="admin-cursor" style="position:absolute;left:0;top:0;width:60px;height:72px;opacity:0;filter:drop-shadow(0 4px 6px rgba(15,29,32,.35))" viewBox="0 0 20 24" data-layout-ignore><path d="M2 1l15 13-7 .7 4 7.6-3.300 1.500-3.800-7.700L2 20z" fill="#0f1d20" stroke="#fff" stroke-width="1.600" stroke-linejoin="round"/></svg>
+</div>
+</div>
+<script>
+(function () {
+const tl = gsap.timeline({ paused: true });
+// Words of a caption sharpen one after the other; a landed caption does not move.
+const say = (sel, at) => tl.fromTo(sel + " span", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, stagger: 0.07, ease: "power2.out" }, at);
+const hush = (sel, at) => tl.to(sel, { opacity: 0, filter: "blur(8px)", duration: 0.16, ease: "power2.in" }, at);
+const press = (sel, at) => tl.to(sel, { scale: 0.95, duration: 0.09, ease: "power2.out" }, at - 0.09).to(sel, { scale: 1, duration: 0.2, ease: "power3.out" }, at);
+// The world opens from the button that was pressed.
+const iris = (x, y) => tl.fromTo("#admin-world", { clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(2050px at ${x}px ${y}px)`, duration: 0.55, ease: "power2.in" }, 0);
+
+// beat-locked: 8.74 is inside of the iris. Times are 8.55 less than in the film.
+iris(1215, 730);
+tl.fromTo("#admin-next", { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.45, ease: "expo.out" }, 0.34);
+say("#admin-say1", 0.56);
+tl.fromTo("#admin-cursor", { opacity: 0, x: 1560, y: 960 }, { opacity: 1, x: 1120, y: 560, duration: 0.62, ease: "power3.inOut" }, 1.1);
+press("#admin-ok", 1.82); // beat-grid: 10.37
+hush("#admin-say1", 2.16);
+tl.to("#admin-next", { opacity: 0, scale: 0.96, filter: "blur(8px)", duration: 0.18, ease: "power2.in" }, 2.14);
+tl.fromTo("#admin-list", { opacity: 0 }, { opacity: 1, duration: 0.12 }, 2.34);
+// beat-grid: the names at 10.93, 11.19, 11.46
+[1, 2, 3].forEach((i, n) => tl.fromTo("#admin-r" + i, { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.35, ease: "power4.out" }, 2.36 + n * 0.14));
+tl.fromTo("#admin-not", { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.35, ease: "power4.out" }, 2.84);
+say("#admin-say2", 2.62);
+tl.to("#admin-cursor", { x: 1660, y: 236, duration: 0.6, ease: "power3.inOut" }, 3.45);
+press("#admin-choose", 4.27); // 12.82
+
+window.__timelines["admin"] = tl;
+})();
+</script>
+</template>

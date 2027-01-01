@@ -1,0 +1,47 @@
+<template>
+<style>
+@font-face{font-family:'Gabarito Variable';src:url('assets/fonts/gabarito-latin-wght-normal.woff2') format('woff2');font-weight:400 900}
+@font-face{font-family:'Geist Variable';src:url('assets/fonts/geist-latin-wght-normal.woff2') format('woff2');font-weight:100 900}
+
+#root{position:absolute;inset:0;overflow:hidden;font-family:'Geist Variable',sans-serif;color:#0f1d20}
+#root *{box-sizing:border-box;margin:0;padding:0}
+#root .world{position:absolute;inset:0;overflow:hidden}
+#root .say{position:absolute;left:250px;top:330px;width:720px;font:700 84px/1.06 'Gabarito Variable',sans-serif;letter-spacing:-.015em}
+#root .say span{display:inline-block;white-space:pre}
+#root .h{font-family:'Gabarito Variable',sans-serif}
+#root .btn{display:flex;align-items:center;justify-content:center;border-radius:999px;height:88px;font-size:30px;font-weight:500}
+#root .pri{background:#005766;color:#f9fcfd}
+#root .out{background:#fff;color:#362607;box-shadow:inset 0 0 0 2px #d7e0e2}
+
+#name-liquid{position:absolute;left:-340px;top:0;width:2600px;height:1300px}
+#name-t{position:absolute;left:0;right:0;top:428px;text-align:center;font:800 236px/1 'Gabarito Variable',sans-serif;letter-spacing:-.03em}
+#name-l{position:absolute;left:0;right:0;top:708px;text-align:center;font-size:66px;font-weight:600;letter-spacing:-.02em}
+#name-l span{display:inline-block}
+#name-d{position:absolute;left:0;right:0;top:826px;text-align:center;font-size:40px;font-weight:500}
+</style>
+<div id="root" data-composition-id="name" data-width="1920" data-height="1080">
+<svg id="name-liquid" viewBox="0 0 2600 1300" data-layout-ignore><path d="M0 60q130 -60 260 0q130 60 260 0q130 -60 260 0q130 60 260 0q130 -60 260 0q130 60 260 0q130 -60 260 0q130 60 260 0q130 -60 260 0q130 60 260 0V1300H0Z" fill="#1bb2ab"/></svg>
+<p id="name-t">FieldOps AI</p>
+<p id="name-l"><span>From</span> <span>“tapak</span> <span>raha</span> <span>hai”</span> <span>to</span> <span>“it’s</span> <span>fixed”.</span></p>
+<p id="name-d">Chat-first field-service coordination.</p>
+</div>
+<script>
+(function () {
+const tl = gsap.timeline({ paused: true });
+// Words of a caption sharpen one after the other; a landed caption does not move.
+const say = (sel, at) => tl.fromTo(sel + " span", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, stagger: 0.07, ease: "power2.out" }, at);
+const hush = (sel, at) => tl.to(sel, { opacity: 0, filter: "blur(8px)", duration: 0.16, ease: "power2.in" }, at);
+const press = (sel, at) => tl.to(sel, { scale: 0.95, duration: 0.09, ease: "power2.out" }, at - 0.09).to(sel, { scale: 1, duration: 0.2, ease: "power3.out" }, at);
+// The world opens from the button that was pressed.
+const iris = (x, y) => tl.fromTo("#name-world", { clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(2050px at ${x}px ${y}px)`, duration: 0.55, ease: "power2.in" }, 0);
+
+// The pipe is full, so the liquid rises and becomes the world. Times are 21.60 less than in the film.
+tl.fromTo("#name-liquid", { y: 1090, x: 220 }, { y: -110, x: -120, duration: 0.62, ease: "power2.inOut" }, 0);
+tl.fromTo("#name-t", { opacity: 0, filter: "blur(14px)", scale: 1.06 }, { opacity: 1, filter: "blur(0px)", scale: 1, duration: 0.3, ease: "power4.out" }, 0.5);
+tl.fromTo("#name-l span", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, stagger: 0.06 }, 0.77); // beat-grid: 22.37
+tl.fromTo("#name-d", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 1.27); // beat-locked: 22.93
+
+window.__timelines["name"] = tl;
+})();
+</script>
+</template>

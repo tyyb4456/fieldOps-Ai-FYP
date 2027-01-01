@@ -1,0 +1,60 @@
+<template>
+<style>
+@font-face{font-family:'Gabarito Variable';src:url('assets/fonts/gabarito-latin-wght-normal.woff2') format('woff2');font-weight:400 900}
+@font-face{font-family:'Geist Variable';src:url('assets/fonts/geist-latin-wght-normal.woff2') format('woff2');font-weight:100 900}
+
+#root{position:absolute;inset:0;overflow:hidden;font-family:'Geist Variable',sans-serif;color:#0f1d20}
+#root *{box-sizing:border-box;margin:0;padding:0}
+#root .world{position:absolute;inset:0;overflow:hidden}
+#root .say{position:absolute;left:250px;top:330px;width:720px;font:700 84px/1.06 'Gabarito Variable',sans-serif;letter-spacing:-.015em}
+#root .say span{display:inline-block;white-space:pre}
+#root .h{font-family:'Gabarito Variable',sans-serif}
+#root .btn{display:flex;align-items:center;justify-content:center;border-radius:999px;height:88px;font-size:30px;font-weight:500}
+#root .pri{background:#005766;color:#f9fcfd}
+#root .out{background:#fff;color:#362607;box-shadow:inset 0 0 0 2px #d7e0e2}
+
+#pipe-glass{position:absolute;left:0;top:0;width:1920px;height:1080px}
+#pipe-hold{position:absolute;left:127px;top:875px;width:1666px;height:42px;border-radius:21px;overflow:hidden}
+#pipe-liquid{position:absolute;inset:0;background:linear-gradient(#90f0dd,#1bb2ab 50%,#178c89)}
+#pipe-light{position:absolute;left:0;right:0;top:5px;height:9px;border-radius:9px;background:#fff}
+#root .lab{position:absolute;top:944px;font-size:31px;font-weight:600;white-space:nowrap;text-align:right}
+#root .lab .off{color:rgba(15,29,32,.72);font-weight:500}
+#root .lab .on{position:absolute;right:0;top:0;opacity:0;font-weight:700}
+#root .tick{position:absolute;top:926px;width:5px;height:14px;border-radius:3px;background:rgba(15,29,32,.45)}
+</style>
+<div id="root" data-composition-id="pipe" data-width="1920" data-height="1080">
+<div id="pipe-all">
+<svg id="pipe-glass" viewBox="0 0 1920 1080"><path d="M150 806V868H148A28 28 0 0 0 148 924H1772A28 28 0 0 0 1772 868H194V806" fill="rgba(255,255,255,.5)" stroke="#0f1d20" stroke-opacity=".34" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div id="pipe-hold"><div id="pipe-liquid"><div id="pipe-light"></div></div></div>
+<i class="tick" style="left:324px"></i><i class="tick" style="left:624px"></i><i class="tick" style="left:990px"></i><i class="tick" style="left:1590px"></i><div class="lab" id="pipe-s1" style="right:1593px"><p class="off">Reported</p><p class="on">Reported</p></div><div class="lab" id="pipe-s2" style="right:1293px"><p class="off">Accepted</p><p class="on">Accepted</p></div><div class="lab" id="pipe-s3" style="right:927px"><p class="off">Technician found</p><p class="on">Technician found</p></div><div class="lab" id="pipe-s4" style="right:327px"><p class="off">Work done</p><p class="on">Work done</p></div><div class="lab" id="pipe-s5" style="right:127px"><p class="off">Finished</p><p class="on">Finished</p></div></div>
+</div>
+<script>
+(function () {
+const tl = gsap.timeline({ paused: true });
+// Words of a caption sharpen one after the other; a landed caption does not move.
+const say = (sel, at) => tl.fromTo(sel + " span", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, stagger: 0.07, ease: "power2.out" }, at);
+const hush = (sel, at) => tl.to(sel, { opacity: 0, filter: "blur(8px)", duration: 0.16, ease: "power2.in" }, at);
+const press = (sel, at) => tl.to(sel, { scale: 0.95, duration: 0.09, ease: "power2.out" }, at - 0.09).to(sel, { scale: 1, duration: 0.2, ease: "power3.out" }, at);
+// The world opens from the button that was pressed.
+const iris = (x, y) => tl.fromTo("#pipe-world", { clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(2050px at ${x}px ${y}px)`, duration: 0.55, ease: "power2.in" }, 0);
+
+// The real levels of a repair (frontend/src/features/complaints/progress.ts).
+const levels = [[0.56, 1.6, 0.3], [1.64, 3, 0.3], [2.73, 4.4, 0.3], [3.82, 5.6, 0.3], [4.91, 6.6, 0.3], [6.0, 7.4, 0.3], [7.09, 8, 0.3], [8.19, 12, 0.5], [10.37, 30, 0.5], [10.93, 40, 0.5], [12.82, 52, 0.5], [15.29, 64, 0.55], [17.2, 78, 0.45], [17.95, 88, 0.5], [19.66, 100, 0.7]];
+let was = 0;
+for (const [at, now, d] of levels) {
+  tl.fromTo("#pipe-liquid", { clipPath: `inset(0% ${100 - was}% 0% 0% round 21px)` }, { clipPath: `inset(0% ${100 - now}% 0% 0% round 21px)`, duration: d, ease: "power3.out", immediateRender: at < 1 }, at);
+  was = now;
+}
+for (const [i, at] of [[1, 8.3], [2, 10.5], [3, 13.0], [4, 18.15], [5, 20.0]]) {
+  tl.fromTo(`#pipe-s${i} .off`, { opacity: 1 }, { opacity: 0, duration: 0.15 }, at);
+  tl.fromTo(`#pipe-s${i} .on`, { opacity: 0 }, { opacity: 1, duration: 0.15 }, at);
+}
+// Audio-reactive: the light on the liquid follows the loudness of the music, five times a second.
+const rms = [0.43, 0.31, 0.21, 0.3, 0.14, 0.27, 0.18, 0.13, 0.35, 0.22, 0.24, 0.24, 0.29, 0.22, 0.27, 0.29, 0.25, 0.2, 0.16, 0.31, 0.21, 0.22, 0.38, 0.28, 0.17, 0.27, 0.15, 0.24, 0.22, 0.16, 0.34, 0.22, 0.18, 0.28, 0.28, 0.25, 0.2, 0.34, 0.18, 0.24, 0.2, 0.31, 0.25, 0.18, 0.6, 0.36, 0.44, 0.36, 0.32, 0.57, 0.4, 0.34, 0.58, 0.34, 0.41, 0.53, 0.36, 0.47, 0.3, 0.48, 0.59, 0.39, 0.37, 0.58, 0.35, 0.36, 0.51, 0.34, 0.52, 0.29, 0.33, 0.58, 0.32, 0.35, 0.55, 0.38, 0.53, 0.45, 0.38, 0.55, 0.29, 0.52, 0.58, 0.45, 0.4, 0.52, 0.33, 0.46, 0.63, 0.23, 0.56, 0.2, 0.3, 0.58, 0.4, 0.53, 0.44, 0.58, 0.68, 0.49, 0.26, 0.66, 0.31, 0.59, 0.66, 0.46, 0.61, 0.51, 0.58, 0.71, 0.52, 0.21];
+tl.set("#pipe-light", { opacity: 0.25 + rms[0] * 0.55 }, 0);
+rms.forEach((v, i) => tl.to("#pipe-light", { opacity: 0.25 + v * 0.55, duration: 0.2, ease: "none" }, i * 0.2));
+
+window.__timelines["pipe"] = tl;
+})();
+</script>
+</template>

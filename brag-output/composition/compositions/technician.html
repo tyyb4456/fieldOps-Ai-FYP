@@ -1,0 +1,87 @@
+<template>
+<style>
+@font-face{font-family:'Gabarito Variable';src:url('assets/fonts/gabarito-latin-wght-normal.woff2') format('woff2');font-weight:400 900}
+@font-face{font-family:'Geist Variable';src:url('assets/fonts/geist-latin-wght-normal.woff2') format('woff2');font-weight:100 900}
+
+#root{position:absolute;inset:0;overflow:hidden;font-family:'Geist Variable',sans-serif;color:#0f1d20}
+#root *{box-sizing:border-box;margin:0;padding:0}
+#root .world{position:absolute;inset:0;overflow:hidden}
+#root .say{position:absolute;left:250px;top:330px;width:720px;font:700 84px/1.06 'Gabarito Variable',sans-serif;letter-spacing:-.015em}
+#root .say span{display:inline-block;white-space:pre}
+#root .h{font-family:'Gabarito Variable',sans-serif}
+#root .btn{display:flex;align-items:center;justify-content:center;border-radius:999px;height:88px;font-size:30px;font-weight:500}
+#root .pri{background:#005766;color:#f9fcfd}
+#root .out{background:#fff;color:#362607;box-shadow:inset 0 0 0 2px #d7e0e2}
+
+#technician-world{background:#ff9555}
+#technician-job{position:absolute;left:1000px;top:120px;width:800px;background:#0a262c;color:#f9fcfd;border-radius:48px;padding:48px}
+#technician-job .p{font:600 58px/1.15 'Gabarito Variable',sans-serif}
+#technician-job .c{font-size:32px;margin:20px 0 22px}
+#technician-job .new{display:inline-block;background:#fddb72;color:#362607;border-radius:99px;font-size:28px;font-weight:500;padding:8px 22px}
+#technician-job .d{font-size:30px;line-height:1.45;margin:24px 0 36px;color:#dbe6e8}
+#technician-slide{position:relative;height:120px;border-radius:99px;background:#fff;color:#0f1d20;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:600;padding-left:120px;box-shadow:inset 0 0 0 4px #d7e0e2}
+#technician-thumb{position:absolute;left:10px;top:10px;width:136px;height:100px;border-radius:99px;background:#ff9555;display:flex;align-items:center;justify-content:center}
+#technician-toast{position:absolute;left:1000px;top:120px;width:800px;height:104px;background:#fff;border-radius:36px;display:flex;align-items:center;gap:20px;padding:0 34px;font-size:32px;font-weight:500}
+#technician-toast i,#technician-ok i{width:44px;height:44px;border-radius:50%;background:#0f1d20;color:#fff;display:flex;align-items:center;justify-content:center}
+#technician-rep{position:absolute;left:1000px;top:96px;width:800px;height:704px;background:#fff;border-radius:48px;padding:42px 48px}
+#technician-rep .h{font-size:42px;font-weight:600;margin-bottom:24px}
+#technician-rep .l{font-size:29px;font-weight:500;margin:0 0 14px}
+#technician-ok,#technician-no{position:relative;height:88px;border-radius:26px;display:flex;align-items:center;gap:22px;padding:0 28px;font-size:32px;box-shadow:inset 0 0 0 2px #d7e0e2;margin-bottom:14px}
+#technician-sel{position:absolute;inset:0;border-radius:26px;background:#e0eff3;box-shadow:inset 0 0 0 3px #005766}
+.technician-dot{position:relative;width:40px;height:40px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 3px #0f1d20}
+#technician-in{position:absolute;inset:9px;border-radius:50%;background:#0f1d20}
+#technician-ok p,#technician-no p{position:relative}
+#technician-field{height:104px;border-radius:26px;box-shadow:inset 0 0 0 3px #85969a;padding:28px;font-size:32px;margin-bottom:28px;white-space:pre}
+</style>
+<div id="root" data-composition-id="technician" data-width="1920" data-height="1080">
+<div class="world" id="technician-world">
+<p class="say" id="technician-say1"><span>Slide</span> <span>to</span> <span>start.</span><br><span>A</span> <span>pocket</span> <span>can’t.</span></p>
+<p class="say" id="technician-say2"><span>“Write</span> <span>down</span><br><span>what</span> <span>you</span> <span>see</span><br><span>and</span> <span>do.”</span></p>
+<div id="technician-job"><p class="p">AC se pani tapak raha hai. Kamra 204.</p><p class="c">Green Valley Hotel</p><p class="new">New</p>
+<p class="d">WO-1 · Air conditioning unit</p>
+<div id="technician-slide"><p id="technician-st">Start the work</p><div id="technician-thumb"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ><path d="M5 12h14M13 6l6 6-6 6"/></svg></div></div></div>
+<div id="technician-rep"><p class="h">Report for WO-1</p><p class="l">Is the problem fixed?</p>
+<div id="technician-ok"><div id="technician-sel"></div><div class="technician-dot"><div id="technician-in"></div></div><p>Yes, it is fixed</p></div>
+<div id="technician-no"><div class="technician-dot"></div><p>No, not fixed</p></div>
+<p class="l" style="margin-top:26px">What did you do?</p><div id="technician-field">Cleaned the drain line.</div>
+<div class="btn pri" id="technician-send">Send report</div></div>
+<div id="technician-finger" style="position:absolute;left:0;top:0;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;background:rgba(15,29,32,.32);border:4px solid #fff;opacity:0" data-layout-ignore></div>
+</div>
+</div>
+<script>
+(function () {
+const tl = gsap.timeline({ paused: true });
+// Words of a caption sharpen one after the other; a landed caption does not move.
+const say = (sel, at) => tl.fromTo(sel + " span", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, stagger: 0.07, ease: "power2.out" }, at);
+const hush = (sel, at) => tl.to(sel, { opacity: 0, filter: "blur(8px)", duration: 0.16, ease: "power2.in" }, at);
+const press = (sel, at) => tl.to(sel, { scale: 0.95, duration: 0.09, ease: "power2.out" }, at - 0.09).to(sel, { scale: 1, duration: 0.2, ease: "power3.out" }, at);
+// The world opens from the button that was pressed.
+const iris = (x, y) => tl.fromTo("#technician-world", { clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(2050px at ${x}px ${y}px)`, duration: 0.55, ease: "power2.in" }, 0);
+
+// Times are 12.94 less than in the film.
+iris(1660, 236);
+tl.fromTo("#technician-job", { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.45, ease: "expo.out" }, 0.34);
+say("#technician-say1", 0.56);
+tl.fromTo("#technician-finger", { opacity: 0, x: 1126, y: 900 }, { opacity: 1, x: 1126, y: 600, duration: 0.4, ease: "power3.out" }, 1.15);
+tl.to("#technician-finger", { scale: 0.85, duration: 0.1 }, 1.55);
+tl.to("#technician-st", { opacity: 0.15, duration: 0.3 }, 1.8);
+tl.to("#technician-thumb", { x: 548, duration: 0.62, ease: "power2.inOut" }, 1.73);
+tl.to("#technician-finger", { x: 1674, duration: 0.62, ease: "power2.inOut" }, 1.73); // ends on the bar at 15.29
+tl.to("#technician-finger", { opacity: 0, duration: 0.15 }, 2.38);
+hush("#technician-say1", 2.52);
+tl.to("#technician-job", { opacity: 0, scale: 0.96, filter: "blur(8px)", duration: 0.18, ease: "power2.in" }, 2.5);
+tl.fromTo("#technician-rep", { opacity: 0, y: 70 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, 2.66);
+say("#technician-say2", 2.78);
+tl.set(["#technician-sel", "#technician-in"], { opacity: 0 }, 0);
+tl.set(["#technician-sel", "#technician-in"], { opacity: 1 }, 3.16); // 16.10
+const f = document.querySelector("#technician-field"), t = f.textContent; f.textContent = "";
+[...t].forEach((c, i) => { const s = document.createElement("span"); s.textContent = c; f.appendChild(s); tl.set(s, { opacity: 0 }, 0); tl.set(s, { opacity: 1 }, 3.3 + i * 0.026); });
+tl.set("#technician-finger", { x: 1700, y: 1000 }, 3.3);
+tl.to("#technician-finger", { opacity: 1, x: 1530, y: 715, scale: 1.1, duration: 0.45, ease: "power3.out" }, 3.7);
+tl.to("#technician-finger", { scale: 0.85, duration: 0.1 }, 4.18).to("#technician-finger", { opacity: 0, duration: 0.15 }, 4.3);
+press("#technician-send", 4.26); // 17.20
+
+window.__timelines["technician"] = tl;
+})();
+</script>
+</template>
