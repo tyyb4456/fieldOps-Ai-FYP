@@ -156,6 +156,22 @@ Then try each of these once: a complaint by form and one by chat, the review and
 - **The backups are on the same volume as the files,** and this guide has no tried way to restore them at Railway. Use Railway's own backups of the volumes too, and keep nothing here that must not be lost.
 - **To stop the costs,** remove the deployments of all services. The volumes stay, and cost a little.
 
+## The demo, for an account with little memory
+
+The whole backend is seven programs, and the trial of Railway is too small for them. With `RAILWAY_MODE=demo` in the variables of `app` there are three: the API, one worker for everything, and the dispatcher.
+
+| | Whole app | Demo |
+|---|---|---|
+| Complaints, jobs, chat, photos, reports, regular jobs | yes | yes, but fewer things at the same time |
+| Manuals: preparing and searching them | yes | **no** |
+| Backups | yes | **no** |
+
+- The one worker has the keys of all workers, and also opens uploaded files. So the demo is for made-up data only.
+- `run state` warns about the backups.
+- The virus scanner can need `CLAMAV_NO_FRESHCLAMD=true` in the variables of `clamav`. Then it gets no new signatures.
+
+**Back to the whole app,** with the plan Hobby or higher: remove `RAILWAY_MODE` from `app` and `CLAMAV_NO_FRESHCLAMD` from `clamav`, make the volume of `app` larger than 500 MB, and deploy both. The data stays. A manual that was uploaded in the demo has to be tried again on its page.
+
 ## Try the images on your own computer
 
 It needs about 5 GB of memory for Docker. Write the variables of `app` and the passwords into a file **outside of the repository**, with a made-up `DOMAIN` such as `try.example.test`. Then, in Git Bash:

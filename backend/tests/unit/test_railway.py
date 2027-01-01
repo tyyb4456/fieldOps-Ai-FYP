@@ -14,11 +14,14 @@ from app.commands.railway import (
     _KEYS,
     REQUIRED,
     Programs,
+    commands,
     environment_of,
     main,
     problems,
 )
+from app.commands.start import PROGRAMS
 from app.config import Program
+from app.workers.jobs import Queue
 
 ROOT = Path(__file__).resolve().parents[3]
 LONG = "aMadeUpPassword1"
@@ -96,6 +99,37 @@ def test_what_is_set_by_hand_counts_more() -> None:
     assert made["APP_VERSION"] == "0123456789ab"
     assert made["CLERK_JWKS_URL"] == "https://clerk.example.test/.well-known/jwks.json"
     assert environment_of(Program.API, {**GIVEN, "EMBEDDER": "off"})["EMBEDDER"] == "off"
+
+
+@pytest.mark.parametrize("mode", [{}, {"RAILWAY_MODE": ""}, {"RAILWAY_MODE": "full"}])
+def test_without_the_demo_everything_runs(mode: dict[str, str]) -> None:
+    found = commands(GIVEN | mode)
+    assert list(found) == [program.value for program in PROGRAMS]
+    for program in PROGRAMS:
+        command, environment = found[program.value]
+        assert command == [sys.executable, "-m", "app.commands.start", program.value]
+        assert environment == environment_of(program, GIVEN | mode)
+        assert environment["EMBEDDER"] == "local"
+
+
+def test_the_demo_has_one_worker_for_every_queue() -> None:
+    given = GIVEN | {"RAILWAY_MODE": "demo", "EMBEDDER": "local"}
+    assert problems(given) == []
+    found = commands(given)
+    assert list(found) == ["api", "worker", "dispatcher"]
+    command, environment = found["worker"]
+    assert set(command[command.index("-Q") + 1].split(",")) == {queue.value for queue in Queue}
+    assert "--beat" in command
+    for key in ("CLERK_SECRET_KEY", "RESEND_API_KEY", "XKIRO_API_KEY"):
+        assert environment[key] == GIVEN[key]
+    assert all(one["EMBEDDER"] == "off" for _, one in found.values())
+    values = " ".join(environment.values())
+    assert f"{LONG}owner" not in values
+    assert f"{LONG}backup" not in values
+
+
+def test_another_mode_starts_nothing() -> None:
+    assert problems(GIVEN | {"RAILWAY_MODE": "Demo"}) == ["RAILWAY_MODE must be full or demo"]
 
 
 def test_an_unknown_command_starts_nothing() -> None:

@@ -10,8 +10,8 @@ Last update: 2026-12-31
 - **Phase 12 ends when the owner has accepted the risks** in its exit check (Doc 12, Phase 12). There is a line for the date.
 - **Development is complete**, except for the chat only for questions about manuals. What comes now is a decision of the owner: the list "After development is complete" (Doc 12, Phase 12), and the risks to accept or to close in the exit check there.
 - **The first version:** when CI is green on `main`, the owner makes the tag `v1.0.0` (`guides/release.md`, "Give it a name"). Without a tag there is nothing to install or to release.
-- **Trying the app on Railway** (ADR 0018) is built on the branch `feat/railway-staging`. The first deployment began on 2027-01-01 and is not complete. It showed that the backend needs a Dockerfile of its own there (branch `fix/railway-app-image`).
-- Next free numbers: migration `0046`, ADR `0019`, decision `160` in ADR 0016, changelog revision `2.65`. ADR 0017 and revision 2.62 are on `feat/ui1-new-look`.
+- **Trying the app on Railway** (ADR 0018) is built on the branch `feat/railway-staging`. The first deployment began on 2027-01-01 and is not complete. It showed that the backend needs a Dockerfile of its own there (merged). The trial of Railway has too little memory for the whole app, so there is a demo with `RAILWAY_MODE=demo` (branch `feat/railway-demo-mode`). The owner says when the whole app comes back: the guide has the steps.
+- Next free numbers: migration `0046`, ADR `0019`, decision `160` in ADR 0016, changelog revision `2.66`. ADR 0017 and revision 2.62 are on `feat/ui1-new-look`.
 
 ## Phases
 
